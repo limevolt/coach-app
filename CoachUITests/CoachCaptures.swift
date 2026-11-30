@@ -138,6 +138,16 @@ final class CoachCaptures: XCTestCase {
         } else {
             note("Ressenti introuvable sur l'accueil (#154)")
         }
+        // Même carte en très grand texte : les 5 boutons passent en colonne.
+        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141"],
+                         arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        app.swipeUp()
+        shot("10e-accueil-ressenti-grand-texte", settle: 1)
+        if app.buttons["Soutenu, 6 sur 10"].firstMatch.waitForExistence(timeout: 5) {
+            app.buttons["Soutenu, 6 sur 10"].firstMatch.tap()
+            shot("10f-accueil-mot-du-coach-grand-texte", settle: 2)
+        }
 
         // 4b. Séances Santé d'une autre app (#54) : squash aujourd'hui (course prévue), randonnée hier.
         // La randonnée reste dans la semaine affichée, même un lundi.

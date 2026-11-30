@@ -100,9 +100,10 @@ struct CoachDebrief: Equatable {
             return "Plus dur que prévu, \(effort)/10\(facts).\(advice)"
         case .easy:
             if endurance {
-                return "Bien facile, \(effort)/10\(facts) : c'est le but, l'endurance se construit à cette allure."
+                return "\(effort)/10 en endurance\(facts) : c'est le but, l'endurance se construit à cette allure."
             }
-            return "Facile aujourd'hui, \(effort)/10\(facts) : tu as de la marge."
+            // Sans « facile » : ne pas contredire le mot que la personne vient de toucher (« Soutenu »…).
+            return "\(effort)/10 pour une séance prévue plus intense\(facts) : tu as de la marge."
         case .right:
             return pick(["Bien dosé, \(effort)/10\(facts) : dans la cible.",
                          "Belle séance, \(effort)/10\(facts), dans la cible."], for: session.id)

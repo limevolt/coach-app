@@ -325,7 +325,7 @@ struct TodayCard: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Label { Text(Self.doneLabel(for: date)) } icon: { Image(systemName: "checkmark") }
+                        Label { Text("\(Self.doneLabel(for: date)) · \(session.typeLabel)") } icon: { Image(systemName: "checkmark") }
                             .labelStyle(EyebrowLabelStyle(color: Theme.accent))
                         Text(session.title).font(.number).foregroundStyle(Theme.text)
                             .fixedSize(horizontal: false, vertical: true)
