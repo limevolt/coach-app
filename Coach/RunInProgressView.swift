@@ -22,15 +22,21 @@ struct RunInProgressView: View {
                             RunStepsList(run: run)
                         }
                     }
-                    Button("Course terminée") {
-                        RunInProgress.shared.end()
-                        dismiss()
-                    }
-                    .buttonStyle(.coachQuiet())
-                    .accessibilityHint("Retire la course en cours de l'iPhone")
                 }
                 .padding(.horizontal, Theme.screenMargin)
                 .padding(.vertical, Space.l)
+            }
+            // Seule action de la page : fixée en bas, à portée de pouce, comme les boutons du suivi du renfo.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button("Course terminée") {
+                    RunInProgress.shared.end()
+                    dismiss()
+                }
+                .buttonStyle(.coachQuiet())
+                .accessibilityHint("Retire la course en cours de l'iPhone")
+                .padding(.horizontal, Theme.screenMargin)
+                .padding(.vertical, Space.m)
+                .background(Theme.bg)
             }
         }
         .background(Theme.bg.ignoresSafeArea())
