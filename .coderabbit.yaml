@@ -1,0 +1,52 @@
+# Réglages de CodeRabbit (relecture automatique des pull requests).
+# Méthode : WORKFLOW.md, « Cycle de développement », étape 7.
+language: fr-FR
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+  path_filters:
+    - "!Coach.xcodeproj/**"
+    - "!**/*.xcassets/**"
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Le dépôt est public. Signaler comme bloquante toute donnée personnelle réelle
+        (nom, e-mail, plan ou export réel, séances faites, chiffres de santé, dates ou
+        lieux réels, captures d'appareils, secrets). Les exemples et tests doivent
+        utiliser des données fictives. Suivre CLAUDE.md, WORKFLOW.md et DESIGN.md.
+    - path: "**/*.swift"
+      instructions: |
+        Cibles iOS 17 et watchOS 10 : toute API plus récente doit être sous #available.
+        Dans les vues, aucune couleur, taille de police, rayon, marge ou espace en dur :
+        utiliser les jetons de Shared/Theme.swift (Space, Radius, Theme, rôles de texte).
+        Réutiliser les composants partagés plutôt que de recopier un élément visuel.
+        Vérifier la cohérence iPhone ↔ montre et l'accessibilité (Dynamic Type, VoiceOver,
+        contraste, pas d'information portée par la couleur seule).
+    - path: "Coach/Engine/**"
+      instructions: |
+        Moteur de coaching local par règles : chaque règle doit avoir un test automatique
+        avec des données fictives, et ses valeurs doivent suivre celles décidées dans les issues.
+    - path: "project.yml"
+      instructions: |
+        Aucun secret ni clé en dur. Coach.xcodeproj est régénéré par la CI depuis ce fichier.
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "CLAUDE.md"
+      - "WORKFLOW.md"
+      - "DESIGN.md"
