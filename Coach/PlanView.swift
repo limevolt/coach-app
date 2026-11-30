@@ -30,6 +30,8 @@ struct PlanView: View {
     /// Réglages du plan créé par le coach (#46) : nil pour un plan importé.
     @State private var changePlanner: PlanChangePlanner?
     @State private var changeSheet: PlanChangeSheetKind?
+    /// Ressenti noté sur la carte du jour : défiler jusqu'au mot du coach (#154).
+    @State private var debriefToken = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -41,6 +43,19 @@ struct PlanView: View {
                             content(plan)
                         } else {
                             emptyState
+                        }
+                    }
+                }
+                // Actualiser en tirant vers le bas (#153).
+                .refreshable {
+                    now = .now
+                    await store.refreshActivities(now: now)
+                }
+                .onChange(of: debriefToken) {
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(300))   // le mot du coach vient d'apparaître
+                        withAnimation(reduceMotion ? nil : .default) {
+                            proxy.scrollTo(TodayCard.debriefAnchor, anchor: .center)
                         }
                     }
                 }
@@ -56,7 +71,16 @@ struct PlanView: View {
             .background(Theme.bg.ignoresSafeArea())
             .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0).tabBarSpace() }
             .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).tabBarSpace() }
-            .task(id: now) { await store.refreshActivities(now: now) }
+            // Au retour dans l'app, puis encore un peu plus tard : l'entraînement de la montre arrive dans
+            // Santé avec du retard, la séance doit passer « faite » sans rien faire (#153).
+            .task(id: now) {
+                await store.refreshActivities(now: now)
+                for delay in [15, 45, 120] {
+                    try? await Task.sleep(for: .seconds(delay))
+                    if Task.isCancelled { return }
+                    await store.refreshActivities(now: .now)
+                }
+            }
             .task(id: store.plan?.key) { changePlanner = await store.planChangePlanner() }
             .planChangeSheet($changeSheet, planner: changePlanner, store: store)
             // Nouveau jour ou autre semaine : la carte revient à aujourd'hui.
@@ -132,7 +156,8 @@ struct PlanView: View {
             if let selectedDay, let day = week.days.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }) {
                 if let done = day.doneCard {
                     // Jour fait : la même carte que ce jour-là (#125).
-                    TodayCard(today: .done(done), openTimers: openTimers, date: day.date)
+                    TodayCard(today: .done(done), openTimers: openTimers, date: day.date,
+                              onRated: { debriefToken += 1 })
                         .id(day.date)
                         .transition(.opacity)
                 } else {
@@ -141,7 +166,8 @@ struct PlanView: View {
                 }
             } else {
                 TodayCard(today: week.today, planEnded: week.planEnded,
-                          openTimers: openTimers, newPlan: { showWizard = true })
+                          openTimers: openTimers, newPlan: { showWizard = true },
+                          onRated: { debriefToken += 1 })
                     .transition(.opacity)
             }
 

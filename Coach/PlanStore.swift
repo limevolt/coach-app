@@ -697,6 +697,49 @@ final class PlanStore {
         log(for: sessionId) == nil ? healthLinks.bySession[sessionId] : nil
     }
 
+    // MARK: Ressenti sur l'accueil (#154)
+
+    /// Activité enregistrée par la montre pour une séance faite (reliée, ou faite aussi dans Coach).
+    func doneActivity(for sessionId: String) -> HealthActivity? {
+        healthLinks.bySession[sessionId]?.activity ?? healthLinks.absorbedBySession[sessionId]
+    }
+
+    /// Ressenti noté pour une séance faite (retour Coach, sinon celui noté sur l'activité).
+    func doneEffort(for sessionId: String) -> Int? {
+        if let rpe = log(for: sessionId)?.rpe { return rpe }
+        return healthLinks.bySession[sessionId].flatMap { activityChoices.efforts[$0.activity.id] }
+    }
+
+    /// Ressenti d'un appui sur l'accueil. Séance du plan : un retour de séance (le coach adapte la suite, B2),
+    /// en gardant ce qui a déjà été noté. Autre sport choisi comme séance du jour : le ressenti de l'activité.
+    func rateDone(_ session: PlannedSession, effort: Int) async {
+        if let link = healthLinks.bySession[session.id], link.kind == .main {
+            setEffort(effort, for: link.activity)
+            return
+        }
+        let existing = log(for: session.id)
+        await saveFeedback(for: session, rpe: effort, note: existing?.note ?? "", pain: existing?.pain,
+                           doneFraction: existing?.doneFraction, fatigued: existing?.fatigued == true)
+    }
+
+    /// Le mot du coach après le ressenti (#44, #154) ; nil tant que le ressenti n'est pas noté.
+    func debrief(for session: PlannedSession, now: Date = .now) -> CoachDebrief? {
+        guard let effort = doneEffort(for: session.id) else { return nil }
+        let activity = doneActivity(for: session.id)
+        let log = log(for: session.id)
+        let measures = CoachDebrief.Measures(
+            minutes: activity?.minutes,
+            distanceKm: activity?.distanceKm,
+            avgHR: activity?.avgHR.map { Int($0.rounded()) },
+            setsDone: log?.sets.map(\.count))
+        let changes = log.map { feedbackChanges(of: $0).map(\.session) } ?? []
+        let next = plan?.sessions
+            .filter { s in !isDone(s.id) && s.id != session.id && (s.startDate ?? .distantPast) > now }
+            .min { ($0.startDate ?? .distantFuture) < ($1.startDate ?? .distantFuture) }
+        return .make(session: session, effort: effort, measures: measures, changes: changes,
+                     next: next?.effective, now: now)
+    }
+
     /// Relit les séances Santé de la semaine (depuis le lundi précédent), sans jamais demander l'accès ici.
     func refreshActivities(now: Date = .now) async {
         if DemoMode.isOn { return }

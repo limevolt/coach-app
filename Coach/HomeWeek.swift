@@ -266,8 +266,12 @@ struct TodayCard: View {
     /// Jour de la carte quand ce n'est pas aujourd'hui (jour passé touché dans la semaine, #125) :
     /// même carte que ce jour-là, seul « aujourd'hui » devient « hier » ou le nom du jour.
     var date: Date? = nil
-    /// Séance d'une autre app dont on note le ressenti (#54).
-    @State private var effortFor: HealthActivity?
+    /// Ressenti noté sur la carte (#154) : la page défile jusqu'au mot du coach.
+    var onRated: () -> Void = {}
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Repère du mot du coach, pour y faire défiler l'accueil (#154).
+    static let debriefAnchor = "coach-debrief"
 
     /// « aujourd'hui », « hier », « mardi ».
     static func dayName(for date: Date?, now: Date = .now, calendar: Calendar = .current) -> String {
@@ -331,19 +335,44 @@ struct TodayCard: View {
                         }
                     }
                 }
-                let stats = link.map { Self.stats($0.activity, effort: store.activityChoices.efforts[$0.activity.id]) }
-                    ?? Self.stats(store.log(for: stored.id))
+                // Chiffres de la montre, puis le ressenti d'un appui, puis le mot du coach (#154, maquette du 30/11).
+                let log = store.log(for: stored.id)
+                let activity = store.doneActivity(for: stored.id)
+                let waiting = Self.waitsForWatch(session, activity: activity, log: log)
+                let stats = Self.doneStats(activity: activity, log: log, waiting: waiting)
+                if waiting {
+                    Label("En attente de la montre…", systemImage: "applewatch")
+                        .font(.detail).foregroundStyle(Theme.muted)
+                }
                 if !stats.isEmpty {
                     HStack(alignment: .top, spacing: Space.s) {
                         ForEach(stats, id: \.label) { StatValue(value: $0.value, unit: $0.unit, label: $0.label) }
                     }
                 }
-                if let link, store.activityChoices.efforts[link.activity.id] == nil {
-                    // Faite avec une autre app : le ressenti se demande ici, un appui suffit (#54).
-                    Button { effortFor = link.activity } label: {
-                        Text("Noter mon effort")
-                    }
-                    .buttonStyle(.coachQuiet())
+                Rectangle().fill(Theme.separator).frame(height: 1)
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Eyebrow(text: "Ressenti")
+                    EffortPicker(value: Binding(
+                        get: { store.doneEffort(for: stored.id) },
+                        set: { value in
+                            guard let value else { return }
+                            Task {
+                                await store.rateDone(session, effort: value)
+                                onRated()
+                                if let debrief = store.debrief(for: session) {
+                                    AccessibilityNotification.Announcement(
+                                        CoachDebriefView(debrief: debrief).announcement).post()
+                                }
+                            }
+                        }))
+                }
+                if let debrief = store.debrief(for: session) {
+                    let changes = log.map { store.feedbackChanges(of: $0) } ?? []
+                    CoachDebriefView(debrief: debrief, keep: changes.isEmpty ? nil : {
+                        Task { for change in changes { await store.undoFeedbackChange(change.session.id) } }
+                    })
+                    .id(Self.debriefAnchor)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
                 }
                 Group {
                     if let link, link.kind == .main {
@@ -377,7 +406,6 @@ struct TodayCard: View {
         .padding(.top, Space.l)
         .padding(.bottom, Space.l)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.heroCardRadius, style: .continuous))
-        .sheet(item: $effortFor) { EffortSheet(activity: $0) }
     }
 
     private func heading(eyebrow: String, color: Color, title: String, detail: String?) -> some View {
@@ -418,6 +446,33 @@ struct TodayCard: View {
     }
 
     struct Stat { let value: String; let unit: String?; let label: String }
+
+    /// Course faite dans Coach il y a moins de 3 h, sans encore l'entraînement de la montre (#154).
+    static func waitsForWatch(_ session: PlannedSession, activity: HealthActivity?, log: SessionLog?,
+                              now: Date = .now) -> Bool {
+        guard activity == nil, session.type == .run, let log, log.sets?.isEmpty ?? true else { return false }
+        return now.timeIntervalSince(log.completedAt) < 3 * 3600
+    }
+
+    /// Chiffres d'une séance faite, sans le ressenti (il se note juste dessous, #154) :
+    /// durée, distance (course) ou séries (renfo, circuit), pouls moyen. « — » en attendant la montre.
+    static func doneStats(activity: HealthActivity?, log: SessionLog?, waiting: Bool) -> [Stat] {
+        if waiting {
+            return [Stat(value: "—", unit: nil, label: "Durée"), Stat(value: "—", unit: nil, label: "Distance"),
+                    Stat(value: "—", unit: nil, label: "FC moy.")]
+        }
+        var out: [Stat] = []
+        if let activity { out.append(Stat(value: "\(activity.minutes)", unit: "min", label: "Durée")) }
+        if let km = activity?.distanceKm, km > 0.2 {
+            out.append(Stat(value: km.formatted(.number.precision(.fractionLength(1))), unit: "km", label: "Distance"))
+        } else if let sets = log?.sets, !sets.isEmpty {
+            out.append(Stat(value: "\(sets.count)", unit: nil, label: "Séries"))
+        }
+        if let hr = activity?.avgHR {
+            out.append(Stat(value: "\(Int(hr.rounded()))", unit: "bpm", label: "FC moy."))
+        }
+        return out
+    }
 
     /// Chiffres d'une séance Santé (#54) : durée, distance, FC moyenne, ressenti.
     static func stats(_ activity: HealthActivity, effort: Int?) -> [Stat] {
