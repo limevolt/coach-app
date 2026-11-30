@@ -327,6 +327,30 @@ final class CoachCaptures: XCTestCase {
             note("Suivi de la séance en cours sur la montre : pas ouvert")
         }
 
+        // Course lancée depuis l'iPhone (#152) : page « Course en cours », bandeau une fois fermée, « Course terminée ».
+        app = launchDemo(plan: DemoPlan.json())
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if tap("Démarrer", in: app) {
+            let close = app.buttons["Fermer"].firstMatch
+            if close.waitForExistence(timeout: 5) {
+                shot("06o-course-en-cours", settle: 1)
+                audit("Course en cours", app)
+                close.tap()
+                let banner = app.buttons["bandeau-seance-en-cours"].firstMatch
+                if banner.waitForExistence(timeout: 5) {
+                    shot("06p-bandeau-course-en-cours", settle: 1)
+                    banner.tap()
+                    if tap("Course terminée", in: app) {
+                        shot("06q-course-terminee", settle: 1)
+                    }
+                } else {
+                    note("Bandeau « Course en cours » introuvable")
+                }
+            } else {
+                note("Page « Course en cours » pas ouverte")
+            }
+        }
+
         // 5. Accueil en très grande taille de texte
         app = launchDemo(plan: DemoPlan.json(),
                          arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])

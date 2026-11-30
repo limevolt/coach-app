@@ -1,20 +1,23 @@
 // SessionRunningBanner.swift — bandeau « séance en cours sur la montre » au-dessus des onglets (#146,
 // maquette validée, écrans 13 et 14). Tant qu'une séance de circuit ou de renfo tourne sur la montre et
 // que son écran de suivi est fermé, il suit la montre ; tout le bandeau se touche et rouvre la séance.
+// Course lancée depuis l'iPhone (#152) : même bandeau, « Course en cours » (l'app Exercice ne renvoie rien).
 
 import SwiftUI
 
 struct SessionRunningBanner: View {
     let session: PlannedSession
-    let sync: GuidedSync
+    /// nil : course dans l'app Exercice (#152), sans état reçu de la montre.
+    let sync: GuidedSync?
     let onOpen: () -> Void
 
     private var mirror: GuidedMirror { GuidedMirror.shared }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let silent = mirror.isSilent(at: context.date)
-            let status = silent ? "Montre injoignable" : Self.status(sync, session: session, at: context.date)
+            let silent = sync != nil && mirror.isSilent(at: context.date)
+            let status = silent ? "Montre injoignable"
+                : sync.map { Self.status($0, session: session, at: context.date) } ?? Self.runStatus
             Button(action: onOpen) {
                 HStack(spacing: Space.m) {
                     Image(systemName: Theme.icon(for: session.type))
@@ -49,6 +52,9 @@ struct SessionRunningBanner: View {
         // Très grand texte : le bandeau ne mange pas l'écran.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
+
+    /// Course dans l'app Exercice (#152).
+    static let runStatus = "Course en cours"
 
     /// Où en est la séance sur la montre, en quelques mots.
     static func status(_ sync: GuidedSync, session: PlannedSession, at now: Date) -> String {

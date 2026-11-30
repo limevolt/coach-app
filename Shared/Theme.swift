@@ -139,6 +139,11 @@ enum Theme {
     static let guidedControlIcon = Font.system(size: 20, weight: .bold)
     static let guidedMainIcon = Font.system(size: 28, weight: .bold)
     static let guidedDoneIcon = Font.system(size: 34, weight: .bold)
+    /// Page « Course en cours » (#152) : le coureur, dans son disque.
+    static let runningIcon = Font.system(size: 56, weight: .semibold)
+    static let runningIconCircle: CGFloat = 120
+    /// Pastille effort / récup du déroulé d'une course.
+    static let stepDot: CGFloat = 8
     /// Renfo guidé (#142) : visuel un peu plus petit (nom, série et reps en dessous), aperçu au repos.
     static let guidedStrengthVisualHeight: CGFloat = 300
     static let guidedStrengthNextVisualHeight: CGFloat = 170

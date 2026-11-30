@@ -42,8 +42,8 @@ struct SessionDetailView: View {
                     } else {
                         // Avec une montre : la séance part sur la montre et l'iPhone l'affiche en grand (#130, #142).
                         // Rouvrir seulement une séance qui tourne encore sur la montre.
-                        StartOnWatchButton(reopen: canGuide && runningOnWatch ? { GuidedMirror.shared.reopen(session.id) } : nil,
-                                           running: runningOnWatch) {
+                        let state = WatchRunningState(session, store: store)
+                        StartOnWatchButton(reopen: state.reopen, running: state.running, runActive: state.run) {
                             await store.startOnWatch(session)
                         }  // taille normale (#101)
                         // Pendant la séance sur la montre : pas de 2e séance sur l'iPhone.
@@ -253,44 +253,8 @@ struct SessionDetailView: View {
     private func runSection(_ run: RunWorkout) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
             sectionTitle("Déroulé")
-            if let warmup = run.warmup {
-                stepCard(title: "Échauffement", detail: warmup.label, color: Theme.teal)
-            }
-            ForEach(Array(run.blocks.enumerated()), id: \.offset) { _, block in
-                VStack(alignment: .leading, spacing: Space.s) {
-                    // « 6 répétitions » plutôt que « 6 × » (retour du propriétaire) ; pas de titre pour un bloc unique.
-                    if block.iterations > 1 {
-                        Text("\(block.iterations) répétitions")
-                            .font(.number)
-                            .foregroundStyle(Theme.text)
-                    }
-                    ForEach(Array(block.steps.enumerated()), id: \.offset) { _, step in
-                        HStack(spacing: Space.s) {
-                            Circle()
-                                .fill(step.purpose == "recovery" ? Theme.teal : Theme.warm)
-                                .frame(width: 8, height: 8)
-                            Text("\(step.purpose == "recovery" ? "Récup" : "Effort") · \(step.label)")
-                                .font(.coach(size: 15))
-                                .foregroundStyle(Theme.text)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .block()
-            }
-            if let cooldown = run.cooldown {
-                stepCard(title: "Retour au calme", detail: cooldown.label, color: Theme.teal)
-            }
+            RunStepsList(run: run)
         }
-    }
-
-    private func stepCard(title: String, detail: String, color: Color) -> some View {
-        HStack {
-            Text(title).font(.coach(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
-            Spacer()
-            Text(detail).font(.coach(size: 14)).foregroundStyle(color)
-        }
-        .block()
     }
 
     // MARK: Circuit
