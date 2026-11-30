@@ -368,7 +368,9 @@ struct TodayCard: View {
                 }
                 if let debrief = store.debrief(for: session) {
                     let changes = log.map { store.feedbackChanges(of: $0) } ?? []
-                    CoachDebriefView(debrief: debrief, keep: changes.isEmpty ? nil : {
+                    // Pas de « Garder le plan prévu » d'un geste quand une douleur a été signalée : la
+                    // protection se retire séance par séance, dans le détail (relecture coach).
+                    CoachDebriefView(debrief: debrief, keep: changes.isEmpty || log?.pain != nil ? nil : {
                         Task { for change in changes { await store.undoFeedbackChange(change.session.id) } }
                     })
                     .id(Self.debriefAnchor)

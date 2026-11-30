@@ -731,7 +731,11 @@ final class PlanStore {
             minutes: activity?.minutes,
             distanceKm: activity?.distanceKm,
             avgHR: activity?.avgHR.map { Int($0.rounded()) },
-            setsDone: log?.sets.map(\.count))
+            setsDone: log?.sets.map(\.count),
+            doneFraction: log?.doneFraction,
+            pain: log?.pain,
+            fatigued: log?.fatigued == true,
+            replacedBy: healthLinks.bySession[session.id].flatMap { $0.kind == .main ? $0.activity.info.label : nil })
         let changes = log.map { feedbackChanges(of: $0).map(\.session) } ?? []
         let next = plan?.sessions
             .filter { s in !isDone(s.id) && s.id != session.id && (s.startDate ?? .distantPast) > now }
