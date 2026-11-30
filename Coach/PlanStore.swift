@@ -656,6 +656,11 @@ final class PlanStore {
             Task { await unlink(link.activity) }
             return
         }
+        // Ressenti noté sur une séance enregistrée par la montre (#154) : l'entraînement est détaché aussi,
+        // sinon il rendrait aussitôt la séance « faite ».
+        if let absorbed = healthLinks.absorbedBySession[sessionId] {
+            Task { await unlink(absorbed) }
+        }
         let removed = logs.filter { $0.sessionId == sessionId && $0.archivedAt == nil }.map(\.id)
         logs = DoneState.removingActive(sessionId, from: logs)
         persistLogs()
@@ -719,7 +724,8 @@ final class PlanStore {
         }
         let existing = log(for: session.id)
         await saveFeedback(for: session, rpe: effort, note: existing?.note ?? "", pain: existing?.pain,
-                           doneFraction: existing?.doneFraction, fatigued: existing?.fatigued == true)
+                           doneFraction: existing?.doneFraction, fatigued: existing?.fatigued == true,
+                           completedAt: healthLinks.bySession[session.id]?.activity.end)
     }
 
     /// Le mot du coach après le ressenti (#44, #154) ; nil tant que le ressenti n'est pas noté.
@@ -731,12 +737,19 @@ final class PlanStore {
             minutes: activity?.minutes,
             distanceKm: activity?.distanceKm,
             avgHR: activity?.avgHR.map { Int($0.rounded()) },
-            setsDone: log?.sets.map(\.count),
+            setsDone: session.type == .run ? nil : log?.sets.map(\.count),
             doneFraction: log?.doneFraction,
             pain: log?.pain,
             fatigued: log?.fatigued == true,
             replacedBy: healthLinks.bySession[session.id].flatMap { $0.kind == .main ? $0.activity.info.label : nil })
-        let changes = log.map { feedbackChanges(of: $0).map(\.session) } ?? []
+        var changes = log.map { feedbackChanges(of: $0).map(\.session) } ?? []
+        // Autre sport choisi comme séance du jour : ce que le coach a changé pour lui (B1).
+        if let link = healthLinks.bySession[session.id], link.kind == .main,
+           let a = activityChoices.adaptations[link.activity.id], let plan {
+            changes += a.originals.compactMap { o in
+                plan.sessions.first { $0.id == o.id && $0.coachNote != nil && $0.coachNote == a.lightNotes[o.id] }
+            }
+        }
         let next = plan?.sessions
             .filter { s in !isDone(s.id) && s.id != session.id && (s.startDate ?? .distantPast) > now }
             .min { ($0.startDate ?? .distantFuture) < ($1.startDate ?? .distantFuture) }
@@ -771,6 +784,10 @@ final class PlanStore {
         let sessions = Dictionary((plan?.sessions ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var quality = Set(healthLinks.bySession.compactMap { id, link in
             sessions[id]?.role == .quality ? link.activity.id : nil
+        })
+        // Séance de qualité enregistrée par la montre puis notée dans Coach (#154) : exclue aussi.
+        quality.formUnion(healthLinks.absorbedBySession.compactMap { id, a in
+            sessions[id]?.role == .quality ? a.id : nil
         })
         // Escaliers et fractionné faits avec Coach (enregistrés par la montre, jamais reliés) : exclus aussi.
         let qualityLogs = logs.filter { l in l.archivedAt == nil && l.kind == nil && sessions[l.sessionId]?.role == .quality }
@@ -868,7 +885,14 @@ final class PlanStore {
         // Un seul journal par séance (le dernier), comme pour « faite ».
         let active = Set(logs.filter { $0.archivedAt == nil && $0.kind == nil }.map(\.sessionId))
             .compactMap { DoneState.activeLog(for: $0, in: logs) }
-        var items: [LoadItem] = active.compactMap { l in sessions[l.sessionId].map { LoadPlanner.item(session: $0, log: l) } }
+        var items: [LoadItem] = active.compactMap { l in
+            guard let session = sessions[l.sessionId] else { return nil }
+            // Aussi enregistrée par la montre (#154) : sa vraie durée, avec le ressenti noté dans Coach.
+            if let a = healthLinks.absorbedBySession[l.sessionId], LoadPlanner.countsForLoad(a) {
+                return LoadPlanner.item(activity: a, effort: l.rpe, plannedAs: session)
+            }
+            return LoadPlanner.item(session: session, log: l)
+        }
         let links = healthLinks
         for (sessionId, link) in links.bySession where LoadPlanner.countsForLoad(link.activity) {
             items.append(LoadPlanner.item(activity: link.activity, effort: efforts[link.activity.id],
@@ -1043,13 +1067,14 @@ final class PlanStore {
     }
 
     func saveFeedback(for session: PlannedSession, rpe: Int?, note: String, pain: SessionPain? = nil,
-                      doneFraction: Double? = nil, fatigued: Bool = false) async {
+                      doneFraction: Double? = nil, fatigued: Bool = false, completedAt: Date? = nil) async {
         var log: SessionLog
         if let existing = self.log(for: session.id) {
             log = existing
         } else {
             // Séance passée marquée « faite » : on la date du jour prévu, pas d'aujourd'hui.
-            let when = min(session.startDate ?? .now, .now)
+            // Ressenti d'une séance enregistrée par la montre (#154) : l'heure réelle de l'entraînement.
+            let when = completedAt ?? min(session.startDate ?? .now, .now)
             log = SessionLog(id: UUID(), sessionId: session.id, completedAt: when, rpe: nil,
                              note: nil, sets: nil, title: session.title, kind: nil)
         }

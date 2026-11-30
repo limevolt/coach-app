@@ -47,10 +47,7 @@ struct PlanView: View {
                     }
                 }
                 // Actualiser en tirant vers le bas (#153).
-                .refreshable {
-                    now = .now
-                    await store.refreshActivities(now: now)
-                }
+                .refreshable { await store.refreshActivities(now: .now) }
                 .onChange(of: debriefToken) {
                     Task {
                         try? await Task.sleep(for: .milliseconds(300))   // le mot du coach vient d'apparaître

@@ -377,6 +377,23 @@ struct SessionDetailView: View {
         } else if let log {
             VStack(alignment: .leading, spacing: Space.s) {
                 sectionTitle("Ton retour")
+                if let activity = store.doneActivity(for: initial.id) {
+                    // Aussi enregistrée par la montre (#154) : ses chiffres restent à un appui.
+                    NavigationLink(value: activity) {
+                        HStack(spacing: Space.m) {
+                            Image(systemName: activity.info.symbol)
+                                .font(Theme.tintedIconFont).foregroundStyle(Theme.accent)
+                                .accessibilityHidden(true)
+                            Text("Faite avec \(activity.sourceName) · \(activity.minutes) min")
+                                .font(.text).foregroundStyle(Theme.text)
+                            Spacer(minLength: Space.s)
+                            RowChevron()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .block()
+                    }
+                    .buttonStyle(.plain)
+                }
                 VStack(alignment: .leading, spacing: Space.s) {
                     HStack {
                         Label("Faite le \(log.completedAt.formatted(date: .abbreviated, time: .omitted))",

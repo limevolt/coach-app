@@ -7,6 +7,7 @@ struct CoachDebriefView: View {
     let debrief: CoachDebrief
     /// Séances changées par le coach après ce ressenti : les remettre comme prévu.
     var keep: (() -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
@@ -29,7 +30,7 @@ struct CoachDebriefView: View {
         .padding(Theme.tilePadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card2, in: RoundedRectangle(cornerRadius: Radius.s, style: .continuous))
-        .animation(.snappy, value: debrief)
+        .animation(reduceMotion ? nil : .snappy, value: debrief)
     }
 
     /// Ce que VoiceOver annonce quand le mot du coach apparaît ou change.
