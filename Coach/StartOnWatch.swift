@@ -56,6 +56,10 @@ struct StartOnWatchButton: View {
             try? await Task.sleep(for: .seconds(Self.sentLifetime))
             if !Task.isCancelled { withAnimation(.snappy) { result = nil } }
         }
+        // Séance finie ou « Course terminée » (#152) : « Démarrer » revient tout de suite.
+        .onChange(of: running) { was, now in
+            if was && !now { withAnimation(.snappy) { result = nil } }
+        }
         .sensoryFeedback(.success, trigger: result) { _, new in new == .sent }
         .sensoryFeedback(.error, trigger: result) { _, new in new.map { !$0.isSent } ?? false }
     }

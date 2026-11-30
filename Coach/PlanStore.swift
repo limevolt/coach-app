@@ -591,12 +591,19 @@ final class PlanStore {
         // Circuit ou renfo : l'iPhone ouvre tout de suite l'écran de suivi, qui attend la montre (#142).
         let guided = session.guidedKind != nil
         if guided { GuidedMirror.shared.expect(session.id) }
+        // Course (#152) : l'app Exercice ne renvoie rien ; l'iPhone retient qu'elle est en cours.
+        let isRun = session.type == .run
         // Captures automatiques : pas de montre, on montre l'état « en cours ».
-        if DemoMode.isOn || !connectsToWatch { return .sent }
+        if DemoMode.isOn {
+            if isRun { RunInProgress.shared.start(session.id) }
+            return .sent
+        }
+        if !connectsToWatch { return .sent }
         pushToWatch()
         let request = StartRequest(id: session.id, isTimer: false, sentAt: .now, autoStart: true)
         let result = await PhoneConnectivity.shared.startOnWatch(request, configuration: session.workoutConfiguration)
         if guided, !result.isSent { GuidedMirror.shared.markStartFailed() }
+        if isRun, result.isSent { RunInProgress.shared.start(session.id) }
         return result
     }
 

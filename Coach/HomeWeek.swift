@@ -300,10 +300,13 @@ struct TodayCard: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Ouvre la séance")
                 // Séance en cours sur la montre : « En cours sur ta montre », qui rouvre le suivi (#146).
+                // Course lancée depuis l'iPhone (#152) : même chose, la page « Course en cours » se rouvre.
                 let running = GuidedMirror.shared.live?.sessionId == stored.id
+                let runRunning = store.runInProgress()?.id == stored.id
                 StartOnWatchButton(reopen: running && GuidedRunView.canGuide(session)
-                                       ? { GuidedMirror.shared.reopen(stored.id) } : nil,
-                                   running: running) { await store.startOnWatch(session) }
+                                       ? { GuidedMirror.shared.reopen(stored.id) }
+                                       : (runRunning ? { RunInProgress.shared.open() } : nil),
+                                   running: running || runRunning) { await store.startOnWatch(session) }
                     .id(stored.id)
 
             case .done(let stored):

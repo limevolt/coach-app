@@ -76,6 +76,8 @@ struct GuidedHeader: View {
     let silent: Bool
     /// Fond d'effort teinté : texte secondaire plus clair (contraste 4,5:1).
     var onTint = false
+    /// Libellé VoiceOver de la croix (« Fermer » quand fermer ne quitte pas la séance, #152).
+    var closeLabel = "Quitter la séance"
     let onClose: () -> Void
     /// nil : pas de fiche (« Prêt ? », repos).
     var onHelp: (() -> Void)?
@@ -86,7 +88,7 @@ struct GuidedHeader: View {
                 Image(systemName: "xmark").font(Theme.guidedControlIcon)
                     .frame(width: Theme.minTap, height: Theme.minTap)
             }
-            .accessibilityLabel("Quitter la séance")
+            .accessibilityLabel(closeLabel)
             Spacer()
             if silent {
                 Label("Montre injoignable", systemImage: "applewatch.slash")

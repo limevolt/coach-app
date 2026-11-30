@@ -49,6 +49,9 @@ struct ContentView: View {
     @State private var feedbackSession: PlannedSession?
     /// Hauteur du bandeau « séance en cours » : réservée sous chaque page (#146).
     @State private var bannerHeight: CGFloat = 0
+    /// Page « Course en cours » (#152) ; `shownRun` : vraiment affichée (le bandeau s'efface).
+    @State private var runPage: PlannedSession?
+    @State private var shownRun: String?
 
     enum AppTab: Hashable { case plan, timers, settings }
 
@@ -89,6 +92,11 @@ struct ContentView: View {
             if let pending = mirrorSession, shownMirror != pending.id { mirrorSession = nil }
             presentMirrorIfNeeded()
         }
+        // Course lancée depuis l'iPhone, bandeau ou « En cours sur ta montre » (#152) : la page s'ouvre.
+        .onChange(of: RunInProgress.shared.openToken) { _, _ in
+            guard runPage == nil, mirrorSession == nil, let run = store.runInProgress() else { return }
+            runPage = run
+        }
         // Hauteur mesurée du bandeau (0 quand il n'est pas affiché).
         .environment(\.tabAccessoryHeight, bannerHeight)
         // Captures (#146) : une séance de renfo « tourne sur la montre », en repos.
@@ -105,6 +113,10 @@ struct ContentView: View {
         }) { session in
             GuidedRunView(session: session, mode: .mirror) { feedbackAfterMirror = session }
                 .onAppear { shownMirror = session.id }
+        }
+        .fullScreenCover(item: $runPage, onDismiss: { shownRun = nil }) { run in
+            RunInProgressView(session: run)
+                .onAppear { shownRun = run.id }
         }
         .sheet(item: $feedbackSession) { FeedbackSheet(session: $0) }
         .alert("Coach",
@@ -175,6 +187,9 @@ extension ContentView {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 if let session = bannerSession(at: context.date), let sync = GuidedMirror.shared.live(at: context.date) {
                     SessionRunningBanner(session: session, sync: sync) { GuidedMirror.shared.reopen(session.id) }
+                } else if shownRun == nil, shownMirror == nil, let run = store.runInProgress(at: context.date) {
+                    // Course en cours dans l'app Exercice, page fermée (#152).
+                    SessionRunningBanner(session: run, sync: nil) { RunInProgress.shared.open() }
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
