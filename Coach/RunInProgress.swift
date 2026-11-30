@@ -73,9 +73,38 @@ final class RunInProgress {
 extension PlanStore {
     /// Course lancée depuis l'iPhone, encore dans le plan et pas encore notée faite (#152).
     func runInProgress(at now: Date = .now) -> PlannedSession? {
-        guard let id = RunInProgress.shared.sessionId(at: now), !isDone(id),
+        runInProgress(at: now, tracker: RunInProgress.shared)
+    }
+
+    func runInProgress(at now: Date, tracker: RunInProgress) -> PlannedSession? {
+        guard let id = tracker.sessionId(at: now), !isDone(id),
               let session = plan?.sessions.first(where: { $0.id == id })?.effective,
               session.type == .run else { return nil }
         return session
+    }
+}
+
+/// « Démarrer » d'une séance : en cours sur la montre (renfo, circuit #146 ou course #152), et quoi rouvrir.
+@MainActor
+struct WatchRunningState {
+    /// Renfo ou circuit qui tourne sur la montre (suivi par l'iPhone).
+    let guided: Bool
+    /// Course lancée depuis l'iPhone, en cours dans l'app Exercice.
+    let run: Bool
+    let reopen: (() -> Void)?
+
+    var running: Bool { guided || run }
+
+    init(_ session: PlannedSession, store: PlanStore) {
+        let id = session.id
+        guided = GuidedMirror.shared.live?.sessionId == id
+        run = store.runInProgress()?.id == id
+        if guided && GuidedRunView.canGuide(session) {
+            reopen = { GuidedMirror.shared.reopen(id) }
+        } else if run {
+            reopen = { RunInProgress.shared.open() }
+        } else {
+            reopen = nil
+        }
     }
 }

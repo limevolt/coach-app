@@ -49,4 +49,38 @@ final class RunInProgressTests: XCTestCase {
         RunInProgress(defaults: store).end()
         XCTAssertNil(RunInProgress(defaults: store).sessionId())
     }
+
+    // PlanStore.runInProgress : seulement une course du plan, pas encore faite.
+    private func session(_ id: String, _ type: SessionType) -> PlannedSession {
+        PlannedSession(id: id, date: "2030-01-07", time: nil, type: type, title: "Séance démo", notes: nil,
+                       run: nil, strength: nil, circuit: nil, equipment: nil, originalDate: nil, replaces: nil)
+    }
+
+    private func store(with sessions: [PlannedSession]) async throws -> PlanStore {
+        let isolated = try IsolatedStore(self)
+        isolated.store.runSync = { _ in "ok" }
+        isolated.store.runRemoveAll = {}
+        let plan = TrainingPlan(schemaVersion: 1, planId: "demo-course", version: 1, title: "Plan de démo",
+                                notes: nil, goals: nil, sessions: sessions)
+        try await isolated.store.apply(plan)
+        return isolated.store
+    }
+
+    func testStoreShowsOnlyARunOfThePlanNotYetDone() async throws {
+        let store = try await store(with: [session("course", .run), session("renfo", .strength)])
+        let tracker = RunInProgress(defaults: nil)
+
+        tracker.start("course")
+        XCTAssertEqual(store.runInProgress(at: .now, tracker: tracker)?.id, "course")
+
+        tracker.start("renfo")
+        XCTAssertNil(store.runInProgress(at: .now, tracker: tracker), "pas une course")
+
+        tracker.start("absente")
+        XCTAssertNil(store.runInProgress(at: .now, tracker: tracker), "plus dans le plan")
+
+        tracker.start("course")
+        await store.saveFeedback(for: session("course", .run), rpe: nil, note: "")
+        XCTAssertNil(store.runInProgress(at: .now, tracker: tracker), "course notée faite")
+    }
 }

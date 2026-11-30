@@ -42,7 +42,8 @@ struct SessionDetailView: View {
                     } else {
                         // Avec une montre : la séance part sur la montre et l'iPhone l'affiche en grand (#130, #142).
                         // Rouvrir seulement une séance qui tourne encore sur la montre.
-                        StartOnWatchButton(reopen: reopenRunning, running: runningOnWatch || runRunning) {
+                        let state = WatchRunningState(session, store: store)
+                        StartOnWatchButton(reopen: state.reopen, running: state.running, runActive: state.run) {
                             await store.startOnWatch(session)
                         }  // taille normale (#101)
                         // Pendant la séance sur la montre : pas de 2e séance sur l'iPhone.
@@ -94,16 +95,6 @@ struct SessionDetailView: View {
 
     /// La séance tourne en ce moment sur la montre (#146).
     private var runningOnWatch: Bool { GuidedMirror.shared.live?.sessionId == session.id }
-
-    /// Course lancée depuis l'iPhone, en cours dans l'app Exercice (#152).
-    private var runRunning: Bool { store.runInProgress()?.id == session.id }
-
-    /// « En cours sur ta montre » rouvre le suivi (#146) ou la page « Course en cours » (#152).
-    private var reopenRunning: (() -> Void)? {
-        if canGuide && runningOnWatch { return { GuidedMirror.shared.reopen(session.id) } }
-        if runRunning { return { RunInProgress.shared.open() } }
-        return nil
-    }
 
     /// Séance qu'on peut suivre sur l'iPhone : un circuit ou un renfo avec des exercices (#142).
     private var canGuide: Bool { GuidedRunView.canGuide(session) }

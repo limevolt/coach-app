@@ -6,6 +6,7 @@ import SwiftUI
 
 struct RunInProgressView: View {
     let session: PlannedSession
+    @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -33,6 +34,13 @@ struct RunInProgressView: View {
             }
         }
         .background(Theme.bg.ignoresSafeArea())
+        // Course notée faite (Santé, « Je l'ai faite ») ou trop ancienne : la page se ferme.
+        .task {
+            while !Task.isCancelled {
+                if store.runInProgress()?.id != session.id { dismiss(); return }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
     }
 
     private var hero: some View {

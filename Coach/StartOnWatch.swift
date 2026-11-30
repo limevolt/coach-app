@@ -12,6 +12,9 @@ struct StartOnWatchButton: View {
     var reopen: (() -> Void)?
     /// La séance tourne déjà sur la montre (écran rouvert plus tard) : « En cours sur ta montre ».
     var running = false
+    /// Course en cours (#152) : quand elle se termine, « Démarrer » revient tout de suite.
+    /// (Pas le renfo : la montre peut se taire une minute sans que la séance soit finie.)
+    var runActive = false
     let start: () async -> WatchStartResult
 
     @State private var sending = false
@@ -56,8 +59,8 @@ struct StartOnWatchButton: View {
             try? await Task.sleep(for: .seconds(Self.sentLifetime))
             if !Task.isCancelled { withAnimation(.snappy) { result = nil } }
         }
-        // Séance finie ou « Course terminée » (#152) : « Démarrer » revient tout de suite.
-        .onChange(of: running) { was, now in
+        // Course faite ou « Course terminée » (#152) : « Démarrer » revient tout de suite.
+        .onChange(of: runActive) { was, now in
             if was && !now { withAnimation(.snappy) { result = nil } }
         }
         .sensoryFeedback(.success, trigger: result) { _, new in new == .sent }

@@ -603,7 +603,10 @@ final class PlanStore {
         let request = StartRequest(id: session.id, isTimer: false, sentAt: .now, autoStart: true)
         let result = await PhoneConnectivity.shared.startOnWatch(request, configuration: session.workoutConfiguration)
         if guided, !result.isSent { GuidedMirror.shared.markStartFailed() }
-        if isRun, result.isSent { RunInProgress.shared.start(session.id) }
+        if result.isSent {
+            // Une autre séance part : la course d'avant (annulée dans l'app Exercice) n'est plus en cours.
+            if isRun { RunInProgress.shared.start(session.id) } else { RunInProgress.shared.end() }
+        }
         return result
     }
 
@@ -612,7 +615,9 @@ final class PlanStore {
         if !connectsToWatch { return .sent }
         pushToWatch()
         let request = StartRequest(id: template.id.uuidString, isTimer: true, sentAt: .now, autoStart: true)
-        return await PhoneConnectivity.shared.startOnWatch(request, configuration: template.workoutConfiguration)
+        let result = await PhoneConnectivity.shared.startOnWatch(request, configuration: template.workoutConfiguration)
+        if result.isSent { RunInProgress.shared.end() }   // #152 : un minuteur remplace la course d'avant
+        return result
     }
 
     // MARK: Minuteurs libres
@@ -1004,6 +1009,8 @@ final class PlanStore {
 
     func saveFeedback(for session: PlannedSession, rpe: Int?, note: String, pain: SessionPain? = nil,
                       doneFraction: Double? = nil, fatigued: Bool = false) async {
+        // « Je l'ai faite » (#152) : la course n'est plus en cours, même remise « non faite » ensuite.
+        if RunInProgress.shared.sessionId() == session.id { RunInProgress.shared.end() }
         var log: SessionLog
         if let existing = self.log(for: session.id) {
             log = existing
