@@ -13,6 +13,7 @@
 - **Le propriétaire de l'app** teste l'app pendant ses séances, donne ses retours et valide les maquettes. Il ne relit pas le code.
 - **Claude en conversation écrite** a accès au dépôt. Il crée les issues, code, ouvre les pull requests et les fusionne lui-même (choix du propriétaire, 25/11/2026).
 - **Claude en vocal** n'a pas toujours accès à GitHub. Il recueille les retours, les classe et prépare un texte à coller dans une conversation écrite.
+- **CodeRabbit** (ajouté le 30/11/2026) : robot de relecture installé sur le dépôt, réglé par `.coderabbit.yaml`. Il commente automatiquement chaque pull request. Claude lit ses remarques et les traite (voir « Cycle de développement », étape 7).
 - Il n'y a pas d'autre outil : tout passe par les conversations Claude du projet.
 
 ## Règle n° 1 : les GitHub Issues sont la seule source [générique]
@@ -74,12 +75,19 @@ Deux endroits, chacun mis à jour sans effort manuel.
    - `design-reviewer` (mode « conformité ») : vérifie seulement que les captures correspondent à la maquette validée et que le rendu réel tient (texte coupé, grand texte, petits écrans, contraste). Pas de nouvelle critique du design.
    - `coach-reviewer` [Coach], dès qu'un lot touche le moteur de coaching (`Coach/Engine/`) : relit les décisions d'entraînement comme un entraîneur (sécurité, règles décidées, sportifs fictifs) et propose des règles pour améliorer le coach.
 6. **Pull request** : ce qui change, les issues fermées, le résultat des relectures et ce que le propriétaire doit tester.
-7. **Fusion sur `main` par Claude**, sans attendre le propriétaire (choix du 25/11/2026 : il ne relit pas le code), dès que la compilation est verte et que les remarques bloquantes des relectures sont corrigées. Seule exception : un écran dont la maquette n'a pas été validée, ou un doute sur la vie privée → on attend le propriétaire. Les issues passent en `à retester` (retirer `en cours`).
-8. **Prévenir le propriétaire** quand la version est sur TestFlight (workflow « TestFlight », #89) : la version est prête, quoi tester, et sur quelle issue répondre.
+7. **Relecture CodeRabbit, puis itérations** (depuis le 30/11/2026) :
+   1. **Attendre son avis** : CodeRabbit commente tout seul quelques minutes après l'ouverture de la PR (auteur `coderabbitai[bot]`). Claude vérifie toutes les 2–3 minutes (`gh api repos/limevolt/coach-app/pulls/<n>/reviews`, `.../pulls/<n>/comments` et `.../issues/<n>/comments`), 15 minutes au plus. L'avis est arrivé quand son commentaire de résumé contient le numéro du dernier commit poussé ; « No actionable comments » = rien à corriger (dans ce cas, il ne poste pas de review formelle). Sans avis au bout de 15 minutes, il écrit `@coderabbitai review` dans la PR et attend encore une fois ; toujours rien → il le note dans la PR et continue sans.
+   2. **Trier chaque remarque** : à corriger (bug, cas limite, test manquant, entorse à `CLAUDE.md`) ou à écarter (goût personnel, contraire à `CLAUDE.md`/`DESIGN.md` ou à une décision notée dans une issue, faux positif). Les remarques « nitpick » ne se corrigent que si c'est trivial.
+   3. **Corriger en un seul push** sur la même branche, toutes les remarques retenues d'un coup (règle « Économiser les compilations » : `[skip ci]` si seuls la doc ou les réglages changent).
+   4. **Répondre à chaque remarque** dans son fil : « Corrigé dans <commit> » ou une phrase expliquant pourquoi on ne la suit pas, puis marquer le fil résolu (`POST .../pulls/<n>/ccr/comments/<id>/resolve`). Toujours sans donnée personnelle : les échanges avec CodeRabbit sont publics.
+   5. **Recommencer** : CodeRabbit relit tout seul les nouveaux commits. On reprend en 7.1, **deux tours de corrections au plus** ; au-delà, les remarques restantes non bloquantes partent dans une issue.
+   6. Une remarque de CodeRabbit sur la vie privée (donnée réelle, nom, e-mail…) est toujours bloquante.
+8. **Fusion sur `main` par Claude**, sans attendre le propriétaire (choix du 25/11/2026 : il ne relit pas le code), dès que la compilation est verte, que les remarques bloquantes des relectures (agents et CodeRabbit) sont corrigées et que chaque remarque CodeRabbit a une réponse. Seule exception : un écran dont la maquette n'a pas été validée, ou un doute sur la vie privée → on attend le propriétaire. Les issues passent en `à retester` (retirer `en cours`).
+9. **Prévenir le propriétaire** quand la version est sur TestFlight (workflow « TestFlight », #89) : la version est prête, quoi tester, et sur quelle issue répondre.
 
 ## Économiser les compilations [générique]
 
-- Regrouper les correctifs : une compilation par lot, pas une par correction.
+- Regrouper les correctifs : une compilation par lot, pas une par correction. Les corrections demandées par CodeRabbit partent en un seul push par tour.
 - `[skip ci]` pour les changements qui ne touchent que la doc ou les règles.
 - `[captures]` seulement quand l'interface change, une fois le code prêt.
 - Ne pas pousser pendant que des captures tournent.
