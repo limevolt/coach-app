@@ -6,6 +6,7 @@ import Combine
 
 struct PlanView: View {
     @Environment(PlanStore.self) private var store
+    @Environment(\.tabVisible) private var tabVisible
     /// « Séance libre » (jour de repos) : ouvre l'onglet Libre.
     var openTimers: () -> Void = {}
     @State private var showImporter = false
@@ -68,12 +69,15 @@ struct PlanView: View {
             .background(Theme.bg.ignoresSafeArea())
             .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0).tabBarSpace() }
             .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).tabBarSpace() }
-            // Au retour dans l'app, puis encore un peu plus tard : l'entraînement de la montre arrive dans
-            // Santé avec du retard, la séance doit passer « faite » sans rien faire (#153).
-            .task(id: now) {
+            // Au retour dans l'app ou sur l'onglet (#69 : l'onglet reste en mémoire, caché), puis encore
+            // 15 s, 45 s et 2 min après : l'entraînement de la montre arrive dans Santé avec du retard,
+            // la séance doit passer « faite » sans rien faire (#153). Échéances comptées depuis le départ.
+            .task(id: [now.timeIntervalSince1970, tabVisible ? 1 : 0]) {
+                guard tabVisible else { return }
+                let start = ContinuousClock.now
                 await store.refreshActivities(now: now)
                 for delay in [15, 45, 120] {
-                    try? await Task.sleep(for: .seconds(delay))
+                    try? await Task.sleep(until: start + .seconds(delay), clock: .continuous)
                     if Task.isCancelled { return }
                     await store.refreshActivities(now: .now)
                 }
