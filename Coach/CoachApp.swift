@@ -49,6 +49,9 @@ struct ContentView: View {
     @State private var feedbackSession: PlannedSession?
     /// Hauteur du bandeau « séance en cours » : réservée sous chaque page (#146).
     @State private var bannerHeight: CGFloat = 0
+    /// Page « Course en cours » (#152) ; `shownRun` : vraiment affichée (le bandeau s'efface).
+    @State private var runPage: PlannedSession?
+    @State private var shownRun: String?
 
     enum AppTab: Hashable { case plan, timers, settings }
 
@@ -89,6 +92,8 @@ struct ContentView: View {
             if let pending = mirrorSession, shownMirror != pending.id { mirrorSession = nil }
             presentMirrorIfNeeded()
         }
+        // Course lancée depuis l'iPhone, bandeau ou « En cours sur ta montre » (#152) : la page s'ouvre.
+        .onChange(of: RunInProgress.shared.openToken) { _, _ in presentRun() }
         // Hauteur mesurée du bandeau (0 quand il n'est pas affiché).
         .environment(\.tabAccessoryHeight, bannerHeight)
         // Captures (#146) : une séance de renfo « tourne sur la montre », en repos.
@@ -105,6 +110,13 @@ struct ContentView: View {
         }) { session in
             GuidedRunView(session: session, mode: .mirror) { feedbackAfterMirror = session }
                 .onAppear { shownMirror = session.id }
+        }
+        .fullScreenCover(item: $runPage, onDismiss: {
+            shownRun = nil
+            presentMirrorIfNeeded()   // un renfo arrivé de la montre pendant la page (#152)
+        }) { run in
+            RunInProgressView(session: run)
+                .onAppear { shownRun = run.id }
         }
         .sheet(item: $feedbackSession) { FeedbackSheet(session: $0) }
         .alert("Coach",
@@ -134,6 +146,18 @@ extension ContentView {
         }
     }
 
+    /// Page « Course en cours » (#152). Demandée mais jamais affichée (autre présentation à l'écran) :
+    /// on l'oublie et on la redemande, sinon le bandeau ne rouvrirait plus rien.
+    private func presentRun() {
+        if let pending = runPage, shownRun != pending.id {
+            runPage = nil
+            Task { @MainActor in presentRun() }
+            return
+        }
+        guard runPage == nil, mirrorSession == nil, let run = store.runInProgress() else { return }
+        runPage = run
+    }
+
     /// Séance de circuit ou de renfo (#142) en cours sur la montre : l'écran de suivi s'ouvre (une fois par séance si on le ferme).
     private func presentMirrorIfNeeded() {
         guard let showId = GuidedMirror.shared.sessionToShow else {
@@ -148,6 +172,11 @@ extension ContentView {
         guard mirrorSession == nil, closedMirror != showId,
               let session = store.plan?.sessions.first(where: { $0.id == showId })?.effective,
               GuidedRunView.canGuide(session) else { return }
+        // Page « Course en cours » ouverte (#152) : le renfo passe d'abord ; il s'ouvre une fois la page fermée.
+        if runPage != nil {
+            runPage = nil
+            return
+        }
         mirrorSession = session
     }
 
@@ -175,6 +204,9 @@ extension ContentView {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 if let session = bannerSession(at: context.date), let sync = GuidedMirror.shared.live(at: context.date) {
                     SessionRunningBanner(session: session, sync: sync) { GuidedMirror.shared.reopen(session.id) }
+                } else if shownRun == nil, shownMirror == nil, let run = store.runInProgress(at: context.date) {
+                    // Course en cours dans l'app Exercice, page fermée (#152).
+                    SessionRunningBanner(session: run, sync: nil) { RunInProgress.shared.open() }
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
