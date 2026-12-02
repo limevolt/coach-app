@@ -126,6 +126,29 @@ final class CoachCaptures: XCTestCase {
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         shot("10b-accueil-fait")
 
+        // 4a bis. Course du jour enregistrée par la montre : chiffres, ressenti d'un appui, mot du coach (#154).
+        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("10c-accueil-ressenti", settle: 1)
+        let soutenu = app.buttons["Soutenu, 6 sur 10"].firstMatch
+        if soutenu.waitForExistence(timeout: 5) {
+            soutenu.tap()
+            shot("10d-accueil-mot-du-coach", settle: 2)
+            audit("Accueil, mot du coach", app)
+        } else {
+            note("Ressenti introuvable sur l'accueil (#154)")
+        }
+        // Même carte en très grand texte : les 5 boutons passent en colonne.
+        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141"],
+                         arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        app.swipeUp()
+        shot("10e-accueil-ressenti-grand-texte", settle: 1)
+        if app.buttons["Soutenu, 6 sur 10"].firstMatch.waitForExistence(timeout: 5) {
+            app.buttons["Soutenu, 6 sur 10"].firstMatch.tap()
+            shot("10f-accueil-mot-du-coach-grand-texte", settle: 2)
+        }
+
         // 4b. Séances Santé d'une autre app (#54) : squash aujourd'hui (course prévue), randonnée hier.
         // La randonnée reste dans la semaine affichée, même un lundi.
         let hikeOffset = Calendar.current.component(.weekday, from: .now) == 2 ? 0 : -1

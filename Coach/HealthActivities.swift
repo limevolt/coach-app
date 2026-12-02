@@ -234,6 +234,8 @@ struct HealthLinks: Equatable {
 
     /// Séance du plan → activité Santé qui la rend faite.
     var bySession: [String: Link] = [:]
+    /// Séance faite dans Coach et aussi enregistrée par la montre : l'activité, pour en montrer les chiffres (#154).
+    var absorbedBySession: [String: HealthActivity] = [:]
     /// Activités en plus (affichées en gris), par ordre chronologique.
     var extras: [HealthActivity] = []
     /// Activités qui doublent une séance déjà faite dans Coach (jamais comptées deux fois).
@@ -283,6 +285,7 @@ enum HealthLinking {
             if doneByLog.contains(s.id) {
                 // Séance faite dans Coach et aussi enregistrée ailleurs : la même séance, comptée une fois.
                 links.absorbed.insert(best.id)
+                links.absorbedBySession[s.id] = best
             } else {
                 links.bySession[s.id] = .init(activity: best, kind: .auto)
             }

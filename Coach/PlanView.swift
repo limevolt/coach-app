@@ -31,6 +31,8 @@ struct PlanView: View {
     /// Réglages du plan créé par le coach (#46) : nil pour un plan importé.
     @State private var changePlanner: PlanChangePlanner?
     @State private var changeSheet: PlanChangeSheetKind?
+    /// Ressenti noté sur la carte du jour : défiler jusqu'au mot du coach (#154).
+    @State private var debriefToken = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -42,6 +44,16 @@ struct PlanView: View {
                             content(plan)
                         } else {
                             emptyState
+                        }
+                    }
+                }
+                // Actualiser en tirant vers le bas (#153).
+                .refreshable { await store.refreshActivities(now: .now) }
+                .onChange(of: debriefToken) {
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(300))   // le mot du coach vient d'apparaître
+                        withAnimation(reduceMotion ? nil : .default) {
+                            proxy.scrollTo(TodayCard.debriefAnchor, anchor: .center)
                         }
                     }
                 }
@@ -57,9 +69,18 @@ struct PlanView: View {
             .background(Theme.bg.ignoresSafeArea())
             .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0).tabBarSpace() }
             .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).tabBarSpace() }
-            // Aussi au retour sur l'onglet (#69 : l'onglet reste en mémoire, caché).
+            // Au retour dans l'app ou sur l'onglet (#69 : l'onglet reste en mémoire, caché), puis encore
+            // 15 s, 45 s et 2 min après : l'entraînement de la montre arrive dans Santé avec du retard,
+            // la séance doit passer « faite » sans rien faire (#153).
             .task(id: [now.timeIntervalSince1970, tabVisible ? 1 : 0]) {
-                if tabVisible { await store.refreshActivities(now: now) }
+                guard tabVisible else { return }
+                let start = ContinuousClock.now
+                await store.refreshActivities(now: now)
+                for deadline in Self.healthRereads(from: start) {
+                    try? await Task.sleep(until: deadline, clock: .continuous)
+                    if Task.isCancelled { return }
+                    await store.refreshActivities(now: .now)
+                }
             }
             .task(id: store.plan?.key) { changePlanner = await store.planChangePlanner() }
             .planChangeSheet($changeSheet, planner: changePlanner, store: store)
@@ -136,7 +157,8 @@ struct PlanView: View {
             if let selectedDay, let day = week.days.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }) {
                 if let done = day.doneCard {
                     // Jour fait : la même carte que ce jour-là (#125).
-                    TodayCard(today: .done(done), openTimers: openTimers, date: day.date)
+                    TodayCard(today: .done(done), openTimers: openTimers, date: day.date,
+                              onRated: { debriefToken += 1 })
                         .id(day.date)
                         .transition(.opacity)
                 } else {
@@ -145,7 +167,8 @@ struct PlanView: View {
                 }
             } else {
                 TodayCard(today: week.today, planEnded: week.planEnded,
-                          openTimers: openTimers, newPlan: { showWizard = true })
+                          openTimers: openTimers, newPlan: { showWizard = true },
+                          onRated: { debriefToken += 1 })
                     .transition(.opacity)
             }
 
@@ -267,6 +290,12 @@ struct PlanView: View {
     }
 
     private static let topAnchor = "haut-de-page"
+
+    /// Relectures de Santé après le retour dans l'app (#153) : 15 s, 45 s et 2 min après le départ,
+    /// sans que la durée des lectures précédentes ne s'ajoute.
+    static func healthRereads(from start: ContinuousClock.Instant) -> [ContinuousClock.Instant] {
+        [15, 45, 120].map { start + .seconds($0) }
+    }
 
     /// « Semaine 3 sur 20 · 17–23 nov. », « Cette semaine » et le bouton ••• .
     private func header(_ week: WeekOverview) -> some View {
