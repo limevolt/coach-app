@@ -15,6 +15,9 @@ struct ActivityDetailView: View {
         store.healthLinks.session(for: activity.id).flatMap { id in store.plan?.sessions.first { $0.id == id } }
     }
 
+    /// Séance aussi notée dans Coach : l'activité lui reste rattachée (#154).
+    private var absorbedSession: PlannedSession? { store.absorbedSession(for: activity.id) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.blockSpacing) {
@@ -107,7 +110,7 @@ struct ActivityDetailView: View {
         }
     }
 
-    private var tint: Color { linkedSession.map { Theme.color(for: $0.type) } ?? Theme.muted }
+    private var tint: Color { (linkedSession ?? absorbedSession).map { Theme.color(for: $0.type) } ?? Theme.muted }
 
     private var dayLabel: String {
         let cal = Calendar.current
@@ -131,16 +134,22 @@ struct ActivityDetailView: View {
                         .font(.detail).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("Compte comme « \(session.title) » : même jour, même type de séance.")
-                        .font(.text).foregroundStyle(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
+                    countsAs(session)
                 }
+            } else if let session = absorbedSession {
+                countsAs(session)
             } else {
                 Text("Activité en plus : elle ne change pas ton plan.")
                     .font(.text).foregroundStyle(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private func countsAs(_ session: PlannedSession) -> some View {
+        Text("Compte comme « \(session.title) » : même jour, même type de séance.")
+            .font(.text).foregroundStyle(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Bas d'écran
@@ -158,7 +167,7 @@ struct ActivityDetailView: View {
                 }
                 .buttonStyle(.coachQuiet())
             }
-        } else if link == nil, let session = store.replaceable(for: activity) {
+        } else if link == nil, absorbedSession == nil, let session = store.replaceable(for: activity) {
             bar {
                 Label {
                     Text("\(Calendar.current.isDateInToday(activity.start) ? "Prévu aujourd'hui" : "Prévu ce jour-là") : \(session.title)")

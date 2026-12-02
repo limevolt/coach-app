@@ -740,6 +740,11 @@ final class PlanStore {
             await setEffort(effort, for: link.activity).value
             return
         }
+        // Activité Santé de cette séance : même ressenti sur sa page (la charge et le coach lisent le retour).
+        if let activity = doneActivity(for: session.id) {
+            activityChoices.efforts[activity.id] = effort
+            persistActivityFile()
+        }
         let existing = log(for: session.id)
         await saveFeedback(for: session, rpe: effort, note: existing?.note ?? "", pain: existing?.pain,
                            doneFraction: existing?.doneFraction, fatigued: existing?.fatigued == true,
@@ -749,17 +754,19 @@ final class PlanStore {
     /// Ressenti noté sur la page d'une activité Santé. Si elle rend faite une séance du plan (reliée d'elle-même,
     /// ou aussi notée dans Coach), même chemin que l'accueil : un retour de séance, le coach adapte la suite (B2).
     func rateActivity(_ effort: Int, for activity: HealthActivity) async {
-        let links = healthLinks
-        let sessionId = links.bySession.first { $0.value.activity.id == activity.id && $0.value.kind == .auto }?.key
-            ?? links.absorbedBySession.first { $0.value.id == activity.id }?.key
+        let sessionId = healthLinks.bySession.first { $0.value.activity.id == activity.id && $0.value.kind == .auto }?.key
+            ?? absorbedSession(for: activity.id)?.id
         guard let sessionId, let session = plan?.sessions.first(where: { $0.id == sessionId }) else {
             await setEffort(effort, for: activity).value
             return
         }
-        // Gardé aussi sur l'activité, pour l'afficher sur sa page (la charge et le coach lisent le retour).
-        activityChoices.efforts[activity.id] = effort
-        persistActivityFile()
         await rateDone(session, effort: effort)
+    }
+
+    /// Séance faite dans Coach que cette activité double (aussi enregistrée par la montre, #154).
+    func absorbedSession(for activityId: String) -> PlannedSession? {
+        guard let id = healthLinks.absorbedBySession.first(where: { $0.value.id == activityId })?.key else { return nil }
+        return plan?.sessions.first { $0.id == id }
     }
 
     /// Le mot du coach après le ressenti (#44, #154) ; nil tant que le ressenti n'est pas noté.

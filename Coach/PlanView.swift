@@ -71,13 +71,13 @@ struct PlanView: View {
             .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).tabBarSpace() }
             // Au retour dans l'app ou sur l'onglet (#69 : l'onglet reste en mémoire, caché), puis encore
             // 15 s, 45 s et 2 min après : l'entraînement de la montre arrive dans Santé avec du retard,
-            // la séance doit passer « faite » sans rien faire (#153). Échéances comptées depuis le départ.
+            // la séance doit passer « faite » sans rien faire (#153).
             .task(id: [now.timeIntervalSince1970, tabVisible ? 1 : 0]) {
                 guard tabVisible else { return }
                 let start = ContinuousClock.now
                 await store.refreshActivities(now: now)
-                for delay in [15, 45, 120] {
-                    try? await Task.sleep(until: start + .seconds(delay), clock: .continuous)
+                for deadline in Self.healthRereads(from: start) {
+                    try? await Task.sleep(until: deadline, clock: .continuous)
                     if Task.isCancelled { return }
                     await store.refreshActivities(now: .now)
                 }
@@ -290,6 +290,12 @@ struct PlanView: View {
     }
 
     private static let topAnchor = "haut-de-page"
+
+    /// Relectures de Santé après le retour dans l'app (#153) : 15 s, 45 s et 2 min après le départ,
+    /// sans que la durée des lectures précédentes ne s'ajoute.
+    static func healthRereads(from start: ContinuousClock.Instant) -> [ContinuousClock.Instant] {
+        [15, 45, 120].map { start + .seconds($0) }
+    }
 
     /// « Semaine 3 sur 20 · 17–23 nov. », « Cette semaine » et le bouton ••• .
     private func header(_ week: WeekOverview) -> some View {

@@ -74,3 +74,38 @@ final class RateActivityTests: XCTestCase {
         XCTAssertTrue(store.logs.isEmpty, "pas de retour de séance pour un sport en plus")
     }
 }
+
+@MainActor
+final class RateActivitySyncTests: XCTestCase {
+    // Relecture CodeRabbit (#156) : le ressenti changé sur l'accueil suit aussi sur la page de l'activité.
+    func testHomeRatingUpdatesTheActivityPage() async throws {
+        let store = try IsolatedStore(self).store
+        store.runSync = { _ in "ok" }
+        addTeardownBlock { @MainActor in store.cancelScheduledRunSync() }
+        let start = Calendar.current.date(from: DateComponents(year: 2030, month: 3, day: 5, hour: 10)) ?? .distantFuture
+        store.plan = TrainingPlan(schemaVersion: 1, planId: "demo-sync", version: 1, title: "Plan de démo",
+                                  notes: nil, goals: nil,
+                                  sessions: [PlannedSession(id: "easy", date: "2030-03-05", time: nil, type: .run,
+                                                            title: "Footing démo", notes: nil, run: nil, strength: nil,
+                                                            circuit: nil, equipment: nil, originalDate: nil, replaces: nil)])
+        let activity = HealthActivity(id: "a-demo", start: start, end: start.addingTimeInterval(2400),
+                                      kind: "running", durationSec: 2400, distanceKm: 6, avgHR: nil,
+                                      sourceName: "Exercice", sourceBundleId: "demo.exercice")
+        store.setHealthActivitiesForTesting([activity])
+
+        await store.rateActivity(4, for: activity)
+        XCTAssertEqual(store.absorbedSession(for: activity.id)?.id, "easy", "toujours rattachée après la notation")
+        let session = try XCTUnwrap(store.plan?.sessions.first)
+        await store.rateDone(session, effort: 8)
+
+        XCTAssertEqual(store.log(for: "easy")?.rpe, 8)
+        XCTAssertEqual(store.activityChoices.efforts[activity.id], 8)
+    }
+
+    // Relecture CodeRabbit (#156) : échéances comptées depuis le départ, pas les unes après les autres.
+    func testHealthRereadsAreCountedFromTheStart() {
+        let start = ContinuousClock.now
+        XCTAssertEqual(PlanView.healthRereads(from: start).map { start.duration(to: $0) },
+                       [.seconds(15), .seconds(45), .seconds(120)])
+    }
+}
