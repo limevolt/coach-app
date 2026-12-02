@@ -35,7 +35,7 @@ struct ActivityDetailView: View {
                     Eyebrow(text: "Ton ressenti").accessibilityAddTraits(.isHeader)
                     EffortPicker(value: Binding(
                         get: { store.activityChoices.efforts[activity.id] },
-                        set: { if let v = $0 { store.setEffort(v, for: activity) } }))
+                        set: { if let v = $0 { Task { await store.rateActivity(v, for: activity) } } }))
                 }
                 coachSection
             }
@@ -263,7 +263,7 @@ struct EffortSheet: View {
             Text("\(activity.info.label) · \(activity.minutes) min").font(.detail).foregroundStyle(Theme.muted)
             EffortPicker(value: Binding(
                 get: { store.activityChoices.efforts[activity.id] },
-                set: { if let v = $0 { store.setEffort(v, for: activity); dismiss() } }))
+                set: { if let v = $0 { Task { await store.rateActivity(v, for: activity) }; dismiss() } }))
         }
         .padding(Theme.screenMargin)
         .frame(maxWidth: .infinity, alignment: .leading)
