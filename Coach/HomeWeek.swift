@@ -299,7 +299,12 @@ struct TodayCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Ouvre la séance")
-                StartOnWatchButton { await store.startOnWatch(session) }
+                // Séance en cours sur la montre : « En cours sur ta montre », qui rouvre le suivi (#146).
+                // Course lancée depuis l'iPhone (#152) : même chose, la page « Course en cours » se rouvre.
+                let state = WatchRunningState(session, store: store)
+                StartOnWatchButton(reopen: state.reopen, running: state.running, runActive: state.run) {
+                    await store.startOnWatch(session)
+                }
                     .id(stored.id)
 
             case .done(let stored):

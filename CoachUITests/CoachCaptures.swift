@@ -37,17 +37,41 @@ final class CoachCaptures: XCTestCase {
             app.swipeUp()
             shot("06-seance-renfo-bas")
             app.swipeDown()
-            // « Démarrer » → « En cours sur ta montre » (#5)
+            // « Démarrer » avec une montre (#142) : la séance part sur la montre et l'iPhone ouvre le suivi.
+            // En mode démo, la montre ne répond jamais : après 10 s, « Continuer sur l'iPhone seul ».
             if tap("Démarrer", in: app) {
-                shot("06b-seance-en-cours-montre")
+                shot("06b-attente-montre", settle: 1.5)
+                let alone = app.buttons["Continuer sur l'iPhone seul"].firstMatch
+                if alone.waitForExistence(timeout: 15) {
+                    shot("06b2-montre-sans-reponse", settle: 0.5)
+                    audit("Attente de la montre", app)
+                    alone.tap()
+                    // Renfo guidé sur l'iPhone : « Prêt ? », série, puis repos avec correction des reps.
+                    shot("06f-renfo-pret", settle: 1)
+                    shot("06g-renfo-serie", settle: 5)
+                    audit("Renfo guidé — série", app)
+                    if tap("Série faite", in: app) {
+                        shot("06h-renfo-repos", settle: 1)
+                        audit("Renfo guidé — repos", app)
+                    }
+                    let close = app.buttons["Quitter la séance"].firstMatch
+                    if close.waitForExistence(timeout: 3) {
+                        close.tap()
+                        _ = tap("Abandonner", in: app)
+                    }
+                } else {
+                    note("Renfo : « Continuer sur l'iPhone seul » introuvable")
+                }
             }
+            // Retour sur le détail : « En cours sur ta montre » (#5) et « Sans la montre ».
+            shot("06b-seance-en-cours-montre", settle: 1)
             back(app)
         }
         // Circuit : détail en vignettes (#129) et séance guidée sur l'iPhone (#130)
         if openSession("Circuit découverte", in: app) {
             shot("06c-seance-circuit")
             audit("Séance circuit", app)
-            if tap("Suivre sur l'iPhone", in: app) {
+            if tap("Sans la montre", in: app) {
                 shot("06d-guidee-pret", settle: 1.5)
                 shot("06e-guidee-effort", settle: 12)
                 let close = app.buttons["Quitter la séance"].firstMatch
@@ -56,7 +80,7 @@ final class CoachCaptures: XCTestCase {
                     _ = tap("Abandonner", in: app)
                 }
             } else {
-                note("« Suivre sur l'iPhone » introuvable")
+                note("« Sans la montre » introuvable")
             }
             back(app)
         }
@@ -90,6 +114,11 @@ final class CoachCaptures: XCTestCase {
             item.tap()
             shot("0\(7 + index)-onglet-\(tab.lowercased().folding(options: .diacriticInsensitive, locale: nil))")
             audit("Onglet \(tab)", app)
+            // Bas des Réglages : version et numéro de build (#143).
+            if tab == "Réglages" {
+                app.swipeUp()
+                shot("08b-reglages-version")
+            }
         }
 
         // 4a. Accueil : séance du jour faite (#40, carte « Fait aujourd'hui »)
@@ -214,6 +243,112 @@ final class CoachCaptures: XCTestCase {
             app.swipeUp()
             shot("65-adapter-grand-texte-suite")
             audit("Adapter — grand texte", app)
+        }
+
+        // Renfo guidé en très grand texte (#142) : seul le visuel rétrécit, les boutons restent visibles.
+        app = launchDemo(plan: DemoPlan.json(),
+                         arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if openSession("Renfo A", in: app), tap("Sans la montre", in: app) {
+            shot("06i-renfo-serie-grand-texte", settle: 7)
+            audit("Renfo guidé — grand texte", app)
+        } else {
+            note("Renfo en grand texte : « Sans la montre » introuvable")
+        }
+
+        // « Sans matériel » sur un renfo (#149) : le soulevé de terre roumain aux haltères devient la version
+        // sur une jambe, avec ses propres consignes et sa propre animation (jamais celles aux haltères).
+        app = launchDemo(plan: DemoPlan.json { sessions in
+            guard let i = sessions.firstIndex(where: { $0["id"] as? String == "demo-s2" }),
+                  var strength = sessions[i]["strength"] as? [String: Any],
+                  var exercises = strength["exercises"] as? [[String: Any]] else { return }
+            exercises.insert(["name": "Soulevé de terre roumain", "sets": 3, "reps": 10, "weightKg": 12,
+                              "restSec": 90, "animation": "rdl"], at: 0)
+            strength["exercises"] = exercises
+            sessions[i]["strength"] = strength
+        })
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if openSession("Renfo A", in: app), tap("Adapter", in: app) {
+            Thread.sleep(forTimeInterval: 0.6)
+            if tap("Sans matériel", in: app) {
+                shot("66-adapter-sans-materiel")
+                if tap("Faire sans matériel", in: app) {
+                    shot("67-renfo-sans-materiel", settle: 1.5)
+                    if tap("sur une jambe", in: app) {
+                        shot("68-fiche-rdl-une-jambe", settle: 2)
+                        audit("Fiche — soulevé de terre roumain sur une jambe", app)
+                        app.swipeUp()
+                        shot("69-fiche-rdl-une-jambe-bas")
+                    }
+                }
+            }
+        } else {
+            note("Sans matériel : « Adapter » introuvable sur le renfo")
+        }
+
+        // Séance en cours sur la montre (#146) : le suivi s'ouvre ; fermé, un bandeau permet d'y revenir.
+        app = launchDemo(plan: DemoPlan.json(), watchSession: "demo-s2")
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        let closeMirror = app.buttons["Quitter la séance"].firstMatch
+        if closeMirror.waitForExistence(timeout: 10) {
+            shot("06j-suivi-ouvert-tout-seul", settle: 1)
+            closeMirror.tap()
+            let banner = app.buttons["bandeau-seance-en-cours"].firstMatch
+            if banner.waitForExistence(timeout: 5) {
+                shot("06k-bandeau-seance-en-cours", settle: 1)
+                audit("Bandeau séance en cours", app)
+                _ = tap("Libre", in: app)
+                shot("06l-bandeau-onglet-libre", settle: 1)
+                banner.tap()
+                if closeMirror.waitForExistence(timeout: 5) {
+                    shot("06m-suivi-rouvert", settle: 1)
+                    // Détail de la séance pendant qu'elle tourne : bandeau, « En cours sur ta montre »,
+                    // ni « Sans la montre », ni « Adapter », ni « Je l'ai faite ».
+                    closeMirror.tap()
+                    _ = tap("Plan", in: app)
+                    // La ligne « Renfo A » de la liste (pas le bandeau, qui porte aussi ce nom).
+                    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@",
+                                                               "Renfo A", "bandeau-seance-en-cours")).firstMatch
+                    if row.waitForExistence(timeout: 5) {
+                        for _ in 0..<4 where !row.isHittable {
+                            app.swipeUp(velocity: .slow)
+                            Thread.sleep(forTimeInterval: 0.3)
+                        }
+                        row.tap()
+                        shot("06n-detail-seance-en-cours", settle: 1)
+                    } else {
+                        note("Ligne « Renfo A » introuvable avec le bandeau")
+                    }
+                }
+            } else {
+                note("Bandeau « séance en cours » introuvable")
+            }
+        } else {
+            note("Suivi de la séance en cours sur la montre : pas ouvert")
+        }
+
+        // Course lancée depuis l'iPhone (#152) : page « Course en cours », bandeau une fois fermée, « Course terminée ».
+        app = launchDemo(plan: DemoPlan.json())
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if tap("Démarrer", in: app) {
+            let close = app.buttons["Fermer"].firstMatch
+            if close.waitForExistence(timeout: 5) {
+                shot("06o-course-en-cours", settle: 1)
+                audit("Course en cours", app)
+                close.tap()
+                let banner = app.buttons["bandeau-seance-en-cours"].firstMatch
+                if banner.waitForExistence(timeout: 5) {
+                    shot("06p-bandeau-course-en-cours", settle: 1)
+                    banner.tap()
+                    if tap("Course terminée", in: app) {
+                        shot("06q-course-terminee", settle: 1)
+                    }
+                } else {
+                    note("Bandeau « Course en cours » introuvable")
+                }
+            } else {
+                note("Page « Course en cours » pas ouverte")
+            }
         }
 
         // 5. Accueil en très grande taille de texte

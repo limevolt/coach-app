@@ -10,7 +10,8 @@ enum DemoPlan {
 
     /// Le plan d'exemple en JSON. `firstOffset` : nombre de jours entre aujourd'hui et la 1re séance
     /// (0 = la 1re séance est aujourd'hui, -2 = elle était avant-hier).
-    static func json(firstOffset: Int = 0) -> String {
+    /// `edit` : retouche des séances (données fictives) pour une capture précise.
+    static func json(firstOffset: Int = 0, edit: (inout [[String: Any]]) -> Void = { _ in }) -> String {
         guard let url = Bundle(for: BundleToken.self).url(forResource: "exemple-plan", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -38,6 +39,7 @@ enum DemoPlan {
         for i in sessions.indices {
             if let new = moved(sessions[i]["date"]) { sessions[i]["date"] = new }
         }
+        edit(&sessions)
         root["sessions"] = sessions
         if var goals = root["goals"] as? [[String: Any]] {
             for i in goals.indices {
@@ -57,7 +59,7 @@ extension XCTestCase {
     /// Lance l'app en mode démo. `plan == nil` : aucun plan (écran vide).
     @MainActor
     func launchDemo(plan: String?, done: [String] = [], activities: [String] = [], pain: String? = nil,
-                    arguments: [String] = []) -> XCUIApplication {
+                    watchSession: String? = nil, arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_BE"]
@@ -65,6 +67,7 @@ extension XCTestCase {
         if let plan { app.launchEnvironment["COACH_DEMO_PLAN"] = plan }
         if !done.isEmpty { app.launchEnvironment["COACH_DEMO_DONE"] = done.joined(separator: ",") }
         if let pain { app.launchEnvironment["COACH_DEMO_PAIN"] = pain }
+        if let watchSession { app.launchEnvironment["COACH_DEMO_WATCH"] = watchSession }
         if !activities.isEmpty { app.launchEnvironment["COACH_DEMO_ACTIVITIES"] = activities.joined(separator: ",") }
         app.launch()
         _ = app.wait(for: .runningForeground, timeout: 60)

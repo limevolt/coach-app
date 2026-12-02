@@ -588,11 +588,26 @@ final class PlanStore {
     /// Lance la séance sur la montre : Coach s'y ouvre et la séance démarre aussitôt
     /// (sauf la course, qui s'ouvre prête dans l'app Exercice).
     func startOnWatch(_ session: PlannedSession) async -> WatchStartResult {
+        // Circuit ou renfo : l'iPhone ouvre tout de suite l'écran de suivi, qui attend la montre (#142).
+        let guided = session.guidedKind != nil
+        if guided { GuidedMirror.shared.expect(session.id) }
+        // Course (#152) : l'app Exercice ne renvoie rien ; l'iPhone retient qu'elle est en cours.
+        let isRun = session.type == .run
         // Captures automatiques : pas de montre, on montre l'état « en cours ».
-        if DemoMode.isOn || !connectsToWatch { return .sent }
+        if DemoMode.isOn {
+            if isRun { RunInProgress.shared.start(session.id) }
+            return .sent
+        }
+        if !connectsToWatch { return .sent }
         pushToWatch()
         let request = StartRequest(id: session.id, isTimer: false, sentAt: .now, autoStart: true)
-        return await PhoneConnectivity.shared.startOnWatch(request, configuration: session.workoutConfiguration)
+        let result = await PhoneConnectivity.shared.startOnWatch(request, configuration: session.workoutConfiguration)
+        if guided, !result.isSent { GuidedMirror.shared.markStartFailed() }
+        if result.isSent {
+            // Une autre séance part : la course d'avant (annulée dans l'app Exercice) n'est plus en cours.
+            if isRun { RunInProgress.shared.start(session.id) } else { RunInProgress.shared.end() }
+        }
+        return result
     }
 
     /// Même chose pour un minuteur libre.
@@ -600,7 +615,9 @@ final class PlanStore {
         if !connectsToWatch { return .sent }
         pushToWatch()
         let request = StartRequest(id: template.id.uuidString, isTimer: true, sentAt: .now, autoStart: true)
-        return await PhoneConnectivity.shared.startOnWatch(request, configuration: template.workoutConfiguration)
+        let result = await PhoneConnectivity.shared.startOnWatch(request, configuration: template.workoutConfiguration)
+        if result.isSent { RunInProgress.shared.end() }   // #152 : un minuteur remplace la course d'avant
+        return result
     }
 
     // MARK: Minuteurs libres
@@ -992,6 +1009,8 @@ final class PlanStore {
 
     func saveFeedback(for session: PlannedSession, rpe: Int?, note: String, pain: SessionPain? = nil,
                       doneFraction: Double? = nil, fatigued: Bool = false) async {
+        // « Je l'ai faite » (#152) : la course n'est plus en cours, même remise « non faite » ensuite.
+        if RunInProgress.shared.sessionId() == session.id { RunInProgress.shared.end() }
         var log: SessionLog
         if let existing = self.log(for: session.id) {
             log = existing
@@ -1143,12 +1162,13 @@ final class PlanStore {
 
     /// Séance guidée faite sur l'iPhone (#130) : notée faite maintenant, avec la part faite si elle
     /// a été terminée tôt. Le ressenti s'ajoute ensuite avec `saveFeedback`.
-    func recordGuided(_ session: PlannedSession, doneFraction: Double?) {
+    func recordGuided(_ session: PlannedSession, doneFraction: Double?, sets: [SetLog]? = nil) {
         var log = self.log(for: session.id)
             ?? SessionLog(id: UUID(), sessionId: session.id, completedAt: .now, rpe: nil, note: nil,
                           sets: nil, title: session.title, kind: nil)
         log.completedAt = .now
         log.doneFraction = doneFraction
+        if let sets { log.sets = sets }   // renfo guidé (#142) : les séries notées
         upsert(log)
     }
 
