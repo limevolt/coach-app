@@ -31,4 +31,29 @@ final class CircuitRoundsTests: XCTestCase {
         XCTAssertTrue(circuit.variesByRound)
         XCTAssertEqual(circuit.exercises(round: 2)[1].name, "Fentes alternées")
     }
+
+    // Relecture : tours identiques = une grille, avec le contenu du tour 1 (pas l'atelier de base).
+    func testSingleGridUsesFirstRoundContent() {
+        var squat = Exercise(name: "Squat", durationSec: 40)
+        squat.perRound = [Exercise(name: "Pompes")]
+        let same = CircuitWorkout(rounds: 3, workSec: 40, restSec: 20, roundRestSec: nil, prepareSec: nil, exercises: [squat])
+        XCTAssertEqual(CircuitRounds.singleGrid(same)?.map(\.name), ["Pompes"])
+        XCTAssertNil(CircuitRounds.singleGrid(same)?.first?.perRound)
+
+        var varied = squat
+        varied.perRound = [Exercise(name: "Squat"), Exercise(name: "Pompes")]
+        XCTAssertNil(CircuitRounds.singleGrid(CircuitWorkout(rounds: 3, workSec: 40, restSec: 20, roundRestSec: nil,
+                                                             prepareSec: nil, exercises: [varied])),
+                     "contenu différent : une ligne par tour")
+    }
+
+    // Durées différentes selon le tour : l'en-tête ne donne plus la durée « d'un tour ».
+    func testRoundLineDropsTheDurationWhenRoundsDiffer() {
+        var e = Exercise(name: "Squat", durationSec: 40)
+        let same = CircuitWorkout(rounds: 2, workSec: 40, restSec: 20, roundRestSec: nil, prepareSec: nil, exercises: [e, e])
+        XCTAssertTrue(SessionDetailView.roundLine(same).hasPrefix("1 tour = 2 exercices · "))
+        e.perRound = [Exercise(name: "Squat"), Exercise(name: "Pompes", durationSec: 60)]
+        let varied = CircuitWorkout(rounds: 2, workSec: 40, restSec: 20, roundRestSec: nil, prepareSec: nil, exercises: [e, e])
+        XCTAssertEqual(SessionDetailView.roundLine(varied), "1 tour = 2 exercices")
+    }
 }
