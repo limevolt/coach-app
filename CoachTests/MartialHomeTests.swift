@@ -79,6 +79,18 @@ final class MartialHomeTests: XCTestCase {
         XCTAssertEqual(kneeHome.effective.circuit?.exercises.first?.name, Bodyweight.kneeCardioName)
     }
 
+    func testMigrationCoversEveryRound() throws {
+        var old = martial()
+        var station = Exercise(name: "Course sur place", durationSec: 120)
+        station.perRound = [Exercise(name: "Course sur place", durationSec: 120), Exercise(name: "Rameur", durationSec: 120),
+                            Exercise(name: "Course sur place ou tapis", durationSec: 120)]
+        old.circuit?.exercises = [station]
+        let plan = TrainingPlan(schemaVersion: 1, planId: "demo", version: 1, title: "Plan de démo", sessions: [old])
+        let c = try XCTUnwrap(Bodyweight.withoutRunInPlace(plan, kneeSpared: false).sessions[0].circuit)
+        XCTAssertEqual(c.exercises[0].perRound?.map(\.name), [Bodyweight.homeCardioName, "Rameur", "Tapis de course"])
+        XCTAssertFalse((1...3).flatMap { c.exercises(round: $0).map(\.name) }.contains { $0.localizedCaseInsensitiveContains("sur place") })
+    }
+
     func testMigrationKeepsTheCircuitDurationAndCoversOldMachines() {
         var old = martial()
         old.circuit?.exercises = [Exercise(name: "Course sur place"), Exercise(name: "Rameur", durationSec: 120)]
@@ -184,17 +196,23 @@ final class MartialCardioEngineTests: XCTestCase {
                               week: PlanWeek(index: week, monday: Date(timeIntervalSince1970: 0), phase: .base, isDeload: false))
     }
 
+    private func allRounds(_ c: CircuitWorkout) -> [[Exercise]] { (1...c.rounds).map { c.exercises(round: $0) } }
+
     func testHomeCardioWithoutTreadmill() {
-        let names = builder(home: []).martialCircuit(minutes: 60, atGym: false).exercises.map(\.name)
-        XCTAssertEqual(names.first, Bodyweight.homeCardioName)
-        XCTAssertFalse(names.contains("Burpees"), "les burpees sont déjà dans l'atelier cardio")
-        XCTAssertFalse(names.contains { $0.localizedCaseInsensitiveContains("sur place") })
+        for week in 0..<8 {
+            let c = builder(home: [], week: week).martialCircuit(minutes: 60, atGym: false)
+            let rounds = allRounds(c).map { $0.map(\.name) }
+            XCTAssertEqual(rounds[0][0], Bodyweight.kneeCardioName, "tour 1 : mise en route sans saut")
+            XCTAssertTrue(rounds.map { $0[0] }.contains(Bodyweight.homeCardioName), "semaine \(week) : \(rounds)")
+            XCTAssertFalse(rounds.joined().contains("Burpees"), "les burpees sont déjà dans l'atelier cardio")
+            XCTAssertFalse(rounds.joined().contains { $0.localizedCaseInsensitiveContains("sur place") || $0.localizedCaseInsensitiveContains("tapis") })
+        }
     }
 
     func testNoJumpsWhenKneeIsSpared() {
         for week in 0..<8 {
-            let names = builder(home: [], knee: true, week: week).martialCircuit(minutes: 60, atGym: false).exercises.map(\.name)
-            XCTAssertEqual(names.first, Bodyweight.kneeCardioName)
+            let names = allRounds(builder(home: [], knee: true, week: week).martialCircuit(minutes: 60, atGym: false))
+                .joined().map(\.name)
             XCTAssertFalse(names.contains { $0.localizedCaseInsensitiveContains("burpee") || $0 == "Squat sauté" || $0 == "Jumping jacks" },
                            "semaine \(week) : \(names)")
         }
@@ -210,17 +228,19 @@ final class MartialCardioEngineTests: XCTestCase {
     // Tapis à la salle + genou à ménager → « sans matériel » ne donne pas de burpees.
     func testGymTreadmillWithoutEquipmentRespectsTheKnee() {
         let circuit = builder(home: [], knee: true).martialCircuit(minutes: 60, atGym: true)
-        let converted = circuit.exercises.map(Bodyweight.convert)
+        let converted = allRounds(circuit).joined().map(Bodyweight.convert)
         XCTAssertEqual(converted.first?.name, Bodyweight.kneeCardioName)
         XCTAssertFalse(converted.contains { $0.name.localizedCaseInsensitiveContains("burpee") })
     }
 
-    // Aucune semaine n'a deux fois des burpees, même après passage en sans matériel.
+    // Aucun tour n'a deux fois des burpees, même après passage en sans matériel ; tour 1 sans saut.
     func testNeverBurpeesTwiceAfterConversion() {
         for week in 0..<8 {
-            let circuit = builder(home: [.treadmill, .kettlebell], week: week).martialCircuit(minutes: 60, atGym: false)
-            let burpees = circuit.exercises.map(Bodyweight.convert).filter { $0.name.localizedCaseInsensitiveContains("burpee") }
-            XCTAssertLessThanOrEqual(burpees.count, 1, "semaine \(week)")
+            let c = builder(home: [.treadmill, .rower, .kettlebell], week: week).martialCircuit(minutes: 60, atGym: false)
+            for (r, round) in allRounds(c).enumerated() {
+                let burpees = round.map(Bodyweight.convert).filter { $0.name.localizedCaseInsensitiveContains("burpee") }
+                XCTAssertLessThanOrEqual(burpees.count, r == 0 ? 0 : 1, "semaine \(week), tour \(r + 1)")
+            }
         }
     }
 }

@@ -4,6 +4,8 @@ import SwiftUI
 
 struct SessionDetailView: View {
     private let initial: PlannedSession
+    /// Séance affichée quand « Adapter » a mis une autre séance à ce jour (échange, #160) ; nil = `initial`.
+    @State private var shownId: String?
     @Environment(PlanStore.self) private var store
     @State private var showFeedback = false
     @State private var showAdapt = false
@@ -20,9 +22,12 @@ struct SessionDetailView: View {
         initial = session
     }
 
+    /// Séance affichée : celle ouverte, ou celle qui a pris sa place ce jour-là après un échange (#160).
+    private var sessionId: String { shownId ?? initial.id }
+
     /// Version à jour (la séance peut avoir été déplacée ou adaptée).
     private var stored: PlannedSession {
-        store.plan?.sessions.first { $0.id == initial.id } ?? initial
+        store.plan?.sessions.first { $0.id == sessionId } ?? initial
     }
 
     /// Ce qu'il faut vraiment faire (variante sans matériel appliquée).
@@ -77,7 +82,7 @@ struct SessionDetailView: View {
             }
         }
         .sheet(isPresented: $showFeedback) { FeedbackSheet(session: session) }
-        .sheet(isPresented: $showAdapt) { AdaptSessionView(sessionId: initial.id) }
+        .sheet(isPresented: $showAdapt) { AdaptSessionView(sessionId: sessionId) { shownId = $0 } }
         .sheet(item: $guide) { ExerciseGuideView(exercise: $0) }
         // Le retour s'ouvre une fois l'écran plein fermé (deux présentations à la fois ne s'affichent pas).
         .fullScreenCover(isPresented: $showGuided, onDismiss: {
@@ -86,7 +91,7 @@ struct SessionDetailView: View {
             GuidedRunView(session: session) { feedbackAfterGuided = true }
         }
         .confirmationDialog("Marquer comme non faite ?", isPresented: $confirmNotDone, titleVisibility: .visible) {
-            Button("Marquer comme non faite", role: .destructive) { store.markNotDone(initial.id) }
+            Button("Marquer comme non faite", role: .destructive) { store.markNotDone(sessionId) }
             Button("Annuler", role: .cancel) {}
         } message: {
             Text(Self.notDoneMessage)
@@ -102,7 +107,7 @@ struct SessionDetailView: View {
     static let notDoneMessage = "Ton ressenti et tes séries sont retirés. La séance redevient à faire, sur l'iPhone et sur la montre. L'entraînement reste dans Santé."
 
     private var inPlan: Bool {
-        store.plan?.sessions.contains(where: { $0.id == initial.id }) == true
+        store.plan?.sessions.contains(where: { $0.id == sessionId }) == true
     }
 
     // MARK: En-tête
@@ -120,9 +125,9 @@ struct SessionDetailView: View {
             if let change = stored.changeLabel {
                 badge(change, icon: "arrow.left.arrow.right", color: Theme.warm)
             }
-            if store.feedbackChange(for: initial.id) != nil && !store.isDone(initial.id) {
+            if store.feedbackChange(for: sessionId) != nil && !store.isDone(sessionId) {
                 // Changée après un retour de séance (#44, B2) : revenir à la séance prévue.
-                Button { Task { await store.undoFeedbackChange(initial.id) } } label: {
+                Button { Task { await store.undoFeedbackChange(sessionId) } } label: {
                     Label("Annuler ce changement", systemImage: "arrow.uturn.backward")
                         .font(.coach(.subheadline, weight: .semibold))
                         .foregroundStyle(Theme.accent)
@@ -132,7 +137,7 @@ struct SessionDetailView: View {
                 .buttonStyle(.plain)
                 .disabled(store.isSyncing)
             }
-            if let original = store.original(for: initial.id) {
+            if let original = store.original(for: sessionId) {
                 revertDialogAnchor(original)
             }
             if let notes = session.notes, !notes.isEmpty {
@@ -160,11 +165,11 @@ struct SessionDetailView: View {
                 .foregroundStyle(Theme.muted)
             HStack(spacing: Space.s) {
                 missedButton("Aujourd'hui", icon: "calendar") {
-                    await store.move(initial.id, to: Day.key(.now))
+                    await store.move(sessionId, to: Day.key(.now))
                 }
                 missedButton("Demain", icon: "calendar.badge.plus") {
                     let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
-                    await store.move(initial.id, to: Day.key(tomorrow))
+                    await store.move(sessionId, to: Day.key(tomorrow))
                 }
             }
             HStack(spacing: Space.s) {
@@ -197,7 +202,7 @@ struct SessionDetailView: View {
 
     /// Pastille ; touchée, elle propose de revenir à la séance d'origine.
     @ViewBuilder private func badge(_ text: String, icon: String, color: Color) -> some View {
-        let canRevert = store.original(for: initial.id) != nil
+        let canRevert = store.original(for: sessionId) != nil
         Button { if canRevert { confirmRevert = true } } label: {
             HStack(spacing: Space.s) {
                 Image(systemName: icon)
@@ -217,11 +222,16 @@ struct SessionDetailView: View {
 
     /// Confirmation « Revenir à la séance d'origine ? ».
     private func revertDialogAnchor(_ original: PlannedSession) -> some View {
-        let linked = store.linkedOriginals(for: initial.id)
+        let linked = store.linkedOriginals(for: sessionId)
         return Color.clear.frame(height: 0)
             .confirmationDialog("Revenir à la séance d'origine ?", isPresented: $confirmRevert, titleVisibility: .visible) {
                 Button("Revenir à « \(original.title) » (\(original.dateLabel))") {
-                    Task { await store.revert(initial.id) }
+                    Task {
+                        // Même règle que dans « Adapter » : la fiche montre la séance qui retrouve ce jour (#160).
+                        let shown = store.shownAfterRevert(sessionId, date: stored.date)
+                        await store.revert(sessionId)
+                        shownId = shown
+                    }
                 }
                 Button("Garder la modification", role: .cancel) {}
             } message: {
@@ -280,7 +290,8 @@ struct SessionDetailView: View {
                         .foregroundStyle(Theme.muted)
                 }
             }
-            ExerciseGrid(exercises: circuit.exercises,
+            // Contenu du 1er tour : les ateliers sont les mêmes à chaque tour, leur contenu peut changer (#157).
+            ExerciseGrid(exercises: circuit.exercises(round: 1),
                          detail: { $0.circuitDetail(workSec: circuit.workSec) },
                          onOpen: { guide = $0 })
             if circuit.restSec > 0 {
@@ -313,7 +324,7 @@ struct SessionDetailView: View {
 
     /// Séance faite : le ressenti, avec un menu « Modifier mon ressenti » / « Marquer comme non faite » (#13).
     @ViewBuilder private func feedbackSection(_ log: SessionLog?) -> some View {
-        if log == nil, let link = store.healthLink(for: initial.id) {
+        if log == nil, let link = store.healthLink(for: sessionId) {
             // Faite avec une autre app (#54) : le détail et le ressenti sont sur la page de l'activité.
             VStack(alignment: .leading, spacing: Space.s) {
                 sectionTitle("Ressenti")
@@ -341,7 +352,7 @@ struct SessionDetailView: View {
         } else if let log {
             VStack(alignment: .leading, spacing: Space.s) {
                 sectionTitle("Ton retour")
-                if let activity = store.doneActivity(for: initial.id) {
+                if let activity = store.doneActivity(for: sessionId) {
                     // Aussi enregistrée par la montre (#154) : ses chiffres restent à un appui.
                     NavigationLink(value: activity) {
                         HStack(spacing: Space.m) {

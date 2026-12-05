@@ -236,8 +236,12 @@ final class PlanStore {
 
     /// Fait une autre activité à la place de `slotId`.
     /// - swap : la séance d'origine du contenu prend la date de `slotId` (échange), au lieu d'être copiée.
-    func adapt(slotId: String, to choice: ActivityChoice, withoutEquipment: Bool, swap: Bool) async {
-        guard var newPlan = plan, let i = newPlan.sessions.firstIndex(where: { $0.id == slotId }) else { return }
+    /// Retourne la séance qui occupe maintenant ce jour, à afficher sur la fiche : l'autre séance après un
+    /// échange, sinon la même (#160).
+    @discardableResult
+    func adapt(slotId: String, to choice: ActivityChoice, withoutEquipment: Bool, swap: Bool) async -> String {
+        guard var newPlan = plan, let i = newPlan.sessions.firstIndex(where: { $0.id == slotId }) else { return slotId }
+        var shown = slotId
         let slot = newPlan.sessions[i]
         let source = contentSource(for: slot, choice: choice)
         let homeVariant = choice == .strength || (choice == .martial && (source?.hasHomeVariant ?? true))
@@ -252,6 +256,7 @@ final class PlanStore {
                 remember(newPlan.sessions[j], linked: slot.id)
                 Self.swapDates(&newPlan, i, j)
                 newPlan.sessions[j].equipment = equipment
+                shown = source.id
             } else {
                 remember(slot)
                 var copy = source
@@ -271,6 +276,7 @@ final class PlanStore {
             newPlan.sessions[i] = made
         }
         await saveEdits(newPlan)
+        return shown
     }
 
     /// Échange les dates de deux séances.
@@ -385,6 +391,12 @@ final class PlanStore {
             queue += o.linked
         }
         return result
+    }
+
+    /// Séance à afficher sur la fiche après « Revenir » sur `id`, qui occupe le jour `date` : celle qui retrouve ce
+    /// jour (l'autre séance d'un échange, #160), sinon la même (déplacée, elle repart avec la fiche).
+    func shownAfterRevert(_ id: String, date: String) -> String {
+        ([original(for: id)].compactMap { $0 } + linkedOriginals(for: id)).first { $0.date == date }?.id ?? id
     }
 
     /// Annule toutes les adaptations de la séance (et de celles échangées avec elle).
