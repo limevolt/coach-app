@@ -106,6 +106,10 @@ struct Exercise: Codable, Hashable {
     /// Rempli par l'app : cet exercice est la variante sans matériel d'un exercice avec matériel.
     /// Il ne reprend alors jamais l'animation ni les consignes de la version avec matériel.
     var homeVariant: Bool?
+    /// Circuit (#157) : contenu de cet atelier tour après tour (le 1er au tour 1, le 2e au tour 2…), repris
+    /// en boucle s'il y a plus de tours. Les champs absents (séries, durée, repos) reprennent ceux de l'exercice.
+    /// Absent : le même exercice à chaque tour.
+    var perRound: [Exercise]?
 }
 
 /// Variante d'un exercice sans matériel. Les champs absents reprennent ceux de l'exercice d'origine.
@@ -309,6 +313,14 @@ extension PlannedSession {
     var isHillsOrStairs: Bool {
         type == .run && foldedTitle.contains(anyOf: ["escalier", "stair"]) && foldedTitle.contains(anyOf: ["cote", "hill"])
     }
+
+    /// Séance de côtes (« Côtes 8 × 1 min », plan importé) sans escaliers dans le titre : pas une course
+    /// classique, même si l'app la range sous « Course » (#160). Mots entiers.
+    var isHills: Bool {
+        // « à côté » n'est pas une côte, mais « La côte » en est une (relecture).
+        type == .run && foldedTitle.lowercased()
+            .range(of: "(?<!\\ba )\\b(cotes?|hills?)\\b", options: .regularExpression) != nil
+    }
 }
 
 extension String {
@@ -495,20 +507,50 @@ extension Exercise {
     }
 }
 
+extension Exercise {
+    /// Ce qu'il faut faire à ce tour du circuit (1 = premier tour), d'après `perRound` (#157).
+    func forRound(_ round: Int) -> Exercise {
+        guard let list = perRound, !list.isEmpty else { return self }
+        var e = list[(Swift.max(1, round) - 1) % list.count]
+        e.sets = e.sets ?? sets
+        if e.reps == nil && e.durationSec == nil {
+            e.reps = reps
+            e.durationSec = durationSec
+        }
+        e.restSec = e.restSec ?? restSec
+        e.perRound = nil
+        return e
+    }
+}
+
 extension CircuitWorkout {
+    /// Exercices de ce tour (1 = premier tour) : le contenu peut changer d'un tour à l'autre (#157).
+    func exercises(round: Int) -> [Exercise] {
+        exercises.map { $0.forRound(round) }
+    }
+
+    /// Au moins un atelier change de contenu d'un tour à l'autre.
+    var variesByRound: Bool {
+        rounds > 1 && (2...rounds).contains { r in exercises(round: r).map(\.name) != exercises(round: 1).map(\.name) }
+    }
+
     var summary: String {
         let roundRest = roundRestSec.map { " · \($0) s entre les tours" } ?? ""
         return "\(rounds) tours · \(workSec) s effort / \(restSec) s repos\(roundRest)"
     }
 
     /// Durée d'un tour : efforts + repos entre les exercices.
-    var roundSeconds: Int {
-        exercises.reduce(0) { $0 + ($1.durationSec ?? workSec) } + restSec * Swift.max(0, exercises.count - 1)
+    func roundSeconds(round: Int) -> Int {
+        exercises(round: round).reduce(0) { $0 + ($1.durationSec ?? workSec) } + restSec * Swift.max(0, exercises.count - 1)
     }
+
+    /// Durée du premier tour.
+    var roundSeconds: Int { roundSeconds(round: 1) }
 
     /// Durée de l'effort, sans le compte à rebours de départ (affichée en minutes rondes).
     var workoutSeconds: Int {
-        roundSeconds * rounds + (roundRestSec ?? restSec) * Swift.max(0, rounds - 1)
+        guard rounds > 0 else { return 0 }
+        return (1...rounds).reduce(0) { $0 + roundSeconds(round: $1) } + (roundRestSec ?? restSec) * (rounds - 1)
     }
 
     var totalSeconds: Int {

@@ -38,7 +38,8 @@ enum ActivityChoice: String, CaseIterable, Identifiable {
         switch self {
         // « Côtes ou escaliers » : escaliers en 2e choix (des côtes chez qui n'a pas d'escalier), jamais
         // « course classique », pour qu'on puisse la remplacer par un footing (revue #73).
-        case .run: return s.type == .run && !s.isStairs && !s.isHillsOrStairs ? 0 : nil
+        // Côtes seules (plan importé) non plus : « Course classique » sur une séance de côtes la remplace (#160).
+        case .run: return s.type == .run && !s.isStairs && !s.isHillsOrStairs && !s.isHills ? 0 : nil
         case .stairs: return s.isStairs ? 0 : (s.isHillsOrStairs ? 1 : nil)
         case .martial: return s.isMartial ? 0 : nil
         case .strength:
@@ -62,7 +63,9 @@ extension PlannedSession {
     var hasHomeVariant: Bool {
         if type == .strength { return true }
         guard isMartial, let circuit else { return false }
-        return circuit.exercises.contains { Bodyweight.isBagExercise($0) || $0.name.localizedCaseInsensitiveContains("ou tapis") }
+        // Tous les tours comptent : le contenu d'un atelier peut changer d'un tour à l'autre (#157).
+        return circuit.exercises.flatMap { [$0] + ($0.perRound ?? []) }
+            .contains { Bodyweight.isBagExercise($0) || $0.name.localizedCaseInsensitiveContains("ou tapis") }
     }
 
     var activity: ActivityChoice {
@@ -87,8 +90,25 @@ extension PlannedSession {
         }
         if var circuit = s.circuit {
             // Martial cross seulement : « au sac » = sac de frappe (pas un sac à dos ou un sac lesté de renfo).
+            let martial = isMartial
+            func home(_ e: Exercise) -> Exercise {
+                (martial ? Bodyweight.shadowBoxing(e) : nil) ?? Bodyweight.convert(e)
+            }
+            // Chaque tour a sa variante maison (#157) : le contenu d'un atelier peut changer d'un tour à l'autre.
             circuit.exercises = circuit.exercises.map { e in
-                (isMartial ? Bodyweight.shadowBoxing(e) : nil) ?? Bodyweight.convert(e)
+                var base = e
+                base.perRound = nil
+                var out = home(base)
+                if let list = e.perRound, !list.isEmpty {   // liste vide = pas de variantes
+                    out.perRound = list.indices.map { home(e.forRound($0 + 1)) }
+                    // Ce que les tours reprennent de l'atelier reste celui d'origine : la variante maison de la
+                    // base (une durée propre, par exemple) ne doit pas passer aux autres tours (relecture).
+                    out.sets = e.sets
+                    out.reps = e.reps
+                    out.durationSec = e.durationSec
+                    out.restSec = e.restSec
+                }
+                return out
             }
             s.circuit = circuit
         }

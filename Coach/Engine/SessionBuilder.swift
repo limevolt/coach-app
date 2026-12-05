@@ -267,31 +267,101 @@ struct SessionBuilder {
     static let abs = ["Crunch", "Gainage planche", "Relevés de jambes", "Russian twist", "Gainage latéral",
                       "Mountain climbers", "Hollow hold"]
 
+    /// Exercices qui chargent le genou (sauts, fentes, coups de genou ou de pied) : retirés quand le genou est
+    /// à ménager, et de la version allégée après une gêne au genou (#157, relecture entraîneur).
+    static let kneeLoadingWords = ["saut", "burpee", "jumping", "fente", "genoux au sac", "coups de pied",
+                                   "montees de genoux"]
+    /// Muscles qui lèvent la cuisse : un seul de ces ateliers par tour.
+    static let hipFlexorWords = ["montees de genoux", "genoux au sac", "mountain climber", "releves de jambes"]
+
+    static func folded(_ s: String) -> String {
+        s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")).lowercased()
+    }
+    static func isKneeLoading(_ name: String) -> Bool { kneeLoadingWords.contains { folded(name).contains($0) } }
+    static func isExplosive(_ name: String) -> Bool {
+        ReplacementPlanner.explosiveWords.contains { folded(name).contains($0) }
+    }
+    static func isHipFlexor(_ name: String) -> Bool { hipFlexorWords.contains { folded(name).contains($0) } }
+
     /// Format (#49) : 45 min = ateliers de 2 min, 1 h = ateliers de 3 min, 5 tours. Moins de temps = moins de tours.
+    /// Mêmes ateliers à chaque tour (cardio, renfo, sac de frappe, abdos entre deux), mais leur contenu change
+    /// d'un tour à l'autre (#157). Règles (relecture entraîneur) :
+    /// - genou ménagé : ni sauts, ni fentes, ni coups de genou ou de pied ;
+    /// - tour 1 = mise en route : course en cardio, rien d'explosif ;
+    /// - dans un tour : au plus un exercice explosif et un seul atelier qui lève la cuisse, jamais deux fois le même ;
+    /// - d'une semaine à l'autre, un autre départ dans chaque liste (pas le même cycle décalé d'un cran).
     func martialCircuit(minutes: Int, atGym: Bool) -> CircuitWorkout {
         let station = minutes >= 60 ? 180 : 120
         let w = week.index
         let home = !atGym
-        let cardio = available([.rower], atHome: home) && w % 2 == 1 ? "Rameur"
-            : available([.treadmill], atHome: home) ? "Course sur place ou tapis" : "Course sur place"
-        let moves = Self.strengthMoves.filter { $0 != "Kettlebell swing" || available([.kettlebell], atHome: home) }
-            .filter { !(profile.sparedZones.contains(.knee) && ($0 == "Squat sauté" || $0 == "Burpees")) }
-        func pick(_ list: [String], _ offset: Int) -> String { list[(w + offset) % list.count] }
-        let exercises = [
-            ex(cardio, sets: 1, sec: station, rest: 20),
-            ex(pick(Self.abs, 0), sets: 1, sec: 40, rest: 20),
-            ex(pick(moves, 0), sets: 1, sec: station, rest: 20),
-            ex(pick(Self.abs, 2), sets: 1, sec: 40, rest: 20),
-            ex(pick(Self.boxing, 0), sets: 1, sec: station, rest: 20),
-            ex(pick(Self.abs, 4), sets: 1, sec: 40, rest: 20)
-        ]
+        let knee = profile.sparedZones.contains(.knee)
+        func allowed(_ list: [String]) -> [String] { knee ? list.filter { !Self.isKneeLoading($0) } : list }
+        // Cardio, tour après tour : course (sur place ou tapis), rameur s'il y en a un, montées de genoux.
+        var cardio = [available([.treadmill], atHome: home) ? "Course sur place ou tapis" : "Course sur place"]
+        if available([.rower], atHome: home) { cardio.append("Rameur") }
+        cardio = allowed(cardio + ["Montées de genoux"])
+        let moves = allowed(Self.strengthMoves.filter { $0 != "Kettlebell swing" || available([.kettlebell], atHome: home) })
+        let boxing = allowed(Self.boxing)
+        let abs = allowed(Self.abs)
+
+        // Tours construits dans l'ordre : chaque atelier évite ce qu'il a déjà donné aux tours d'avant.
+        func rounds(_ count: Int) -> [[Exercise]] {
+            var history: [Int: Set<String>] = [:]
+            return (0..<count).map { r in
+                var used: Set<String> = []
+                var explosive = false
+                var hipFlexor = false
+                // Premier exercice de la liste, en partant de `start`, qui respecte les règles du tour ;
+                // les règles se relâchent une à une s'il n'y en a pas (liste courte, genou ménagé).
+                func pick(_ station: Int, _ list: [String], _ start: Int, calm: Bool = false) -> String {
+                    let ordered = (0..<list.count).map { list[(start + $0) % list.count] }
+                    func ok(_ n: String, level: Int) -> Bool {
+                        guard !used.contains(n) else { return false }
+                        if level >= 1 {
+                            if (calm || explosive) && Self.isExplosive(n) { return false }
+                            if hipFlexor && Self.isHipFlexor(n) { return false }
+                        }
+                        return level < 2 || !(history[station]?.contains(n) ?? false)
+                    }
+                    let n = [2, 1, 0].lazy.compactMap { level in ordered.first { ok($0, level: level) } }.first
+                        ?? ordered[0]
+                    used.insert(n)
+                    history[station, default: []].insert(n)
+                    explosive = explosive || Self.isExplosive(n)
+                    hipFlexor = hipFlexor || Self.isHipFlexor(n)
+                    return n
+                }
+                // Tour 1 = mise en route : course, et rien d'explosif (renfo et abdos compris).
+                let c = r == 0 ? cardio[0] : pick(0, cardio, w + r)
+                if r == 0 { used.insert(c); history[0, default: []].insert(c) }
+                let move = pick(2, moves, 3 * w + r, calm: r == 0)
+                let bag = pick(4, boxing, 2 * w + r)
+                let a = [1, 3, 5].enumerated().map { k, slot in pick(slot, abs, w + 2 * k + 3 * r, calm: r == 0) }
+                return [
+                    ex(c, sets: 1, sec: station, rest: 20),
+                    ex(a[0], sets: 1, sec: 40, rest: 20),
+                    ex(move, sets: 1, sec: station, rest: 20),
+                    ex(a[1], sets: 1, sec: 40, rest: 20),
+                    ex(bag, sets: 1, sec: station, rest: 20),
+                    ex(a[2], sets: 1, sec: 40, rest: 20)
+                ]
+            }
+        }
         // Le format actuel n'a qu'un repos commun (20 s, aussi après les ateliers) : le repos propre à chaque
         // exercice arrive avec #49. En attendant, le nombre de tours est calculé sur la durée réelle.
         var circuit = CircuitWorkout(rounds: 1, workSec: station, restSec: 20, roundRestSec: 20, prepareSec: 10,
-                                     exercises: exercises)
+                                     exercises: rounds(1)[0])
         for rounds in stride(from: 5, through: 1, by: -1) {
             circuit.rounds = rounds
             if circuit.totalSeconds <= minutes * 60 { break }
+        }
+        if circuit.rounds > 1 {
+            let all = rounds(circuit.rounds)
+            circuit.exercises = circuit.exercises.indices.map { i in
+                var e = circuit.exercises[i]
+                e.perRound = all.map { $0[i] }
+                return e
+            }
         }
         return circuit
     }

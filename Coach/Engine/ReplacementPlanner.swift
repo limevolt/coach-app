@@ -67,6 +67,47 @@ extension PlannedSession {
     /// Séance ajoutée par le coach (séance refaite un autre jour).
     var isCoachCopy: Bool { coachNote?.hasPrefix(ReplacementPlanner.movedPrefix) == true }
 
+    /// Ateliers d'un circuit sans les exercices refusés par `keep`, tour par tour (#157). Un atelier reste dès
+    /// qu'un de ses tours est gardé ; un tour refusé reprend un autre tour gardé du même atelier, choisi pour
+    /// garder les règles du tour (pas deux fois le même exercice, un seul atelier qui lève la cuisse).
+    /// nil si plus rien ne reste.
+    static func calmStations(_ exercises: [Exercise], keep: (Exercise) -> Bool) -> [Exercise]? {
+        // Période commune à tous les ateliers (ppcm des cycles) : chaque cycle garde son rythme.
+        func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
+        let n = Swift.min(60, exercises.map { Swift.max(1, $0.perRound?.count ?? 1) }.reduce(1) { $0 / gcd($0, $1) * $1 })
+        // Grille tours × ateliers ; nil = refusé.
+        var grid: [[Exercise?]] = (0..<n).map { r in
+            exercises.map { e in
+                let x = e.forRound(r + 1)
+                return keep(x) ? x : nil
+            }
+        }
+        var kept: [Int] = []
+        for i in exercises.indices {
+            let calm = (0..<n).compactMap { grid[$0][i] }
+            guard let fallback = calm.first else { continue }
+            kept.append(i)
+            for r in 0..<n where grid[r][i] == nil {
+                let others = grid[r].enumerated().compactMap { j, x in j == i ? nil : x }
+                let names = Set(others.map(\.name))
+                let hip = others.contains { SessionBuilder.isHipFlexor($0.name) }
+                grid[r][i] = calm.first { !names.contains($0.name) && !(hip && SessionBuilder.isHipFlexor($0.name)) }
+                    ?? calm.first { !names.contains($0.name) } ?? fallback
+            }
+        }
+        guard !kept.isEmpty else { return nil }
+        return kept.map { i in
+            // Atelier dont aucun tour n'est refusé : inchangé, avec son propre cycle.
+            let list = exercises[i].perRound ?? []
+            if !list.isEmpty, list.indices.allSatisfy({ keep(exercises[i].forRound($0 + 1)) }) { return exercises[i] }
+            let rounds = (0..<n).compactMap { grid[$0][i] }
+            guard !list.isEmpty else { return rounds[0] }
+            var out = exercises[i]
+            out.perRound = rounds
+            return out
+        }
+    }
+
     /// Version légère (−30 % par défaut, sans intensité). Le titre ne change pas : `coachNote` dit pourquoi.
     func lightened(factor: Double = ReplacementPlanner.lightFactor, note: String) -> PlannedSession {
         var s = self
@@ -93,11 +134,10 @@ extension PlannedSession {
                 // Sans intensité : moins de tours, plus de récupération, ni sauts ni sprints.
                 c.rounds = max(1, Int((Double(c.rounds) * factor).rounded()))
                 c.restSec = max(c.restSec, c.workSec)
-                let calm = c.exercises.filter { e in
+                c.exercises = Self.calmStations(c.exercises, keep: { e in
                     let n = Self.folded(e.name)
                     return !ReplacementPlanner.explosiveWords.contains { n.contains($0) }
-                }
-                if !calm.isEmpty { c.exercises = calm }
+                }) ?? c.exercises
                 s.circuit = c
             }
         }
@@ -133,7 +173,7 @@ enum ReplacementPlanner {
     static let movedPrefix = "Déplacée par le coach"
     static let legWords = ["squat", "fente", "lunge", "souleve", "deadlift", "step", "saut", "jump", "burpee",
                            "chaise", "mollet", "pistol", "box"]
-    static let explosiveWords = ["saut", "jump", "burpee", "sprint", "skater", "plyo", "box", "mountain climber"]
+    static let explosiveWords = ["saut", "jump", "burpee", "sprint", "skater", "plyo", "box jump", "mountain climber"]
     /// Sports « jambes » de la famille endurance.
     static let legsEnduranceKinds: Set<String> = ["cycling", "crossCountrySkiing", "hiking", "downhillSkiing",
                                                   "stairClimbing", "elliptical", "snowboarding"]
