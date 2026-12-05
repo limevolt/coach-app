@@ -5,7 +5,6 @@
 import XCTest
 
 final class CoachCaptures: XCTestCase {
-    private var auditLines: [String] = []
 
     override func setUp() {
         continueAfterFailure = true
@@ -71,6 +70,13 @@ final class CoachCaptures: XCTestCase {
         if openSession("Circuit découverte", in: app) {
             shot("06c-seance-circuit")
             audit("Séance circuit", app)
+            // Contenu différent à chaque tour (#157) : une ligne par tour, on en ouvre une.
+            if tap("Tour 2,", in: app) {
+                shot("06c2-circuit-tour-ouvert", settle: 0.5)
+                app.swipeUp()
+                shot("06c3-circuit-tour-ouvert-suite", settle: 0.5)
+                _ = tap("Tour 2,", in: app)
+            }
             if tap("Sans la montre", in: app) {
                 shot("06d-guidee-pret", settle: 1.5)
                 shot("06e-guidee-effort", settle: 12)
@@ -266,6 +272,19 @@ final class CoachCaptures: XCTestCase {
             app.swipeUp()
             shot("65-adapter-grand-texte-suite")
             audit("Adapter — grand texte", app)
+        }
+
+        // Circuit dont le contenu change à chaque tour, en très grand texte (#157) : durée sous « Tour N »,
+        // vignettes sur une colonne. À la plus grande taille (XXXL).
+        app = launchDemo(plan: DemoPlan.json(),
+                         arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if openSession("Circuit découverte", in: app), tap("Tour 1,", in: app) {
+            Thread.sleep(forTimeInterval: 0.6)
+            shot("06c4-circuit-grand-texte")
+            app.swipeUp()
+            shot("06c5-circuit-grand-texte-suite")
+            audit("Séance circuit — grand texte", app)
         }
 
         // Renfo guidé en très grand texte (#142) : seul le visuel rétrécit, les boutons restent visibles.
@@ -500,12 +519,6 @@ final class CoachCaptures: XCTestCase {
             note("Bouton « Créer mon plan » introuvable")
         }
 
-        let report = XCTAttachment(string: auditLines.isEmpty
-            ? "Aucun problème signalé par l'audit d'accessibilité."
-            : auditLines.joined(separator: "\n"))
-        report.name = "audit"
-        report.lifetime = .keepAlways
-        add(report)
     }
 
     // MARK: Outils
@@ -548,9 +561,12 @@ final class CoachCaptures: XCTestCase {
         } catch {
             found.append("- Audit impossible : \(error.localizedDescription)")
         }
-        auditLines.append("### \(screen)")
-        auditLines.append(found.isEmpty ? "- Rien à signaler." : Array(Set(found)).sorted().joined(separator: "\n"))
-        auditLines.append("")
+        // Publié tout de suite, écran par écran : un échec plus loin dans le test ne fait plus perdre l'audit.
+        let report = XCTAttachment(string: "### \(screen)\n"
+            + (found.isEmpty ? "- Rien à signaler." : Array(Set(found)).sorted().joined(separator: "\n")))
+        report.name = "audit"
+        report.lifetime = .keepAlways
+        add(report)
     }
 
     private static func label(_ type: XCUIAccessibilityAuditType) -> String {
