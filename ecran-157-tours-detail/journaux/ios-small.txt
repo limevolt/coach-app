@@ -1,0 +1,44 @@
+** TEST EXECUTE FAILED **
+/Users/runner/work/coach-app/coach-app/CoachUITests/CoachCaptures.swift:495: error: -[CoachUITests.CoachCaptures testCaptures] : Failed to not hittable: Button, {{34.3, 415.1}, {306.4, 47.6}}, identifier: 'reglage-intensite', label: 'Intensité, Intense'
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' failed (1002.908 seconds).
+-----
+    t =   998.16s         Wait for com.limevolt.coachapp to idle
+    t =   998.17s         Find the "reglage-intensite" Button
+    t =   998.41s         Check for interrupting elements affecting "reglage-intensite" Button
+    t =   998.47s         Synthesize event
+    t =   998.52s             Scroll element to visible
+    t =   998.52s             Find the "reglage-intensite" Button
+    t =   998.73s             Computed hit point {-1, -1} after scrolling to visible
+    t =   998.74s             Failed: Not hittable: Button, {{34.3, 415.1}, {306.4, 47.6}}, identifier: 'reglage-intensite', label: 'Intensité, Intense'
+    t =   999.75s     Retrying `Tap "reglage-intensite" Button` (attempt #3)
+    t =   999.75s         Wait for com.limevolt.coachapp to idle
+    t =   999.75s         Find the "reglage-intensite" Button
+    t =   999.96s         Check for interrupting elements affecting "reglage-intensite" Button
+    t =  1000.06s         Synthesize event
+    t =  1000.13s             Scroll element to visible
+    t =  1000.13s             Find the "reglage-intensite" Button
+    t =  1000.42s             Computed hit point {-1, -1} after scrolling to visible
+    t =  1000.42s             Failed: Not hittable: Button, {{34.3, 415.1}, {306.4, 47.6}}, identifier: 'reglage-intensite', label: 'Intensité, Intense'
+    t =  1000.43s Requesting snapshot of accessibility hierarchy for app with pid 85264
+/Users/runner/work/coach-app/coach-app/CoachUITests/CoachCaptures.swift:495: error: -[CoachUITests.CoachCaptures testCaptures] : Failed to not hittable: Button, {{34.3, 415.1}, {306.4, 47.6}}, identifier: 'reglage-intensite', label: 'Intensité, Intense'
+    t =  1001.37s Tear Down
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' failed (1002.908 seconds).
+Test Suite 'CoachCaptures' failed at 2026-12-05 16:15:31.583.
+	 Executed 1 test, with 1 failure (0 unexpected) in 1002.908 (1002.914) seconds
+Test Suite 'CoachUITests.xctest' failed at 2026-12-05 16:15:31.588.
+	 Executed 1 test, with 1 failure (0 unexpected) in 1002.908 (1002.919) seconds
+Test Suite 'All tests' failed at 2026-12-05 16:15:31.589.
+	 Executed 1 test, with 1 failure (0 unexpected) in 1002.908 (1002.920) seconds
+2026-12-05 16:16:31.195 xcodebuild[53401:142005] [MT] IDETestOperationsObserverDebug: 1268.916 elapsed -- Testing started completed.
+2026-12-05 16:16:31.195 xcodebuild[53401:142005] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-05 16:16:31.195 xcodebuild[53401:142005] [MT] IDETestOperationsObserverDebug: 1268.916 sec, +1268.916 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/ios-small.xcresult
+
+Failing tests:
+	CoachCaptures.testCaptures()
+
+** TEST EXECUTE FAILED **
+
+Testing started

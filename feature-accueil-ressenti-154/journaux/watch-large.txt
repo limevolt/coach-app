@@ -1,0 +1,50 @@
+    SimCallingSelector = "launchApplicationWithID:options:pid:error:";
+} (error = Error Domain=FBSOpenApplicationServiceErrorDomain Code=1 "Simulator device failed to launch com.limevolt.coachapp.watchkitapp." UserInfo={NSLocalizedDescription=Simulator device failed to launch com.limevolt.coachapp.watchkitapp., NSUnderlyingError=0x971170b70 {Error Domain=FBSOpenApplicationServiceErrorDomain Code=1 "The request to open "com.limevolt.coachapp.watchkitapp" failed." UserInfo={BSErrorCodeDescription=RequestDenied, NSLocalizedDescription=The request to open "com.limevolt.coachapp.watchkitapp" failed., NSUnderlyingError=0x971170060 {Error Domain=FBSOpenApplicationErrorDomain Code=4 "Application "com.limevolt.coachapp.watchkitapp" is unknown to FrontBoard." UserInfo={BSErrorCodeDescription=NotFound, NSLocalizedFailureReason=Application "com.limevolt.coachapp.watchkitapp" is unknown to FrontBoard.}}, FBSOpenApplicationRequestID=0xe20a, NSLocalizedFailureReason=The request was denied by service delegate (IOSSHLMainWorkspace) for reason: NotFound ("Application "com.limevolt.coachapp.watchkitapp" is unknown to FrontBoard").}}, NSLocalizedFailureReason=The request was denied by service delegate (IOSSHLMainWorkspace) for reason: NotFound ("Application "com.limevolt.coachapp.watchkitapp" is unknown to FrontBoard")., FBSOpenApplicationRequestID=0xe20a, SimCallingSelector=launchApplicationWithID:options:pid:error:, BSErrorCodeDescription=RequestDenied})
+} (error = Error Domain=FBSOpenApplicationServiceErrorDomain Code=4 "Simulator device failed to launch com.limevolt.coachapp.watchkitapp." UserInfo={BSErrorCodeDescription=InvalidRequest, NSUnderlyingError=0x970dc1a40 {Error Domain=FBSOpenApplicationServiceErrorDomain Code=4 "The request to open "com.limevolt.coachapp.watchkitapp" failed." UserInfo={NSLocalizedDescription=The request to open "com.limevolt.coachapp.watchkitapp" failed., BSErrorCodeDescription=InvalidRequest, FBSOpenApplicationRequestID=0xb4a7, NSUnderlyingError=0x970dc0960 {Error Domain=FBSOpenApplicationErrorDomain Code=4 "Application info provider (FBSApplicationLibrary) returned nil for "com.limevolt.coachapp.watchkitapp"" UserInfo={BSErrorCodeDescription=NotFound, NSLocalizedFailureReason=Application info provider (FBSApplicationLibrary) returned nil for "com.limevolt.coachapp.watchkitapp"}}}}, FBSOpenApplicationRequestID=0xb4a7, SimCallingSelector=launchApplicationWithID:options:pid:error:, NSLocalizedDescription=Simulator device failed to launch com.limevolt.coachapp.watchkitapp.})
+** TEST EXECUTE SUCCEEDED **
+2026-11-30 18:50:25.461 xcodebuild[79350:214603]  iOSSimulator: A0E32DC0-1B86-4607-B82F-BD6728C1BFCD: Failed to launch app with identifier: com.limevolt.coachapp.watchkitapp and options: {
+2026-11-30 18:50:33.959 xcodebuild[79350:211090] [MT] IDELaunchReport: 9e8ee9601e504cc0:9e8ee9601e504cc0: Finished with error: Simulator device failed to launch com.limevolt.coachapp.watchkitapp.
+2026-11-30 18:55:58.687 xcodebuild[79350:223658]  iOSSimulator: A0E32DC0-1B86-4607-B82F-BD6728C1BFCD: Failed to launch app with identifier: com.limevolt.coachapp.watchkitapp and options: {
+2026-11-30 18:55:59.019 xcodebuild[79350:211090] [MT] IDELaunchReport: 9e8ee9601e519000:9e8ee9601e519000: Finished with error: Simulator device failed to launch com.limevolt.coachapp.watchkitapp.
+Test Case '-[CoachWatchUITests.WatchCaptures testCaptures]' passed (420.306 seconds).
+-----
+    "param_launcher_allowDeviceSensorReplayData" = 0;
+    "param_launcher_kind" = 0;
+    "param_launcher_style" = 0;
+    "param_launcher_substyle" = 8192;
+    "param_runnable_appExtensionHostRunMode" = 0;
+    "param_runnable_productType" = "com.apple.product-type.application";
+    "param_testing_launchedForTesting" = 1;
+    "param_testing_suppressSimulatorApp" = 1;
+    "param_testing_usingCLI" = 0;
+    "sdk_canonicalName" = "iphonesimulator26.5";
+    "sdk_osVersion" = "26.5";
+    "sdk_platformID" = 7;
+    "sdk_variant" = iphonesimulator;
+    "sdk_version_monotonic" = 2305008100;
+}
+2026-11-30 18:55:59.097 xcodebuild[79350:211090] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-11-30 18:55:59.097 xcodebuild[79350:211090] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =   391.19s         Setting up automation session
+    t =   393.96s         Wait for com.limevolt.coachapp.watchkitapp to idle
+    t =   395.57s Wait for com.limevolt.coachapp.watchkitapp to become Running Foreground
+    t =   398.66s Added attachment named '10-accueil-vide'
+    t =   398.68s Tear Down
+    t =   400.26s Checking for crash reports corresponding to unexpected termination of com.limevolt.coachapp.watchkitapp
+Test Case '-[CoachWatchUITests.WatchCaptures testCaptures]' passed (420.306 seconds).
+Test Suite 'WatchCaptures' passed at 2026-11-30 18:56:33.844.
+	 Executed 1 test, with 0 failures (0 unexpected) in 420.306 (420.325) seconds
+Test Suite 'CoachWatchUITests.xctest' passed at 2026-11-30 18:56:33.847.
+	 Executed 1 test, with 0 failures (0 unexpected) in 420.306 (420.328) seconds
+Test Suite 'All tests' passed at 2026-11-30 18:56:33.847.
+	 Executed 1 test, with 0 failures (0 unexpected) in 420.306 (420.329) seconds
+2026-11-30 18:56:41.877 xcodebuild[79350:211090] [MT] IDETestOperationsObserverDebug: 528.103 elapsed -- Testing started completed.
+2026-11-30 18:56:41.878 xcodebuild[79350:211090] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-11-30 18:56:41.878 xcodebuild[79350:211090] [MT] IDETestOperationsObserverDebug: 528.103 sec, +528.103 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/watch-large.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
