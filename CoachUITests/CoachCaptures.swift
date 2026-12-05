@@ -5,7 +5,6 @@
 import XCTest
 
 final class CoachCaptures: XCTestCase {
-    private var auditLines: [String] = []
 
     override func setUp() {
         continueAfterFailure = true
@@ -520,12 +519,6 @@ final class CoachCaptures: XCTestCase {
             note("Bouton « Créer mon plan » introuvable")
         }
 
-        let report = XCTAttachment(string: auditLines.isEmpty
-            ? "Aucun problème signalé par l'audit d'accessibilité."
-            : auditLines.joined(separator: "\n"))
-        report.name = "audit"
-        report.lifetime = .keepAlways
-        add(report)
     }
 
     // MARK: Outils
@@ -568,9 +561,12 @@ final class CoachCaptures: XCTestCase {
         } catch {
             found.append("- Audit impossible : \(error.localizedDescription)")
         }
-        auditLines.append("### \(screen)")
-        auditLines.append(found.isEmpty ? "- Rien à signaler." : Array(Set(found)).sorted().joined(separator: "\n"))
-        auditLines.append("")
+        // Publié tout de suite, écran par écran : un échec plus loin dans le test ne fait plus perdre l'audit.
+        let report = XCTAttachment(string: "### \(screen)\n"
+            + (found.isEmpty ? "- Rien à signaler." : Array(Set(found)).sorted().joined(separator: "\n")))
+        report.name = "audit"
+        report.lifetime = .keepAlways
+        add(report)
     }
 
     private static func label(_ type: XCUIAccessibilityAuditType) -> String {
