@@ -93,7 +93,12 @@ extension CircuitRounds {
     /// Exercices de la grille unique quand les tours sont identiques (ceux du tour 1, `perRound` appliqué) ;
     /// nil quand le contenu change d'un tour à l'autre : une ligne par tour (#157).
     nonisolated static func singleGrid(_ circuit: CircuitWorkout) -> [Exercise]? {
-        circuit.variesByRound ? nil : circuit.exercises(round: 1)
+        circuit.variesByRound || roundDurationsDiffer(circuit) ? nil : circuit.exercises(round: 1)
+    }
+
+    /// Les tours n'ont pas tous la même durée (mêmes noms, autres durées) : chacun a sa ligne et sa durée.
+    nonisolated static func roundDurationsDiffer(_ circuit: CircuitWorkout) -> Bool {
+        Set((1...Swift.max(1, circuit.rounds)).map { circuit.roundSeconds(round: $0) }).count > 1
     }
 
     /// Résumé d'une ligne fermée : les 3 premiers exercices, et combien il en reste.

@@ -315,8 +315,7 @@ struct SessionDetailView: View {
     nonisolated static func roundLine(_ circuit: CircuitWorkout) -> String {
         let n = circuit.exercises.count
         let line = "1 tour = \(n) \(n > 1 ? "exercices" : "exercice")"
-        let durations = Set((1...Swift.max(1, circuit.rounds)).map { circuit.roundSeconds(round: $0) })
-        return durations.count > 1 ? line : line + " · \(Durations.label(circuit.roundSeconds))"
+        return CircuitRounds.roundDurationsDiffer(circuit) ? line : line + " · \(Durations.label(circuit.roundSeconds))"
     }
 
     // MARK: Renfo

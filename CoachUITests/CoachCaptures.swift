@@ -275,9 +275,9 @@ final class CoachCaptures: XCTestCase {
         }
 
         // Circuit dont le contenu change à chaque tour, en très grand texte (#157) : durée sous « Tour N »,
-        // vignettes sur une colonne.
+        // vignettes sur une colonne. À la plus grande taille (XXXL).
         app = launchDemo(plan: DemoPlan.json(),
-                         arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+                         arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         if openSession("Circuit découverte", in: app), tap("Tour 1,", in: app) {
             Thread.sleep(forTimeInterval: 0.6)

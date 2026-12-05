@@ -56,4 +56,13 @@ final class CircuitRoundsTests: XCTestCase {
         let varied = CircuitWorkout(rounds: 2, workSec: 40, restSec: 20, roundRestSec: nil, prepareSec: nil, exercises: [e, e])
         XCTAssertEqual(SessionDetailView.roundLine(varied), "1 tour = 2 exercices")
     }
+
+    // CodeRabbit : mêmes noms, autres durées selon le tour = une ligne par tour (la durée n'est plus dans l'en-tête).
+    func testSameNamesOtherDurationsGetOneRowPerRound() {
+        var plank = Exercise(name: "Gainage", durationSec: 20)
+        plank.perRound = [Exercise(name: "Gainage", durationSec: 20), Exercise(name: "Gainage", durationSec: 40)]
+        let c = CircuitWorkout(rounds: 2, workSec: 20, restSec: 10, roundRestSec: nil, prepareSec: nil, exercises: [plank])
+        XCTAssertNil(CircuitRounds.singleGrid(c))
+        XCTAssertEqual(SessionDetailView.roundLine(c), "1 tour = 1 exercice")
+    }
 }
