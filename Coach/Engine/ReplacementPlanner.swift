@@ -98,6 +98,16 @@ extension PlannedSession {
                     return !ReplacementPlanner.explosiveWords.contains { n.contains($0) }
                 }
                 if !calm.isEmpty { c.exercises = calm }
+                // Variante sans matériel avec sauts (burpees, jumping jacks) : version calme, sans saut.
+                c.exercises = c.exercises.map { e in
+                    let jumpsAtHome = e.noEquipment.map { alt in
+                        ReplacementPlanner.explosiveWords.contains { Self.folded(alt.name).contains($0) }
+                    } ?? Bodyweight.isCardioMachine(e.name)
+                    guard jumpsAtHome else { return e }
+                    var calmer = e
+                    calmer.noEquipment = Bodyweight.homeCardioAlternative(kneeSpared: true)
+                    return calmer
+                }
                 s.circuit = c
             }
         }
@@ -133,7 +143,8 @@ enum ReplacementPlanner {
     static let movedPrefix = "Déplacée par le coach"
     static let legWords = ["squat", "fente", "lunge", "souleve", "deadlift", "step", "saut", "jump", "burpee",
                            "chaise", "mollet", "pistol", "box"]
-    static let explosiveWords = ["saut", "jump", "burpee", "sprint", "skater", "plyo", "box", "mountain climber"]
+    /// Pas « box » : « Shadow boxing » est calme ; « Box jump » reste exclu par « jump ».
+    static let explosiveWords = ["saut", "jump", "burpee", "sprint", "skater", "plyo", "mountain climber"]
     /// Sports « jambes » de la famille endurance.
     static let legsEnduranceKinds: Set<String> = ["cycling", "crossCountrySkiing", "hiking", "downhillSkiing",
                                                   "stairClimbing", "elliptical", "snowboarding"]

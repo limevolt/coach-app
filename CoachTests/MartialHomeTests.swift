@@ -79,6 +79,33 @@ final class MartialHomeTests: XCTestCase {
         XCTAssertEqual(kneeHome.effective.circuit?.exercises.first?.name, Bodyweight.kneeCardioName)
     }
 
+    func testMigrationKeepsTheCircuitDurationAndCoversOldMachines() {
+        var old = martial()
+        old.circuit?.exercises = [Exercise(name: "Course sur place"), Exercise(name: "Rameur", durationSec: 120)]
+        let plan = TrainingPlan(schemaVersion: 1, planId: "demo", version: 1, title: "Plan de démo", sessions: [old])
+        let migrated = Bodyweight.withoutRunInPlace(plan, kneeSpared: true).sessions[0]
+        XCTAssertNil(migrated.circuit?.exercises[0].durationSec, "pas de durée = durée du circuit")
+        XCTAssertEqual(migrated.circuit?.exercises[1].name, "Rameur")
+        var home = migrated
+        home.equipment = "none"
+        XCTAssertEqual(home.effective.circuit?.exercises[1].name, Bodyweight.kneeCardioName)
+    }
+
+    // Séance allégée : le shadow boxing reste, « Box jump » part, et le sans matériel n'a pas de sauts.
+    func testLightenedCircuitStaysCalmWithoutEquipment() {
+        var treadmill = Exercise(name: "Tapis de course", durationSec: 120)
+        treadmill.noEquipment = Bodyweight.homeCardioAlternative(kneeSpared: false)
+        let session = PlannedSession(id: "l", date: "2030-01-08", type: .circuit, title: "Martial cross",
+                                     circuit: CircuitWorkout(rounds: 5, workSec: 120, restSec: 20, exercises: [
+                                         treadmill, Exercise(name: Bodyweight.kneeCardioName), Exercise(name: "Box jump")]))
+        var light = session.lightened(note: "test")
+        XCTAssertEqual(light.circuit?.exercises.map(\.name), ["Tapis de course", Bodyweight.kneeCardioName])
+        light.equipment = "none"
+        let names = light.effective.circuit?.exercises.map(\.name) ?? []
+        XCTAssertFalse(names.contains { $0.localizedCaseInsensitiveContains("burpee") || $0.localizedCaseInsensitiveContains("jumping") },
+                       "\(names)")
+    }
+
     func testGroupClassHasNoHomeVariant() {
         let lesson = PlannedSession(id: "c", date: "2030-01-09", time: nil, type: .circuit, title: "Cours de martial cross",
                                     notes: nil, run: nil, strength: nil,
@@ -152,9 +179,12 @@ final class MartialCardioEngineTests: XCTestCase {
     }
 
     func testNoJumpsWhenKneeIsSpared() {
-        let names = builder(home: [], knee: true).martialCircuit(minutes: 60, atGym: false).exercises.map(\.name)
-        XCTAssertEqual(names.first, Bodyweight.kneeCardioName)
-        XCTAssertFalse(names.contains { $0.localizedCaseInsensitiveContains("burpee") || $0 == "Squat sauté" })
+        for week in 0..<8 {
+            let names = builder(home: [], knee: true, week: week).martialCircuit(minutes: 60, atGym: false).exercises.map(\.name)
+            XCTAssertEqual(names.first, Bodyweight.kneeCardioName)
+            XCTAssertFalse(names.contains { $0.localizedCaseInsensitiveContains("burpee") || $0 == "Squat sauté" || $0 == "Jumping jacks" },
+                           "semaine \(week) : \(names)")
+        }
     }
 
     func testTreadmillOnlyWhenAvailable() {

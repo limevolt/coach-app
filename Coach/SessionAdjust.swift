@@ -172,32 +172,43 @@ enum Bodyweight {
         return ExerciseAlternative(name: e.name, instructions: e.instructions, animation: e.animation)
     }
 
+    /// Machine de cardio (ou ancienne « course sur place ») : à la maison, elle devient le cardio maison.
+    static func isCardioMachine(_ name: String) -> Bool {
+        let n = normalized(name)
+        return rules.first { r in r.keys.contains { n.contains($0) } }?.cardio == true
+    }
+
     /// Anciens plans : « Course sur place » → cardio maison, « Course sur place ou tapis » → tapis de course
-    /// (le moteur ne l'écrivait que si un tapis était disponible), avec sa variante sans matériel.
+    /// (le moteur ne l'écrivait que si un tapis était disponible). Genou à ménager : les machines de cardio
+    /// des circuits sans variante enregistrée reçoivent la variante sans saut.
     static func withoutRunInPlace(_ plan: TrainingPlan, kneeSpared: Bool) -> TrainingPlan {
         var plan = plan
-        for i in plan.sessions.indices {
-            guard var circuit = plan.sessions[i].circuit else { continue }
-            var changed = false
-            circuit.exercises = circuit.exercises.map { e in
-                let n = normalized(e.name)
-                guard n.contains("course sur place") else { return e }
-                changed = true
-                var new: Exercise
-                if n.contains("ou tapis") {
-                    new = e
-                    new.name = "Tapis de course"
-                    new.instructions = nil
-                    new.noEquipment = homeCardioAlternative(kneeSpared: kneeSpared)
-                } else {
-                    new = homeCardio(kneeSpared: kneeSpared, durationSec: e.durationSec ?? 0)
-                    new.sets = e.sets
-                    new.reps = e.durationSec == nil ? e.reps : nil
-                    new.restSec = e.restSec
-                }
+        func migrate(_ e: Exercise) -> Exercise {
+            let n = normalized(e.name)
+            if n.contains("course sur place") && !n.contains("ou tapis") {
+                var new = homeCardio(kneeSpared: kneeSpared, durationSec: 0)
+                new.durationSec = e.durationSec   // nil = durée du circuit
+                new.sets = e.sets
+                new.reps = e.durationSec == nil ? e.reps : nil
+                new.restSec = e.restSec
                 return new
             }
-            if changed { plan.sessions[i].circuit = circuit }
+            var new = e
+            if n.contains("course sur place") {
+                new.name = "Tapis de course"
+                new.instructions = nil
+            }
+            // Seulement pour le genou : sinon la règle des machines donne déjà le cardio maison (et gère les distances).
+            if isCardioMachine(new.name) && kneeSpared && new.noEquipment == nil {
+                new.noEquipment = homeCardioAlternative(kneeSpared: kneeSpared)
+            }
+            return new
+        }
+        for i in plan.sessions.indices {
+            if let c = plan.sessions[i].circuit {
+                let exercises = c.exercises.map(migrate)
+                if exercises != c.exercises { plan.sessions[i].circuit?.exercises = exercises }
+            }
         }
         return plan
     }

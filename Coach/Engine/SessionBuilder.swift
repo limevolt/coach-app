@@ -292,7 +292,7 @@ struct SessionBuilder {
         // Les burpees sont déjà dans l'atelier cardio (ou dans sa variante sans matériel) : pas de doublon.
         let moves = Self.strengthMoves.filter { $0 != "Kettlebell swing" || available([.kettlebell], atHome: home) }
             .filter { $0 != "Burpees" }
-            .filter { !(kneeSpared && $0 == "Squat sauté") }
+            .filter { !(kneeSpared && ($0 == "Squat sauté" || $0 == "Jumping jacks")) }
         func pick(_ list: [String], _ offset: Int) -> String { list[(w + offset) % list.count] }
         let exercises = [
             cardio,
