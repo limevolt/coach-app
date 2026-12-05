@@ -104,11 +104,13 @@ struct WeekOverview {
         return copy
     }
 
-    static func make(plan: TrainingPlan, isDone: (String) -> Bool, now: Date = .now,
+    /// `weekOf` : un jour d'une autre semaine à montrer (semaines suivantes, #164) ; par défaut, celle de `now`.
+    /// Aujourd'hui, les jours passés et la carte du jour restent ceux de `now`.
+    static func make(plan: TrainingPlan, isDone: (String) -> Bool, now: Date = .now, weekOf: Date? = nil,
                      calendar: Calendar = .current, upcomingLimit: Int = 3) -> WeekOverview {
         let cal = PlanWeeks.calendar(timeZone: calendar.timeZone)
         let today = cal.startOfDay(for: now)
-        let weekStart = PlanWeeks.start(of: today, calendar: cal)
+        let weekStart = PlanWeeks.start(of: weekOf.map { cal.startOfDay(for: $0) } ?? today, calendar: cal)
         let dates = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: weekStart) }
 
         func day(of s: PlannedSession) -> Date? { s.startDate.map { cal.startOfDay(for: $0) } }

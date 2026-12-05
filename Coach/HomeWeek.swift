@@ -6,24 +6,81 @@ import SwiftUI
 // MARK: - Héros
 
 /// Le seul gros chiffre de l'écran : séances faites / prévues, en dégradé (progression).
+/// Semaine à venir (#164) : seulement le nombre de séances prévues, en blanc (le dégradé dit la progression).
 struct WeekHero: View {
     let done: Int
     let planned: Int
+    var upcoming = false
 
     var body: some View {
         VStack(spacing: Space.hairline) {
-            Text("\(done) / \(planned)")
-                .font(.hero)
-                .tracking(-2)
-                .monospacedDigit()
-                .foregroundStyle(Theme.heroGradient)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Eyebrow(text: "Séances faites")
+            Group {
+                if upcoming {
+                    Text("\(planned)").foregroundStyle(Theme.text)
+                } else {
+                    Text("\(done) / \(planned)").foregroundStyle(Theme.heroGradient)
+                }
+            }
+            .font(.hero)
+            .tracking(-2)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            Eyebrow(text: upcoming ? (planned > 1 ? "Séances prévues" : "Séance prévue") : "Séances faites")
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(done) séance\(done > 1 ? "s" : "") faite\(done > 1 ? "s" : "") sur \(planned) cette semaine")
+        .accessibilityLabel(upcoming
+            ? "\(planned) séance\(planned > 1 ? "s" : "") prévue\(planned > 1 ? "s" : "")"
+            : "\(done) séance\(done > 1 ? "s" : "") faite\(done > 1 ? "s" : "") sur \(planned) cette semaine")
+    }
+}
+
+/// Indicateur de page sous la semaine (#164) : un trait pour la semaine affichée, un point pour les autres.
+/// Décoratif : VoiceOver passe par les actions « Semaine suivante / précédente » du carrousel.
+struct PageDots: View {
+    let count: Int
+    let current: Int
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            ForEach(0..<count, id: \.self) { i in
+                Capsule()
+                    .fill(i == current ? Theme.text : Theme.line)
+                    .frame(width: i == current ? Theme.pageDotCurrent : Theme.pageDot, height: Theme.pageDot)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
+    }
+}
+
+/// « Générer » (#159) et « Séance libre » (aujourd'hui seulement), côte à côte ; empilés en très grand texte.
+struct EmptyDayButtons: View {
+    let generate: () -> Void
+    var openTimers: (() -> Void)? = nil
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.m) { buttons }
+            VStack(spacing: Space.m) { buttons }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button(action: generate) {
+            Label("Générer", systemImage: "sparkles")
+                .lineLimit(1)
+        }
+        .buttonStyle(.coachQuiet())
+        .accessibilityLabel("Générer une séance")
+        if let openTimers {
+            Button(action: openTimers) {
+                Label("Séance libre", systemImage: "timer")
+                    .lineLimit(1)
+            }
+            .buttonStyle(.coachQuiet())
+        }
     }
 }
 
@@ -183,6 +240,8 @@ struct DayDot: View {
 struct SelectedDayCard: View {
     @Environment(PlanStore.self) private var store
     let day: WeekOverview.Day
+    /// Jour sans séance, aujourd'hui ou plus tard : « Générer une séance » (#159).
+    var generate: (() -> Void)? = nil
     @State private var effortFor: HealthActivity?
 
     /// « mardi 18 nov. · repos », « jeudi 20 nov. · course et renfo »
@@ -213,6 +272,9 @@ struct SelectedDayCard: View {
             Eyebrow(text: Self.title(for: day))
             if day.sessions.isEmpty {
                 Text("Pas de séance du plan ce jour-là.").font(.detail).foregroundStyle(Theme.muted)
+                if let generate, !day.isPast {
+                    EmptyDayButtons(generate: generate)
+                }
             }
             VStack(spacing: 0) {
                 ForEach(Array(day.sessions.enumerated()), id: \.element.id) { i, session in
@@ -263,6 +325,8 @@ struct TodayCard: View {
     let openTimers: () -> Void
     /// Plan terminé : « Créer un nouveau plan ».
     var newPlan: () -> Void = {}
+    /// Jour de repos : « Générer une séance » (#159).
+    var generate: (() -> Void)? = nil
     /// Jour de la carte quand ce n'est pas aujourd'hui (jour passé touché dans la semaine, #125) :
     /// même carte que ce jour-là, seul « aujourd'hui » devient « hier » ou le nom du jour.
     var date: Date? = nil
@@ -395,12 +459,16 @@ struct TodayCard: View {
 
             case .rest(let next):
                 heading(eyebrow: "Aujourd'hui · Repos", color: Theme.muted,
-                        title: next.map { Self.restTitle(before: $0) } ?? "Récupère bien",
+                        title: Self.restTitle,
                         detail: next.map { Self.nextLine($0.effective) })
-                Button(action: openTimers) {
-                    Label("Séance libre", systemImage: "timer")
+                if let generate {
+                    EmptyDayButtons(generate: generate, openTimers: openTimers)
+                } else {
+                    Button(action: openTimers) {
+                        Label("Séance libre", systemImage: "timer")
+                    }
+                    .buttonStyle(.coachQuiet())
                 }
-                .buttonStyle(.coachQuiet())
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -434,10 +502,8 @@ struct TodayCard: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    static func restTitle(before next: PlannedSession) -> String {
-        guard let d = next.startDate, Calendar.current.isDateInTomorrow(d) else { return "Récupère bien" }
-        return "Récupère, demain ça repart"
-    }
+    /// Titre neutre (#159, choix du propriétaire) : la carte propose aussi « Générer ».
+    static let restTitle = "Jour de repos"
 
     /// « Demain : Fractionné 6×400 m · 50 min »
     static func nextLine(_ next: PlannedSession) -> String {

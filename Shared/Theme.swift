@@ -160,6 +160,11 @@ enum Theme {
     static let dayDot: CGFloat = 40
     /// Petit badge sur une pastille (séance manquée, deux séances le même jour).
     static let dotBadge: CGFloat = 16
+    /// Indicateur de page sous la semaine (#164) : point, et trait de la semaine affichée.
+    static let pageDot: CGFloat = 6
+    static let pageDotCurrent: CGFloat = 18
+    /// Tuile d'activité de « Générer une séance » (#159).
+    static let activityTileHeight: CGFloat = 88
     /// Tuile d'un jour libre dans « Adapter » (#73) et point « jour d'entraînement » dessous.
     static let dayTileWidth: CGFloat = 54
     static let dayTileHeight: CGFloat = 68

@@ -1388,6 +1388,32 @@ extension PlanStore {
                                  memory: CoachStorage.loadMemory(), start: start)
     }
 
+    // MARK: Générer une séance (#159)
+
+    /// Le générateur de séances du plan affiché : contenu du moteur pour un plan du coach, séances par défaut sinon.
+    func sessionGenerator() -> SessionGenerator {
+        // Magasins de test : jamais les réglages ni le profil du coach de l'appareil.
+        let settings = connectsToWatch ? CoachStorage.loadSettings().flatMap { $0.id == plan?.planId ? $0 : nil } : nil
+        return SessionGenerator(settings: settings,
+                                profile: connectsToWatch ? CoachStorage.loadProfile() : AthleteProfile(),
+                                sessions: plan?.sessions ?? [])
+    }
+
+    /// Ajoute une séance générée au plan (même version du plan), puis met la montre à jour.
+    func addGenerated(_ session: PlannedSession) async {
+        guard var newPlan = plan, !newPlan.sessions.contains(where: { $0.id == session.id }) else { return }
+        newPlan.sessions.append(session)
+        await saveEdits(newPlan)
+    }
+
+    /// Retire une séance générée pas encore faite (#159).
+    func removeGenerated(_ id: String) async {
+        guard var newPlan = plan, !isDone(id),
+              let i = newPlan.sessions.firstIndex(where: { $0.id == id && $0.isGenerated }) else { return }
+        newPlan.sessions.remove(at: i)
+        await saveEdits(newPlan)
+    }
+
     /// Séances déjà faites : elles restent quand le plan est recalculé.
     var doneSessionIds: Set<String> {
         Set((plan?.sessions ?? []).map(\.id).filter(isDone))
