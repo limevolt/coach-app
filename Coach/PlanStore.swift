@@ -22,6 +22,8 @@ final class PlanStore {
     var alertMessage: String?
     /// Séances adaptées dans l'app : leur version d'origine (pour pouvoir y revenir).
     private(set) var originals: [String: SessionOriginal] = [:]
+    /// Séance telle qu'elle était avant le choix d'une durée (#1) : une nouvelle durée repart toujours d'elle.
+    private(set) var durationBases: [String: PlannedSession] = [:]
 
     private var planURL: URL { directory.appending(path: "plan.json") }
     private var logsURL: URL { directory.appending(path: "logs.json") }
@@ -73,6 +75,7 @@ final class PlanStore {
            let file = try? Coding.decoder.decode(OriginalsFile.self, from: data),
            file.planKey == plan?.key {
             originals = file.items
+            durationBases = file.durationBases ?? [:]
         }
         if let data = try? Data(contentsOf: logsURL) {
             logs = (try? Coding.decoder.decode([SessionLog].self, from: data)) ?? []
@@ -150,6 +153,7 @@ final class PlanStore {
             persistActivityFile()
         }
         originals = [:]
+        durationBases = [:]
         persistOriginals()
         // L'ancien message parlait de l'ancien plan ; le nouveau arrive à la fin de la mise à jour.
         status = nil
@@ -167,6 +171,7 @@ final class PlanStore {
         try Coding.encoder.encode(newPlan).write(to: planURL, options: .atomic)
         plan = newPlan
         originals = originals.filter { keptIds.contains($0.key) }
+        durationBases = durationBases.filter { keptIds.contains($0.key) }
         persistOriginals()
         status = nil
         cancelScheduledRunSync()
@@ -202,6 +207,7 @@ final class PlanStore {
         try? FileManager.default.removeItem(at: planURL)
         plan = nil
         originals = [:]
+        durationBases = [:]
         persistOriginals()
         status = nil
         defaults.removeObject(forKey: "lastSyncDay")
@@ -251,14 +257,19 @@ final class PlanStore {
             if source.id == slot.id {
                 remember(slot)
                 newPlan.sessions[i].equipment = equipment
+                // Séance raccourcie ou allongée (#1) : la version de départ suit le choix du matériel.
+                durationBases[slotId]?.equipment = equipment
             } else if swap, let j = newPlan.sessions.firstIndex(where: { $0.id == source.id }) {
                 remember(slot, linked: source.id)
                 remember(newPlan.sessions[j], linked: slot.id)
+                // Le contenu change de jour : la durée choisie part avec chaque séance (#1).
+                durationBases[source.id]?.equipment = equipment
                 Self.swapDates(&newPlan, i, j)
                 newPlan.sessions[j].equipment = equipment
                 shown = source.id
             } else {
                 remember(slot)
+                durationBases[slotId] = nil
                 var copy = source
                 copy.id = slot.id
                 copy.date = slot.date
@@ -266,10 +277,12 @@ final class PlanStore {
                 copy.originalDate = nil
                 copy.replaces = slot.replaces ?? slot.title
                 copy.equipment = equipment
+                copy.targetMinutes = nil
                 newPlan.sessions[i] = copy
             }
         } else {
             remember(slot)
+            durationBases[slotId] = nil
             var made = DefaultSessions.make(choice, id: slot.id, date: slot.date, time: slot.time)
             made.replaces = slot.replaces ?? slot.title
             made.equipment = equipment
@@ -277,6 +290,39 @@ final class PlanStore {
         }
         await saveEdits(newPlan)
         return shown
+    }
+
+    // MARK: Durée de la séance (#1)
+
+    /// Version de départ pour choisir une durée : celle d'avant la première durée choisie.
+    func durationBase(for slot: PlannedSession) -> PlannedSession {
+        guard var base = durationBases[slot.id] else { return slot }
+        // La séance a pu changer de jour depuis (déplacée, échangée) : la version de départ la suit.
+        base.date = slot.date
+        base.time = slot.time
+        base.originalDate = slot.originalDate
+        return base
+    }
+
+    /// Genou à ménager (profil du coach) : versions courtes sans sprint ni saut.
+    var kneeSpared: Bool { CoachStorage.loadProfile().sparedZones.contains(.knee) }
+
+    /// Aperçu de la séance adaptée à `minutes`, sans rien enregistrer.
+    func durationPreview(for slot: PlannedSession, minutes: Int) -> DurationAdaptation? {
+        SessionDuration.adapt(durationBase(for: slot), to: minutes, kneeSpared: kneeSpared)
+    }
+
+    /// Raccourcit ou allonge la séance pour tenir en `minutes` (15, 30, 45 ou 60), intensité adaptée.
+    func adaptDuration(slotId: String, minutes: Int) async {
+        guard var newPlan = plan, let i = newPlan.sessions.firstIndex(where: { $0.id == slotId }) else { return }
+        let slot = newPlan.sessions[i]
+        let base = durationBase(for: slot)
+        guard let adapted = SessionDuration.adapt(base, to: minutes, kneeSpared: kneeSpared) else { return }
+        remember(slot)
+        durationBases[slotId] = base
+        newPlan.sessions[i] = adapted.session
+        persistOriginals()
+        await saveEdits(newPlan)
     }
 
     /// Échange les dates de deux séances.
@@ -410,6 +456,7 @@ final class PlanStore {
                 newPlan.sessions[i] = o.session
             }
             originals[next] = nil
+            durationBases[next] = nil
             queue += o.linked
         }
         persistOriginals()
@@ -425,11 +472,13 @@ final class PlanStore {
     }
 
     private func persistOriginals() {
-        guard let plan, !originals.isEmpty else {
+        guard let plan, !originals.isEmpty || !durationBases.isEmpty else {
             try? FileManager.default.removeItem(at: originalsURL)
             return
         }
-        if let data = try? Coding.encoder.encode(OriginalsFile(planKey: plan.key, items: originals)) {
+        let file = OriginalsFile(planKey: plan.key, items: originals,
+                                 durationBases: durationBases.isEmpty ? nil : durationBases)
+        if let data = try? Coding.encoder.encode(file) {
             try? data.write(to: originalsURL, options: .atomic)
         }
     }

@@ -490,6 +490,8 @@ struct SessionOriginal: Codable, Hashable {
 struct OriginalsFile: Codable {
     var planKey: String
     var items: [String: SessionOriginal]
+    /// Séances avant le choix d'une durée (#1). Absent dans les anciens fichiers.
+    var durationBases: [String: PlannedSession]? = nil
 }
 
 extension TrainingPlan {
