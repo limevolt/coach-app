@@ -1,0 +1,92 @@
+// CircuitRounds.swift — détail de séance d'un circuit dont le contenu change d'un tour à l'autre (#157).
+// Maquette validée « Coach — détail de séance : chaque tour (#157) » : une ligne dépliable par tour, toutes
+// fermées par défaut ; fermée, « Tour 2 », les premiers exercices + « +N » sur une ligne, la durée du tour ;
+// ouverte, la grille de vignettes habituelle (toucher = « Comment faire ? »).
+
+import SwiftUI
+
+struct CircuitRounds: View {
+    let circuit: CircuitWorkout
+    let onOpen: (Exercise) -> Void
+
+    @State private var open: Set<Int> = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(1...Swift.max(1, circuit.rounds), id: \.self) { round in
+                Divider().overlay(Theme.separator)
+                DisclosureGroup(isExpanded: binding(round)) {
+                    ExerciseGrid(exercises: circuit.exercises(round: round),
+                                 detail: { $0.circuitDetail(workSec: circuit.workSec) },
+                                 onOpen: onOpen)
+                        .padding(.top, Space.xs)
+                        .padding(.bottom, Space.l)
+                } label: {
+                    RoundRowLabel(round: round, exercises: circuit.exercises(round: round),
+                                  seconds: circuit.roundSeconds(round: round))
+                }
+                .disclosureGroupStyle(RowDisclosureStyle())
+            }
+        }
+    }
+
+    private func binding(_ round: Int) -> Binding<Bool> {
+        Binding(get: { open.contains(round) },
+                set: { if $0 { open.insert(round) } else { open.remove(round) } })
+    }
+}
+
+/// Ligne d'un tour : « Tour 2 », dessous les premiers exercices + « +N » sur une ligne, la durée à droite
+/// (sous le titre en très grand texte).
+private struct RoundRowLabel: View {
+    let round: Int
+    let exercises: [Exercise]
+    let seconds: Int
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let summary = CircuitRounds.summary(exercises)
+        let duration = Text(Durations.label(seconds))
+            .font(.detail)
+            .foregroundStyle(Theme.muted)
+            .monospacedDigit()
+        HStack(alignment: .center, spacing: Space.s) {
+            VStack(alignment: .leading, spacing: Space.hairline) {
+                Text("Tour \(round)")
+                    .font(.text)
+                    .foregroundStyle(Theme.text)
+                if typeSize.isAccessibilitySize { duration }
+                HStack(spacing: Space.xs) {
+                    Text(summary.names)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if summary.more > 0 {
+                        Text("+\(summary.more)")
+                            .fixedSize()
+                    }
+                }
+                .font(.detail)
+                .foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: Space.s)
+            if !typeSize.isAccessibilitySize { duration }
+        }
+        .padding(.vertical, Space.s)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(CircuitRounds.spoken(round: round, exercises: exercises, seconds: seconds))
+    }
+}
+
+extension CircuitRounds {
+    /// Résumé d'une ligne fermée : les 3 premiers exercices, et combien il en reste.
+    nonisolated static func summary(_ exercises: [Exercise], shown: Int = 3) -> (names: String, more: Int) {
+        (exercises.prefix(shown).map(\.name).joined(separator: " · "), Swift.max(0, exercises.count - shown))
+    }
+
+    /// VoiceOver : « Tour 2, 10 min : Rameur, Relevés de jambes, … » (tous les exercices).
+    nonisolated static func spoken(round: Int, exercises: [Exercise], seconds: Int) -> String {
+        "Tour \(round), \(Durations.label(seconds)) : "
+            + exercises.map(\.name).joined(separator: ", ")
+    }
+}

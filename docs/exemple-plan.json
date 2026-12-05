@@ -90,7 +90,8 @@
         "prepareSec": 10,
         "exercises": [
           { "name": "Jumping jacks", "instructions": ["Saute en écartant bras et jambes", "Reviens pieds joints, bras le long du corps", "Reste léger sur la pointe des pieds"] },
-          { "name": "Squat", "instructions": ["Fesses en arrière, dos droit", "Genoux dans l'axe des pieds"] },
+          { "name": "Squat", "instructions": ["Fesses en arrière, dos droit", "Genoux dans l'axe des pieds"],
+            "perRound": [ { "name": "Squat", "instructions": ["Fesses en arrière, dos droit", "Genoux dans l'axe des pieds"] }, { "name": "Fentes alternées" }, { "name": "Pompes" } ] },
           { "name": "Mountain climbers", "instructions": ["Position de pompe, bras tendus", "Ramène un genou vers la poitrine puis l'autre, en alternance rapide", "Garde le bassin bas"] },
           { "name": "Gainage planche", "durationSec": 20, "instructions": ["Avant-bras au sol, corps aligné", "Ventre et fessiers serrés"] }
         ]

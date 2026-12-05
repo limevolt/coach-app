@@ -179,6 +179,10 @@ propriétaire le signale.
   en mots : « 2 min », « 3 × 10 », nom dessous sur 2 lignes au plus), sans numéro. La durée reste dans la
   vignette : en dessous du nom, on ne savait plus à quel exercice elle allait (retour du propriétaire).
   Toucher une vignette ouvre « Comment faire ? ».
+  **Contenu différent à chaque tour** (#157, maquette « détail de séance : chaque tour ») : une ligne dépliable
+  par tour (`CircuitRounds`), toutes fermées par défaut : « Tour 2 », dessous les 3 premiers exercices + « +N »
+  sur une ligne, la durée du tour à droite (sous le titre en très grand texte), `RowChevron` ; ouverte, la même
+  grille de vignettes. Tours identiques : une seule grille, comme avant.
 - **« Comment faire ? »** : animation lente par défaut, rien ne bouge dans la mise en page pendant qu'elle
   tourne (pas de légende qui change de hauteur).
 - **Visuels des exercices** : nos personnages animés (`Shared/ExerciseAnimation.swift`), un seul style

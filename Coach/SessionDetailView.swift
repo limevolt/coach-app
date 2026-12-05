@@ -290,10 +290,14 @@ struct SessionDetailView: View {
                         .foregroundStyle(Theme.muted)
                 }
             }
-            // Contenu du 1er tour : les ateliers sont les mêmes à chaque tour, leur contenu peut changer (#157).
-            ExerciseGrid(exercises: circuit.exercises(round: 1),
-                         detail: { $0.circuitDetail(workSec: circuit.workSec) },
-                         onOpen: { guide = $0 })
+            if circuit.variesByRound {
+                // Contenu différent à chaque tour (#157) : une ligne dépliable par tour.
+                CircuitRounds(circuit: circuit, onOpen: { guide = $0 })
+            } else {
+                ExerciseGrid(exercises: circuit.exercises,
+                             detail: { $0.circuitDetail(workSec: circuit.workSec) },
+                             onOpen: { guide = $0 })
+            }
             if circuit.restSec > 0 {
                 Label(Durations.label(circuit.restSec), systemImage: "timer")
                     .font(.detail)

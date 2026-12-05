@@ -71,6 +71,11 @@ final class CoachCaptures: XCTestCase {
         if openSession("Circuit découverte", in: app) {
             shot("06c-seance-circuit")
             audit("Séance circuit", app)
+            // Contenu différent à chaque tour (#157) : une ligne par tour, on en ouvre une.
+            if tap("Tour 2,", in: app) {
+                shot("06c2-circuit-tour-ouvert", settle: 0.5)
+                _ = tap("Tour 2,", in: app)
+            }
             if tap("Sans la montre", in: app) {
                 shot("06d-guidee-pret", settle: 1.5)
                 shot("06e-guidee-effort", settle: 12)
