@@ -74,6 +74,8 @@ final class CoachCaptures: XCTestCase {
             // Contenu différent à chaque tour (#157) : une ligne par tour, on en ouvre une.
             if tap("Tour 2,", in: app) {
                 shot("06c2-circuit-tour-ouvert", settle: 0.5)
+                app.swipeUp()
+                shot("06c3-circuit-tour-ouvert-suite", settle: 0.5)
                 _ = tap("Tour 2,", in: app)
             }
             if tap("Sans la montre", in: app) {
@@ -271,6 +273,19 @@ final class CoachCaptures: XCTestCase {
             app.swipeUp()
             shot("65-adapter-grand-texte-suite")
             audit("Adapter — grand texte", app)
+        }
+
+        // Circuit dont le contenu change à chaque tour, en très grand texte (#157) : durée sous « Tour N »,
+        // vignettes sur une colonne.
+        app = launchDemo(plan: DemoPlan.json(),
+                         arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if openSession("Circuit découverte", in: app), tap("Tour 1,", in: app) {
+            Thread.sleep(forTimeInterval: 0.6)
+            shot("06c4-circuit-grand-texte")
+            app.swipeUp()
+            shot("06c5-circuit-grand-texte-suite")
+            audit("Séance circuit — grand texte", app)
         }
 
         // Renfo guidé en très grand texte (#142) : seul le visuel rétrécit, les boutons restent visibles.
