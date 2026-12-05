@@ -67,6 +67,20 @@ extension PlannedSession {
     /// Séance ajoutée par le coach (séance refaite un autre jour).
     var isCoachCopy: Bool { coachNote?.hasPrefix(ReplacementPlanner.movedPrefix) == true }
 
+    /// Ateliers d'un circuit sans les exercices refusés par `keep`, tour par tour (#157) : un atelier reste dès
+    /// qu'un de ses tours est gardé, et ne garde que ces tours-là. nil si plus rien ne reste.
+    static func calmStations(_ exercises: [Exercise], keep: (Exercise) -> Bool) -> [Exercise]? {
+        let kept: [Exercise] = exercises.compactMap { e in
+            guard let list = e.perRound, !list.isEmpty else { return keep(e) ? e : nil }
+            let rounds = list.indices.map { e.forRound($0 + 1) }.filter(keep)
+            guard let first = rounds.first else { return nil }
+            var out = first
+            out.perRound = rounds.count > 1 ? rounds : nil
+            return out
+        }
+        return kept.isEmpty ? nil : kept
+    }
+
     /// Version légère (−30 % par défaut, sans intensité). Le titre ne change pas : `coachNote` dit pourquoi.
     func lightened(factor: Double = ReplacementPlanner.lightFactor, note: String) -> PlannedSession {
         var s = self
@@ -93,21 +107,10 @@ extension PlannedSession {
                 // Sans intensité : moins de tours, plus de récupération, ni sauts ni sprints.
                 c.rounds = max(1, Int((Double(c.rounds) * factor).rounded()))
                 c.restSec = max(c.restSec, c.workSec)
-                func isCalm(_ e: Exercise) -> Bool {
+                c.exercises = Self.calmStations(c.exercises, keep: { e in
                     let n = Self.folded(e.name)
                     return !ReplacementPlanner.explosiveWords.contains { n.contains($0) }
-                }
-                // Contenu tour par tour (#157) : on garde seulement les tours calmes de chaque atelier.
-                let calm: [Exercise] = c.exercises.compactMap { e in
-                    guard isCalm(e) else { return nil }
-                    var e = e
-                    if let list = e.perRound {
-                        let kept = list.indices.map { e.forRound($0 + 1) }.filter(isCalm)
-                        e.perRound = kept.isEmpty ? nil : kept
-                    }
-                    return e
-                }
-                if !calm.isEmpty { c.exercises = calm }
+                }) ?? c.exercises
                 s.circuit = c
             }
         }
@@ -143,7 +146,7 @@ enum ReplacementPlanner {
     static let movedPrefix = "Déplacée par le coach"
     static let legWords = ["squat", "fente", "lunge", "souleve", "deadlift", "step", "saut", "jump", "burpee",
                            "chaise", "mollet", "pistol", "box"]
-    static let explosiveWords = ["saut", "jump", "burpee", "sprint", "skater", "plyo", "box", "mountain climber"]
+    static let explosiveWords = ["saut", "jump", "burpee", "sprint", "skater", "plyo", "box jump", "mountain climber"]
     /// Sports « jambes » de la famille endurance.
     static let legsEnduranceKinds: Set<String> = ["cycling", "crossCountrySkiing", "hiking", "downhillSkiing",
                                                   "stairClimbing", "elliptical", "snowboarding"]

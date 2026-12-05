@@ -54,10 +54,51 @@ final class MartialRoundsTests: XCTestCase {
         XCTAssertTrue((1...c.rounds).allSatisfy { c.roundSeconds(round: $0) == c.roundSeconds })
     }
 
-    func testSparedKneeKeepsJumpsOut() {
-        let c = builder(spared: [.knee]).martialCircuit(minutes: 60, atGym: false)
-        let all = (1...c.rounds).flatMap { c.exercises(round: $0).map(\.name) }
-        XCTAssertFalse(all.contains { ["Squat sauté", "Burpees", "Montées de genoux"].contains($0) }, "\(all)")
+    // Relecture entraîneur : genou ménagé = ni sauts, ni fentes, ni coups de genou ou de pied, chaque semaine.
+    func testSparedKneeKeepsKneeLoadingOut() {
+        for atGym in [false, true] {
+            for week in 0..<7 {
+                let c = builder(gym: Equipment.fullGym, week: week, spared: [.knee]).martialCircuit(minutes: 60, atGym: atGym)
+                let all = (1...c.rounds).flatMap { c.exercises(round: $0).map(\.name) }
+                let banned = ["Squat sauté", "Burpees", "Jumping jacks", "Fentes alternées", "Genoux au sac",
+                              "Coups de pied bas au sac", "Montées de genoux"]
+                XCTAssertFalse(all.contains(where: banned.contains), "semaine \(week), salle \(atGym) : \(all)")
+            }
+        }
+    }
+
+    // Tour 1 = mise en route : course, et rien d'explosif en renfo ou en cardio.
+    func testFirstRoundIsAWarmUp() {
+        for atGym in [false, true] {
+            for week in 0..<7 {
+                let r1 = builder(gym: Equipment.fullGym, week: week).martialCircuit(minutes: 60, atGym: atGym).exercises(round: 1)
+                XCTAssertTrue(r1[0].name.hasPrefix("Course sur place"), "semaine \(week) : \(r1[0].name)")
+                XCTAssertFalse(SessionBuilder.isExplosive(r1[2].name), "semaine \(week) : \(r1[2].name)")
+            }
+        }
+    }
+
+    // Dans un tour : au plus un exercice explosif et un seul atelier qui lève la cuisse.
+    func testAtMostOneJumpAndOneHipFlexorPerRound() {
+        for atGym in [false, true] {
+            for week in 0..<7 {
+                let c = builder(gym: Equipment.fullGym, week: week).martialCircuit(minutes: 60, atGym: atGym)
+                for r in 1...c.rounds {
+                    let names = c.exercises(round: r).map(\.name)
+                    XCTAssertLessThanOrEqual(names.filter(SessionBuilder.isExplosive).count, 1, "semaine \(week), tour \(r) : \(names)")
+                    XCTAssertLessThanOrEqual(names.filter(SessionBuilder.isHipFlexor).count, 1, "semaine \(week), tour \(r) : \(names)")
+                }
+            }
+        }
+    }
+
+    // Deux semaines de suite ne donnent pas le même cycle décalé d'un tour.
+    func testNextWeekIsNotTheSameCycle() {
+        let a = builder(gym: Equipment.fullGym, week: 2).martialCircuit(minutes: 60, atGym: true)
+        let b = builder(gym: Equipment.fullGym, week: 3).martialCircuit(minutes: 60, atGym: true)
+        let movesA = (1...a.rounds).map { a.exercises(round: $0)[2].name }
+        let movesB = (1...b.rounds).map { b.exercises(round: $0)[2].name }
+        XCTAssertNotEqual(Array(movesA.dropFirst()), Array(movesB.dropLast()))
     }
 
     // Le déroulé guidé (montre et iPhone) suit le contenu de chaque tour.
@@ -103,17 +144,44 @@ final class MartialRoundsTests: XCTestCase {
         }
     }
 
+    private func martial(_ exercises: [Exercise], rounds: Int = 3) -> PlannedSession {
+        PlannedSession(id: "m", date: "2030-01-08", time: nil, type: .circuit, title: "Martial cross",
+                       notes: nil, run: nil, strength: nil,
+                       circuit: CircuitWorkout(rounds: rounds, workSec: 120, restSec: 20, roundRestSec: 20,
+                                               prepareSec: 10, exercises: exercises),
+                       equipment: nil, originalDate: nil, replaces: nil)
+    }
+
     // Version allégée : les sauts sortent de chaque tour, pas seulement du premier.
     func testLightVersionDropsJumpsInEveryRound() {
-        var squat = Exercise(name: "Pompes", durationSec: 120)
-        squat.perRound = [Exercise(name: "Pompes"), Exercise(name: "Squat sauté"), Exercise(name: "Fentes alternées")]
-        let session = PlannedSession(id: "m", date: "2030-01-08", time: nil, type: .circuit, title: "Martial cross",
-                                     notes: nil, run: nil, strength: nil,
-                                     circuit: CircuitWorkout(rounds: 3, workSec: 120, restSec: 20, roundRestSec: 20,
-                                                             prepareSec: 10, exercises: [squat]),
-                                     equipment: nil, originalDate: nil, replaces: nil)
-        let light = session.lightened(note: "Allégée (test)").circuit
+        var move = Exercise(name: "Pompes", durationSec: 120)
+        move.perRound = [Exercise(name: "Pompes"), Exercise(name: "Squat sauté"), Exercise(name: "Fentes alternées")]
+        let light = martial([move]).lightened(note: "Allégée (test)").circuit
         let names = (1...3).compactMap { light?.exercises(round: $0).first?.name }
         XCTAssertFalse(names.contains("Squat sauté"), "\(names)")
+    }
+
+    // Relecture entraîneur : un tour 1 explosif ne fait plus disparaître tout l'atelier.
+    func testLightVersionKeepsAStationWhoseFirstRoundJumps() {
+        var move = Exercise(name: "Squat sauté", durationSec: 120)
+        move.perRound = [Exercise(name: "Squat sauté"), Exercise(name: "Pompes"), Exercise(name: "Fentes alternées")]
+        let light = martial([move, Exercise(name: "Crunch", durationSec: 40)]).lightened(note: "Allégée (test)").circuit
+        XCTAssertEqual(light?.exercises.count, 2, "l'atelier de renfo reste")
+        let names = (1...3).compactMap { light?.exercises(round: $0).first?.name }
+        XCTAssertEqual(Set(names), ["Pompes", "Fentes alternées"])
+        XCTAssertNotNil(light?.exercises.first?.perRound)
+    }
+
+    // Gêne au genou : la version allégée retire aussi fentes, coups de genou et coups de pied.
+    func testKneePainRemovesKneeLoadingFromTheCircuit() {
+        var bag = Exercise(name: "Genoux au sac", durationSec: 120)
+        bag.perRound = [Exercise(name: "Genoux au sac"), Exercise(name: "Jab-cross au sac"),
+                        Exercise(name: "Coups de pied bas au sac")]
+        let session = martial([bag, Exercise(name: "Fentes alternées", durationSec: 120)])
+        let knee = session.painLight(note: "Allégée (test)", zone: BodyZone.knee.rawValue).circuit
+        let all = (1...3).flatMap { knee?.exercises(round: $0).map(\.name) ?? [] }
+        XCTAssertEqual(Set(all), ["Jab-cross au sac"], "\(all)")
+        let back = session.painLight(note: "Allégée (test)", zone: BodyZone.back.rawValue).circuit
+        XCTAssertEqual(back?.exercises.count, 2, "autre zone : rien de plus retiré")
     }
 }

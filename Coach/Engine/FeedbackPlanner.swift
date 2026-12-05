@@ -73,8 +73,13 @@ extension PlannedSession {
     }
 
     /// Version légère après une gêne : comme `lightened`, et sans sauts ni sprints (renfo compris).
-    func painLight(note: String) -> PlannedSession {
+    /// `zone` : zone gênée (« knee »…) ; au genou, le circuit perd aussi ce qui le charge (fentes, coups de genou…, #157).
+    func painLight(note: String, zone: String? = nil) -> PlannedSession {
         var s = lightened(note: note)
+        if zone == BodyZone.knee.rawValue, var c = s.circuit {
+            c.exercises = Self.calmStations(c.exercises, keep: { !SessionBuilder.isKneeLoading($0.name) }) ?? c.exercises
+            s.circuit = c
+        }
         if s.type == .strength, var w = s.strength {
             let calm = w.exercises.filter { e in
                 let n = e.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
@@ -158,7 +163,7 @@ enum FeedbackPlanner {
             let loading = future.filter { $0.stressedZones.contains(pain.zone) }
             func protect(_ s: PlannedSession) {
                 change(s, pain.marked ? s.noImpact(note: "Sans impact (douleur : \(zone))", sparing: pain.zone)
-                                      : s.painLight(note: "Allégée par le coach (gêne : \(zone))"))
+                                      : s.painLight(note: "Allégée par le coach (gêne : \(zone))", zone: pain.zone))
             }
             for s in loading where within(s, days: painDays) { protect(s) }
             // Douleur marquée : la prochaine séance qui sollicite la zone, même au-delà de 3 jours.
