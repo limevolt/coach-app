@@ -107,6 +107,7 @@
 		93B36E4537D6BA45FD7E6B60 /* Outfit-Black.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3D495D87289FD2F14C06D471 /* Outfit-Black.ttf */; };
 		9684268B64EB4275BEC6D8B1 /* GuidedMirrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 008E0BC08E7B7EB1E9B7F3FF /* GuidedMirrorTests.swift */; };
 		975C8C30485A926452CC6908 /* SessionRunningBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C67EFF86ED685B3EBC6559ED /* SessionRunningBanner.swift */; };
+		9864820B0A6A6402059B7934 /* SessionDurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCCC80F611E495D0E71AC04F /* SessionDurationTests.swift */; };
 		9B9B5785F591A665D43AFE14 /* GuidedRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA946F497AD7F3C9D3F61907 /* GuidedRun.swift */; };
 		9C084966137E69EA9BBB0511 /* CircuitRoundsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099ACA6C049EF9DB1625C1F7 /* CircuitRoundsTests.swift */; };
 		9D4862496CFA2F89246CD238 /* CoachCaptures.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5087627E360F0D4D6FD9FC7 /* CoachCaptures.swift */; };
@@ -136,6 +137,7 @@
 		D5A7F2B738731E74D199738F /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469890DB7F1BA9D23EB804D4 /* Theme.swift */; };
 		D850C7ADB4742224D28B4E7C /* DeadlineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66DFA61A687F2307C03169AA /* DeadlineTests.swift */; };
 		D9FB553C937BC7C3890514F8 /* GoalDetailsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7E0C2F99B88BF3C787D961 /* GoalDetailsTests.swift */; };
+		DA18A4473316783383939824 /* SessionDuration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BF15AF088A1D4EC91B739DA /* SessionDuration.swift */; };
 		DA461C2AC9A24A5958F3D3E6 /* CoachWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05EED4368A1C5978F355FC97 /* CoachWatchApp.swift */; };
 		DAE65D39F461804CB13DF615 /* StrengthClockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE9C1B9FB0E9FE5572FF9F45 /* StrengthClockTests.swift */; };
 		DC1A7431F21498BDEDE51F96 /* PlanWizardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7036F3629CF7F334C43828FE /* PlanWizardView.swift */; };
@@ -249,6 +251,7 @@
 		4429CC5D1F4AC1DA6F5ED8E2 /* GuidedSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedSessionView.swift; sourceTree = "<group>"; };
 		469890DB7F1BA9D23EB804D4 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		4A535570E01A094C3E524720 /* FeedbackPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackPlanner.swift; sourceTree = "<group>"; };
+		4BF15AF088A1D4EC91B739DA /* SessionDuration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDuration.swift; sourceTree = "<group>"; };
 		4D3E65D02A73AC0CA8236C13 /* CoachWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoachWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4E54238CA3796A3D428E0F5B /* WeekOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekOverview.swift; sourceTree = "<group>"; };
 		4E6C06F91F59B047799297AF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -351,6 +354,7 @@
 		F17411664D0EEB72BE1B45AE /* GuidedClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedClockTests.swift; sourceTree = "<group>"; };
 		FBB48E70F03A457B66D6E38F /* ReplacementPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplacementPlanner.swift; sourceTree = "<group>"; };
 		FC05BD771777D8DD2D41A190 /* HealthActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthActivities.swift; sourceTree = "<group>"; };
+		FCCC80F611E495D0E71AC04F /* SessionDurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDurationTests.swift; sourceTree = "<group>"; };
 		FE78CB53888BAF0BF09DB385 /* CoachControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachControls.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -431,6 +435,7 @@
 				E6A4697715F38F491E76EB29 /* ReplacementPlannerTests.swift */,
 				36D1E77B6BCF170C51852F72 /* RunInProgressTests.swift */,
 				CCC82D54E9C04B8E3B043087 /* SessionDetailTests.swift */,
+				FCCC80F611E495D0E71AC04F /* SessionDurationTests.swift */,
 				EE9C1B9FB0E9FE5572FF9F45 /* StrengthClockTests.swift */,
 				72C35E1E2D5D4F2F3C3D9DCE /* SwapFollowDayTests.swift */,
 				7BD08213E28A7BA60061A2A2 /* TrainingDaysTests.swift */,
@@ -556,6 +561,7 @@
 				AED266CE1CDFB0249DAA6BB1 /* PlanSettings.swift */,
 				FBB48E70F03A457B66D6E38F /* ReplacementPlanner.swift */,
 				27D8F44A98303FEE3588914E /* SessionBuilder.swift */,
+				4BF15AF088A1D4EC91B739DA /* SessionDuration.swift */,
 				6662F31E20824D39EED8074E /* WeekComposer.swift */,
 			);
 			path = Engine;
@@ -876,6 +882,7 @@
 				5CD4CDD782D9C2E84E5FB1BF /* SessionAdjust.swift in Sources */,
 				14A24395149617D03AB9F64A /* SessionBuilder.swift in Sources */,
 				E03F482288B9F4D4923EF730 /* SessionDetailView.swift in Sources */,
+				DA18A4473316783383939824 /* SessionDuration.swift in Sources */,
 				975C8C30485A926452CC6908 /* SessionRunningBanner.swift in Sources */,
 				2E1144022454E7717EB8AE43 /* SettingsView.swift in Sources */,
 				5A9CD021F0A4D707B5532715 /* StartOnWatch.swift in Sources */,
@@ -964,6 +971,7 @@
 				D0A89CAF948B13E4DDCA9020 /* ReplacementPlannerTests.swift in Sources */,
 				BB3AC28BCDB75BB5698400E1 /* RunInProgressTests.swift in Sources */,
 				17E36E734EA4761F0B3FBADD /* SessionDetailTests.swift in Sources */,
+				9864820B0A6A6402059B7934 /* SessionDurationTests.swift in Sources */,
 				DAE65D39F461804CB13DF615 /* StrengthClockTests.swift in Sources */,
 				9F6CFA43E07CB452A9CEFB25 /* SwapFollowDayTests.swift in Sources */,
 				192C11FE14950BD17220B8B3 /* TrainingDaysTests.swift in Sources */,
