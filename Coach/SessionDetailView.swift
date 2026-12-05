@@ -290,10 +290,16 @@ struct SessionDetailView: View {
                         .foregroundStyle(Theme.muted)
                 }
             }
-            // Contenu du 1er tour : les ateliers sont les mêmes à chaque tour, leur contenu peut changer (#157).
-            ExerciseGrid(exercises: circuit.exercises(round: 1),
-                         detail: { $0.circuitDetail(workSec: circuit.workSec) },
-                         onOpen: { guide = $0 })
+            if let grid = CircuitRounds.singleGrid(circuit) {
+                ExerciseGrid(exercises: grid,
+                             detail: { $0.circuitDetail(workSec: circuit.workSec) },
+                             onOpen: { guide = $0 })
+            } else {
+                // Contenu différent à chaque tour (#157) : une ligne dépliable par tour, toutes fermées à
+                // l'ouverture de chaque séance (`id` : une autre séance après un échange repart fermée).
+                CircuitRounds(circuit: circuit, onOpen: { guide = $0 })
+                    .id(session.id)
+            }
             if circuit.restSec > 0 {
                 Label(Durations.label(circuit.restSec), systemImage: "timer")
                     .font(.detail)
@@ -305,10 +311,11 @@ struct SessionDetailView: View {
         .card()
     }
 
-    /// « 1 tour = 6 exercices · 10 min ».
+    /// « 1 tour = 6 exercices · 10 min » ; sans la durée quand chaque tour a la sienne (lignes des tours, #157).
     nonisolated static func roundLine(_ circuit: CircuitWorkout) -> String {
         let n = circuit.exercises.count
-        return "1 tour = \(n) \(n > 1 ? "exercices" : "exercice") · \(Durations.label(circuit.roundSeconds))"
+        let line = "1 tour = \(n) \(n > 1 ? "exercices" : "exercice")"
+        return CircuitRounds.roundDurationsDiffer(circuit) ? line : line + " · \(Durations.label(circuit.roundSeconds))"
     }
 
     // MARK: Renfo
