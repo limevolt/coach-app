@@ -74,6 +74,7 @@ final class SwapFollowDayTests: XCTestCase {
         let shown = await store.adapt(slotId: "hills", to: .run, withoutEquipment: false, swap: true)
         XCTAssertEqual(shown, "easy")
         XCTAssertFalse(session("x", "Footing à côté du parc", "2030-01-07").isHills)
+        XCTAssertTrue(session("x", "La côte — 8 × 1 min", "2030-01-07").isHills, "« La côte » est une côte")
         XCTAssertFalse(session("x", "Footing 45 min", "2030-01-07").isHills)
     }
 }

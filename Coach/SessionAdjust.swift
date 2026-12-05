@@ -99,7 +99,15 @@ extension PlannedSession {
                 var base = e
                 base.perRound = nil
                 var out = home(base)
-                out.perRound = e.perRound.map { list in list.indices.map { home(e.forRound($0 + 1)) } }
+                if let list = e.perRound {
+                    out.perRound = list.indices.map { home(e.forRound($0 + 1)) }
+                    // Ce que les tours reprennent de l'atelier reste celui d'origine : la variante maison de la
+                    // base (une durée propre, par exemple) ne doit pas passer aux autres tours (relecture).
+                    out.sets = e.sets
+                    out.reps = e.reps
+                    out.durationSec = e.durationSec
+                    out.restSec = e.restSec
+                }
                 return out
             }
             s.circuit = circuit

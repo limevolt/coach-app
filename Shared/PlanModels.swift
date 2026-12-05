@@ -315,10 +315,11 @@ extension PlannedSession {
     }
 
     /// Séance de côtes (« Côtes 8 × 1 min », plan importé) sans escaliers dans le titre : pas une course
-    /// classique, même si l'app la range sous « Course » (#160). Mots entiers : « à côté » n'en est pas une.
+    /// classique, même si l'app la range sous « Course » (#160). Mots entiers.
     var isHills: Bool {
-        type == .run && foldedTitle.lowercased().range(of: "\\b(cotes?|hills?)\\b", options: .regularExpression) != nil
-            && !foldedTitle.lowercased().contains("a cote")
+        // « à côté » n'est pas une côte, mais « La côte » en est une (relecture).
+        type == .run && foldedTitle.lowercased()
+            .range(of: "(?<!\\ba )\\b(cotes?|hills?)\\b", options: .regularExpression) != nil
     }
 }
 

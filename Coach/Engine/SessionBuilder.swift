@@ -331,12 +331,12 @@ struct SessionBuilder {
                     hipFlexor = hipFlexor || Self.isHipFlexor(n)
                     return n
                 }
-                // Tour 1 = mise en route : course, et un renfo calme.
+                // Tour 1 = mise en route : course, et rien d'explosif (renfo et abdos compris).
                 let c = r == 0 ? cardio[0] : pick(0, cardio, w + r)
                 if r == 0 { used.insert(c); history[0, default: []].insert(c) }
                 let move = pick(2, moves, 3 * w + r, calm: r == 0)
                 let bag = pick(4, boxing, 2 * w + r)
-                let a = [1, 3, 5].enumerated().map { k, slot in pick(slot, abs, w + 2 * k + 3 * r) }
+                let a = [1, 3, 5].enumerated().map { k, slot in pick(slot, abs, w + 2 * k + 3 * r, calm: r == 0) }
                 return [
                     ex(c, sets: 1, sec: station, rest: 20),
                     ex(a[0], sets: 1, sec: 40, rest: 20),

@@ -67,20 +67,40 @@ extension PlannedSession {
     /// Séance ajoutée par le coach (séance refaite un autre jour).
     var isCoachCopy: Bool { coachNote?.hasPrefix(ReplacementPlanner.movedPrefix) == true }
 
-    /// Ateliers d'un circuit sans les exercices refusés par `keep`, tour par tour (#157) : un atelier reste dès
-    /// qu'un de ses tours est gardé, et ne garde que ces tours-là. nil si plus rien ne reste.
+    /// Ateliers d'un circuit sans les exercices refusés par `keep`, tour par tour (#157). Un atelier reste dès
+    /// qu'un de ses tours est gardé ; un tour refusé reprend un autre tour gardé du même atelier, choisi pour
+    /// garder les règles du tour (pas deux fois le même exercice, un seul atelier qui lève la cuisse).
+    /// nil si plus rien ne reste.
     static func calmStations(_ exercises: [Exercise], keep: (Exercise) -> Bool) -> [Exercise]? {
-        let kept: [Exercise] = exercises.compactMap { e in
-            guard let list = e.perRound, !list.isEmpty else { return keep(e) ? e : nil }
-            let rounds = list.indices.map { e.forRound($0 + 1) }.filter(keep)
-            guard let first = rounds.first else { return nil }
-            // Un seul tour gardé : il devient l'atelier. Sinon l'atelier garde ses champs, avec les tours gardés.
-            guard rounds.count > 1 else { return first }
-            var out = e
+        let n = exercises.map { Swift.max(1, $0.perRound?.count ?? 1) }.max() ?? 1
+        // Grille tours × ateliers ; nil = refusé.
+        var grid: [[Exercise?]] = (0..<n).map { r in
+            exercises.map { e in
+                let x = e.forRound(r + 1)
+                return keep(x) ? x : nil
+            }
+        }
+        var kept: [Int] = []
+        for i in exercises.indices {
+            let calm = (0..<n).compactMap { grid[$0][i] }
+            guard let fallback = calm.first else { continue }
+            kept.append(i)
+            for r in 0..<n where grid[r][i] == nil {
+                let others = grid[r].enumerated().compactMap { j, x in j == i ? nil : x }
+                let names = Set(others.map(\.name))
+                let hip = others.contains { SessionBuilder.isHipFlexor($0.name) }
+                grid[r][i] = calm.first { !names.contains($0.name) && !(hip && SessionBuilder.isHipFlexor($0.name)) }
+                    ?? calm.first { !names.contains($0.name) } ?? fallback
+            }
+        }
+        guard !kept.isEmpty else { return nil }
+        return kept.map { i in
+            let rounds = (0..<n).compactMap { grid[$0][i] }
+            guard exercises[i].perRound != nil else { return rounds[0] }
+            var out = exercises[i]
             out.perRound = rounds
             return out
         }
-        return kept.isEmpty ? nil : kept
     }
 
     /// Version légère (−30 % par défaut, sans intensité). Le titre ne change pas : `coachNote` dit pourquoi.

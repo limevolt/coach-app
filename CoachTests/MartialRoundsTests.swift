@@ -73,7 +73,7 @@ final class MartialRoundsTests: XCTestCase {
             for week in 0..<7 {
                 let r1 = builder(gym: Equipment.fullGym, week: week).martialCircuit(minutes: 60, atGym: atGym).exercises(round: 1)
                 XCTAssertTrue(r1[0].name.hasPrefix("Course sur place"), "semaine \(week) : \(r1[0].name)")
-                XCTAssertFalse(SessionBuilder.isExplosive(r1[2].name), "semaine \(week) : \(r1[2].name)")
+                XCTAssertFalse(r1.contains { SessionBuilder.isExplosive($0.name) }, "semaine \(week) : \(r1.map(\.name))")
             }
         }
     }
@@ -183,5 +183,36 @@ final class MartialRoundsTests: XCTestCase {
         XCTAssertEqual(Set(all), ["Jab-cross au sac"], "\(all)")
         let back = session.painLight(note: "Allégée (test)", zone: BodyZone.back.rawValue).circuit
         XCTAssertEqual(back?.exercises.count, 2, "autre zone : rien de plus retiré")
+    }
+
+    // Relecture CodeRabbit : la version allégée garde les règles du tour (pas de doublon, un seul atelier
+    // qui lève la cuisse), au lieu de recoller des tours différents.
+    func testLightVersionKeepsTheRulesOfEachRound() {
+        for atGym in [false, true] {
+            for week in 0..<7 {
+                let c = builder(gym: Equipment.fullGym, week: week).martialCircuit(minutes: 60, atGym: atGym)
+                let light = martial(c.exercises, rounds: c.rounds).lightened(note: "Allégée (test)").circuit
+                guard let light else { return XCTFail() }
+                for r in 1...c.rounds {
+                    let names = light.exercises(round: r).map(\.name)
+                    XCTAssertEqual(Set(names).count, names.count, "semaine \(week), tour \(r) : \(names)")
+                    XCTAssertLessThanOrEqual(names.filter(SessionBuilder.isHipFlexor).count, 1,
+                                             "semaine \(week), tour \(r) : \(names)")
+                    XCTAssertFalse(names.contains(where: SessionBuilder.isExplosive), "semaine \(week), tour \(r) : \(names)")
+                }
+            }
+        }
+    }
+
+    // Relecture CodeRabbit : la variante maison de la base (durée propre) ne passe pas aux autres tours.
+    func testHomeVariantOfTheBaseDoesNotChangeOtherRounds() {
+        var bag = Exercise(name: "Jab-cross au sac")
+        bag.noEquipment = ExerciseAlternative(name: "Shadow boxing libre", durationSec: 30)
+        bag.perRound = [Exercise(name: "Jab-cross au sac"), Exercise(name: "Crochets au sac")]
+        var session = martial([bag])
+        session.equipment = "none"
+        let home = session.effective.circuit
+        XCTAssertNil(home?.exercises(round: 2).first?.durationSec, "le tour 2 garde la durée de l'atelier (workSec)")
+        XCTAssertEqual(home?.exercises(round: 2).first?.name, "Crochets en shadow boxing")
     }
 }
