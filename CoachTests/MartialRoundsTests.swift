@@ -215,4 +215,29 @@ final class MartialRoundsTests: XCTestCase {
         XCTAssertNil(home?.exercises(round: 2).first?.durationSec, "le tour 2 garde la durée de l'atelier (workSec)")
         XCTAssertEqual(home?.exercises(round: 2).first?.name, "Crochets en shadow boxing")
     }
+
+    // Relecture CodeRabbit : des cycles de longueurs différentes (2 et 3) gardent chacun leur rythme.
+    func testLightVersionKeepsCyclesOfDifferentLengths() {
+        var a = Exercise(name: "Pompes", durationSec: 120)
+        a.perRound = [Exercise(name: "Pompes"), Exercise(name: "Crunch")]
+        var b = Exercise(name: "Squat sauté", durationSec: 120)
+        b.perRound = [Exercise(name: "Squat sauté"), Exercise(name: "Gainage planche"), Exercise(name: "Russian twist")]
+        let light = martial([a, b], rounds: 6).lightened(note: "Allégée (test)").circuit
+        XCTAssertEqual((1...6).compactMap { light?.exercises(round: $0).first?.name },
+                       ["Pompes", "Crunch", "Pompes", "Crunch", "Pompes", "Crunch"], "atelier sans refus : cycle intact")
+        let second = (1...6).compactMap { light?.exercises(round: $0).last?.name }
+        XCTAssertFalse(second.contains("Squat sauté"), "\(second)")
+        XCTAssertEqual(second[1], "Gainage planche")
+        XCTAssertEqual(second[2], "Russian twist")
+    }
+
+    // Relecture CodeRabbit : `perRound` vide = pas de variantes ; la variante maison garde sa durée.
+    func testEmptyPerRoundKeepsTheHomeVariantDuration() {
+        var e = Exercise(name: "Jab-cross au sac", durationSec: 120)
+        e.noEquipment = ExerciseAlternative(name: "Shadow boxing libre", durationSec: 30)
+        e.perRound = []
+        var session = martial([e])
+        session.equipment = "none"
+        XCTAssertEqual(session.effective.circuit?.exercises(round: 1).first?.durationSec, 30)
+    }
 }

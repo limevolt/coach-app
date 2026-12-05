@@ -72,7 +72,9 @@ extension PlannedSession {
     /// garder les règles du tour (pas deux fois le même exercice, un seul atelier qui lève la cuisse).
     /// nil si plus rien ne reste.
     static func calmStations(_ exercises: [Exercise], keep: (Exercise) -> Bool) -> [Exercise]? {
-        let n = exercises.map { Swift.max(1, $0.perRound?.count ?? 1) }.max() ?? 1
+        // Période commune à tous les ateliers (ppcm des cycles) : chaque cycle garde son rythme.
+        func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
+        let n = Swift.min(60, exercises.map { Swift.max(1, $0.perRound?.count ?? 1) }.reduce(1) { $0 / gcd($0, $1) * $1 })
         // Grille tours × ateliers ; nil = refusé.
         var grid: [[Exercise?]] = (0..<n).map { r in
             exercises.map { e in
@@ -95,8 +97,11 @@ extension PlannedSession {
         }
         guard !kept.isEmpty else { return nil }
         return kept.map { i in
+            // Atelier dont aucun tour n'est refusé : inchangé, avec son propre cycle.
+            let list = exercises[i].perRound ?? []
+            if !list.isEmpty, list.indices.allSatisfy({ keep(exercises[i].forRound($0 + 1)) }) { return exercises[i] }
             let rounds = (0..<n).compactMap { grid[$0][i] }
-            guard exercises[i].perRound != nil else { return rounds[0] }
+            guard !list.isEmpty else { return rounds[0] }
             var out = exercises[i]
             out.perRound = rounds
             return out
