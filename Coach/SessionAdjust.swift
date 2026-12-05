@@ -62,7 +62,9 @@ extension PlannedSession {
     var hasHomeVariant: Bool {
         if type == .strength { return true }
         guard isMartial, let circuit else { return false }
-        return circuit.exercises.contains { Bodyweight.isBagExercise($0) || $0.name.localizedCaseInsensitiveContains("ou tapis") }
+        // Tous les tours comptent : le contenu d'un atelier peut changer d'un tour à l'autre (#157).
+        return circuit.exercises.flatMap { [$0] + ($0.perRound ?? []) }
+            .contains { Bodyweight.isBagExercise($0) || $0.name.localizedCaseInsensitiveContains("ou tapis") }
     }
 
     var activity: ActivityChoice {
@@ -87,8 +89,17 @@ extension PlannedSession {
         }
         if var circuit = s.circuit {
             // Martial cross seulement : « au sac » = sac de frappe (pas un sac à dos ou un sac lesté de renfo).
+            let martial = isMartial
+            func home(_ e: Exercise) -> Exercise {
+                (martial ? Bodyweight.shadowBoxing(e) : nil) ?? Bodyweight.convert(e)
+            }
+            // Chaque tour a sa variante maison (#157) : le contenu d'un atelier peut changer d'un tour à l'autre.
             circuit.exercises = circuit.exercises.map { e in
-                (isMartial ? Bodyweight.shadowBoxing(e) : nil) ?? Bodyweight.convert(e)
+                var base = e
+                base.perRound = nil
+                var out = home(base)
+                out.perRound = e.perRound.map { list in list.indices.map { home(e.forRound($0 + 1)) } }
+                return out
             }
             s.circuit = circuit
         }

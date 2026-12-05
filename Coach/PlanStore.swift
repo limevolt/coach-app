@@ -281,6 +281,14 @@ final class PlanStore {
         await saveEdits(newPlan)
     }
 
+    /// Séance qui occupe ce jour et cette heure après une adaptation : `id` si elle y est encore, sinon celle
+    /// qui a pris sa place (échange, #160). nil : plus rien à ce moment-là.
+    nonisolated static func session(on date: String, time: String?, preferring id: String,
+                                    in sessions: [PlannedSession]) -> String? {
+        let here = sessions.filter { $0.date == date && $0.time == time }
+        return here.first { $0.id == id }?.id ?? here.first?.id
+    }
+
     private static func swapDates(_ plan: inout TrainingPlan, _ i: Int, _ j: Int) {
         let a = plan.sessions[i], b = plan.sessions[j]
         move(&plan.sessions[i], to: b.date, time: b.time)

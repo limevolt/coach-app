@@ -4,6 +4,9 @@ import SwiftUI
 
 struct AdaptSessionView: View {
     let sessionId: String
+    /// Séance à afficher ensuite : celle qui occupe maintenant ce jour (après un échange, ce n'est plus
+    /// la même, #160). Pas appelé après « Déplacer » : la séance affichée a changé de jour avec elle.
+    var onShow: (String) -> Void = { _ in }
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var choice: ActivityChoice = .strength
@@ -34,7 +37,7 @@ struct AdaptSessionView: View {
                     if let original = store.original(for: slot.id) {
                         Section {
                             Button {
-                                run { await store.revert(slot.id) }
+                                run(followDay: true) { await store.revert(slot.id) }
                             } label: {
                                 Label("Revenir à « \(original.title) » (\(original.dateLabel))",
                                       systemImage: "arrow.uturn.backward")
@@ -125,7 +128,7 @@ struct AdaptSessionView: View {
                 }
 
                 Button {
-                    run {
+                    run(followDay: true) {
                         await store.adapt(slotId: slot.id, to: choice, withoutEquipment: noEquipment,
                                           swap: canSwap && swapDates)
                     }
@@ -199,7 +202,7 @@ struct AdaptSessionView: View {
             Section {
                 ForEach(candidates) { other in
                     Button {
-                        run { await store.swap(slot.id, with: other.id) }
+                        run(followDay: true) { await store.swap(slot.id, with: other.id) }
                     } label: {
                         HStack(spacing: Space.m) {
                             Image(systemName: Theme.icon(for: other.type))
@@ -298,10 +301,18 @@ struct AdaptSessionView: View {
             .sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
     }
 
-    private func run(_ operation: @escaping () async -> Void) {
+    /// `followDay` : après l'opération, la fiche montre la séance qui occupe ce jour (#160). Sans ça, après
+    /// un échange, elle restait sur la séance partie à un autre jour, et « Démarrer » lançait celle-là.
+    private func run(followDay: Bool = false, _ operation: @escaping () async -> Void) {
+        let day = slot.map { ($0.date, $0.time) }
         working = true
         Task {
             await operation()
+            if followDay, let day,
+               let id = PlanStore.session(on: day.0, time: day.1, preferring: sessionId,
+                                          in: store.plan?.sessions ?? []) {
+                onShow(id)
+            }
             working = false
             dismiss()
         }

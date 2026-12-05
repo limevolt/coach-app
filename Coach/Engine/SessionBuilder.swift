@@ -268,30 +268,56 @@ struct SessionBuilder {
                       "Mountain climbers", "Hollow hold"]
 
     /// Format (#49) : 45 min = ateliers de 2 min, 1 h = ateliers de 3 min, 5 tours. Moins de temps = moins de tours.
+    /// Mêmes ateliers à chaque tour (cardio, renfo, sac de frappe, abdos entre deux), mais leur contenu change
+    /// d'un tour à l'autre (#157) : autre cardio, autre exercice de renfo, autres coups au sac, autres abdos.
     func martialCircuit(minutes: Int, atGym: Bool) -> CircuitWorkout {
         let station = minutes >= 60 ? 180 : 120
         let w = week.index
         let home = !atGym
-        let cardio = available([.rower], atHome: home) && w % 2 == 1 ? "Rameur"
-            : available([.treadmill], atHome: home) ? "Course sur place ou tapis" : "Course sur place"
+        let knee = profile.sparedZones.contains(.knee)
+        // Cardio, tour après tour : course (sur place ou tapis), rameur s'il y en a un, montées de genoux.
+        var cardio = [available([.treadmill], atHome: home) ? "Course sur place ou tapis" : "Course sur place"]
+        if available([.rower], atHome: home) { cardio.append("Rameur") }
+        if !knee { cardio.append("Montées de genoux") }
         let moves = Self.strengthMoves.filter { $0 != "Kettlebell swing" || available([.kettlebell], atHome: home) }
-            .filter { !(profile.sparedZones.contains(.knee) && ($0 == "Squat sauté" || $0 == "Burpees")) }
-        func pick(_ list: [String], _ offset: Int) -> String { list[(w + offset) % list.count] }
-        let exercises = [
-            ex(cardio, sets: 1, sec: station, rest: 20),
-            ex(pick(Self.abs, 0), sets: 1, sec: 40, rest: 20),
-            ex(pick(moves, 0), sets: 1, sec: station, rest: 20),
-            ex(pick(Self.abs, 2), sets: 1, sec: 40, rest: 20),
-            ex(pick(Self.boxing, 0), sets: 1, sec: station, rest: 20),
-            ex(pick(Self.abs, 4), sets: 1, sec: 40, rest: 20)
-        ]
+            .filter { !(knee && ($0 == "Squat sauté" || $0 == "Burpees")) }
+        // Premier choix de la liste, en commençant à `start`, qui n'est pas déjà dans le tour.
+        func pick(_ list: [String], _ start: Int, avoiding used: Set<String>) -> String {
+            (0..<list.count).lazy.map { list[(start + $0) % list.count] }.first { !used.contains($0) } ?? list[start % list.count]
+        }
+        func roundContent(_ r: Int) -> [Exercise] {
+            let move = pick(moves, w + r, avoiding: [])
+            var used: Set<String> = [move]
+            var abs: [String] = []
+            for k in 0..<3 {
+                let a = pick(Self.abs, w + 2 * k + 3 * r, avoiding: used)
+                abs.append(a)
+                used.insert(a)
+            }
+            return [
+                ex(cardio[(w + r) % cardio.count], sets: 1, sec: station, rest: 20),
+                ex(abs[0], sets: 1, sec: 40, rest: 20),
+                ex(move, sets: 1, sec: station, rest: 20),
+                ex(abs[1], sets: 1, sec: 40, rest: 20),
+                ex(pick(Self.boxing, w + r, avoiding: []), sets: 1, sec: station, rest: 20),
+                ex(abs[2], sets: 1, sec: 40, rest: 20)
+            ]
+        }
         // Le format actuel n'a qu'un repos commun (20 s, aussi après les ateliers) : le repos propre à chaque
         // exercice arrive avec #49. En attendant, le nombre de tours est calculé sur la durée réelle.
         var circuit = CircuitWorkout(rounds: 1, workSec: station, restSec: 20, roundRestSec: 20, prepareSec: 10,
-                                     exercises: exercises)
+                                     exercises: roundContent(0))
         for rounds in stride(from: 5, through: 1, by: -1) {
             circuit.rounds = rounds
             if circuit.totalSeconds <= minutes * 60 { break }
+        }
+        if circuit.rounds > 1 {
+            let all = (0..<circuit.rounds).map(roundContent)
+            circuit.exercises = circuit.exercises.indices.map { i in
+                var e = circuit.exercises[i]
+                e.perRound = all.map { $0[i] }
+                return e
+            }
         }
         return circuit
     }

@@ -49,9 +49,10 @@ struct IntervalRunConfig: Hashable {
         // Toujours un « Prêt ? » d'au moins 5 s (plus si le plan le demande).
         let prep = max(c.prepareSec ?? StartCountdown.seconds, StartCountdown.seconds)
         s.append(TimedSegment(kind: .prepare, seconds: prep, title: "Prêt ?",
-                              subtitle: c.exercises.first?.name, exercise: c.exercises.first, round: 0))
+                              subtitle: c.exercises(round: 1).first?.name, exercise: c.exercises(round: 1).first, round: 0))
         for r in 1...rounds {
-            for (i, ex) in c.exercises.enumerated() {
+            // Le contenu d'un atelier peut changer d'un tour à l'autre (#157).
+            for (i, ex) in c.exercises(round: r).enumerated() {
                 s.append(TimedSegment(kind: .work, seconds: ex.durationSec ?? c.workSec, title: ex.name,
                                       subtitle: "Tour \(r)/\(rounds)", exercise: ex, round: r))
                 let lastInRound = i == c.exercises.count - 1

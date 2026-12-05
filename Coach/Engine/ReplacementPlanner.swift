@@ -93,9 +93,19 @@ extension PlannedSession {
                 // Sans intensité : moins de tours, plus de récupération, ni sauts ni sprints.
                 c.rounds = max(1, Int((Double(c.rounds) * factor).rounded()))
                 c.restSec = max(c.restSec, c.workSec)
-                let calm = c.exercises.filter { e in
+                func isCalm(_ e: Exercise) -> Bool {
                     let n = Self.folded(e.name)
                     return !ReplacementPlanner.explosiveWords.contains { n.contains($0) }
+                }
+                // Contenu tour par tour (#157) : on garde seulement les tours calmes de chaque atelier.
+                let calm: [Exercise] = c.exercises.compactMap { e in
+                    guard isCalm(e) else { return nil }
+                    var e = e
+                    if let list = e.perRound {
+                        let kept = list.indices.map { e.forRound($0 + 1) }.filter(isCalm)
+                        e.perRound = kept.isEmpty ? nil : kept
+                    }
+                    return e
                 }
                 if !calm.isEmpty { c.exercises = calm }
                 s.circuit = c
