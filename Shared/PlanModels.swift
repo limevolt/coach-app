@@ -313,6 +313,13 @@ extension PlannedSession {
     var isHillsOrStairs: Bool {
         type == .run && foldedTitle.contains(anyOf: ["escalier", "stair"]) && foldedTitle.contains(anyOf: ["cote", "hill"])
     }
+
+    /// Séance de côtes (« Côtes 8 × 1 min », plan importé) sans escaliers dans le titre : pas une course
+    /// classique, même si l'app la range sous « Course » (#160). Mots entiers : « à côté » n'en est pas une.
+    var isHills: Bool {
+        type == .run && foldedTitle.lowercased().range(of: "\\b(cotes?|hills?)\\b", options: .regularExpression) != nil
+            && !foldedTitle.lowercased().contains("a cote")
+    }
 }
 
 extension String {

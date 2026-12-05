@@ -74,8 +74,10 @@ extension PlannedSession {
             guard let list = e.perRound, !list.isEmpty else { return keep(e) ? e : nil }
             let rounds = list.indices.map { e.forRound($0 + 1) }.filter(keep)
             guard let first = rounds.first else { return nil }
-            var out = first
-            out.perRound = rounds.count > 1 ? rounds : nil
+            // Un seul tour gardé : il devient l'atelier. Sinon l'atelier garde ses champs, avec les tours gardés.
+            guard rounds.count > 1 else { return first }
+            var out = e
+            out.perRound = rounds
             return out
         }
         return kept.isEmpty ? nil : kept

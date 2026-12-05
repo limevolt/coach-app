@@ -7,55 +7,73 @@ import XCTest
 
 @MainActor
 final class SwapFollowDayTests: XCTestCase {
-    private func run(_ id: String, _ title: String, _ date: String) -> PlannedSession {
-        PlannedSession(id: id, date: date, time: nil, type: .run, title: title, notes: nil,
+    private func session(_ id: String, _ title: String, _ date: String, _ type: SessionType = .run) -> PlannedSession {
+        PlannedSession(id: id, date: date, time: nil, type: type, title: title, notes: nil,
                        run: nil, strength: nil, circuit: nil, equipment: nil, originalDate: nil, replaces: nil)
     }
 
-    private func makeStore() throws -> PlanStore {
+    private func makeStore(_ sessions: [PlannedSession]) throws -> PlanStore {
         let store = try IsolatedStore(self).store
         store.runSync = { _ in "ok" }
         addTeardownBlock { @MainActor in store.cancelScheduledRunSync() }
         store.plan = TrainingPlan(schemaVersion: 1, planId: "demo-swap", version: 1, title: "Plan de démo",
-                                  notes: nil, goals: nil,
-                                  sessions: [run("hills", "Côtes ou escaliers", "2030-01-07"),
-                                             run("easy", "Footing 45 min", "2030-01-09")])
+                                  notes: nil, goals: nil, sessions: sessions)
         return store
     }
 
-    // Le bug : « Course classique » avec « Échanger les jours » sur la séance de côtes.
-    func testAfterASwapTheDayShowsTheClassicRun() async throws {
-        let store = try makeStore()
-        await store.adapt(slotId: "hills", to: .run, withoutEquipment: false, swap: true)
-        let sessions = store.plan?.sessions ?? []
-        XCTAssertEqual(sessions.first { $0.id == "easy" }?.date, "2030-01-07", "la course classique prend le jour")
-        XCTAssertEqual(sessions.first { $0.id == "hills" }?.date, "2030-01-09", "les côtes partent à l'autre jour")
-        // La fiche (et « Démarrer ») suit le jour : la course classique, pas les côtes.
-        XCTAssertEqual(PlanStore.session(on: "2030-01-07", time: nil, preferring: "hills", in: sessions), "easy")
+    private func date(_ store: PlanStore, _ id: String) -> String? {
+        store.plan?.sessions.first { $0.id == id }?.date
+    }
+
+    // Le bug : « Course classique » avec « Échanger les jours » sur la séance de côtes. Un renfo le même jour,
+    // placé avant dans le plan, ne doit pas prendre la fiche (relecture).
+    func testAfterASwapTheSheetShowsTheClassicRun() async throws {
+        let store = try makeStore([session("strength", "Renfo", "2030-01-07", .strength),
+                                   session("hills", "Côtes ou escaliers", "2030-01-07"),
+                                   session("easy", "Footing 45 min", "2030-01-09")])
+        let shown = await store.adapt(slotId: "hills", to: .run, withoutEquipment: false, swap: true)
+        XCTAssertEqual(shown, "easy", "la fiche (et « Démarrer ») passe à la course classique")
+        XCTAssertEqual(date(store, "easy"), "2030-01-07")
+        XCTAssertEqual(date(store, "hills"), "2030-01-09")
     }
 
     func testAfterACopyTheSameSessionStays() async throws {
-        let store = try makeStore()
-        await store.adapt(slotId: "hills", to: .run, withoutEquipment: false, swap: false)
-        let sessions = store.plan?.sessions ?? []
-        XCTAssertEqual(PlanStore.session(on: "2030-01-07", time: nil, preferring: "hills", in: sessions), "hills")
-        XCTAssertEqual(sessions.first { $0.id == "hills" }?.title, "Footing 45 min")
+        let store = try makeStore([session("hills", "Côtes ou escaliers", "2030-01-07"),
+                                   session("easy", "Footing 45 min", "2030-01-09")])
+        let shown = await store.adapt(slotId: "hills", to: .run, withoutEquipment: false, swap: false)
+        XCTAssertEqual(shown, "hills")
+        XCTAssertEqual(store.plan?.sessions.first { $0.id == "hills" }?.title, "Footing 45 min")
     }
 
-    func testSwapButtonAlsoFollowsTheDay() async throws {
-        let store = try makeStore()
-        await store.swap("hills", with: "easy")
-        XCTAssertEqual(PlanStore.session(on: "2030-01-07", time: nil, preferring: "hills",
-                                         in: store.plan?.sessions ?? []), "easy")
+    // « Revenir » après un échange : la fiche montre la séance qui retrouve ce jour.
+    func testRevertAfterASwapShowsTheSessionBackOnThatDay() async throws {
+        let store = try makeStore([session("hills", "Côtes ou escaliers", "2030-01-07"),
+                                   session("easy", "Footing 45 min", "2030-01-09")])
+        await store.adapt(slotId: "hills", to: .run, withoutEquipment: false, swap: true)
+        XCTAssertEqual(store.shownAfterRevert("easy", date: "2030-01-07"), "hills")
+        await store.revert("easy")
+        XCTAssertEqual(date(store, "hills"), "2030-01-07")
     }
 
-    func testNothingLeftOnThatDay() {
-        XCTAssertNil(PlanStore.session(on: "2030-01-08", time: nil, preferring: "hills",
-                                       in: [run("hills", "Côtes", "2030-01-07")]))
+    // « Revenir » sur une séance déplacée : elle repart à son jour, la fiche la suit (pas d'autre séance du jour).
+    func testRevertAfterAMoveKeepsTheSameSession() async throws {
+        let store = try makeStore([session("easy", "Footing 45 min", "2030-01-09"),
+                                   session("strength", "Renfo", "2030-01-08", .strength)])
+        await store.move("easy", to: "2030-01-08")
+        XCTAssertEqual(store.shownAfterRevert("easy", date: "2030-01-08"), "easy")
     }
 
-    func testPreferredSessionWinsWhenStillThere() {
-        let both = [run("a", "Renfo", "2030-01-07"), run("hills", "Côtes", "2030-01-07")]
-        XCTAssertEqual(PlanStore.session(on: "2030-01-07", time: nil, preferring: "hills", in: both), "hills")
+    // Plan importé : « Côtes 8 × 1 min » (sans « escaliers ») n'est pas une course classique ; « Course classique »
+    // la remplace vraiment au lieu de garder ses intervalles.
+    func testHillsOnlyTitleIsNotAClassicRun() async throws {
+        let store = try makeStore([session("hills", "Côtes 8 × 1 min", "2030-01-07"),
+                                   session("easy", "Footing 45 min", "2030-01-09")])
+        guard let slot = store.plan?.sessions.first(where: { $0.id == "hills" }) else { return XCTFail() }
+        XCTAssertTrue(slot.isHills)
+        XCTAssertEqual(store.contentSource(for: slot, choice: .run)?.id, "easy")
+        let shown = await store.adapt(slotId: "hills", to: .run, withoutEquipment: false, swap: true)
+        XCTAssertEqual(shown, "easy")
+        XCTAssertFalse(session("x", "Footing à côté du parc", "2030-01-07").isHills)
+        XCTAssertFalse(session("x", "Footing 45 min", "2030-01-07").isHills)
     }
 }

@@ -38,7 +38,8 @@ enum ActivityChoice: String, CaseIterable, Identifiable {
         switch self {
         // « Côtes ou escaliers » : escaliers en 2e choix (des côtes chez qui n'a pas d'escalier), jamais
         // « course classique », pour qu'on puisse la remplacer par un footing (revue #73).
-        case .run: return s.type == .run && !s.isStairs && !s.isHillsOrStairs ? 0 : nil
+        // Côtes seules (plan importé) non plus : « Course classique » sur une séance de côtes la remplace (#160).
+        case .run: return s.type == .run && !s.isStairs && !s.isHillsOrStairs && !s.isHills ? 0 : nil
         case .stairs: return s.isStairs ? 0 : (s.isHillsOrStairs ? 1 : nil)
         case .martial: return s.isMartial ? 0 : nil
         case .strength:

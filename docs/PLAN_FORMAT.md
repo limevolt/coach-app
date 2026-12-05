@@ -102,7 +102,8 @@ Tout s'enchaîne automatiquement : effort → repos → exercice suivant → …
 - Tabata classique = 1 exercice, `rounds` 8, `workSec` 20, `restSec` 10.
 - **Contenu différent à chaque tour** (`perRound`, ex. martial cross) : mêmes ateliers à chaque tour, mais
   l'exercice de l'atelier change. Le 1er élément sert au tour 1, le 2e au tour 2… et la liste repart au
-  début s'il y a plus de tours. Les champs absents (`durationSec`, `restSec`…) reprennent ceux de l'atelier.
+  début s'il y a plus de tours. Seuls `sets`, `reps` / `durationSec` (si le tour ne donne ni l'un ni l'autre)
+  et `restSec` reprennent ceux de l'atelier ; le reste (`instructions`, `animation`, `noEquipment`…) se donne tour par tour.
 
 ```json
 { "name": "Jab-cross au sac", "durationSec": 180,

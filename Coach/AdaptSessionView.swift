@@ -4,8 +4,8 @@ import SwiftUI
 
 struct AdaptSessionView: View {
     let sessionId: String
-    /// Séance à afficher ensuite : celle qui occupe maintenant ce jour (après un échange, ce n'est plus
-    /// la même, #160). Pas appelé après « Déplacer » : la séance affichée a changé de jour avec elle.
+    /// Séance à afficher ensuite sur la fiche : celle qui occupe maintenant ce jour (après un échange, ce n'est
+    /// plus la même, #160). Pas appelé après « Déplacer » : la séance affichée a changé de jour avec elle.
     var onShow: (String) -> Void = { _ in }
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -37,7 +37,11 @@ struct AdaptSessionView: View {
                     if let original = store.original(for: slot.id) {
                         Section {
                             Button {
-                                run(followDay: true) { await store.revert(slot.id) }
+                                run {
+                                    let shown = store.shownAfterRevert(slot.id, date: slot.date)
+                                    await store.revert(slot.id)
+                                    return shown
+                                }
                             } label: {
                                 Label("Revenir à « \(original.title) » (\(original.dateLabel))",
                                       systemImage: "arrow.uturn.backward")
@@ -128,7 +132,7 @@ struct AdaptSessionView: View {
                 }
 
                 Button {
-                    run(followDay: true) {
+                    run {
                         await store.adapt(slotId: slot.id, to: choice, withoutEquipment: noEquipment,
                                           swap: canSwap && swapDates)
                     }
@@ -202,7 +206,10 @@ struct AdaptSessionView: View {
             Section {
                 ForEach(candidates) { other in
                     Button {
-                        run(followDay: true) { await store.swap(slot.id, with: other.id) }
+                        run {
+                            await store.swap(slot.id, with: other.id)
+                            return other.id   // l'autre séance prend ce jour (#160)
+                        }
                     } label: {
                         HStack(spacing: Space.m) {
                             Image(systemName: Theme.icon(for: other.type))
@@ -245,7 +252,10 @@ struct AdaptSessionView: View {
                             // Jour d'entraînement : petit point citron vert, et dit à VoiceOver (#73).
                             let training = !mine.isEmpty && mine.contains(TrainingDays.isoWeekday(day))
                             Button {
-                                run { await store.move(slot.id, to: Day.key(day)) }
+                                run {
+                                    await store.move(slot.id, to: Day.key(day))
+                                    return nil   // la séance change de jour, la fiche la suit
+                                }
                             } label: {
                                 VStack(spacing: Space.hairline) {
                                     Text(day.formatted(.dateTime.weekday(.abbreviated)))
@@ -301,18 +311,13 @@ struct AdaptSessionView: View {
             .sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
     }
 
-    /// `followDay` : après l'opération, la fiche montre la séance qui occupe ce jour (#160). Sans ça, après
-    /// un échange, elle restait sur la séance partie à un autre jour, et « Démarrer » lançait celle-là.
-    private func run(followDay: Bool = false, _ operation: @escaping () async -> Void) {
-        let day = slot.map { ($0.date, $0.time) }
+    /// L'opération retourne la séance à afficher ensuite sur la fiche (nil = la même). Après un échange, ce
+    /// n'est plus la même : sans ça, la fiche restait sur la séance partie à un autre jour et « Démarrer »
+    /// lançait celle-là (#160).
+    private func run(_ operation: @escaping () async -> String?) {
         working = true
         Task {
-            await operation()
-            if followDay, let day,
-               let id = PlanStore.session(on: day.0, time: day.1, preferring: sessionId,
-                                          in: store.plan?.sessions ?? []) {
-                onShow(id)
-            }
+            if let id = await operation() { onShow(id) }
             working = false
             dismiss()
         }

@@ -226,7 +226,12 @@ struct SessionDetailView: View {
         return Color.clear.frame(height: 0)
             .confirmationDialog("Revenir à la séance d'origine ?", isPresented: $confirmRevert, titleVisibility: .visible) {
                 Button("Revenir à « \(original.title) » (\(original.dateLabel))") {
-                    Task { await store.revert(sessionId) }
+                    Task {
+                        // Même règle que dans « Adapter » : la fiche montre la séance qui retrouve ce jour (#160).
+                        let shown = store.shownAfterRevert(sessionId, date: stored.date)
+                        await store.revert(sessionId)
+                        shownId = shown
+                    }
                 }
                 Button("Garder la modification", role: .cancel) {}
             } message: {
@@ -300,11 +305,10 @@ struct SessionDetailView: View {
         .card()
     }
 
-    /// « 1 tour = 6 exercices · 10 min » ; « … · exercices différents à chaque tour » quand le contenu change (#157).
+    /// « 1 tour = 6 exercices · 10 min ».
     nonisolated static func roundLine(_ circuit: CircuitWorkout) -> String {
         let n = circuit.exercises.count
-        let line = "1 tour = \(n) \(n > 1 ? "exercices" : "exercice") · \(Durations.label(circuit.roundSeconds))"
-        return circuit.variesByRound ? line + " · exercices différents à chaque tour" : line
+        return "1 tour = \(n) \(n > 1 ? "exercices" : "exercice") · \(Durations.label(circuit.roundSeconds))"
     }
 
     // MARK: Renfo
