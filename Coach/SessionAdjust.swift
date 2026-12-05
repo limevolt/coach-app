@@ -194,13 +194,18 @@ enum Bodyweight {
                 return new
             }
             var new = e
-            if n.contains("course sur place") {
+            let oldTreadmill = n.contains("course sur place")
+            if oldTreadmill {
                 new.name = "Tapis de course"
                 new.instructions = nil
             }
-            // Seulement pour le genou : sinon la règle des machines donne déjà le cardio maison (et gère les distances).
-            if isCardioMachine(new.name) && kneeSpared && new.noEquipment == nil {
-                new.noEquipment = homeCardioAlternative(kneeSpared: kneeSpared)
+            // Ancien « … ou tapis », ou genou à ménager : variante explicite. Sinon la règle des machines suffit.
+            if isCardioMachine(new.name) && (oldTreadmill || kneeSpared) && new.noEquipment == nil {
+                var alt = homeCardioAlternative(kneeSpared: kneeSpared)
+                // Machine prescrite en répétitions ou en distance : 5 min, comme la règle des machines.
+                // Sans durée ni répétitions : la durée du circuit.
+                if e.durationSec == nil && e.reps != nil { alt.durationSec = 300 }
+                new.noEquipment = alt
             }
             return new
         }

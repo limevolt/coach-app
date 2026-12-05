@@ -91,6 +91,19 @@ final class MartialHomeTests: XCTestCase {
         XCTAssertEqual(home.effective.circuit?.exercises[1].name, Bodyweight.kneeCardioName)
     }
 
+    func testMigrationKeepsDurationsForOldTreadmillAndMachinesInReps() {
+        var old = martial(equipment: "none")
+        old.circuit?.exercises = [Exercise(name: "Course sur place ou tapis"), Exercise(name: "Rameur", reps: 500)]
+        let plan = TrainingPlan(schemaVersion: 1, planId: "demo", version: 1, title: "Plan de démo", sessions: [old])
+        let home = Bodyweight.withoutRunInPlace(plan, kneeSpared: false).sessions[0].effective
+        XCTAssertEqual(home.circuit?.exercises[0].name, Bodyweight.homeCardioName)
+        XCTAssertNil(home.circuit?.exercises[0].durationSec, "durée du circuit, pas 5 min")
+        let knee = Bodyweight.withoutRunInPlace(plan, kneeSpared: true).sessions[0].effective
+        XCTAssertEqual(knee.circuit?.exercises[1].name, Bodyweight.kneeCardioName)
+        XCTAssertNil(knee.circuit?.exercises[1].reps, "pas 500 répétitions de shadow boxing")
+        XCTAssertEqual(knee.circuit?.exercises[1].durationSec, 300)
+    }
+
     // Séance allégée : le shadow boxing reste, « Box jump » part, et le sans matériel n'a pas de sauts.
     func testLightenedCircuitStaysCalmWithoutEquipment() {
         var treadmill = Exercise(name: "Tapis de course", durationSec: 120)
