@@ -1,0 +1,46 @@
+** TEST EXECUTE FAILED **
+/Users/runner/work/coach-app/coach-app/CoachUITests/CoachCaptures.swift:496: error: -[CoachUITests.CoachCaptures testCaptures] : Failed to not hittable: Button, {{34.3, 415.1}, {306.4, 47.6}}, identifier: 'reglage-intensite', label: 'Intensité, Intense'
+2026-12-05 14:46:45.166594+0000 CoachUITests-Runner[65168:173953] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-05 14:46:45.209222+0000 CoachUITests-Runner[65168:173957] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' failed (982.499 seconds).
+-----
+    t =   978.82s         Wait for com.limevolt.coachapp to idle
+    t =   978.82s         Find the "reglage-intensite" Button
+    t =   978.94s         Check for interrupting elements affecting "reglage-intensite" Button
+    t =   978.98s         Synthesize event
+    t =   979.02s             Scroll element to visible
+    t =   979.02s             Find the "reglage-intensite" Button
+    t =   979.17s             Computed hit point {-1, -1} after scrolling to visible
+    t =   979.17s             Failed: Not hittable: Button, {{34.3, 415.1}, {306.4, 47.6}}, identifier: 'reglage-intensite', label: 'Intensité, Intense'
+    t =   980.18s     Retrying `Tap "reglage-intensite" Button` (attempt #3)
+    t =   980.18s         Wait for com.limevolt.coachapp to idle
+    t =   980.19s         Find the "reglage-intensite" Button
+    t =   980.31s         Check for interrupting elements affecting "reglage-intensite" Button
+    t =   980.37s         Synthesize event
+    t =   980.41s             Scroll element to visible
+    t =   980.41s             Find the "reglage-intensite" Button
+    t =   980.57s             Computed hit point {-1, -1} after scrolling to visible
+    t =   980.57s             Failed: Not hittable: Button, {{34.3, 415.1}, {306.4, 47.6}}, identifier: 'reglage-intensite', label: 'Intensité, Intense'
+    t =   980.58s Requesting snapshot of accessibility hierarchy for app with pid 97844
+/Users/runner/work/coach-app/coach-app/CoachUITests/CoachCaptures.swift:496: error: -[CoachUITests.CoachCaptures testCaptures] : Failed to not hittable: Button, {{34.3, 415.1}, {306.4, 47.6}}, identifier: 'reglage-intensite', label: 'Intensité, Intense'
+    t =   981.36s Tear Down
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' failed (982.499 seconds).
+Test Suite 'CoachCaptures' failed at 2026-12-05 15:03:25.995.
+	 Executed 1 test, with 1 failure (0 unexpected) in 982.499 (982.502) seconds
+Test Suite 'CoachUITests.xctest' failed at 2026-12-05 15:03:25.998.
+	 Executed 1 test, with 1 failure (0 unexpected) in 982.499 (982.555) seconds
+Test Suite 'All tests' failed at 2026-12-05 15:03:25.999.
+	 Executed 1 test, with 1 failure (0 unexpected) in 982.499 (982.558) seconds
+2026-12-05 15:04:02.798 xcodebuild[63097:164505] [MT] IDETestOperationsObserverDebug: 1218.772 elapsed -- Testing started completed.
+2026-12-05 15:04:02.798 xcodebuild[63097:164505] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-05 15:04:02.798 xcodebuild[63097:164505] [MT] IDETestOperationsObserverDebug: 1218.772 sec, +1218.772 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/ios-small.xcresult
+
+Failing tests:
+	CoachCaptures.testCaptures()
+
+** TEST EXECUTE FAILED **
+
+Testing started
