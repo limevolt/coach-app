@@ -193,8 +193,18 @@ propriétaire le signale.
   **7 pastilles** (pleine = faite, contour = prévue, tiret = repos, anneau citron vert = aujourd'hui,
   icône du type dans la pastille ; toucher une pastille ouvre la séance) ; **la carte du jour**,
   qui change selon le jour (à faire → « Démarrer » ; faite → ses chiffres et « Voir le détail » ;
-  repos → la prochaine séance et « Séance libre ») ; puis « À venir » en lignes simples. Objectifs,
-  consignes et autres semaines viennent ensuite, repliés. Pas de graphique sur l'accueil.
+  repos → « Jour de repos », la prochaine séance, « Générer » et « Séance libre ») ; puis « À venir » en
+  lignes simples. Objectifs et consignes viennent ensuite, repliés. Pas de graphique sur l'accueil.
+- **Semaines suivantes (#164, maquette validée le 05/12/2026)** : l'en-tête, le héros et les pastilles se
+  font glisser, une page par semaine (cette semaine + 2 suivantes, sans dépasser la fin du plan), avec un
+  indicateur de page dessous. Semaine à venir : « Semaine prochaine · dates » en gris, « Semaine n sur N »
+  en titre, « Aujourd'hui » en texte pour revenir, héros blanc « n séances prévues » (le dégradé reste à
+  la progression), puis la carte du jour choisi ; pas de liste en double. VoiceOver : actions « Semaine
+  suivante / précédente » et annonce de la semaine. La section repliée des autres semaines est retirée.
+- **Générer une séance (#159, même maquette)** : tout jour sans séance, aujourd'hui ou à venir, propose
+  « Générer » (« Séance libre » seulement aujourd'hui). Feuille « Nouvelle séance » : 4 tuiles d'activité
+  (`ActivityTile`), durée Auto / 30 / 45 (`SegmentedChoice`), puis la séance proposée avec « Ajouter au
+  <jour> » et « Autre proposition ». Une séance générée se retire par appui long › « Retirer du plan ».
 - **Titres d'écran courts, sur une seule ligne** même sur un iPhone de 375 pt (« Ton objectif »,
   pas « Quel est ton objectif ? ») : la question va dans le texte gris dessous (retour du propriétaire, #45).
 - **Choix en onglets : composant `SegmentedChoice`**, jamais le `Picker` segmenté natif (style par défaut
