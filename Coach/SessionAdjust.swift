@@ -57,12 +57,15 @@ extension PlannedSession {
         return ["martial", "boxe", "sac de frappe", "frappe"].contains { t.contains($0) }
     }
 
-    /// « Sans matériel » a un sens : renfo, ou martial cross avec des exercices au sac ou sur tapis
+    /// « Sans matériel » a un sens : renfo, ou martial cross avec des exercices au sac ou au tapis de course
     /// (pas un cours collectif, dont le contenu est celui du cours).
     var hasHomeVariant: Bool {
         if type == .strength { return true }
         guard isMartial, let circuit else { return false }
-        return circuit.exercises.contains { Bodyweight.isBagExercise($0) || $0.name.localizedCaseInsensitiveContains("ou tapis") }
+        return circuit.exercises.contains {
+            Bodyweight.isBagExercise($0) || $0.name.localizedCaseInsensitiveContains("ou tapis")
+                || $0.name.localizedCaseInsensitiveContains("tapis de course")
+        }
     }
 
     var activity: ActivityChoice {
@@ -117,8 +120,8 @@ enum Bodyweight {
     private static let machineText: [(String, String)] = [
         ("(?i)\\b(au |à l')\(machinePattern)\\b", "en jumping jacks"),
         ("(?i)\\b\(machinePattern)\\b", "jumping jacks"),
-        ("(?i)\\b(sur le |au )tapis de course\\b", "en course sur place"),
-        ("(?i)\\btapis de course\\b", "course sur place"),
+        ("(?i)\\b(sur le |au )tapis de course\\b", "en burpees"),
+        ("(?i)\\btapis de course\\b", "burpees"),
         ("(?i)\\bà la salle\\b", "à la maison")
     ]
 
@@ -141,19 +144,16 @@ enum Bodyweight {
 
     /// Ordre important : la première règle qui correspond l'emporte.
     private static let rules: [Rule] = [
-        // Avant la règle des machines : « Course sur place ou tapis » ne doit plus parler de tapis.
-        Rule(keys: ["ou tapis"],
-             name: "Course sur place", animation: nil,
-             instructions: ["Alterne sprint sur place, montées de genoux et petits pas rapides.",
-                            "Reste sur l'avant du pied, bras actifs.",
-                            "Garde un rythme que tu tiens jusqu'au bout de l'atelier."],
+        // Avant la règle des machines : sans tapis de course, on fait des burpees (pas de course sur place).
+        Rule(keys: ["ou tapis", "tapis de course"],
+             name: "Burpees", animation: nil,
+             instructions: ExerciseSteps.steps(forName: "Burpees") ?? [],
              always: true, cardio: true),
-        Rule(keys: ["rameur", "tapis de course", "elliptique", "ski erg", "skierg", "assault", "airbike", "air bike",
+        Rule(keys: ["rameur", "elliptique", "ski erg", "skierg", "assault", "airbike", "air bike",
                     "stepper", "velo d'appart", "velo stationnaire", "spinning"],
              name: "Cardio maison : jumping jacks et montées de genoux", animation: "jumpingJack",
              instructions: ["Alterne 30 s de jumping jacks et 30 s de montées de genoux.",
-                            "Garde un rythme où tu peux encore parler.",
-                            "Pas de place ? Course sur place."],
+                            "Garde un rythme où tu peux encore parler."],
              always: true, cardio: true),
         Rule(keys: ["roumain", "rdl", "deadlift", "souleve de terre"],
              name: "Soulevé de terre roumain sur une jambe", animation: "rdlSingleLeg",

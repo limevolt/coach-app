@@ -272,10 +272,15 @@ struct SessionBuilder {
         let station = minutes >= 60 ? 180 : 120
         let w = week.index
         let home = !atGym
+        // Sans machine : un vrai exercice cardio (burpees, ou jumping jacks si le genou est à ménager),
+        // jamais de course sur place.
+        let kneeSpared = profile.sparedZones.contains(.knee)
         let cardio = available([.rower], atHome: home) && w % 2 == 1 ? "Rameur"
-            : available([.treadmill], atHome: home) ? "Course sur place ou tapis" : "Course sur place"
+            : available([.treadmill], atHome: home) ? "Tapis de course"
+            : kneeSpared ? "Jumping jacks" : "Burpees"
         let moves = Self.strengthMoves.filter { $0 != "Kettlebell swing" || available([.kettlebell], atHome: home) }
-            .filter { !(profile.sparedZones.contains(.knee) && ($0 == "Squat sauté" || $0 == "Burpees")) }
+            .filter { !(kneeSpared && ($0 == "Squat sauté" || $0 == "Burpees")) }
+            .filter { $0 != cardio }
         func pick(_ list: [String], _ offset: Int) -> String { list[(w + offset) % list.count] }
         let exercises = [
             ex(cardio, sets: 1, sec: station, rest: 20),
