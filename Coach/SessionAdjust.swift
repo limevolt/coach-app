@@ -58,14 +58,16 @@ extension PlannedSession {
         return ["martial", "boxe", "sac de frappe", "frappe"].contains { t.contains($0) }
     }
 
-    /// « Sans matériel » a un sens : renfo, ou martial cross avec des exercices au sac ou sur tapis
+    /// « Sans matériel » a un sens : renfo, ou martial cross avec des exercices au sac ou au tapis de course
     /// (pas un cours collectif, dont le contenu est celui du cours).
     var hasHomeVariant: Bool {
         if type == .strength { return true }
         guard isMartial, let circuit else { return false }
         // Tous les tours comptent : le contenu d'un atelier peut changer d'un tour à l'autre (#157).
-        return circuit.exercises.flatMap { [$0] + ($0.perRound ?? []) }
-            .contains { Bodyweight.isBagExercise($0) || $0.name.localizedCaseInsensitiveContains("ou tapis") }
+        return circuit.exercises.flatMap { [$0] + ($0.perRound ?? []) }.contains {
+            Bodyweight.isBagExercise($0) || $0.noEquipment != nil || $0.name.localizedCaseInsensitiveContains("ou tapis")
+                || $0.name.localizedCaseInsensitiveContains("tapis de course")
+        }
     }
 
     var activity: ActivityChoice {
@@ -137,8 +139,8 @@ enum Bodyweight {
     private static let machineText: [(String, String)] = [
         ("(?i)\\b(au |à l')\(machinePattern)\\b", "en jumping jacks"),
         ("(?i)\\b\(machinePattern)\\b", "jumping jacks"),
-        ("(?i)\\b(sur le |au )tapis de course\\b", "en course sur place"),
-        ("(?i)\\btapis de course\\b", "course sur place"),
+        ("(?i)\\b(sur le |au )tapis de course\\b", "en jumping jacks"),
+        ("(?i)\\btapis de course\\b", "jumping jacks"),
         ("(?i)\\bà la salle\\b", "à la maison")
     ]
 
@@ -159,21 +161,94 @@ enum Bodyweight {
         return t.localizedCaseInsensitiveContains("maison") ? t : t + " (maison)"
     }
 
+    // MARK: Cardio sans machine (#132) : burpees et jumping jacks, jamais de course sur place
+
+    static let homeCardioName = "Cardio maison : burpees et jumping jacks"
+    static let homeCardioSteps = [
+        "Alterne 20 s de burpees et 40 s de jumping jacks.",
+        "À ton rythme : environ un burpee toutes les 5 à 6 s.",
+        "Trop dur ? Burpee sans saut ni pompe, en reculant les pieds un par un."
+    ]
+    /// Genou à ménager : pas de sauts.
+    static let kneeCardioName = "Shadow boxing en déplacement"
+    static let kneeCardioSteps = [
+        "En garde, petits pas rapides dans toutes les directions, sans sauter.",
+        "Enchaîne jab, cross et crochets en bougeant.",
+        "Garde un rythme où tu peux encore parler."
+    ]
+
+    /// Atelier cardio sans machine, de la durée demandée.
+    static func homeCardio(kneeSpared: Bool, durationSec: Int) -> Exercise {
+        Exercise(name: kneeSpared ? kneeCardioName : homeCardioName, sets: 1, reps: nil, durationSec: durationSec,
+                 weightKg: nil, restSec: nil, notes: nil,
+                 instructions: kneeSpared ? kneeCardioSteps : homeCardioSteps, mistakes: nil,
+                 animation: kneeSpared ? nil : "jumpingJack", videoURL: nil, noEquipment: nil)
+    }
+
+    /// Variante sans matériel d'une machine de cardio, qui tient compte du genou.
+    static func homeCardioAlternative(kneeSpared: Bool) -> ExerciseAlternative {
+        let e = homeCardio(kneeSpared: kneeSpared, durationSec: 0)
+        return ExerciseAlternative(name: e.name, instructions: e.instructions, animation: e.animation)
+    }
+
+    /// Machine de cardio (ou ancienne « course sur place ») : à la maison, elle devient le cardio maison.
+    static func isCardioMachine(_ name: String) -> Bool {
+        let n = normalized(name)
+        return rules.first { r in r.keys.contains { n.contains($0) } }?.cardio == true
+    }
+
+    /// Anciens plans : « Course sur place » → cardio maison, « Course sur place ou tapis » → tapis de course
+    /// (le moteur ne l'écrivait que si un tapis était disponible). Genou à ménager : les machines de cardio
+    /// des circuits sans variante enregistrée reçoivent la variante sans saut.
+    static func withoutRunInPlace(_ plan: TrainingPlan, kneeSpared: Bool) -> TrainingPlan {
+        var plan = plan
+        func migrate(_ e: Exercise) -> Exercise {
+            let n = normalized(e.name)
+            if n.contains("course sur place") && !n.contains("ou tapis") {
+                var new = homeCardio(kneeSpared: kneeSpared, durationSec: 0)
+                new.durationSec = e.durationSec   // nil = durée du circuit
+                new.sets = e.sets
+                new.reps = e.durationSec == nil ? e.reps : nil
+                new.restSec = e.restSec
+                return new
+            }
+            var new = e
+            let oldTreadmill = n.contains("course sur place")
+            if oldTreadmill {
+                new.name = "Tapis de course"
+                new.instructions = nil
+            }
+            // Ancien « … ou tapis », ou genou à ménager : variante explicite. Sinon la règle des machines suffit.
+            if isCardioMachine(new.name) && (oldTreadmill || kneeSpared) && new.noEquipment == nil {
+                var alt = homeCardioAlternative(kneeSpared: kneeSpared)
+                // Machine prescrite en répétitions ou en distance : 5 min, comme la règle des machines.
+                // Sans durée ni répétitions : la durée du circuit.
+                if e.durationSec == nil && e.reps != nil { alt.durationSec = 300 }
+                new.noEquipment = alt
+            }
+            return new
+        }
+        // Le contenu peut changer d'un tour à l'autre (#157) : chaque tour est converti.
+        func migrateWithRounds(_ e: Exercise) -> Exercise {
+            var new = migrate(e)
+            new.perRound = e.perRound?.map(migrate)
+            return new
+        }
+        for i in plan.sessions.indices {
+            if let c = plan.sessions[i].circuit {
+                let exercises = c.exercises.map(migrateWithRounds)
+                if exercises != c.exercises { plan.sessions[i].circuit?.exercises = exercises }
+            }
+        }
+        return plan
+    }
+
     /// Ordre important : la première règle qui correspond l'emporte.
     private static let rules: [Rule] = [
-        // Avant la règle des machines : « Course sur place ou tapis » ne doit plus parler de tapis.
-        Rule(keys: ["ou tapis"],
-             name: "Course sur place", animation: nil,
-             instructions: ["Alterne sprint sur place, montées de genoux et petits pas rapides.",
-                            "Reste sur l'avant du pied, bras actifs.",
-                            "Garde un rythme que tu tiens jusqu'au bout de l'atelier."],
-             always: true, cardio: true),
-        Rule(keys: ["rameur", "tapis de course", "elliptique", "ski erg", "skierg", "assault", "airbike", "air bike",
-                    "stepper", "velo d'appart", "velo stationnaire", "spinning"],
-             name: "Cardio maison : jumping jacks et montées de genoux", animation: "jumpingJack",
-             instructions: ["Alterne 30 s de jumping jacks et 30 s de montées de genoux.",
-                            "Garde un rythme où tu peux encore parler.",
-                            "Pas de place ? Course sur place."],
+        // Machines de cardio, et « course sur place » des anciens plans : cardio maison, jamais de course sur place.
+        Rule(keys: ["course sur place", "ou tapis", "tapis de course", "rameur", "elliptique", "ski erg", "skierg",
+                    "assault", "airbike", "air bike", "stepper", "velo d'appart", "velo stationnaire", "spinning"],
+             name: homeCardioName, animation: "jumpingJack", instructions: homeCardioSteps,
              always: true, cardio: true),
         Rule(keys: ["roumain", "rdl", "deadlift", "souleve de terre"],
              name: "Soulevé de terre roumain sur une jambe", animation: "rdlSingleLeg",

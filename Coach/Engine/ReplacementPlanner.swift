@@ -138,6 +138,21 @@ extension PlannedSession {
                     let n = Self.folded(e.name)
                     return !ReplacementPlanner.explosiveWords.contains { n.contains($0) }
                 }) ?? c.exercises
+                // Variante sans matériel avec sauts (burpees, jumping jacks) : version calme, sans saut (#132).
+                func calmAtHome(_ e: Exercise) -> Exercise {
+                    let jumpsAtHome = e.noEquipment.map { alt in
+                        ReplacementPlanner.explosiveWords.contains { Self.folded(alt.name).contains($0) }
+                    } ?? Bodyweight.isCardioMachine(e.name)
+                    guard jumpsAtHome else { return e }
+                    var calmer = e
+                    calmer.noEquipment = Bodyweight.homeCardioAlternative(kneeSpared: true)
+                    return calmer
+                }
+                c.exercises = c.exercises.map { e in
+                    var e = calmAtHome(e)
+                    e.perRound = e.perRound?.map(calmAtHome)
+                    return e
+                }
                 s.circuit = c
             }
         }

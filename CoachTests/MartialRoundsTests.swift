@@ -31,7 +31,7 @@ final class MartialRoundsTests: XCTestCase {
             let names = rounds.map { $0[station] }
             XCTAssertEqual(Set(names).count, names.count, "atelier \(station) : \(names)")
         }
-        // Cardio : rameur, course et montées de genoux alternent.
+        // Cardio : rameur, tapis, burpees et jumping jacks, montées de genoux alternent.
         XCTAssertGreaterThan(Set(rounds.map { $0[0] }).count, 1)
         XCTAssertTrue(rounds.map { $0[0] }.contains("Rameur"))
         // Même structure à chaque tour : 6 ateliers, sac toujours au 5e.
@@ -67,12 +67,12 @@ final class MartialRoundsTests: XCTestCase {
         }
     }
 
-    // Tour 1 = mise en route : course, et rien d'explosif en renfo ou en cardio.
+    // Tour 1 = mise en route : tapis ou shadow boxing en déplacement, et rien d'explosif en renfo ou en cardio.
     func testFirstRoundIsAWarmUp() {
         for atGym in [false, true] {
             for week in 0..<7 {
                 let r1 = builder(gym: Equipment.fullGym, week: week).martialCircuit(minutes: 60, atGym: atGym).exercises(round: 1)
-                XCTAssertTrue(r1[0].name.hasPrefix("Course sur place"), "semaine \(week) : \(r1[0].name)")
+                XCTAssertTrue(["Tapis de course", Bodyweight.kneeCardioName].contains(r1[0].name), "semaine \(week) : \(r1[0].name)")
                 XCTAssertFalse(r1.contains { SessionBuilder.isExplosive($0.name) }, "semaine \(week) : \(r1.map(\.name))")
             }
         }

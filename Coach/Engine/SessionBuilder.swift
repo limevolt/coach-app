@@ -287,7 +287,7 @@ struct SessionBuilder {
     /// Mêmes ateliers à chaque tour (cardio, renfo, sac de frappe, abdos entre deux), mais leur contenu change
     /// d'un tour à l'autre (#157). Règles (relecture entraîneur) :
     /// - genou ménagé : ni sauts, ni fentes, ni coups de genou ou de pied ;
-    /// - tour 1 = mise en route : course en cardio, rien d'explosif ;
+    /// - tour 1 = mise en route : tapis de course ou shadow boxing en déplacement, rien d'explosif ;
     /// - dans un tour : au plus un exercice explosif et un seul atelier qui lève la cuisse, jamais deux fois le même ;
     /// - d'une semaine à l'autre, un autre départ dans chaque liste (pas le même cycle décalé d'un cran).
     func martialCircuit(minutes: Int, atGym: Bool) -> CircuitWorkout {
@@ -296,11 +296,30 @@ struct SessionBuilder {
         let home = !atGym
         let knee = profile.sparedZones.contains(.knee)
         func allowed(_ list: [String]) -> [String] { knee ? list.filter { !Self.isKneeLoading($0) } : list }
-        // Cardio, tour après tour : course (sur place ou tapis), rameur s'il y en a un, montées de genoux.
-        var cardio = [available([.treadmill], atHome: home) ? "Course sur place ou tapis" : "Course sur place"]
+        // Cardio, tour après tour, jamais de course sur place (#132) : tapis de course s'il y en a un, sinon
+        // shadow boxing en déplacement (calme, sans saut : mise en route du tour 1), rameur s'il y en a un,
+        // burpees et jumping jacks, montées de genoux.
+        let treadmill = available([.treadmill], atHome: home)
+        var cardio = (treadmill ? ["Tapis de course"] : []) + [Bodyweight.kneeCardioName]
         if available([.rower], atHome: home) { cardio.append("Rameur") }
-        cardio = allowed(cardio + ["Montées de genoux"])
+        cardio = allowed(cardio + [Bodyweight.homeCardioName, "Montées de genoux"])
+        // Les burpees sont déjà dans le cardio (ou dans la variante sans matériel des machines) : pas de doublon.
         let moves = allowed(Self.strengthMoves.filter { $0 != "Kettlebell swing" || available([.kettlebell], atHome: home) })
+            .filter { $0 != "Burpees" }
+        /// Atelier cardio : consignes du cardio maison ; machines avec leur variante sans matériel
+        /// (sans saut au tour 1 et pour le genou).
+        func cardioStation(_ name: String, round r: Int) -> Exercise {
+            if name == Bodyweight.homeCardioName || name == Bodyweight.kneeCardioName {
+                var e = Bodyweight.homeCardio(kneeSpared: name == Bodyweight.kneeCardioName, durationSec: station)
+                e.restSec = 20
+                return e
+            }
+            var e = ex(name, sets: 1, sec: station, rest: 20)
+            if Bodyweight.isCardioMachine(name) {
+                e.noEquipment = Bodyweight.homeCardioAlternative(kneeSpared: knee || r == 0)
+            }
+            return e
+        }
         let boxing = allowed(Self.boxing)
         let abs = allowed(Self.abs)
 
@@ -331,14 +350,14 @@ struct SessionBuilder {
                     hipFlexor = hipFlexor || Self.isHipFlexor(n)
                     return n
                 }
-                // Tour 1 = mise en route : course, et rien d'explosif (renfo et abdos compris).
+                // Tour 1 = mise en route : tapis ou shadow boxing en déplacement, et rien d'explosif (renfo et abdos compris).
                 let c = r == 0 ? cardio[0] : pick(0, cardio, w + r)
                 if r == 0 { used.insert(c); history[0, default: []].insert(c) }
                 let move = pick(2, moves, 3 * w + r, calm: r == 0)
                 let bag = pick(4, boxing, 2 * w + r)
                 let a = [1, 3, 5].enumerated().map { k, slot in pick(slot, abs, w + 2 * k + 3 * r, calm: r == 0) }
                 return [
-                    ex(c, sets: 1, sec: station, rest: 20),
+                    cardioStation(c, round: r),
                     ex(a[0], sets: 1, sec: 40, rest: 20),
                     ex(move, sets: 1, sec: station, rest: 20),
                     ex(a[1], sets: 1, sec: 40, rest: 20),

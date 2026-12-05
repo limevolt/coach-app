@@ -67,6 +67,7 @@ final class PlanStore {
         }
         if let data = try? Data(contentsOf: planURL) {
             plan = try? Coding.decoder.decode(TrainingPlan.self, from: data)
+            plan = plan.map { Self.withoutRunInPlace($0, coachProfile: connectsToWatch) }
         }
         if let data = try? Data(contentsOf: originalsURL),
            let file = try? Coding.decoder.decode(OriginalsFile.self, from: data),
@@ -136,6 +137,7 @@ final class PlanStore {
             forgetActivityChoices()
         }
         archiveCurrentPlan()
+        let newPlan = withoutRunInPlace(newPlan)
         try Coding.encoder.encode(newPlan).write(to: planURL, options: .atomic)
         plan = newPlan
         // Nouveau plan (ou nouvelle version) : il tient déjà compte des séances du jour remplacées ;
@@ -161,6 +163,7 @@ final class PlanStore {
     func applyUpcoming(_ newPlan: TrainingPlan, keeping keptIds: Set<String>) async throws {
         guard let current = plan, current.planId == newPlan.planId else { throw PlanError.invalid("Autre plan.") }
         archiveCurrentPlan()
+        let newPlan = withoutRunInPlace(newPlan)
         try Coding.encoder.encode(newPlan).write(to: planURL, options: .atomic)
         plan = newPlan
         originals = originals.filter { keptIds.contains($0.key) }
@@ -434,7 +437,19 @@ final class PlanStore {
     /// Enregistre un plan modifié dans l'app (même version) et met la montre à jour.
     /// N'attend pas la montre (#71) : l'app Coach de la montre reçoit le plan tout de suite,
     /// les courses de l'app Exercice suivent en arrière-plan.
+    /// Anciens plans, plans importés, séances restaurées : plus de « course sur place » (#132).
+    /// Magasins de test : jamais le profil du coach, donc pas de genou à ménager.
+    private func withoutRunInPlace(_ p: TrainingPlan) -> TrainingPlan {
+        Self.withoutRunInPlace(p, coachProfile: connectsToWatch)
+    }
+
+    private static func withoutRunInPlace(_ p: TrainingPlan, coachProfile: Bool) -> TrainingPlan {
+        let kneeSpared = coachProfile && CoachStorage.loadProfile().sparedZones.contains(.knee)
+        return Bodyweight.withoutRunInPlace(p, kneeSpared: kneeSpared)
+    }
+
     private func saveEdits(_ newPlan: TrainingPlan) async {
+        let newPlan = withoutRunInPlace(newPlan)
         try? Coding.encoder.encode(newPlan).write(to: planURL, options: .atomic)
         plan = newPlan
         // Courses à refaire tant que la mise à jour n'a pas abouti : si l'app est fermée avant,
