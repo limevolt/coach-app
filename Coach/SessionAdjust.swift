@@ -63,7 +63,7 @@ extension PlannedSession {
         if type == .strength { return true }
         guard isMartial, let circuit else { return false }
         return circuit.exercises.contains {
-            Bodyweight.isBagExercise($0) || $0.name.localizedCaseInsensitiveContains("ou tapis")
+            Bodyweight.isBagExercise($0) || $0.noEquipment != nil || $0.name.localizedCaseInsensitiveContains("ou tapis")
                 || $0.name.localizedCaseInsensitiveContains("tapis de course")
         }
     }
@@ -120,8 +120,8 @@ enum Bodyweight {
     private static let machineText: [(String, String)] = [
         ("(?i)\\b(au |à l')\(machinePattern)\\b", "en jumping jacks"),
         ("(?i)\\b\(machinePattern)\\b", "jumping jacks"),
-        ("(?i)\\b(sur le |au )tapis de course\\b", "en burpees"),
-        ("(?i)\\btapis de course\\b", "burpees"),
+        ("(?i)\\b(sur le |au )tapis de course\\b", "en jumping jacks"),
+        ("(?i)\\btapis de course\\b", "jumping jacks"),
         ("(?i)\\bà la salle\\b", "à la maison")
     ]
 
@@ -142,18 +142,72 @@ enum Bodyweight {
         return t.localizedCaseInsensitiveContains("maison") ? t : t + " (maison)"
     }
 
+    // MARK: Cardio sans machine (#132) : burpees et jumping jacks, jamais de course sur place
+
+    static let homeCardioName = "Cardio maison : burpees et jumping jacks"
+    static let homeCardioSteps = [
+        "Alterne 20 s de burpees et 40 s de jumping jacks.",
+        "À ton rythme : environ un burpee toutes les 5 à 6 s.",
+        "Trop dur ? Burpee sans saut ni pompe, en reculant les pieds un par un."
+    ]
+    /// Genou à ménager : pas de sauts.
+    static let kneeCardioName = "Shadow boxing en déplacement"
+    static let kneeCardioSteps = [
+        "En garde, petits pas rapides dans toutes les directions, sans sauter.",
+        "Enchaîne jab, cross et crochets en bougeant.",
+        "Garde un rythme où tu peux encore parler."
+    ]
+
+    /// Atelier cardio sans machine, de la durée demandée.
+    static func homeCardio(kneeSpared: Bool, durationSec: Int) -> Exercise {
+        Exercise(name: kneeSpared ? kneeCardioName : homeCardioName, sets: 1, reps: nil, durationSec: durationSec,
+                 weightKg: nil, restSec: nil, notes: nil,
+                 instructions: kneeSpared ? kneeCardioSteps : homeCardioSteps, mistakes: nil,
+                 animation: kneeSpared ? nil : "jumpingJack", videoURL: nil, noEquipment: nil)
+    }
+
+    /// Variante sans matériel d'une machine de cardio, qui tient compte du genou.
+    static func homeCardioAlternative(kneeSpared: Bool) -> ExerciseAlternative {
+        let e = homeCardio(kneeSpared: kneeSpared, durationSec: 0)
+        return ExerciseAlternative(name: e.name, instructions: e.instructions, animation: e.animation)
+    }
+
+    /// Anciens plans : « Course sur place » → cardio maison, « Course sur place ou tapis » → tapis de course
+    /// (le moteur ne l'écrivait que si un tapis était disponible), avec sa variante sans matériel.
+    static func withoutRunInPlace(_ plan: TrainingPlan, kneeSpared: Bool) -> TrainingPlan {
+        var plan = plan
+        for i in plan.sessions.indices {
+            guard var circuit = plan.sessions[i].circuit else { continue }
+            var changed = false
+            circuit.exercises = circuit.exercises.map { e in
+                let n = normalized(e.name)
+                guard n.contains("course sur place") else { return e }
+                changed = true
+                var new: Exercise
+                if n.contains("ou tapis") {
+                    new = e
+                    new.name = "Tapis de course"
+                    new.instructions = nil
+                    new.noEquipment = homeCardioAlternative(kneeSpared: kneeSpared)
+                } else {
+                    new = homeCardio(kneeSpared: kneeSpared, durationSec: e.durationSec ?? 0)
+                    new.sets = e.sets
+                    new.reps = e.durationSec == nil ? e.reps : nil
+                    new.restSec = e.restSec
+                }
+                return new
+            }
+            if changed { plan.sessions[i].circuit = circuit }
+        }
+        return plan
+    }
+
     /// Ordre important : la première règle qui correspond l'emporte.
     private static let rules: [Rule] = [
-        // Avant la règle des machines : sans tapis de course, on fait des burpees (pas de course sur place).
-        Rule(keys: ["ou tapis", "tapis de course"],
-             name: "Burpees", animation: nil,
-             instructions: ExerciseSteps.steps(forName: "Burpees") ?? [],
-             always: true, cardio: true),
-        Rule(keys: ["rameur", "elliptique", "ski erg", "skierg", "assault", "airbike", "air bike",
-                    "stepper", "velo d'appart", "velo stationnaire", "spinning"],
-             name: "Cardio maison : jumping jacks et montées de genoux", animation: "jumpingJack",
-             instructions: ["Alterne 30 s de jumping jacks et 30 s de montées de genoux.",
-                            "Garde un rythme où tu peux encore parler."],
+        // Machines de cardio, et « course sur place » des anciens plans : cardio maison, jamais de course sur place.
+        Rule(keys: ["course sur place", "ou tapis", "tapis de course", "rameur", "elliptique", "ski erg", "skierg",
+                    "assault", "airbike", "air bike", "stepper", "velo d'appart", "velo stationnaire", "spinning"],
+             name: homeCardioName, animation: "jumpingJack", instructions: homeCardioSteps,
              always: true, cardio: true),
         Rule(keys: ["roumain", "rdl", "deadlift", "souleve de terre"],
              name: "Soulevé de terre roumain sur une jambe", animation: "rdlSingleLeg",

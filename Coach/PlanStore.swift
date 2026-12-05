@@ -67,6 +67,9 @@ final class PlanStore {
         }
         if let data = try? Data(contentsOf: planURL) {
             plan = try? Coding.decoder.decode(TrainingPlan.self, from: data)
+            // Anciens plans : plus de « course sur place » (#132).
+            let kneeSpared = CoachStorage.loadProfile().sparedZones.contains(.knee)
+            plan = plan.map { Bodyweight.withoutRunInPlace($0, kneeSpared: kneeSpared) }
         }
         if let data = try? Data(contentsOf: originalsURL),
            let file = try? Coding.decoder.decode(OriginalsFile.self, from: data),

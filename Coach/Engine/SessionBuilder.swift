@@ -272,18 +272,30 @@ struct SessionBuilder {
         let station = minutes >= 60 ? 180 : 120
         let w = week.index
         let home = !atGym
-        // Sans machine : un vrai exercice cardio (burpees, ou jumping jacks si le genou est à ménager),
-        // jamais de course sur place.
+        // Sans machine : burpees et jumping jacks (shadow boxing en déplacement si le genou est à ménager),
+        // jamais de course sur place (#132).
         let kneeSpared = profile.sparedZones.contains(.knee)
-        let cardio = available([.rower], atHome: home) && w % 2 == 1 ? "Rameur"
-            : available([.treadmill], atHome: home) ? "Tapis de course"
-            : kneeSpared ? "Jumping jacks" : "Burpees"
+        let cardio: Exercise
+        if available([.rower], atHome: home) && w % 2 == 1 {
+            var rower = ex("Rameur", sets: 1, sec: station, rest: 20)
+            rower.noEquipment = Bodyweight.homeCardioAlternative(kneeSpared: kneeSpared)
+            cardio = rower
+        } else if available([.treadmill], atHome: home) {
+            var treadmill = ex("Tapis de course", sets: 1, sec: station, rest: 20)
+            treadmill.noEquipment = Bodyweight.homeCardioAlternative(kneeSpared: kneeSpared)
+            cardio = treadmill
+        } else {
+            var homeCardio = Bodyweight.homeCardio(kneeSpared: kneeSpared, durationSec: station)
+            homeCardio.restSec = 20
+            cardio = homeCardio
+        }
+        // Les burpees sont déjà dans l'atelier cardio (ou dans sa variante sans matériel) : pas de doublon.
         let moves = Self.strengthMoves.filter { $0 != "Kettlebell swing" || available([.kettlebell], atHome: home) }
-            .filter { !(kneeSpared && ($0 == "Squat sauté" || $0 == "Burpees")) }
-            .filter { $0 != cardio }
+            .filter { $0 != "Burpees" }
+            .filter { !(kneeSpared && $0 == "Squat sauté") }
         func pick(_ list: [String], _ offset: Int) -> String { list[(w + offset) % list.count] }
         let exercises = [
-            ex(cardio, sets: 1, sec: station, rest: 20),
+            cardio,
             ex(pick(Self.abs, 0), sets: 1, sec: 40, rest: 20),
             ex(pick(moves, 0), sets: 1, sec: station, rest: 20),
             ex(pick(Self.abs, 2), sets: 1, sec: 40, rest: 20),
