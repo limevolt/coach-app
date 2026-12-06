@@ -177,15 +177,17 @@ let lignesNotees: [Int] = lignesParAthlete.values.flatMap { $0.dropFirst(histori
 func relatif(_ v: [Double]) -> [Double] {
     var r = Array(repeating: 0.0, count: v.count)
     for (_, lignes) in lignesParAthlete {
-        var somme = 0.0, sommeCarres = 0.0, compte = 0.0
+        // Moyenne et écart type cumulés (méthode de Welford : exacte pour une série constante).
+        var moyenne = 0.0, sommeEcarts = 0.0, compte = 0.0
         for i in lignes {
             if compte >= 2 {
-                let moyenne = somme / compte
-                let variance = max((sommeCarres - compte * moyenne * moyenne) / (compte - 1), 0)
-                let ecart = variance.squareRoot()
+                let ecart = (sommeEcarts / (compte - 1)).squareRoot()
                 r[i] = ecart > 1e-9 ? (v[i] - moyenne) / ecart : 0
             }
-            somme += v[i]; sommeCarres += v[i] * v[i]; compte += 1
+            compte += 1
+            let delta = v[i] - moyenne
+            moyenne += delta / compte
+            sommeEcarts += delta * (v[i] - moyenne)
         }
     }
     return r
