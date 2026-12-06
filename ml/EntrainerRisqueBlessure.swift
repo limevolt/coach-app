@@ -1,13 +1,28 @@
-// EntrainerRisqueBlessure.swift — premier modèle appris du coach (issue « Coach : machine learning »).
+// EntrainerRisqueBlessure.swift — premier modèle appris du coach (issue #166).
 // Lancé sur le Mac par « ml/Entrainer le coach.command » ; jamais compilé dans l'app.
 //
 // Entrée : le fichier « week_approach_maskedID_timeseries.csv » du jeu de données public
 //          de Lövdal, den Hartigh et Azzopardi (2021), DataverseNL, doi:10.34894/UWU9PV, licence CC0.
-// Sortie : un modèle Core ML qui donne un score de risque de blessure (vers 0 = faible, vers 1 = élevé ;
-//          il peut légèrement sortir de [0 ; 1], l'app le borne avant usage)
+// Sortie : 5 petits modèles Core ML dont on fait la moyenne. Ils donnent un score de risque de
+//          blessure (vers 0 = faible, vers 1 = élevé ; à borner dans [0 ; 1] avant usage)
 //          à partir de la charge des trois dernières semaines.
 //
-// On ne garde que des mesures que Coach sait calculer lui-même (séances, km, intensité, effort ressenti).
+// Version 2 : on suit la méthode de l'étude d'origine.
+// - Chaque mesure est comparée aux habitudes de l'athlète : écart à sa moyenne sur ses semaines
+//   PASSÉES uniquement, divisé par l'écart type de ces semaines. C'est « plus que d'habitude pour
+//   toi » qui compte, pas le nombre brut de km. La référence n'utilise ni les blessures ni le futur :
+//   c'est exactement ce que l'app pourra calculer avec l'historique de l'utilisateur, et la
+//   vérification mesure donc les conditions réelles. Les premières semaines d'un athlète (moins de
+//   `historiqueMinimum`) servent seulement de référence.
+//   (L'étude prenait les semaines sans blessure de toute la carrière : plus fidèle à l'article, mais
+//   les réponses à deviner et le futur influencent alors les entrées.)
+// - On ajoute le rapport des km d'une semaine à l'autre (colonnes « rel total kms week … » du jeu
+//   de données ; à défaut, la différence en km).
+// - Les blessures sont rares (environ 1 semaine sur 75) : chaque modèle apprend sur autant de
+//   semaines avec blessure que sans (tirées au hasard), et on fait la moyenne de 5 modèles.
+// - Vérification en 5 tours : chaque athlète est mis de côté une fois.
+// - Deux variantes comparées : « mesures Coach » (ce que l'app sait calculer) et « toutes les
+//   mesures » (dont la récupération et la réussite ressenties, que l'app ne demande pas encore).
 
 import Foundation
 import TabularData
@@ -15,8 +30,9 @@ import CreateML
 
 // MARK: - Réglages
 
-/// Mesure du jeu de données → nom de l'entrée du modèle (sans le numéro de semaine).
-let mesures: [(source: String, nom: String)] = [
+/// Mesures que Coach sait ou pourra calculer : colonne du jeu de données → nom de l'entrée du modèle.
+/// `kmIntenses` et `seancesDures` demandent la FC par zone, pas encore lue par l'app (voir ml/README.md).
+let mesuresCoach: [(source: String, nom: String)] = [
     ("nr. sessions", "seances"),
     ("nr. rest days", "joursRepos"),
     ("total kms", "km"),
@@ -30,8 +46,13 @@ let mesures: [(source: String, nom: String)] = [
 ]
 /// Les trois semaines du jeu de données : sans suffixe, puis « .1 » et « .2 ».
 let semaines = ["", ".1", ".2"]
-/// Un athlète sur cinq est mis de côté pour vérifier le modèle sur des coureurs qu'il n'a jamais vus.
-func estAthleteDeTest(_ id: Int) -> Bool { id % 5 == 0 }
+let nbTours = 5
+let nbModeles = 5
+let tailleEchantillon = 2048
+/// Nombre de semaines passées nécessaires avant de calculer un score.
+let historiqueMinimum = 8
+let parametres = MLBoostedTreeRegressor.ModelParameters(validation: .none, maxDepth: 4, maxIterations: 150,
+                                                        stepSize: 0.1, rowSubsample: 0.8)
 
 // MARK: - Outils
 
@@ -71,14 +92,26 @@ func aireROC(scores: [Double], blesse: [Bool]) -> Double {
     return (sommeRangs - positifs * (positifs + 1) / 2) / (positifs * negatifs)
 }
 
+/// Hasard reproductible : le même fichier donne toujours le même résultat.
+struct Hasard: RandomNumberGenerator {
+    var etat: UInt64
+    mutating func next() -> UInt64 {
+        etat &+= 0x9E37_79B9_7F4A_7C15
+        var z = etat
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
 // MARK: - 1. Lecture
 
 let args = CommandLine.arguments
-guard args.count >= 3 else { stop("Usage : swift EntrainerRisqueBlessure.swift <fichier.csv> <modele.mlmodel>") }
+guard args.count >= 3 else { stop("Usage : swift EntrainerRisqueBlessure.swift <fichier.csv> <dossier des modèles>") }
 let csvURL = URL(fileURLWithPath: args[1])
-let sortieURL = URL(fileURLWithPath: args[2])
+let dossierSortie = URL(fileURLWithPath: args[2], isDirectory: true)
 
-print("1/4 Lecture de \(csvURL.lastPathComponent)…")
+print("1/5 Lecture de \(csvURL.lastPathComponent)…")
 let brut: DataFrame
 do { brut = try DataFrame(contentsOfCSVFile: csvURL) } catch { stop("Lecture impossible : \(error)") }
 
@@ -92,71 +125,183 @@ func colonne(_ nom: String) -> String {
 let colAthlete = colonne("Athlete ID")
 let colBlessure = colonne("injury")
 
-// MARK: - 2. Tableau propre
-
-print("2/4 Préparation du tableau…")
-var entrees: [(nom: String, source: String)] = []
-for (index, suffixe) in semaines.enumerated() {
-    for m in mesures { entrees.append(("\(m.nom)S\(index)", colonne(m.source + suffixe))) }
-}
-
-var valeurs = Array(repeating: [Double](), count: entrees.count)
+var lignesValides: [Int] = []
 var athletes: [Int] = []
 var blessures: [Double] = []
-var lignesIgnorees = 0
 for ligne in 0..<brut.rows.count {
-    guard let id = enDouble(brut[colAthlete][ligne]), let b = enDouble(brut[colBlessure][ligne]) else {
-        lignesIgnorees += 1; continue
-    }
-    let ligneValeurs = entrees.map { enDouble(brut[$0.source][ligne]) }
-    if ligneValeurs.contains(where: { $0 == nil }) { lignesIgnorees += 1; continue }
-    for (k, v) in ligneValeurs.enumerated() { valeurs[k].append(v!) }
+    guard let id = enDouble(brut[colAthlete][ligne]), let b = enDouble(brut[colBlessure][ligne]) else { continue }
+    lignesValides.append(ligne)
     athletes.append(Int(id))
     blessures.append(b > 0 ? 1 : 0)
 }
+let n = lignesValides.count
 
-func tableau(_ garder: (Int) -> Bool) -> DataFrame {
-    let lignes = athletes.indices.filter { garder(athletes[$0]) }
-    var df = DataFrame()
-    for (k, e) in entrees.enumerated() {
-        df.append(column: Column<Double>(name: e.nom, contents: lignes.map { valeurs[k][$0] }))
+/// Toutes les colonnes numériques complètes (sauf athlète, blessure et date).
+var brutes: [String: [Double]] = [:]
+for col in brut.columns where col.name != colAthlete && col.name != colBlessure && !cle(col.name).contains("date") {
+    var v: [Double] = []
+    v.reserveCapacity(n)
+    for ligne in lignesValides {
+        guard let d = enDouble(col[ligne]) else { break }
+        v.append(d)
     }
+    if v.count == n { brutes[col.name] = v }
+}
+func valeurs(_ nom: String) -> [Double] {
+    guard let v = brutes[colonne(nom)] else { stop("Colonne « \(nom) » incomplète ou non numérique.") }
+    return v
+}
+
+// MARK: - 2. Mesures relatives aux habitudes de chaque athlète
+
+print("2/5 Préparation du tableau (chaque mesure comparée aux semaines passées de l'athlète)…")
+/// Ordre chronologique : colonne de date numérique si elle existe, sinon l'ordre du fichier.
+let colonneDate = brut.columns.first { cle($0.name).contains("date") }
+var ordre: [Double] = (0..<n).map(Double.init)
+if let col = colonneDate {
+    let dates = lignesValides.map { enDouble(col[$0]) }
+    if dates.allSatisfy({ $0 != nil }) {
+        ordre = dates.map { $0! }
+        print("   Ordre chronologique : colonne « \(col.name) ».")
+    } else {
+        print("   Ordre chronologique : ordre du fichier (colonne « \(col.name) » non numérique).")
+    }
+} else {
+    print("   Ordre chronologique : ordre du fichier (pas de colonne de date).")
+}
+let lignesParAthlete = Dictionary(grouping: 0..<n, by: { athletes[$0] })
+    .mapValues { $0.sorted { (ordre[$0], $0) < (ordre[$1], $1) } }
+/// Lignes qui ont assez de semaines passées pour être notées.
+let lignesNotees: [Int] = lignesParAthlete.values.flatMap { $0.dropFirst(historiqueMinimum) }.sorted()
+
+func relatif(_ v: [Double]) -> [Double] {
+    var r = Array(repeating: 0.0, count: v.count)
+    for (_, lignes) in lignesParAthlete {
+        // Moyenne et écart type cumulés (méthode de Welford : exacte pour une série constante).
+        var moyenne = 0.0, sommeEcarts = 0.0, compte = 0.0
+        for i in lignes {
+            if compte >= 2 {
+                let ecart = (sommeEcarts / (compte - 1)).squareRoot()
+                r[i] = ecart > 1e-9 ? (v[i] - moyenne) / ecart : 0
+            }
+            compte += 1
+            let delta = v[i] - moyenne
+            moyenne += delta / compte
+            sommeEcarts += delta * (v[i] - moyenne)
+        }
+    }
+    return r
+}
+
+/// Rapport des km d'une semaine à l'autre : colonnes du jeu de données si elles existent,
+/// sinon différence en km calculée ici.
+let colonnesRapport = ["rel total kms week 0_1", "rel total kms week 1_2", "rel total kms week 0_2"]
+    .compactMap { colonnesParCle[cle($0)] }
+    .filter { brutes[$0] != nil }
+let rapportsFournis = colonnesRapport.count == 3
+func variationsKm() -> [(String, [Double])] {
+    if rapportsFournis {
+        return zip(["rapportKmS0S1", "rapportKmS1S2", "rapportKmS0S2"], colonnesRapport).map { ($0, brutes[$1]!) }
+    }
+    let k0 = valeurs("total kms"), k1 = valeurs("total kms.1"), k2 = valeurs("total kms.2")
+    return [("variationKmS0S1", zip(k0, k1).map { $0 - $1 }),
+            ("variationKmS1S2", zip(k1, k2).map { $0 - $1 }),
+            ("variationKmS0S2", zip(k0, k2).map { $0 - $1 })]
+}
+
+struct Variante {
+    let nom: String
+    let entrees: [(nom: String, valeurs: [Double])]
+}
+
+var entreesCoach: [(String, [Double])] = []
+for (index, suffixe) in semaines.enumerated() {
+    for m in mesuresCoach { entreesCoach.append(("\(m.nom)S\(index)", valeurs(m.source + suffixe))) }
+}
+entreesCoach += variationsKm()
+let coach = Variante(nom: "mesures Coach", entrees: entreesCoach.map { ($0.0, relatif($0.1)) })
+
+var entreesToutes: [(String, [Double])] = brutes.keys.sorted().enumerated().map { ("m\($0.offset)", brutes[$0.element]!) }
+if !rapportsFournis { entreesToutes += variationsKm() }  // sinon, déjà dans les colonnes du jeu de données
+let toutes = Variante(nom: "toutes les mesures", entrees: entreesToutes.map { ($0.0, relatif($0.1)) })
+
+let nbBlessures = Int(lignesNotees.map { blessures[$0] }.reduce(0, +))
+print("   \(n) semaines, \(lignesParAthlete.count) athlètes ; \(lignesNotees.count) semaines notées (après \(historiqueMinimum) semaines d'historique), dont \(nbBlessures) avec blessure.")
+print(rapportsFournis ? "   Variation des km : rapports fournis par le jeu de données." : "   Variation des km : colonnes « rel total kms » absentes, différence en km calculée.")
+print("   « mesures Coach » : \(coach.entrees.count) entrées ; « toutes les mesures » : \(toutes.entrees.count) entrées.")
+
+// MARK: - Entraînement
+
+func tableau(_ v: Variante, lignes: [Int]) -> DataFrame {
+    var df = DataFrame()
+    for e in v.entrees { df.append(column: Column<Double>(name: e.nom, contents: lignes.map { e.valeurs[$0] })) }
     df.append(column: Column<Double>(name: "blessure", contents: lignes.map { blessures[$0] }))
     return df
 }
 
-let nbBlessures = Int(blessures.reduce(0, +))
-print("   \(blessures.count) semaines gardées (\(lignesIgnorees) ignorées), \(Set(athletes).count) athlètes, \(nbBlessures) blessures.")
-print("   Plage de chaque mesure (pour relier les échelles à celles de Coach) :")
-for (k, e) in entrees.enumerated() where e.nom.hasSuffix("S0") {
-    print("   - \(e.nom.dropLast(2)) : de \(valeurs[k].min() ?? 0) à \(valeurs[k].max() ?? 0)")
+/// 5 modèles, chacun sur autant de semaines avec blessure que sans, tirées au hasard.
+func entrainer(_ v: Variante, lignes: [Int], graine: UInt64) throws -> [MLBoostedTreeRegressor] {
+    let avec = lignes.filter { blessures[$0] == 1 }
+    let sans = lignes.filter { blessures[$0] == 0 }
+    guard !avec.isEmpty, !sans.isEmpty else { stop("Pas assez de semaines avec et sans blessure pour entraîner.") }
+    var hasard = Hasard(etat: graine)
+    return try (0..<nbModeles).map { _ in
+        var echantillon: [Int] = []
+        for _ in 0..<tailleEchantillon { echantillon.append(avec.randomElement(using: &hasard)!) }
+        for _ in 0..<tailleEchantillon { echantillon.append(sans.randomElement(using: &hasard)!) }
+        return try MLBoostedTreeRegressor(trainingData: tableau(v, lignes: echantillon),
+                                          targetColumn: "blessure", parameters: parametres)
+    }
 }
 
-// MARK: - 3. Vérification sur des athlètes jamais vus
+func predire(_ modeles: [MLBoostedTreeRegressor], _ v: Variante, lignes: [Int]) throws -> [Double] {
+    let df = tableau(v, lignes: lignes)
+    var somme = Array(repeating: 0.0, count: lignes.count)
+    for m in modeles {
+        for (i, p) in try m.predictions(from: df).enumerated() { somme[i] += enDouble(p) ?? 0 }
+    }
+    return somme.map { $0 / Double(modeles.count) }
+}
 
-print("3/4 Entraînement de vérification (un athlète sur cinq mis de côté)…")
-let parametres = MLBoostedTreeRegressor.ModelParameters(maxDepth: 4, maxIterations: 150, stepSize: 0.1, rowSubsample: 0.8)
-let test = tableau(estAthleteDeTest)
+// MARK: - 3. et 4. Vérification en 5 tours, sur des athlètes jamais vus
+
+var ordreAthletes = lignesParAthlete.keys.sorted()
+var hasardTours = Hasard(etat: 2021)
+ordreAthletes.shuffle(using: &hasardTours)
+let tourDeAthlete = Dictionary(uniqueKeysWithValues: ordreAthletes.enumerated().map { ($0.element, $0.offset % nbTours) })
+
+for (etape, v) in [(3, coach), (4, toutes)] {
+    print("\(etape)/5 Vérification « \(v.nom) » (5 tours, chaque athlète mis de côté une fois)…")
+    var aires: [Double] = []
+    do {
+        for tour in 0..<nbTours {
+            let test = lignesNotees.filter { tourDeAthlete[athletes[$0]] == tour }
+            let entrainement = lignesNotees.filter { tourDeAthlete[athletes[$0]] != tour }
+            let modeles = try entrainer(v, lignes: entrainement, graine: UInt64(100 + tour))
+            let scores = try predire(modeles, v, lignes: test)
+            aires.append(aireROC(scores: scores, blesse: test.map { blessures[$0] == 1 }))
+        }
+    } catch { stop("Vérification impossible : \(error)") }
+    let valides = aires.filter { !$0.isNaN }
+    let moyenne = valides.reduce(0, +) / Double(max(valides.count, 1))
+    print(String(format: "   Score de vérification (aire ROC) : %.2f en moyenne (de %.2f à %.2f selon le tour)",
+                 moyenne, valides.min() ?? .nan, valides.max() ?? .nan))
+}
+print("   Repères : 0,50 = hasard, 1,00 = parfait ; l'étude d'origine obtient 0,68 avec toutes ses mesures.")
+
+// MARK: - 5. Modèles finaux (« mesures Coach »), entraînés sur tous les athlètes
+
+print("5/5 Entraînement final « mesures Coach » et écriture des modèles…")
 do {
-    let essai = try MLBoostedTreeRegressor(trainingData: tableau { !estAthleteDeTest($0) },
-                                           targetColumn: "blessure", parameters: parametres)
-    let scores = try essai.predictions(from: test).map { enDouble($0) ?? 0 }
-    let vrais = test["blessure", Double.self].map { ($0 ?? 0) > 0 }
-    let auc = aireROC(scores: scores, blesse: vrais)
-    print(String(format: "   Score de vérification (aire ROC) : %.2f   — 0,50 = hasard, 1,00 = parfait ; l'étude d'origine obtient 0,68.", auc))
-} catch { stop("Entraînement de vérification impossible : \(error)") }
-
-// MARK: - 4. Modèle final, entraîné sur tous les athlètes
-
-print("4/4 Entraînement final et écriture du modèle…")
-do {
-    let modele = try MLBoostedTreeRegressor(trainingData: tableau { _ in true },
-                                            targetColumn: "blessure", parameters: parametres)
-    let infos = MLModelMetadata(author: "Coach",
-                                shortDescription: "Score de risque de blessure (environ 0 à 1, à borner avant usage) d'après la charge des 3 dernières semaines.",
-                                license: "Données : Lövdal, den Hartigh, Azzopardi (2021), DataverseNL doi:10.34894/UWU9PV, CC0.",
-                                version: "1")
-    try FileManager.default.createDirectory(at: sortieURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try modele.write(to: sortieURL, metadata: infos)
-    print("\n✅ Modèle écrit : \(sortieURL.path)")
+    let modeles = try entrainer(coach, lignes: lignesNotees, graine: 7)
+    try FileManager.default.createDirectory(at: dossierSortie, withIntermediateDirectories: true)
+    for (i, m) in modeles.enumerated() {
+        let infos = MLModelMetadata(
+            author: "Coach",
+            shortDescription: "Risque de blessure \(i + 1)/\(nbModeles) (faire la moyenne des \(nbModeles), borner dans [0 ; 1]). Entrées : écart aux habitudes de l'utilisateur sur 3 semaines.",
+            license: "Données : Lövdal, den Hartigh, Azzopardi (2021), DataverseNL doi:10.34894/UWU9PV, CC0.",
+            version: "2")
+        try m.write(to: dossierSortie.appendingPathComponent("RisqueBlessure\(i + 1).mlmodel"), metadata: infos)
+    }
+    print("\n✅ \(nbModeles) modèles écrits dans : \(dossierSortie.path)")
 } catch { stop("Entraînement final impossible : \(error)") }
