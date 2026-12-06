@@ -8,7 +8,7 @@ Avant d'utiliser une nouvelle source de données : vérifier sa licence et l'ins
 
 - **Données** : carnets d'entraînement de 74 coureurs de haut niveau sur 7 ans, avec les blessures (Lövdal et al. 2021, licence CC0).
 - **Entrées** : pour chacune des trois dernières semaines, les séances, jours de repos, km, km max sur un jour, km intenses, séances dures, séances de renfo, heures d'autres sports, effort ressenti moyen et max.
-- **Sortie** : un score de risque entre 0 et 1.
+- **Sortie** : un score de risque, en général entre 0 et 1. Un modèle de régression peut sortir un peu de cet intervalle (−0,02, 1,03…) : l'app bornera le score entre 0 et 1 avant de l'utiliser.
 
 ### Entraîner le modèle (sur le Mac)
 

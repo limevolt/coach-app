@@ -3,7 +3,8 @@
 //
 // Entrée : le fichier « week_approach_maskedID_timeseries.csv » du jeu de données public
 //          de Lövdal, den Hartigh et Azzopardi (2021), DataverseNL, doi:10.34894/UWU9PV, licence CC0.
-// Sortie : un modèle Core ML qui donne un score de risque de blessure (0 = faible, 1 = élevé)
+// Sortie : un modèle Core ML qui donne un score de risque de blessure (vers 0 = faible, vers 1 = élevé ;
+//          il peut légèrement sortir de [0 ; 1], l'app le borne avant usage)
 //          à partir de la charge des trois dernières semaines.
 //
 // On ne garde que des mesures que Coach sait calculer lui-même (séances, km, intensité, effort ressenti).
@@ -152,7 +153,7 @@ do {
     let modele = try MLBoostedTreeRegressor(trainingData: tableau { _ in true },
                                             targetColumn: "blessure", parameters: parametres)
     let infos = MLModelMetadata(author: "Coach",
-                                shortDescription: "Score de risque de blessure (0 à 1) d'après la charge des 3 dernières semaines.",
+                                shortDescription: "Score de risque de blessure (environ 0 à 1, à borner avant usage) d'après la charge des 3 dernières semaines.",
                                 license: "Données : Lövdal, den Hartigh, Azzopardi (2021), DataverseNL doi:10.34894/UWU9PV, CC0.",
                                 version: "1")
     try FileManager.default.createDirectory(at: sortieURL.deletingLastPathComponent(), withIntermediateDirectories: true)
