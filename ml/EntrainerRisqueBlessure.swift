@@ -28,7 +28,8 @@ import CreateML
 
 // MARK: - Réglages
 
-/// Mesures que Coach sait calculer : colonne du jeu de données → nom de l'entrée du modèle.
+/// Mesures que Coach sait ou pourra calculer : colonne du jeu de données → nom de l'entrée du modèle.
+/// `kmIntenses` et `seancesDures` demandent la FC par zone, pas encore lue par l'app (voir ml/README.md).
 let mesuresCoach: [(source: String, nom: String)] = [
     ("nr. sessions", "seances"),
     ("nr. rest days", "joursRepos"),
