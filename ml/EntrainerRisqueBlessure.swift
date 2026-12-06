@@ -8,10 +8,14 @@
 //          à partir de la charge des trois dernières semaines.
 //
 // Version 2 : on suit la méthode de l'étude d'origine.
-// - Chaque mesure est comparée aux habitudes de l'athlète (écart à sa moyenne des semaines sans
-//   blessure, divisé par son écart type). C'est « plus que d'habitude pour toi » qui compte, pas le
-//   nombre brut de km. Dans l'app, la référence sera l'historique de l'utilisateur.
-// - On ajoute la variation des km d'une semaine à l'autre.
+// - Chaque mesure est comparée aux habitudes de l'athlète (écart à sa moyenne sur toutes ses
+//   semaines, divisé par son écart type). C'est « plus que d'habitude pour toi » qui compte, pas le
+//   nombre brut de km. La référence n'utilise jamais les blessures : la vérification reste honnête,
+//   et l'app peut calculer la même chose avec l'historique de l'utilisateur.
+//   (L'étude, elle, prenait les semaines sans blessure : c'est plus fidèle à l'article, mais les
+//   réponses à deviner influencent alors les entrées.)
+// - On ajoute le rapport des km d'une semaine à l'autre (colonnes « rel total kms week … » du jeu
+//   de données ; à défaut, la différence en km).
 // - Les blessures sont rares (environ 1 semaine sur 75) : chaque modèle apprend sur autant de
 //   semaines avec blessure que sans (tirées au hasard), et on fait la moyenne de 5 modèles.
 // - Vérification en 5 tours : chaque athlète est mis de côté une fois.
@@ -151,8 +155,7 @@ let lignesParAthlete = Dictionary(grouping: 0..<n, by: { athletes[$0] })
 func relatif(_ v: [Double]) -> [Double] {
     var r = v
     for (_, lignes) in lignesParAthlete {
-        let sains = lignes.filter { blessures[$0] == 0 }
-        let base = (sains.count >= 2 ? sains : lignes).map { v[$0] }
+        let base = lignes.map { v[$0] }
         let moyenne = base.reduce(0, +) / Double(base.count)
         let variance = base.map { ($0 - moyenne) * ($0 - moyenne) }.reduce(0, +) / Double(max(base.count - 1, 1))
         let ecart = variance.squareRoot()
@@ -161,7 +164,16 @@ func relatif(_ v: [Double]) -> [Double] {
     return r
 }
 
+/// Rapport des km d'une semaine à l'autre : colonnes du jeu de données si elles existent,
+/// sinon différence en km calculée ici.
+let colonnesRapport = ["rel total kms week 0_1", "rel total kms week 1_2", "rel total kms week 0_2"]
+    .compactMap { colonnesParCle[cle($0)] }
+    .filter { brutes[$0] != nil }
+let rapportsFournis = colonnesRapport.count == 3
 func variationsKm() -> [(String, [Double])] {
+    if rapportsFournis {
+        return zip(["rapportKmS0S1", "rapportKmS1S2", "rapportKmS0S2"], colonnesRapport).map { ($0, brutes[$1]!) }
+    }
     let k0 = valeurs("total kms"), k1 = valeurs("total kms.1"), k2 = valeurs("total kms.2")
     return [("variationKmS0S1", zip(k0, k1).map { $0 - $1 }),
             ("variationKmS1S2", zip(k1, k2).map { $0 - $1 }),
@@ -181,11 +193,12 @@ entreesCoach += variationsKm()
 let coach = Variante(nom: "mesures Coach", entrees: entreesCoach.map { ($0.0, relatif($0.1)) })
 
 var entreesToutes: [(String, [Double])] = brutes.keys.sorted().enumerated().map { ("m\($0.offset)", brutes[$0.element]!) }
-entreesToutes += variationsKm()
+if !rapportsFournis { entreesToutes += variationsKm() }  // sinon, déjà dans les colonnes du jeu de données
 let toutes = Variante(nom: "toutes les mesures", entrees: entreesToutes.map { ($0.0, relatif($0.1)) })
 
 let nbBlessures = Int(blessures.reduce(0, +))
 print("   \(n) semaines, \(lignesParAthlete.count) athlètes, \(nbBlessures) blessures.")
+print(rapportsFournis ? "   Variation des km : rapports fournis par le jeu de données." : "   Variation des km : colonnes « rel total kms » absentes, différence en km calculée.")
 print("   « mesures Coach » : \(coach.entrees.count) entrées ; « toutes les mesures » : \(toutes.entrees.count) entrées.")
 
 // MARK: - Entraînement
