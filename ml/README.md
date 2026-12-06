@@ -14,7 +14,7 @@ Avant d'utiliser une nouvelle source de données : vérifier sa licence et l'ins
 
 1. Ouvre https://doi.org/10.34894/UWU9PV et télécharge le fichier `week_approach_maskedID_timeseries.csv`.
 2. Mets-le dans `ml/donnees/` (dossier à créer ; il est ignoré par git, rien ne part sur GitHub).
-3. Double-clique sur `ml/Entrainer le coach.command`. La première fois, si macOS refuse : clic droit → Ouvrir.
+3. Double-clique sur `ml/Entrainer le coach.command`. La première fois, macOS peut répondre « Apple n'a pas pu vérifier… » (le fichier vient d'Internet). Ferme ce message, puis ouvre Réglages Système → Confidentialité et sécurité, descends jusqu'à la ligne sur « Entrainer le coach.command » et clique sur « Ouvrir quand même ». Autre possibilité : dans le Terminal, tape `bash ` (avec un espace), glisse le fichier dans la fenêtre, puis appuie sur Entrée.
 4. Le terminal affiche les étapes 1/4 à 4/4, puis le **score de vérification** (aire ROC), mesuré sur des coureurs que le modèle n'a jamais vus : 0,50 = hasard, 1,00 = parfait. L'étude d'origine obtient 0,68 avec cette approche par semaine.
 5. Le modèle est écrit dans `ml/modeles/RisqueBlessure.mlmodel` (lui non plus n'est pas versionné tant qu'on n'a pas décidé de l'intégrer).
 
