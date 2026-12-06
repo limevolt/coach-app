@@ -9,5 +9,5 @@ if [ ! -f "$DONNEES" ]; then
   read -r -p "Appuie sur Entrée pour fermer."
   exit 1
 fi
-xcrun swift EntrainerRisqueBlessure.swift "$DONNEES" "modeles/RisqueBlessure.mlmodel"
+xcrun swift EntrainerRisqueBlessure.swift "$DONNEES" "modeles"
 read -r -p "Appuie sur Entrée pour fermer."
