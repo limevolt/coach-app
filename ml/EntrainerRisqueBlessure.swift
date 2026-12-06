@@ -8,12 +8,14 @@
 //          à partir de la charge des trois dernières semaines.
 //
 // Version 2 : on suit la méthode de l'étude d'origine.
-// - Chaque mesure est comparée aux habitudes de l'athlète (écart à sa moyenne sur toutes ses
-//   semaines, divisé par son écart type). C'est « plus que d'habitude pour toi » qui compte, pas le
-//   nombre brut de km. La référence n'utilise jamais les blessures : la vérification reste honnête,
-//   et l'app peut calculer la même chose avec l'historique de l'utilisateur.
-//   (L'étude, elle, prenait les semaines sans blessure : c'est plus fidèle à l'article, mais les
-//   réponses à deviner influencent alors les entrées.)
+// - Chaque mesure est comparée aux habitudes de l'athlète : écart à sa moyenne sur ses semaines
+//   PASSÉES uniquement, divisé par l'écart type de ces semaines. C'est « plus que d'habitude pour
+//   toi » qui compte, pas le nombre brut de km. La référence n'utilise ni les blessures ni le futur :
+//   c'est exactement ce que l'app pourra calculer avec l'historique de l'utilisateur, et la
+//   vérification mesure donc les conditions réelles. Les premières semaines d'un athlète (moins de
+//   `historiqueMinimum`) servent seulement de référence.
+//   (L'étude prenait les semaines sans blessure de toute la carrière : plus fidèle à l'article, mais
+//   les réponses à deviner et le futur influencent alors les entrées.)
 // - On ajoute le rapport des km d'une semaine à l'autre (colonnes « rel total kms week … » du jeu
 //   de données ; à défaut, la différence en km).
 // - Les blessures sont rares (environ 1 semaine sur 75) : chaque modèle apprend sur autant de
@@ -47,6 +49,8 @@ let semaines = ["", ".1", ".2"]
 let nbTours = 5
 let nbModeles = 5
 let tailleEchantillon = 2048
+/// Nombre de semaines passées nécessaires avant de calculer un score.
+let historiqueMinimum = 8
 let parametres = MLBoostedTreeRegressor.ModelParameters(validation: .none, maxDepth: 4, maxIterations: 150,
                                                         stepSize: 0.1, rowSubsample: 0.8)
 
@@ -150,17 +154,39 @@ func valeurs(_ nom: String) -> [Double] {
 
 // MARK: - 2. Mesures relatives aux habitudes de chaque athlète
 
-print("2/5 Préparation du tableau (chaque mesure comparée aux habitudes de l'athlète)…")
+print("2/5 Préparation du tableau (chaque mesure comparée aux semaines passées de l'athlète)…")
+/// Ordre chronologique : colonne de date numérique si elle existe, sinon l'ordre du fichier.
+let colonneDate = brut.columns.first { cle($0.name).contains("date") }
+var ordre: [Double] = (0..<n).map(Double.init)
+if let col = colonneDate {
+    let dates = lignesValides.map { enDouble(col[$0]) }
+    if dates.allSatisfy({ $0 != nil }) {
+        ordre = dates.map { $0! }
+        print("   Ordre chronologique : colonne « \(col.name) ».")
+    } else {
+        print("   Ordre chronologique : ordre du fichier (colonne « \(col.name) » non numérique).")
+    }
+} else {
+    print("   Ordre chronologique : ordre du fichier (pas de colonne de date).")
+}
 let lignesParAthlete = Dictionary(grouping: 0..<n, by: { athletes[$0] })
+    .mapValues { $0.sorted { (ordre[$0], $0) < (ordre[$1], $1) } }
+/// Lignes qui ont assez de semaines passées pour être notées.
+let lignesNotees: [Int] = lignesParAthlete.values.flatMap { $0.dropFirst(historiqueMinimum) }.sorted()
 
 func relatif(_ v: [Double]) -> [Double] {
-    var r = v
+    var r = Array(repeating: 0.0, count: v.count)
     for (_, lignes) in lignesParAthlete {
-        let base = lignes.map { v[$0] }
-        let moyenne = base.reduce(0, +) / Double(base.count)
-        let variance = base.map { ($0 - moyenne) * ($0 - moyenne) }.reduce(0, +) / Double(max(base.count - 1, 1))
-        let ecart = variance.squareRoot()
-        for i in lignes { r[i] = ecart > 1e-9 ? (v[i] - moyenne) / ecart : 0 }
+        var somme = 0.0, sommeCarres = 0.0, compte = 0.0
+        for i in lignes {
+            if compte >= 2 {
+                let moyenne = somme / compte
+                let variance = max((sommeCarres - compte * moyenne * moyenne) / (compte - 1), 0)
+                let ecart = variance.squareRoot()
+                r[i] = ecart > 1e-9 ? (v[i] - moyenne) / ecart : 0
+            }
+            somme += v[i]; sommeCarres += v[i] * v[i]; compte += 1
+        }
     }
     return r
 }
@@ -197,8 +223,8 @@ var entreesToutes: [(String, [Double])] = brutes.keys.sorted().enumerated().map 
 if !rapportsFournis { entreesToutes += variationsKm() }  // sinon, déjà dans les colonnes du jeu de données
 let toutes = Variante(nom: "toutes les mesures", entrees: entreesToutes.map { ($0.0, relatif($0.1)) })
 
-let nbBlessures = Int(blessures.reduce(0, +))
-print("   \(n) semaines, \(lignesParAthlete.count) athlètes, \(nbBlessures) blessures.")
+let nbBlessures = Int(lignesNotees.map { blessures[$0] }.reduce(0, +))
+print("   \(n) semaines, \(lignesParAthlete.count) athlètes ; \(lignesNotees.count) semaines notées (après \(historiqueMinimum) semaines d'historique), dont \(nbBlessures) avec blessure.")
 print(rapportsFournis ? "   Variation des km : rapports fournis par le jeu de données." : "   Variation des km : colonnes « rel total kms » absentes, différence en km calculée.")
 print("   « mesures Coach » : \(coach.entrees.count) entrées ; « toutes les mesures » : \(toutes.entrees.count) entrées.")
 
@@ -247,8 +273,8 @@ for (etape, v) in [(3, coach), (4, toutes)] {
     var aires: [Double] = []
     do {
         for tour in 0..<nbTours {
-            let test = (0..<n).filter { tourDeAthlete[athletes[$0]] == tour }
-            let entrainement = (0..<n).filter { tourDeAthlete[athletes[$0]] != tour }
+            let test = lignesNotees.filter { tourDeAthlete[athletes[$0]] == tour }
+            let entrainement = lignesNotees.filter { tourDeAthlete[athletes[$0]] != tour }
             let modeles = try entrainer(v, lignes: entrainement, graine: UInt64(100 + tour))
             let scores = try predire(modeles, v, lignes: test)
             aires.append(aireROC(scores: scores, blesse: test.map { blessures[$0] == 1 }))
@@ -265,7 +291,7 @@ print("   Repères : 0,50 = hasard, 1,00 = parfait ; l'étude d'origine obtient 
 
 print("5/5 Entraînement final « mesures Coach » et écriture des modèles…")
 do {
-    let modeles = try entrainer(coach, lignes: Array(0..<n), graine: 7)
+    let modeles = try entrainer(coach, lignes: lignesNotees, graine: 7)
     try FileManager.default.createDirectory(at: dossierSortie, withIntermediateDirectories: true)
     for (i, m) in modeles.enumerated() {
         let infos = MLModelMetadata(
