@@ -100,6 +100,13 @@ Deux endroits, chacun mis à jour sans effort manuel.
 3. Sur la montre, vérifier que la séance arrive prête et ne démarre qu'après un seul « Commencer ».
 4. Si ça bloque, noter ce qu'on voit (photo de l'écran si possible) pour le retour d'après séance.
 
+## Rendre le coach plus intelligent, lot après lot [Coach]
+
+- Objectif permanent (décision du 06/12/2026) : le coach doit devenir de plus en plus performant. Il apprend des données publiques (risque de blessure, #166) et de chaque utilisateur, sur son appareil (progression, #168) ; les règles fixes restent seulement comme garde-fous de sécurité.
+- Toute idée d'amélioration du coach va dans la feuille de route #169 (ou dans une issue liée), même si elle n'est pas prioritaire.
+- À chaque lot qui touche `Coach/Engine/`, regarder si un point de #169 peut avancer en même temps, sans grossir le lot.
+- Les explications et décisions prises en discussion sont notées en commentaire de l'issue concernée, pour garder la trace.
+
 ## Début et fin de conversation [générique]
 
 - **Au début** : relire `WORKFLOW.md`, `CLAUDE.md` et `DESIGN.md`, regarder les issues ouvertes `priorité haute` et l'onglet Conversations, et rappeler en une phrase où on en est.

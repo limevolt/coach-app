@@ -25,3 +25,7 @@ private/
 *.env
 .env*
 __pycache__/
+
+# Machine learning : données téléchargées et modèles produits (jamais versionnés)
+ml/donnees/
+ml/modeles/
