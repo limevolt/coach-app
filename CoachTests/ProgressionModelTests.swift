@@ -316,6 +316,45 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertEqual(d.changed["a"]?.coachNote, LoadPlanner.progressionDownNote)
     }
 
+    func testSeanceSauteeNonRattrapee() {
+        // Lundi sauté. Plus longue sortie récente 60 min : sans la règle, jeudi et samedi prendraient le temps perdu.
+        let long = LoadItem(date: cal.date(byAdding: .day, value: -12, to: monday)!, minutes: 60, effort: 5, isRun: true)
+        let sessions = [easy("a", 0, minutes: 40), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]
+        let d = LoadPlanner.decide(items: history() + [long], sessions: sessions, isDone: { _ in false },
+                                   progression: 1.10, now: now)
+        XCTAssertEqual(d.changed["b"]?.plannedMinutes, 52)
+        XCTAssertNil(d.changed["c"], "budget de +12 min épuisé : le lundi sauté n'est pas redistribué")
+    }
+
+    func testFootingJamaisPlusLongQueLaSortieLongue() {
+        var long = easy("l", 6, minutes: 50)
+        long.title = "Sortie longue"
+        let sessions = [easy("a", 1, minutes: 45), easy("b", 3, minutes: 45), long]
+        let items = (1...4).flatMap { w in [(0, 45.0), (2, 45.0), (6, 50.0)].map { d, m in
+            LoadItem(date: cal.date(byAdding: .day, value: -7 * w + d, to: monday)!.addingTimeInterval(43_200),
+                     minutes: m, effort: 4, isRun: true)
+        } }
+        let d = LoadPlanner.decide(items: items, sessions: sessions, isDone: { _ in false }, progression: 1.30, now: now)
+        let longMinutes = LoadPlanner.minutes(of: d.changed["l"] ?? long)
+        XCTAssertEqual(longMinutes, 55, "sortie longue servie en premier, +10 % de la plus longue sortie")
+        XCTAssertLessThanOrEqual(LoadPlanner.minutes(of: d.changed["a"] ?? sessions[0]), longMinutes)
+    }
+
+    func testSemaineApresUnAllongementPeutEncoreMonter() {
+        var last = [easy("l1", -6, minutes: 52), easy("l2", -4, minutes: 52), easy("l3", -2, minutes: 52)]
+        for i in last.indices { last[i].coachNote = LoadPlanner.progressionUpNote }
+        let d = LoadPlanner.decide(items: history(), sessions: last + three40, isDone: { _ in false },
+                                   progression: 1.10, now: now)
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 44, "156 ÷ 1,30 = 120 prévus : pas une semaine allégée")
+    }
+
+    func testPasDeChangementDeMoinsDeTroisMinutes() {
+        let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, progression: 1.30,
+                                   limits: ProgressionLimits(weeklyIncrease: 0.05), now: now)
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 44)
+        XCTAssertNil(d.changed["b"], "+2 min restantes : rien")
+    }
+
     func testSemaineAllegeeDuPlanPasAllongee() {
         let last = [easy("l1", -6, minutes: 40), easy("l2", -4, minutes: 40), easy("l3", -2, minutes: 40)]
         let light = [easy("a", 1, minutes: 25), easy("b", 3, minutes: 25), easy("c", 5, minutes: 25)]
