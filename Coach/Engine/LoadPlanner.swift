@@ -22,6 +22,8 @@
 //   footings et sorties longues à venir sont ajustés (−15 % à +30 % chacun) pour viser le volume de course
 //   « semaine dernière × facteur ». Écart de moins de 5 % : rien. Au plus +30 % sur la semaine, et aucune
 //   sortie au-delà de +10 % de la plus longue des 30 derniers jours.
+// - Sécurité de la plus longue sortie (#179) : en dernier, toute course facile ou longue à venir de la semaine
+//   est ramenée à +10 % de la plus longue course des 30 derniers jours (pic d'une seule sortie).
 // Aucune règle ne dépend de l'app d'origine.
 
 import Foundation
@@ -58,7 +60,8 @@ extension PlannedSession {
     /// Les changements dus au risque appris (#166) sont faibles aussi : douleur et fatigue passent devant.
     var hasSoftCoachChange: Bool {
         guard let note = coachNote else { return false }
-        return note == LoadPlanner.softNote || LoadPlanner.progressionNotes.contains(note) || LoadPlanner.riskNotes.contains(note)
+        return note == LoadPlanner.softNote || note == LoadPlanner.longestRunNote
+            || LoadPlanner.progressionNotes.contains(note) || LoadPlanner.riskNotes.contains(note)
     }
 
     /// Libre pour une règle du coach : pas de changement, ou seulement « Sans progression »,
@@ -194,10 +197,91 @@ enum LoadPlanner {
         return byWeek[0] / average
     }
 
-    /// Ce que le coach change cette semaine si la semaine dernière a été trop chargée.
-    /// `declined` : séances dont un changement a été annulé à la main.
-    /// `risk` : niveau du risque de blessure appris (#166).
+    /// Décision de la semaine : règles de charge, risque et progression, puis la sécurité de la plus longue
+    /// sortie (#179) sur toutes les courses à venir du plan. `declined` : séances dont un changement a été
+    /// annulé à la main (la sécurité de la plus longue sortie s'applique quand même).
     static func decide(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
+                       declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
+                       limits: ProgressionLimits = ProgressionLimits(), now: Date = .now) -> LoadDecision {
+        var d = decideRules(items: items, sessions: sessions, isDone: isDone, declined: declined, risk: risk,
+                            progression: progression, limits: limits, now: now)
+        let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
+        guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return d }
+        for (id, capped) in cappedToLongestRun(items: items, sessions: sessions.map { d.changed[$0.id] ?? $0 },
+                                               isDone: isDone, declined: declined, week: week, now: now, cal: cal,
+                                               ownChanges: Set(d.changed.keys)) {
+            d.changed[id] = capped
+        }
+        return d
+    }
+
+    /// Plus longue course des 30 jours qui précèdent `day` (escaliers exclus, courses futures ignorées), ou nil
+    /// sans course dans cette fenêtre. Une course plus de 2 fois plus longue que toutes les autres (montre oubliée
+    /// en marche) ne compte pas : la suivante sert de référence.
+    static func longestRecentRun(_ items: [LoadItem], now: Date, day: Date? = nil) -> Double? {
+        let end = min(day ?? now, now)
+        let durations = items.filter { $0.isRun && !$0.isStairs && $0.date >= (day ?? now).addingTimeInterval(-longestRunDays * 86_400)
+                                       && $0.date < end }
+            .map(\.minutes).sorted(by: >)
+        guard let first = durations.first else { return nil }
+        if durations.count >= 2, first > 2 * durations[1] { return durations[1] }
+        return first
+    }
+
+    static let longestRunNote = "Raccourcie par le coach (plus longue que tes sorties récentes)"
+    /// Reprise après plus de 30 jours sans course (décision du propriétaire du 07/12/2026, #179).
+    static let restartCapMinutes = 30.0
+
+    /// Sécurité (#179) : une course à venir de la semaine (toute course sauf escaliers et fractionné à répétitions)
+    /// qui dépasse de plus de 10 % la plus longue course des 30 jours qui précèdent son jour est ramenée à ce
+    /// plafond (15 min au moins), qu'elle vienne du plan ou d'une autre règle, même si une autre adaptation a été
+    /// refusée. Sans course dans la fenêtre : rien. Une séance déjà changée par une règle forte (douleur,
+    /// fatigue, sport la veille) ou refaite par le coach n'est pas touchée : ces règles ne font que raccourcir,
+    /// et leur annulation doit retrouver leur propre version.
+    static func cappedToLongestRun(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
+                                   declined: Set<String>, week: DateInterval, now: Date,
+                                   cal: Calendar, ownChanges: Set<String> = []) -> [String: PlannedSession] {
+        let today = cal.startOfDay(for: now)
+        var changed: [String: PlannedSession] = [:]
+        for s in sessions where s.type == .run && !s.isStairs
+            && !(s.run?.blocks.contains { $0.iterations > 1 } ?? false)
+            && (s.dayStart.map { $0 >= today && $0 >= week.start && $0 < week.end } ?? false) && !isDone(s.id)
+            // Changée par la décision de cette semaine (charge, risque, progression : défaite et refaite ensemble)
+            // ou faiblement : plafonnée aussi.
+            && (s.coachNote == nil || s.hasSoftCoachChange || ownChanges.contains(s.id)) {
+            let cap: Double
+            if let longest = longestRecentRun(items, now: now, day: s.dayStart) {
+                cap = max(15, (longest * (1 + longestRunSpike)).rounded(.down))
+            } else if items.contains(where: { $0.isRun && !$0.isStairs && $0.date < now }) {
+                // A déjà couru, mais rien depuis plus de 30 jours : reprise limitée à 30 min par sortie ; ensuite,
+                // la plus longue course récente reprend la main (+10 % par semaine).
+                cap = restartCapMinutes
+            } else { continue }  // n'a jamais couru : le plan tel quel
+            let current = minutes(of: s)
+            guard current > cap else { continue }
+            let note = longestRunNote
+            if let simple = s.run, simple.warmup == nil, simple.cooldown == nil, simple.blocks.count == 1,
+               simple.blocks[0].steps.count == 1, simple.blocks[0].steps[0].goal.type == "time" {
+                var run = simple
+                run.blocks[0].steps[0].goal = StepGoal(type: "time", value: cap, unit: "min")
+                var copy = s
+                copy.run = run
+                copy.coachNote = note
+                changed[s.id] = copy
+            } else {
+                // Sortie au km, progressive ou en plusieurs parties : version continue et facile, sous le plafond
+                // (arrondi aux 5 min inférieures, 15 min au moins).
+                let target = max(15, (cap / 5).rounded(.down) * 5)
+                let shorter = s.lightened(factor: target / Double(s.plannedMinutes ?? 40), note: note)
+                if minutes(of: shorter) < current { changed[s.id] = shorter }
+            }
+        }
+        return changed
+    }
+
+    /// Ce que le coach change cette semaine si la semaine dernière a été trop chargée, si le risque appris est
+    /// élevé, ou selon la progression apprise. `risk` : niveau du risque de blessure appris (#166).
+    private static func decideRules(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                        declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
                        limits: ProgressionLimits = ProgressionLimits(), now: Date = .now) -> LoadDecision {
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
@@ -332,9 +416,7 @@ enum LoadPlanner {
         guard plannedNow > 0, adjustableMinutes > 0 else { return [:] }
         let wanted = restart ? 1 - progressionStep : 1 + (target - weekVolume) / adjustableMinutes
         let scale = min(1 + progressionUpStep, max(1 - progressionStep, wanted))
-        let longest = items.filter { $0.isRun && !$0.isStairs && $0.date >= now.addingTimeInterval(-longestRunDays * 86_400)
-                                     && $0.date < now }
-            .map(\.minutes).max()
+        let longest = longestRecentRun(items, now: now)  // progression : référence d'aujourd'hui
         guard abs(scale - 1) >= progressionMinimumChange, !(lighterWeek && scale > 1) else { return [:] }
 
         var changed: [String: PlannedSession] = [:]
