@@ -43,7 +43,7 @@ final class LongestRunSafetyTests: XCTestCase {
                                       RunStep(purpose: "work", goal: StepGoal(type: "distance", value: 15, unit: "km"))])]))
         let d = decide([long])
         let m = d.changed["k"].map { LoadPlanner.minutes(of: $0) } ?? 999
-        XCTAssertLessThanOrEqual(m, 50, "plafond 49, à 5 min près pour une sortie au km")
+        XCTAssertLessThanOrEqual(m, 49, "plafond 49 : 45 min (multiple de 5 inférieur)")
     }
 
     func testCourseSousLePlafondPasTouchee() {
@@ -60,13 +60,48 @@ final class LongestRunSafetyTests: XCTestCase {
         XCTAssertEqual(d.changed["l"]?.plannedMinutes, 49)
     }
 
-    func testSeancesFaitesRefuseesOuDeQualiteNonTouchees() {
+    func testSortieLongueProgressivePlafonnee() {
+        let progressive = PlannedSession(id: "p", date: Day.key(day(6)), type: .run, title: "Sortie longue progressive",
+                                         run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [
+                                             RunStep(purpose: "work", goal: StepGoal(type: "time", value: 70, unit: "min"),
+                                                     alert: StepAlert(type: "hrZone", zone: 2)),
+                                             RunStep(purpose: "work", goal: StepGoal(type: "time", value: 20, unit: "min"),
+                                                     alert: StepAlert(type: "hrZone", zone: 4))])]))
+        let d = decide([progressive])
+        XCTAssertLessThanOrEqual(d.changed["p"].map { LoadPlanner.minutes(of: $0) } ?? 999, 49)
+    }
+
+    func testUnRefusDUneAutreRegleNAnnulePasLaSecurite() {
+        let d = decide([run("l", 6, minutes: 90, title: "Sortie longue")], declined: ["l"])
+        XCTAssertEqual(d.changed["l"]?.plannedMinutes, 49)
+    }
+
+    func testCourseAberranteIgnoree() {
+        // 3 h enregistrées par erreur il y a 5 jours : la référence reste 45 min.
+        let glitch = LoadItem(date: day(-5), minutes: 180, effort: 3, isRun: true)
+        XCTAssertEqual(decide([run("l", 6, minutes: 90, title: "Sortie longue")], items: history + [glitch])
+            .changed["l"]?.plannedMinutes, 49)
+    }
+
+    func testReferenceDesTrenteJoursAvantLaSeance() {
+        // 80 min il y a 28 jours (lundi) : plus dans la fenêtre de la sortie de dimanche.
+        let old = LoadItem(date: day(-28).addingTimeInterval(43_200), minutes: 80, effort: 5, isRun: true)
+        let d = decide([run("l", 6, minutes: 85, title: "Sortie longue")], items: history + [old])
+        XCTAssertEqual(d.changed["l"]?.plannedMinutes, 49)
+    }
+
+    func testNoteDeDouleurGardee() {
+        var hurt = run("h", 3, minutes: 80)
+        hurt.coachNote = "Allégée par le coach (douleur signalée)"
+        XCTAssertEqual(decide([hurt]).changed["h"]?.coachNote, "Allégée par le coach (douleur signalée)")
+    }
+
+    func testSeancesFaitesOuDeQualiteNonTouchees() {
         let quality = PlannedSession(id: "q", date: Day.key(day(3)), type: .run, title: "Fractionné",
                                      run: RunWorkout(blocks: [RunBlock(iterations: 10, steps: [
                                          RunStep(purpose: "work", goal: StepGoal(type: "time", value: 6, unit: "min"),
                                                  alert: StepAlert(type: "hrZone", zone: 4))])]))
-        let d = decide([run("f", 2, minutes: 80), run("r", 4, minutes: 80), quality],
-                       isDone: { $0 == "f" }, declined: ["r"])
+        let d = decide([run("f", 2, minutes: 80), quality], isDone: { $0 == "f" })
         XCTAssertTrue(d.changed.isEmpty)
     }
 
