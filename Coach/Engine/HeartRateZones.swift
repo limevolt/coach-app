@@ -81,20 +81,16 @@ struct HeartRateZones: Equatable {
         }
         var result = ZoneTime.zero
         var covered = start
-        var hardCovered = start
         for span in spans {
             let from = max(span.from, covered)
-            if span.to > from {
-                let seconds = span.to.timeIntervalSince(from)
-                result.measuredSec += seconds
-                if span.fraction >= Self.intenseFraction { result.intenseSec += seconds }
-                covered = span.to
+            guard span.to > from else { continue }
+            let seconds = span.to.timeIntervalSince(from)
+            result.measuredSec += seconds
+            if span.fraction >= Self.intenseFraction { result.intenseSec += seconds }
+            if span.fraction >= Self.hardFraction, span.hardTo > from {
+                result.hardSec += span.hardTo.timeIntervalSince(from)
             }
-            let hardFrom = max(span.from, hardCovered)
-            if span.fraction >= Self.hardFraction, span.hardTo > hardFrom {
-                result.hardSec += span.hardTo.timeIntervalSince(hardFrom)
-                hardCovered = span.hardTo
-            }
+            covered = span.to
         }
         return result
     }

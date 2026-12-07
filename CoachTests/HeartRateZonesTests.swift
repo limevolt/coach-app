@@ -113,6 +113,16 @@ final class HeartRateZonesTests: XCTestCase {
         XCTAssertFalse(t.reachesHardZone)
     }
 
+    func testLaPremiereMesureLEmportePourLaZoneCinq() {
+        // 150 bpm sur [0 ; 180 s], puis 185 bpm sur [10 ; 180 s] : les secondes sont déjà couvertes.
+        let s = [HeartRateSample(date: start, bpm: 150, end: at(180)),
+                 HeartRateSample(date: at(10), bpm: 185, end: at(180))]
+        let t = zones.time(in: s, from: start, to: at(180))
+        XCTAssertEqual(t.measuredSec, 180, accuracy: 0.001)
+        XCTAssertEqual(t.intenseSec, 0)
+        XCTAssertEqual(t.hardSec, 0)
+    }
+
     func testMesureRegroupeeCommenceeAvantLaSeanceEstBornee() {
         // Mesure de -30 s à 300 s, séance de 0 à 600 s : 300 s comptées.
         let s = [HeartRateSample(date: at(-30), bpm: 170, end: at(300))]
