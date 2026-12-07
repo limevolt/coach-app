@@ -89,9 +89,11 @@ enum ProgressionModel {
             .sorted { $0.date < $1.date }
         let values = all.map(\.index)
         guard let m = median(values) else { return all }
+        // Écart médian nul (indices presque tous égaux) : 1 % de la médiane, pour écarter quand même un pic.
         let mad = median(values.map { abs($0 - m) }) ?? 0
-        guard mad > 0 else { return all }
-        return all.filter { abs($0.index - m) <= outlierMADs * mad }
+        let spread = mad > 0 ? mad : abs(m) * 0.01
+        guard spread > 0 else { return all }
+        return all.filter { abs($0.index - m) <= outlierMADs * spread }
     }
 
     static func median(_ values: [Double]) -> Double? {
@@ -214,6 +216,12 @@ enum ProgressionModel {
 
     // MARK: Décision de la semaine
 
+    /// Jamais le facteur maximal deux semaines de suite : la deuxième, le cran en dessous.
+    static func cappedFactor(_ factor: Double?, previous: Double?) -> Double? {
+        guard let factor, let top = factors.last, factor >= top, (previous ?? 0) >= top else { return factor }
+        return factors.dropLast().last
+    }
+
     /// Le modèle est-il assez fiable pour décider ? (au moins 20 % des écarts expliqués)
     static func isReliable(_ p: ProgressionParams) -> Bool { p.quality >= minimumQuality }
 
@@ -245,7 +253,8 @@ enum ProgressionModel {
                 fat = (fat + daily) * gDecay
                 fatigue.append(fat)
             }
-            if (weeklyMeans(fatigue).max() ?? 0) <= ceiling {
+            // Toutes les fenêtres de 7 jours qui touchent la semaine à venir, y compris les 6 jours passés.
+            if (weeklyMeans(Array(g.suffix(6)) + fatigue).max() ?? 0) <= ceiling {
                 choices.append((factor, predict(p, fitness: fit, fatigue: fat)))
             }
         }

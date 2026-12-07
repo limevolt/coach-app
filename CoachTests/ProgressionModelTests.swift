@@ -66,6 +66,20 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertEqual(kept.count, 6, "2,10 est à plus de 3 écarts médians")
     }
 
+    func testPicEcarteMemeSiLesAutresIndicesSontEgaux() {
+        let values = [1.30, 1.30, 1.30, 1.30, 1.30, 2.10]
+        let list = values.enumerated().map { i, v in run(i, minutes: 50, km: 10, hr: 200 / v) }
+        XCTAssertEqual(ProgressionModel.rawSamples(list, excluded: []).count, 5)
+    }
+
+    func testPasDeuxSemainesDeSuiteAuMaximum() {
+        XCTAssertEqual(ProgressionModel.cappedFactor(1.10, previous: nil), 1.10)
+        XCTAssertEqual(ProgressionModel.cappedFactor(1.10, previous: 1.05), 1.10)
+        XCTAssertEqual(ProgressionModel.cappedFactor(1.10, previous: 1.10), 1.05)
+        XCTAssertEqual(ProgressionModel.cappedFactor(0.95, previous: 1.10), 0.95)
+        XCTAssertNil(ProgressionModel.cappedFactor(nil, previous: 1.10))
+    }
+
     func testCoursesDeQualiteExclues() {
         let list = [run(0, minutes: 40, km: 8, hr: 150), run(2, minutes: 40, km: 8, hr: 160)]
         XCTAssertEqual(ProgressionModel.rawSamples(list, excluded: ["r2"]).count, 1)
@@ -238,9 +252,46 @@ final class ProgressionModelTests: XCTestCase {
     }
 
     func testRepriseEnDouceurApresUneSemaineSansCourse() {
-        let d = LoadPlanner.decide(items: history(2...4), sessions: three40, isDone: { _ in false }, progression: 1.10, now: now)
+        // Même sans modèle : la reprise après une coupure est une règle de sécurité.
+        let d = LoadPlanner.decide(items: history(2...4), sessions: three40, isDone: { _ in false }, progression: nil, now: now)
         XCTAssertEqual(d.changed["a"]?.plannedMinutes, 35)
         XCTAssertEqual(d.changed["a"]?.coachNote, LoadPlanner.progressionRestartNote)
+    }
+
+    func testPremiereSemaineDUnNouvelUtilisateurPasRaccourcie() {
+        let d = LoadPlanner.decide(items: [], sessions: three40, isDone: { _ in false }, progression: nil, now: now)
+        XCTAssertTrue(d.changed.isEmpty, "pas de course avant : un début, pas une reprise")
+    }
+
+    func testSansModeleRienNeChange() {
+        let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, progression: nil, now: now)
+        XCTAssertTrue(d.changed.isEmpty)
+    }
+
+    func testSeuleLaDureeChangeLaZoneReste() {
+        var z1 = easy("a", 1, minutes: 40)
+        z1.run?.blocks[0].steps[0].alert = StepAlert(type: "hrZone", zone: 1)
+        let d = LoadPlanner.decide(items: history(), sessions: [z1, easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)],
+                                   isDone: { _ in false }, progression: 1.10, now: now)
+        XCTAssertEqual(d.changed["a"]?.run?.blocks.first?.steps.first?.alert?.zone, 1, "footing de récupération : zone 1 gardée")
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 45)
+    }
+
+    func testLeLundiSuivantNestPasDansLaSemaine() {
+        let sessions = three40 + [easy("next", 7, minutes: 40)]
+        let d = LoadPlanner.decide(items: history(), sessions: sessions, isDone: { _ in false }, progression: 1.10, now: now)
+        XCTAssertNil(d.changed["next"])
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 45, "le lundi suivant ne compte pas dans le volume")
+    }
+
+    func testCourseFaitePlusLongueDeduiteDuBudget() {
+        // Lundi : footing prévu 40 min, fait en 60. Il reste 2 × 40 : la semaine est déjà à 140 pour 132 visés.
+        let sessions = [easy("a", 0, minutes: 40), easy("b", 2, minutes: 40), easy("c", 4, minutes: 40)]
+        let done = LoadItem(date: monday.addingTimeInterval(43_200), minutes: 60, effort: 4, isRun: true)
+        let d = LoadPlanner.decide(items: history() + [done], sessions: sessions, isDone: { $0 == "a" },
+                                   progression: 1.10, now: now)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionUpNote })
+        XCTAssertEqual(d.changed["b"]?.plannedMinutes, 35)
     }
 
     func testSemaineAllegeeDuPlanPasAllongee() {
