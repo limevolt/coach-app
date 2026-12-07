@@ -18,6 +18,9 @@
 //   de la personne) → même effet qu'un rapport > 1,3 ; risque élevé (10 % les plus hauts) → en plus, la
 //   première séance dure ou clé est allégée et les autres courses à venir perdent 15 % de leur durée.
 //   Les règles de sécurité gardent le dernier mot : le risque ne fait jamais augmenter la charge.
+// - Progression apprise (#168, `ProgressionModel`) : si aucune règle ci-dessus ne change la semaine, les
+//   footings et sorties longues à venir sont ajustés (−15 % à +15 % chacun) pour viser la charge
+//   « semaine dernière × facteur ». Écart de moins de 5 % : rien. Jamais plus de +10 % sur la semaine.
 // Aucune règle ne dépend de l'app d'origine.
 
 import Foundation
@@ -27,6 +30,8 @@ struct LoadItem: Equatable {
     let date: Date
     let minutes: Double
     let effort: Double
+    /// Course ou escaliers : compte dans le volume de course de la progression (#168).
+    var isRun: Bool = false
 
     var load: Double { minutes * effort }
 }
@@ -50,12 +55,20 @@ extension PlannedSession {
     /// Les changements dus au risque appris (#166) sont faibles aussi : douleur et fatigue passent devant.
     var hasSoftCoachChange: Bool {
         guard let note = coachNote else { return false }
-        return note == LoadPlanner.softNote || LoadPlanner.riskNotes.contains(note)
+        return note == LoadPlanner.softNote || LoadPlanner.progressionNotes.contains(note) || LoadPlanner.riskNotes.contains(note)
     }
 
     /// Libre pour une règle du coach : pas de changement, ou seulement « Sans progression »,
     /// ou séance refaite par le coach.
     var isFreeForCoach: Bool { coachNote == nil || hasSoftCoachChange || isCoachCopy }
+}
+
+/// Bornes de la progression apprise (#168) : hausse hebdomadaire apprise (`CoachMemory.weeklyIncreaseLimit`)
+/// et durées maximales des réglages du plan.
+struct ProgressionLimits: Equatable {
+    var weeklyIncrease: Double = CoachMemory.maxWeeklyIncrease
+    var sessionMinutes: Double? = nil
+    var longRunMinutes: Double? = nil
 }
 
 enum LoadPlanner {
@@ -66,6 +79,13 @@ enum LoadPlanner {
     static let riskLightNote = "Allégée par le coach (charge inhabituelle)"
     static let riskVolumeNote = "Raccourcie par le coach (charge inhabituelle)"
     static let riskNotes: Set<String> = [softRiskNote, riskLightNote, riskVolumeNote]
+    static let progressionUpNote = "Allongée par le coach (ta forme progresse)"
+    static let progressionDownNote = "Raccourcie par le coach (fatigue à faire retomber)"
+    static let progressionRestartNote = "Raccourcie par le coach (reprise en douceur)"
+    static let progressionNotes: Set<String> = [progressionUpNote, progressionDownNote, progressionRestartNote]
+    /// Progression : chaque séance change de 15 % au plus, et pas pour moins de 5 %.
+    static let progressionStep = 0.15
+    static let progressionMinimumChange = 0.05
     /// Risque élevé : les courses à venir gardent 85 % de leur durée.
     static let riskVolumeFactor = 0.85
     static let noProgressionRatio = 1.3
@@ -125,7 +145,7 @@ enum LoadPlanner {
     /// Séance du plan faite dans Coach.
     static func item(session: PlannedSession, log: SessionLog) -> LoadItem {
         LoadItem(date: log.completedAt, minutes: minutes(of: session) * min(1, max(0, log.doneFraction ?? 1)),
-                 effort: Double(log.rpe ?? session.role.expectedEffort))
+                 effort: Double(log.rpe ?? session.role.expectedEffort), isRun: session.type == .run)
     }
 
     /// Séance faite avec une autre app. `plannedAs` : séance du plan qu'elle a rendue faite d'elle-même
@@ -134,7 +154,8 @@ enum LoadPlanner {
         let fallback = plannedAs.map { Double($0.role.expectedEffort) }
             ?? defaultEffort(ReplacementPlanner.intensity(of: activity, effort: nil))
         return LoadItem(date: activity.start, minutes: activity.durationSec / 60,
-                        effort: effort.map(Double.init) ?? fallback)
+                        effort: effort.map(Double.init) ?? fallback,
+                        isRun: plannedAs.map { $0.type == .run } ?? (activity.info.family == .run || activity.kind == "stairClimbing"))
     }
 
     // MARK: Charge de la semaine
@@ -163,7 +184,8 @@ enum LoadPlanner {
     /// `declined` : séances dont un changement a été annulé à la main.
     /// `risk` : niveau du risque de blessure appris (#166).
     static func decide(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
-                       declined: Set<String> = [], risk: RiskLevel = .normal, now: Date = .now) -> LoadDecision {
+                       declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
+                       limits: ProgressionLimits = ProgressionLimits(), now: Date = .now) -> LoadDecision {
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: now) else { return LoadDecision(risk: risk) }
         var d = LoadDecision(ratio: ratio(items, weekStart: thisWeek.start), risk: risk)
@@ -172,10 +194,16 @@ enum LoadPlanner {
         // Le risque appris n'agit pas après une semaine plus légère que d'habitude (récupération, reprise).
         let activeRisk: RiskLevel = (d.ratio ?? 1) < 1 ? .normal : risk
         d.risk = activeRisk
-        guard loadTooHigh || activeRisk >= .elevated else { return d }
+        guard loadTooHigh || activeRisk >= .elevated else {
+            // Sans modèle (`progression` nil), seule la reprise en douceur après une coupure peut agir.
+            d.changed = progressed(items: items, sessions: sessions, factor: progression, isDone: isDone,
+                                   declined: declined, limits: limits, week: thisWeek, now: now, cal: cal)
+            return d
+        }
         let softNoteNow = loadTooHigh ? softNote : softRiskNote
         let today = cal.startOfDay(for: now)
-        func inWeek(_ s: PlannedSession, _ w: DateInterval) -> Bool { s.dayStart.map { w.contains($0) } ?? false }
+        // Semaine [lundi ; lundi suivant[ : `DateInterval.contains` inclurait le lundi suivant.
+        func inWeek(_ s: PlannedSession, _ w: DateInterval) -> Bool { s.dayStart.map { $0 >= w.start && $0 < w.end } ?? false }
         let upcoming = sessions
             .filter { s in inWeek(s, thisWeek) && (s.dayStart ?? .distantPast) >= today }
             .sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
@@ -230,6 +258,99 @@ enum LoadPlanner {
             }
         }
         return d
+    }
+
+    /// Progression apprise (#168) : footings et sorties longues à venir ajustés pour que le volume de course
+    /// de la semaine vise « course de la semaine dernière × `factor` ». Rien si une autre règle a changé une
+    /// séance de la semaine (douleur, fatigue, remplacement : pas de rattrapage), ni en semaine que le plan
+    /// veut plus légère (récupération, affûtage). Semaine dernière sans course : reprise en douceur (−15 %).
+    /// À la hausse : arrondi au multiple de 5 min inférieur, jamais au-delà de +`limits.weeklyIncrease` sur
+    /// la semaine, ni des durées maximales des réglages, et un footing reste sous le seuil d'une sortie longue.
+    static func progressed(items: [LoadItem], sessions: [PlannedSession], factor: Double?, isDone: (String) -> Bool,
+                           declined: Set<String>, limits: ProgressionLimits = ProgressionLimits(), week: DateInterval,
+                           now: Date, cal: Calendar) -> [String: PlannedSession] {
+        let lastWeekInterval = DateInterval(start: week.start.addingTimeInterval(-7 * 86_400), end: week.start)
+        // Semaine [lundi ; lundi suivant[ : `DateInterval.contains` inclurait le lundi suivant.
+        func inWeek(_ s: PlannedSession, _ w: DateInterval) -> Bool { s.dayStart.map { $0 >= w.start && $0 < w.end } ?? false }
+        let thisWeek = sessions.filter { inWeek($0, week) }
+        // Une autre règle a changé la semaine : la progression n'ajoute rien.
+        guard !thisWeek.contains(where: { s in s.coachNote.map { !progressionNotes.contains($0) } ?? false }) else { return [:] }
+        func runMinutes(_ list: [PlannedSession]) -> Double { list.filter { $0.type == .run }.reduce(0) { $0 + minutes(of: $1) } }
+        let plannedNow = runMinutes(thisWeek)
+        let plannedBefore = runMinutes(sessions.filter { inWeek($0, lastWeekInterval) })
+        // Semaine voulue nettement plus légère par le plan (récupération, affûtage) : jamais d'allongement.
+        // Seuil à 90 % : la semaine d'avant peut déjà porter un allongement de progression (+15 % au plus).
+        let lighterWeek = plannedBefore > 0 && plannedNow < plannedBefore * 0.90
+        func runDone(from start: Date, to end: Date) -> Double {
+            items.filter { $0.isRun && $0.date >= start && $0.date < end }.reduce(0) { $0 + $1.minutes }
+        }
+        let doneBefore = runDone(from: lastWeekInterval.start, to: lastWeekInterval.end)
+        // Reprise : semaine dernière sans course après des semaines avec course (vraie coupure, pas un début).
+        let restart = doneBefore == 0
+            && runDone(from: lastWeekInterval.start.addingTimeInterval(-21 * 86_400), to: lastWeekInterval.start) > 0
+        guard restart || (factor != nil && doneBefore > 0) else { return [:] }
+        let increase = min(limits.weeklyIncrease, CoachMemory.maxWeeklyIncrease)
+        let cap = doneBefore * (1 + increase)
+        let target = restart ? 0 : doneBefore * min(factor ?? 1, 1 + increase)
+
+        let today = cal.startOfDay(for: now)
+        let adjustable = thisWeek.filter { s in
+            guard s.type == .run, s.role == .easyRun || s.role == .longRun, (s.dayStart ?? .distantPast) >= today,
+                  !isDone(s.id), !declined.contains(s.id), s.coachNote == nil, let run = s.run else { return false }
+            // Footing ou sortie longue d'un seul bloc continu, au temps : seule sa durée change.
+            return run.warmup == nil && run.cooldown == nil && run.blocks.count == 1 && run.blocks[0].iterations == 1
+                && run.blocks[0].steps.count == 1 && run.blocks[0].steps[0].goal.type == "time"
+        }.sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
+        let adjustableMinutes = adjustable.reduce(0) { $0 + minutes(of: $1) }
+        // Volume de la semaine : courses déjà faites (durée réelle, hors plan comprises) + courses à venir.
+        let upcomingRun = thisWeek.filter { $0.type == .run && !isDone($0.id) && ($0.dayStart ?? .distantPast) >= today }
+            .reduce(0) { $0 + minutes(of: $1) }
+        let weekVolume = runDone(from: week.start, to: week.end) + upcomingRun
+        guard plannedNow > 0, adjustableMinutes > 0 else { return [:] }
+        let wanted = restart ? 1 - progressionStep : 1 + (target - weekVolume) / adjustableMinutes
+        let scale = min(1 + progressionStep, max(1 - progressionStep, wanted))
+        guard abs(scale - 1) >= progressionMinimumChange, !(lighterWeek && scale > 1) else { return [:] }
+
+        var changed: [String: PlannedSession] = [:]
+        // Seule la durée change : zone, consignes et contenu restent ceux du plan.
+        func resize(_ s: PlannedSession, to new: Double, note: String) -> PlannedSession? {
+            guard var run = s.run else { return nil }
+            var step = run.blocks[0].steps[0]
+            step.goal = StepGoal(type: "time", value: new, unit: "min")
+            run.blocks[0].steps[0] = step
+            var copy = s
+            copy.run = run
+            copy.coachNote = note
+            return minutes(of: copy) == new ? copy : nil
+        }
+        if scale > 1 {
+            // Hausse : par pas de 5 min, chaque séance au plus +15 %, tant que la semaine reste sous la cible.
+            var budget = min(target, cap) - weekVolume
+            for s in adjustable where budget >= 5 {
+                let current = minutes(of: s)
+                guard current > 0 else { continue }
+                let longest = s.role == .longRun ? limits.longRunMinutes
+                    : min(limits.sessionMinutes ?? .infinity, Double(ReplacementPlanner.longRunMinutes - 5))
+                let step = min(current * progressionStep, budget)
+                let new = min(((current + step) / 5).rounded(.down) * 5, ((longest ?? .infinity) / 5).rounded(.down) * 5)
+                guard new > current, let resized = resize(s, to: new, note: progressionUpNote) else { continue }
+                budget -= new - current
+                changed[s.id] = resized
+            }
+        } else {
+            // Baisse : chaque séance au plus −15 % (arrondi au multiple de 5 supérieur), jusqu'à la cible.
+            var need = restart ? Double.infinity : weekVolume - target
+            for s in adjustable where need > 0 {
+                let current = minutes(of: s)
+                guard current > 0 else { continue }
+                let new = max(15, ((current - min(current * progressionStep, need)) / 5).rounded(.up) * 5)
+                guard new < current,
+                      let resized = resize(s, to: new, note: restart ? progressionRestartNote : progressionDownNote) else { continue }
+                need -= current - new
+                changed[s.id] = resized
+            }
+        }
+        return changed
     }
 
     /// Séance raccourcie à `factor` de sa durée (estimée pour une sortie en km), ou nil si elle ne serait pas

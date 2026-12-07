@@ -23,6 +23,8 @@ struct CoachMemory: Codable, Equatable {
     /// Martial cross : format atteint (nombre de tours tenus, durée d'un atelier en secondes).
     var martialCrossRounds: Int?
     var martialCrossStationSec: Int?
+    /// Course : modèle de progression appris (#168), séparé du plan.
+    var runProgression: ProgressionParams?
 
     // MARK: Réactions de l'utilisateur
 
@@ -68,6 +70,7 @@ struct CoachMemory: Codable, Equatable {
         exerciseLoadsKg = (try? c.decodeIfPresent([String: Double].self, forKey: .exerciseLoadsKg)) ?? [:]
         martialCrossRounds = try c.decodeIfPresent(Int.self, forKey: .martialCrossRounds)
         martialCrossStationSec = try c.decodeIfPresent(Int.self, forKey: .martialCrossStationSec)
+        runProgression = try? c.decodeIfPresent(ProgressionParams.self, forKey: .runProgression)
         // Les valeurs relues passent par les mêmes bornes que le moteur.
         setWeeklyIncreaseLimit(try c.decodeIfPresent(Double.self, forKey: .weeklyIncreaseLimit) ?? Self.maxWeeklyIncrease)
         setRecoveryHoursAfterHard(try c.decodeIfPresent(Double.self, forKey: .recoveryHoursAfterHard) ?? Self.defaultRecoveryHours)
