@@ -1070,7 +1070,7 @@ final class PlanStore {
 
     /// Facteur de charge de la semaine en cours, appris sur l'utilisateur ; calculé une fois le lundi et
     /// gardé (le plan ne bouge pas en cours de semaine). Nil : pas de modèle valide, le plan reste tel quel.
-    func progressionFactor(now: Date = .now) -> Double? {
+    private func progressionFactor(now: Date = .now) -> Double? {
         let monday = PlanWeeks.start(of: now)
         let key = Self.progressionKeyPrefix + Day.key(monday)
         if let saved = defaults.object(forKey: key) as? Double { return saved > 0 ? saved : nil }
@@ -1084,17 +1084,33 @@ final class PlanStore {
            let sunday = cal.date(byAdding: .day, value: -1, to: monday) {
             let loads = ProgressionModel.dailyLoads(items, from: start, through: sunday, cal: cal)
             let samples = raw.map { FormSample(date: $0.date, index: $0.index / reference * 100) }
-            let params = ProgressionModel.fit(loads: loads, start: start, samples: samples, reference: reference,
-                                              now: monday, cal: cal)
             var memory = CoachStorage.loadMemory()
-            if memory.runProgression != params {
+            // Un calcul qui échoue (données manquantes) n'efface jamais ce qui a été appris.
+            if let params = ProgressionModel.fit(loads: loads, start: start, samples: samples, reference: reference,
+                                                 now: monday, cal: cal), params != memory.runProgression {
                 memory.runProgression = params
                 try? CoachStorage.save(memory: memory)
             }
-            factor = params.flatMap { ProgressionModel.weeklyFactor($0, loads: loads) }
+            if let params = memory.runProgression, ProgressionModel.isReliable(params) {
+                factor = ProgressionModel.weeklyFactor(params, loads: loads)
+            }
+        }
+        // Pas deux semaines de suite au maximum.
+        if let f = factor, f >= ProgressionModel.factors.last ?? 1.1,
+           let previous = cal.date(byAdding: .day, value: -7, to: monday),
+           (defaults.object(forKey: Self.progressionKeyPrefix + Day.key(previous)) as? Double ?? 0) >= f {
+            factor = ProgressionModel.factors.dropLast().last
         }
         defaults.set(factor ?? 0, forKey: key)
         return factor
+    }
+
+    /// Bornes de la progression : hausse hebdomadaire apprise et durées maximales des réglages.
+    private func progressionLimits() -> ProgressionLimits {
+        let settings = CoachStorage.loadSettings()
+        return ProgressionLimits(weeklyIncrease: CoachStorage.loadMemory().weeklyIncreaseLimit,
+                                 sessionMinutes: settings.map { Double($0.sessionMinutes) },
+                                 longRunMinutes: settings.map { Double($0.defaultLongRunMinutes) })
     }
 
     /// Semaine dernière trop chargée : course sans progression cette semaine, première séance dure allégée.
@@ -1126,7 +1142,7 @@ final class PlanStore {
             })
             let d = LoadPlanner.decide(items: loadItems(), sessions: current.sessions, isDone: isDone,
                                        declined: declined, risk: injuryRiskLevel(now: now),
-                                       progression: progressionFactor(now: now), now: now)
+                                       progression: progressionFactor(now: now), limits: progressionLimits(), now: now)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
                 guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }
                 adaptation.originals.append(current.sessions[i])
