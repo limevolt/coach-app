@@ -278,8 +278,9 @@ enum LoadPlanner {
         func runMinutes(_ list: [PlannedSession]) -> Double { list.filter { $0.type == .run }.reduce(0) { $0 + minutes(of: $1) } }
         let plannedNow = runMinutes(thisWeek)
         let plannedBefore = runMinutes(sessions.filter { inWeek($0, lastWeekInterval) })
-        // Semaine voulue plus légère par le plan : on ne touche à rien.
-        if plannedBefore > 0, plannedNow < plannedBefore * 0.95 { return [:] }
+        // Semaine voulue nettement plus légère par le plan (récupération, affûtage) : jamais d'allongement.
+        // Seuil à 90 % : la semaine d'avant peut déjà porter un allongement de progression (+15 % au plus).
+        let lighterWeek = plannedBefore > 0 && plannedNow < plannedBefore * 0.90
         func runDone(from start: Date, to end: Date) -> Double {
             items.filter { $0.isRun && $0.date >= start && $0.date < end }.reduce(0) { $0 + $1.minutes }
         }
@@ -308,7 +309,7 @@ enum LoadPlanner {
         guard plannedNow > 0, adjustableMinutes > 0 else { return [:] }
         let wanted = restart ? 1 - progressionStep : 1 + (target - weekVolume) / adjustableMinutes
         let scale = min(1 + progressionStep, max(1 - progressionStep, wanted))
-        guard abs(scale - 1) >= progressionMinimumChange else { return [:] }
+        guard abs(scale - 1) >= progressionMinimumChange, !(lighterWeek && scale > 1) else { return [:] }
 
         var changed: [String: PlannedSession] = [:]
         // Seule la durée change : zone, consignes et contenu restent ceux du plan.

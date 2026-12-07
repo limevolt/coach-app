@@ -294,6 +294,14 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertEqual(d.changed["b"]?.plannedMinutes, 35)
     }
 
+    func testSemaineApresUneProgressionPasBloquee() {
+        // Semaine dernière allongée à 3 × 45 par le coach ; cette semaine 3 × 40 prévus, et le modèle veut baisser.
+        let last = [easy("l1", -6, minutes: 45), easy("l2", -4, minutes: 45), easy("l3", -2, minutes: 45)]
+        let d = LoadPlanner.decide(items: history(), sessions: last + three40, isDone: { _ in false },
+                                   progression: 0.85, now: now)
+        XCTAssertEqual(d.changed["a"]?.coachNote, LoadPlanner.progressionDownNote)
+    }
+
     func testSemaineAllegeeDuPlanPasAllongee() {
         let last = [easy("l1", -6, minutes: 40), easy("l2", -4, minutes: 40), easy("l3", -2, minutes: 40)]
         let light = [easy("a", 1, minutes: 25), easy("b", 3, minutes: 25), easy("c", 5, minutes: 25)]
