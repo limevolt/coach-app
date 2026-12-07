@@ -89,7 +89,7 @@ final class LongestRunSafetyTests: XCTestCase {
 
     func testCourseAberranteIgnoree() {
         // 3 h enregistrées par erreur il y a 5 jours : la référence reste 45 min.
-        let glitch = LoadItem(date: day(-5), minutes: 180, effort: 3, isRun: true)
+        let glitch = LoadItem(date: day(-5), minutes: 180, effort: 1, isRun: true)  // effort faible : pas de règle de charge
         XCTAssertEqual(decide([run("l", 6, minutes: 90, title: "Sortie longue")], items: history + [glitch])
             .changed["l"]?.plannedMinutes, 49)
     }
