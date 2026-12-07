@@ -18,6 +18,9 @@
 //   de la personne) → même effet qu'un rapport > 1,3 ; risque élevé (10 % les plus hauts) → en plus, la
 //   première séance dure ou clé est allégée et les autres courses à venir perdent 15 % de leur durée.
 //   Les règles de sécurité gardent le dernier mot : le risque ne fait jamais augmenter la charge.
+// - Progression apprise (#168, `ProgressionModel`) : si aucune règle ci-dessus ne change la semaine, les
+//   footings et sorties longues à venir sont ajustés (−15 % à +15 % chacun) pour viser la charge
+//   « semaine dernière × facteur ». Écart de moins de 5 % : rien. Jamais plus de +10 % sur la semaine.
 // Aucune règle ne dépend de l'app d'origine.
 
 import Foundation
@@ -50,7 +53,7 @@ extension PlannedSession {
     /// Les changements dus au risque appris (#166) sont faibles aussi : douleur et fatigue passent devant.
     var hasSoftCoachChange: Bool {
         guard let note = coachNote else { return false }
-        return note == LoadPlanner.softNote || LoadPlanner.riskNotes.contains(note)
+        return note == LoadPlanner.softNote || note == LoadPlanner.progressionNote || LoadPlanner.riskNotes.contains(note)
     }
 
     /// Libre pour une règle du coach : pas de changement, ou seulement « Sans progression »,
@@ -66,6 +69,10 @@ enum LoadPlanner {
     static let riskLightNote = "Allégée par le coach (charge inhabituelle)"
     static let riskVolumeNote = "Raccourcie par le coach (charge inhabituelle)"
     static let riskNotes: Set<String> = [softRiskNote, riskLightNote, riskVolumeNote]
+    static let progressionNote = "Ajustée par le coach (progression)"
+    /// Progression : chaque séance change de 15 % au plus, et pas pour moins de 5 %.
+    static let progressionStep = 0.15
+    static let progressionMinimumChange = 0.05
     /// Risque élevé : les courses à venir gardent 85 % de leur durée.
     static let riskVolumeFactor = 0.85
     static let noProgressionRatio = 1.3
@@ -163,7 +170,8 @@ enum LoadPlanner {
     /// `declined` : séances dont un changement a été annulé à la main.
     /// `risk` : niveau du risque de blessure appris (#166).
     static func decide(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
-                       declined: Set<String> = [], risk: RiskLevel = .normal, now: Date = .now) -> LoadDecision {
+                       declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
+                       now: Date = .now) -> LoadDecision {
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: now) else { return LoadDecision(risk: risk) }
         var d = LoadDecision(ratio: ratio(items, weekStart: thisWeek.start), risk: risk)
@@ -172,7 +180,13 @@ enum LoadPlanner {
         // Le risque appris n'agit pas après une semaine plus légère que d'habitude (récupération, reprise).
         let activeRisk: RiskLevel = (d.ratio ?? 1) < 1 ? .normal : risk
         d.risk = activeRisk
-        guard loadTooHigh || activeRisk >= .elevated else { return d }
+        guard loadTooHigh || activeRisk >= .elevated else {
+            if let progression {
+                d.changed = progressed(items: items, sessions: sessions, factor: progression, isDone: isDone,
+                                       declined: declined, week: thisWeek, now: now, cal: cal)
+            }
+            return d
+        }
         let softNoteNow = loadTooHigh ? softNote : softRiskNote
         let today = cal.startOfDay(for: now)
         func inWeek(_ s: PlannedSession, _ w: DateInterval) -> Bool { s.dayStart.map { w.contains($0) } ?? false }
@@ -230,6 +244,41 @@ enum LoadPlanner {
             }
         }
         return d
+    }
+
+    /// Progression apprise (#168) : footings et sorties longues à venir ajustés pour que la charge prévue de
+    /// la semaine vise « charge de la semaine dernière × `factor` ».
+    static func progressed(items: [LoadItem], sessions: [PlannedSession], factor: Double, isDone: (String) -> Bool,
+                           declined: Set<String>, week: DateInterval, now: Date,
+                           cal: Calendar) -> [String: PlannedSession] {
+        let lastWeekStart = week.start.addingTimeInterval(-7 * 86_400)
+        let lastWeek = items.filter { $0.date >= lastWeekStart && $0.date < week.start }.reduce(0) { $0 + $1.load }
+        guard lastWeek > 0 else { return [:] }
+        let target = lastWeek * min(factor, 1 + CoachMemory.maxWeeklyIncrease)
+        let today = cal.startOfDay(for: now)
+        let thisWeek = sessions.filter { s in s.dayStart.map { week.contains($0) } ?? false }
+        func load(_ s: PlannedSession) -> Double { minutes(of: s) * Double(s.role.expectedEffort) }
+        let planned = thisWeek.reduce(0) { $0 + load($1) }
+        let adjustable = thisWeek.filter { s in
+            s.type == .run && (s.role == .easyRun || s.role == .longRun) && (s.dayStart ?? .distantPast) >= today
+                && !isDone(s.id) && !declined.contains(s.id) && s.coachNote == nil
+        }
+        let adjustableLoad = adjustable.reduce(0) { $0 + load($1) }
+        guard adjustableLoad > 0 else { return [:] }
+        let wanted = 1 + (target - planned) / adjustableLoad
+        let scale = min(1 + progressionStep, max(1 - progressionStep, wanted))
+        guard abs(scale - 1) >= progressionMinimumChange else { return [:] }
+        var changed: [String: PlannedSession] = [:]
+        for s in adjustable {
+            let current = minutes(of: s)
+            let base = Double(s.plannedMinutes ?? 40)
+            guard current > 0, base > 0 else { continue }
+            let new = s.lightened(factor: current * scale / base, note: progressionNote)
+            let m = minutes(of: new)
+            // Arrondi à 5 min et minimum de 15 min : on ne garde que les changements dans le bon sens.
+            if scale > 1 ? m > current : m < current { changed[s.id] = new }
+        }
+        return changed
     }
 
     /// Séance raccourcie à `factor` de sa durée (estimée pour une sortie en km), ou nil si elle ne serait pas
