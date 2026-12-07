@@ -15,7 +15,12 @@ extension HealthReader {
             sortDescriptors: [SortDescriptor(\.startDate)]
         )
         guard let samples = try? await query.result(for: healthStore) else { return [] }
-        return samples.map { HeartRateSample(date: $0.startDate, bpm: $0.quantity.doubleValue(for: Self.bpm)) }
+        // Une mesure qui regroupe plusieurs valeurs (`count > 1`, certaines apps) vaut toute sa durée,
+        // à sa valeur moyenne. À vérifier sur appareil réel (#172).
+        return samples.map {
+            HeartRateSample(date: $0.startDate, bpm: $0.quantity.doubleValue(for: Self.bpm),
+                            end: $0.count > 1 ? $0.endDate : nil)
+        }
     }
 
     /// FC max de chaque séance enregistrée sur les `months` derniers mois (pour estimer la FC max).
