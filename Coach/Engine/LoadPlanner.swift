@@ -228,6 +228,8 @@ enum LoadPlanner {
     }
 
     static let longestRunNote = "Raccourcie par le coach (plus longue que tes sorties récentes)"
+    /// Reprise après plus de 30 jours sans course (décision du propriétaire du 07/12/2026, #179).
+    static let restartCapMinutes = 30.0
 
     /// Sécurité (#179) : une course à venir de la semaine (toute course sauf escaliers et fractionné à répétitions)
     /// qui dépasse de plus de 10 % la plus longue course des 30 jours qui précèdent son jour est ramenée à ce
@@ -244,8 +246,14 @@ enum LoadPlanner {
             && !(s.run?.blocks.contains { $0.iterations > 1 } ?? false)
             && (s.dayStart.map { $0 >= today && $0 >= week.start && $0 < week.end } ?? false) && !isDone(s.id)
             && (s.coachNote == nil || s.hasSoftCoachChange) {
-            guard let longest = longestRecentRun(items, now: now, day: s.dayStart) else { continue }
-            let cap = max(15, (longest * (1 + longestRunSpike)).rounded(.down))
+            let cap: Double
+            if let longest = longestRecentRun(items, now: now, day: s.dayStart) {
+                cap = max(15, (longest * (1 + longestRunSpike)).rounded(.down))
+            } else if items.contains(where: { $0.isRun && !$0.isStairs && $0.date < now }) {
+                // A déjà couru, mais rien depuis plus de 30 jours : reprise limitée à 30 min par sortie ; ensuite,
+                // la plus longue course récente reprend la main (+10 % par semaine).
+                cap = restartCapMinutes
+            } else { continue }  // n'a jamais couru : le plan tel quel
             let current = minutes(of: s)
             guard current > cap else { continue }
             let note = longestRunNote

@@ -54,6 +54,16 @@ final class LongestRunSafetyTests: XCTestCase {
         XCTAssertTrue(decide([run("l", 6, minutes: 90, title: "Sortie longue")], items: []).changed.isEmpty)
     }
 
+    func testRepriseApresPlusDeTrenteJoursSansCourse() {
+        // Footings il y a 6 à 9 semaines, rien depuis : chaque sortie est limitée à 30 min.
+        let old = (6...9).flatMap { w in [0, 2, 4].map { d in
+            LoadItem(date: day(-7 * w + d).addingTimeInterval(43_200), minutes: 45, effort: 4, isRun: true)
+        } }
+        let d = decide([run("e", 2, minutes: 45), run("l", 6, minutes: 80, title: "Sortie longue")], items: old)
+        XCTAssertEqual(d.changed["e"]?.plannedMinutes, 30)
+        XCTAssertEqual(d.changed["l"]?.plannedMinutes, 30)
+    }
+
     func testEscaliersPasUneReference() {
         // Escaliers peu chargés (effort 2) pour ne pas déclencher la règle de charge.
         let stairs = [LoadItem(date: day(-3), minutes: 90, effort: 2, isRun: true, isStairs: true)]
