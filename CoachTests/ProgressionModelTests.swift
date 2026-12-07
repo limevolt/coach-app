@@ -177,6 +177,12 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertLessThan(f, 1.0)
     }
 
+    func testAuDelaDeDixPourCentQuandLaFatigueLaissDeLaMarge() {
+        // 11 semaines chargées puis une semaine légère : de la marge sous le plafond → plus de +10 %.
+        let l = steady(days: 77, daily: 80) + steady(days: 7, daily: 40)
+        XCTAssertGreaterThan(ProgressionModel.weeklyFactor(truth(0.004, 0.008), loads: l) ?? 0, 1.10)
+    }
+
     func testAEgaliteLeChoixLePlusAmbitieux() {
         // Fatigue sans effet (k2 = 0) et gain minuscule : toutes les charges se valent → la plus haute.
         let p = ProgressionParams(base: 100, k1: 1e-9, k2: 0, tau1: 42, tau2: 7, stage: 1, samples: 6, reference: 1, quality: 1)
@@ -353,6 +359,29 @@ final class ProgressionModelTests: XCTestCase {
                                    limits: ProgressionLimits(weeklyIncrease: 0.05), now: now)
         XCTAssertEqual(d.changed["a"]?.plannedMinutes, 44)
         XCTAssertNil(d.changed["b"], "+2 min restantes : rien")
+    }
+
+    func testBaisseLesFootingsDAbordPasPlusLongsQueLaSortieLongue() {
+        var long = easy("l", 6, minutes: 50)
+        long.title = "Sortie longue"
+        let sessions = [easy("a", 1, minutes: 45), easy("b", 3, minutes: 45), long]
+        let items = (1...4).flatMap { w in [(0, 45.0), (2, 45.0), (6, 50.0)].map { d, m in
+            LoadItem(date: cal.date(byAdding: .day, value: -7 * w + d, to: monday)!.addingTimeInterval(43_200),
+                     minutes: m, effort: 4, isRun: true)
+        } }
+        let d = LoadPlanner.decide(items: items, sessions: sessions, isDone: { _ in false }, progression: 0.95, now: now)
+        let longMinutes = LoadPlanner.minutes(of: d.changed["l"] ?? long)
+        for s in sessions.prefix(2) { XCTAssertLessThanOrEqual(LoadPlanner.minutes(of: d.changed[s.id] ?? s), longMinutes) }
+        XCTAssertNotNil(d.changed["a"], "baisse prise sur un footing d'abord")
+    }
+
+    func testEscaliersPasUneReferenceDePlusLongueSortie() {
+        // 60 min d'escaliers il y a 12 jours : la plus longue course reste 40 min → 44 au plus.
+        let stairs = LoadItem(date: cal.date(byAdding: .day, value: -12, to: monday)!, minutes: 60, effort: 7,
+                              isRun: true, isStairs: true)
+        let d = LoadPlanner.decide(items: history() + [stairs], sessions: three40, isDone: { _ in false },
+                                   progression: 1.30, now: now)
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 44)
     }
 
     func testSemaineAllegeeDuPlanPasAllongee() {

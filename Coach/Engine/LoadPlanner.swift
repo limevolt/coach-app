@@ -33,6 +33,8 @@ struct LoadItem: Equatable {
     let effort: Double
     /// Course ou escaliers : compte dans le volume de course de la progression (#168).
     var isRun: Bool = false
+    /// Escaliers : dans le volume, mais pas une référence de « plus longue sortie ».
+    var isStairs: Bool = false
 
     var load: Double { minutes * effort }
 }
@@ -154,7 +156,8 @@ enum LoadPlanner {
     /// Séance du plan faite dans Coach.
     static func item(session: PlannedSession, log: SessionLog) -> LoadItem {
         LoadItem(date: log.completedAt, minutes: minutes(of: session) * min(1, max(0, log.doneFraction ?? 1)),
-                 effort: Double(log.rpe ?? session.role.expectedEffort), isRun: session.type == .run)
+                 effort: Double(log.rpe ?? session.role.expectedEffort), isRun: session.type == .run,
+                 isStairs: session.isStairs)
     }
 
     /// Séance faite avec une autre app. `plannedAs` : séance du plan qu'elle a rendue faite d'elle-même
@@ -164,7 +167,9 @@ enum LoadPlanner {
             ?? defaultEffort(ReplacementPlanner.intensity(of: activity, effort: nil))
         return LoadItem(date: activity.start, minutes: activity.durationSec / 60,
                         effort: effort.map(Double.init) ?? fallback,
-                        isRun: plannedAs.map { $0.type == .run } ?? (activity.info.family == .run || activity.kind == "stairClimbing"))
+                        isRun: plannedAs.map { $0.type == .run } ?? (activity.info.family == .run || activity.kind == "stairClimbing"),
+                        isStairs: activity.kind == "stairClimbing"
+                            || (plannedAs?.isStairs ?? false))
     }
 
     // MARK: Charge de la semaine
@@ -327,7 +332,8 @@ enum LoadPlanner {
         guard plannedNow > 0, adjustableMinutes > 0 else { return [:] }
         let wanted = restart ? 1 - progressionStep : 1 + (target - weekVolume) / adjustableMinutes
         let scale = min(1 + progressionUpStep, max(1 - progressionStep, wanted))
-        let longest = items.filter { $0.isRun && $0.date >= now.addingTimeInterval(-longestRunDays * 86_400) && $0.date < now }
+        let longest = items.filter { $0.isRun && !$0.isStairs && $0.date >= now.addingTimeInterval(-longestRunDays * 86_400)
+                                     && $0.date < now }
             .map(\.minutes).max()
         guard abs(scale - 1) >= progressionMinimumChange, !(lighterWeek && scale > 1) else { return [:] }
 
@@ -366,7 +372,9 @@ enum LoadPlanner {
         } else {
             // Baisse : chaque séance au plus −15 % (minute entière supérieure), jusqu'à la cible.
             var need = restart ? Double.infinity : weekVolume - target
-            for s in adjustable where need >= minimumSessionChange {
+            // À la baisse, les footings d'abord et la sortie longue en dernier : un footing ne la dépasse jamais.
+            let downOrder = adjustable.filter { $0.role != .longRun } + adjustable.filter { $0.role == .longRun }
+            for s in downOrder where need >= minimumSessionChange {
                 let current = minutes(of: s)
                 guard current > 0 else { continue }
                 let new = max(15, (current - min(current * progressionStep, need)).rounded(.up))
