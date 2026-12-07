@@ -9,7 +9,8 @@ extension HealthReader {
     /// Mesures de FC entre `start` et `end` (en général pendant une séance), dans l'ordre.
     func heartRateSamples(from start: Date, to end: Date) async -> [HeartRateSample] {
         guard HKHealthStore.isHealthDataAvailable(), end > start else { return [] }
-        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+        // Toutes les mesures qui croisent la période, même commencées avant : `HeartRateZones` les borne.
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end)
         let query = HKSampleQueryDescriptor(
             predicates: [.quantitySample(type: HKQuantityType(.heartRate), predicate: predicate)],
             sortDescriptors: [SortDescriptor(\.startDate)]
@@ -44,6 +45,6 @@ extension HealthReader {
     func zoneTime(for activity: HealthActivity, zones: HeartRateZones) async -> ZoneTime? {
         let samples = await heartRateSamples(from: activity.start, to: activity.end)
         guard !samples.isEmpty else { return nil }
-        return zones.time(in: samples, end: activity.end)
+        return zones.time(in: samples, from: activity.start, to: activity.end)
     }
 }

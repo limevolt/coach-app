@@ -56,30 +56,45 @@ struct HeartRateZones: Equatable {
         return HeartRateZones(maxHR: plausible[1])
     }
 
-    /// Temps passé au-dessus des seuils. Une mesure ponctuelle vaut jusqu'à la suivante (ou jusqu'à
-    /// `end`), au plus `maximumGapSec` (`maximumHardGapSec` pour la zone 5) ; une mesure regroupée
-    /// vaut sa propre durée.
-    func time(in samples: [HeartRateSample], end: Date) -> ZoneTime {
-        guard maxHR > 0 else { return .zero }
+    /// Temps passé au-dessus des seuils entre `start` et `end`. Une mesure ponctuelle vaut jusqu'à la
+    /// suivante (ou jusqu'à `end`), au plus `maximumGapSec` (`maximumHardGapSec` pour la zone 5) ; une
+    /// mesure regroupée vaut sa propre durée. Tout est borné à la séance, et une seconde couverte par
+    /// plusieurs mesures (doublons de sources) ne compte qu'une fois : la première mesure l'emporte.
+    func time(in samples: [HeartRateSample], from start: Date, to end: Date) -> ZoneTime {
+        guard maxHR > 0, end > start else { return .zero }
         let sorted = samples.sorted { $0.date < $1.date }
-        var result = ZoneTime.zero
+        // Intervalles [début, fin) de chaque mesure, pour le temps mesuré et pour la zone 5.
+        var spans: [(from: Date, to: Date, hardTo: Date, fraction: Double)] = []
         for (i, s) in sorted.enumerated() {
-            let fraction = s.bpm / maxHR
-            let seconds: Double
-            let hardSeconds: Double
+            let to: Date
+            let hardTo: Date
             if let sampleEnd = s.end, sampleEnd > s.date {
-                seconds = min(sampleEnd, end).timeIntervalSince(s.date)
-                hardSeconds = seconds
+                to = sampleEnd
+                hardTo = sampleEnd
             } else {
-                let next = i + 1 < sorted.count ? sorted[i + 1].date : end
+                let next = min(i + 1 < sorted.count ? sorted[i + 1].date : end, end)
                 let gap = max(next.timeIntervalSince(s.date), 0)
-                seconds = min(gap, Self.maximumGapSec)
-                hardSeconds = min(gap, Self.maximumHardGapSec)
+                to = s.date.addingTimeInterval(min(gap, Self.maximumGapSec))
+                hardTo = s.date.addingTimeInterval(min(gap, Self.maximumHardGapSec))
             }
-            guard seconds > 0 else { continue }
-            result.measuredSec += seconds
-            if fraction >= Self.intenseFraction { result.intenseSec += seconds }
-            if fraction >= Self.hardFraction { result.hardSec += hardSeconds }
+            spans.append((max(s.date, start), min(to, end), min(hardTo, end), s.bpm / maxHR))
+        }
+        var result = ZoneTime.zero
+        var covered = start
+        var hardCovered = start
+        for span in spans {
+            let from = max(span.from, covered)
+            if span.to > from {
+                let seconds = span.to.timeIntervalSince(from)
+                result.measuredSec += seconds
+                if span.fraction >= Self.intenseFraction { result.intenseSec += seconds }
+                covered = span.to
+            }
+            let hardFrom = max(span.from, hardCovered)
+            if span.fraction >= Self.hardFraction, span.hardTo > hardFrom {
+                result.hardSec += span.hardTo.timeIntervalSince(hardFrom)
+                hardCovered = span.hardTo
+            }
         }
         return result
     }

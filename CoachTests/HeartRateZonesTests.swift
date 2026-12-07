@@ -45,68 +45,93 @@ final class HeartRateZonesTests: XCTestCase {
     func testFootingFacileNestPasIntense() {
         // 75 % de la FC max pendant 30 min : aucun km intense.
         let s = samples(Array(repeating: 150, count: 180))
-        let t = zones.time(in: s, end: at(1800))
+        let t = zones.time(in: s, from: start, to: at(1800))
         XCTAssertEqual(t.intenseSec, 0)
         XCTAssertEqual(t.intenseKm(distanceKm: 6), 0)
     }
 
     func testChaqueMesureVautJusquALaSuivante() {
         // 150 (facile), 165 (zone 3), 185 (zone 5), puis fin 10 s après la dernière mesure.
-        let t = zones.time(in: samples([150, 165, 185]), end: at(30))
+        let t = zones.time(in: samples([150, 165, 185]), from: start, to: at(30))
         XCTAssertEqual(t.measuredSec, 30, accuracy: 0.001)
         XCTAssertEqual(t.intenseSec, 20, accuracy: 0.001)
         XCTAssertEqual(t.hardSec, 10, accuracy: 0.001)
     }
 
     func testLesSeuilsSontInclus() {
-        let t = zones.time(in: samples([160, 180]), end: at(20))
+        let t = zones.time(in: samples([160, 180]), from: start, to: at(20))
         XCTAssertEqual(t.intenseSec, 20, accuracy: 0.001)
         XCTAssertEqual(t.hardSec, 10, accuracy: 0.001)
     }
 
     func testAucuneMesureDonneZero() {
-        XCTAssertEqual(zones.time(in: [], end: at(600)), .zero)
+        XCTAssertEqual(zones.time(in: [], from: start, to: at(600)), .zero)
     }
 
     func testFCMaxNulleDonneZero() {
-        XCTAssertEqual(HeartRateZones(maxHR: 0).time(in: samples([150, 185]), end: at(20)), .zero)
+        XCTAssertEqual(HeartRateZones(maxHR: 0).time(in: samples([150, 185]), from: start, to: at(20)), .zero)
     }
 
     func testUnTrouLongNeCompteQueSoixanteSecondes() {
         let s = [HeartRateSample(date: start, bpm: 170), HeartRateSample(date: at(600), bpm: 120)]
-        let t = zones.time(in: s, end: at(610))
+        let t = zones.time(in: s, from: start, to: at(610))
         XCTAssertEqual(t.intenseSec, 60, accuracy: 0.001)
     }
 
     func testUnTrouDeSoixanteSecondesCompteEntierement() {
         let s = [HeartRateSample(date: start, bpm: 170), HeartRateSample(date: at(60), bpm: 120)]
-        XCTAssertEqual(zones.time(in: s, end: at(70)).intenseSec, 60, accuracy: 0.001)
+        XCTAssertEqual(zones.time(in: s, from: start, to: at(70)).intenseSec, 60, accuracy: 0.001)
     }
 
     func testDeuxMesuresEspaceesNeFontPasDeuxMinutesEnZoneCinq() {
         // Une mesure par minute (économie d'énergie) : chaque mesure en zone 5 compte au plus 15 s.
         let s = samples([185, 185], every: 60)
-        let t = zones.time(in: s, end: at(120))
+        let t = zones.time(in: s, from: start, to: at(120))
         XCTAssertEqual(t.hardSec, 30, accuracy: 0.001)
         XCTAssertFalse(t.reachesHardZone)
     }
 
     func testMesureApresLaFinNeCompteRien() {
         let s = [HeartRateSample(date: at(100), bpm: 185)]
-        XCTAssertEqual(zones.time(in: s, end: at(50)), .zero)
+        XCTAssertEqual(zones.time(in: s, from: start, to: at(50)), .zero)
+    }
+
+    func testMesureSuivanteApresLaFinBorneeALaFin() {
+        let s = [HeartRateSample(date: start, bpm: 170), HeartRateSample(date: at(100), bpm: 170)]
+        let t = zones.time(in: s, from: start, to: at(50))
+        XCTAssertEqual(t.measuredSec, 50, accuracy: 0.001)
+        XCTAssertEqual(t.intenseSec, 50, accuracy: 0.001)
+    }
+
+    func testDoublonsDeSourcesComptesUneSeuleFois() {
+        // Deux apps enregistrent la même minute à 185 : 60 s en zone 5, pas 120.
+        let s = [HeartRateSample(date: start, bpm: 185, end: at(60)),
+                 HeartRateSample(date: start, bpm: 185, end: at(60))]
+        let t = zones.time(in: s, from: start, to: at(60))
+        XCTAssertEqual(t.measuredSec, 60, accuracy: 0.001)
+        XCTAssertEqual(t.hardSec, 60, accuracy: 0.001)
+        XCTAssertFalse(t.reachesHardZone)
+    }
+
+    func testMesureRegroupeeCommenceeAvantLaSeanceEstBornee() {
+        // Mesure de -30 s à 300 s, séance de 0 à 600 s : 300 s comptées.
+        let s = [HeartRateSample(date: at(-30), bpm: 170, end: at(300))]
+        let t = zones.time(in: s, from: start, to: at(600))
+        XCTAssertEqual(t.measuredSec, 300, accuracy: 0.001)
+        XCTAssertEqual(t.intenseSec, 300, accuracy: 0.001)
     }
 
     func testMesureRegroupeeVautSaDuree() {
         // Une autre app range 30 min de course en une seule mesure (moyenne 170).
-        let s = [HeartRateSample(date: start, bpm: 170, end: at(1800))]
-        let t = zones.time(in: s, end: at(1800))
+        let s = [HeartRateSample(date: start, bpm: 170, from: start, to: at(1800))]
+        let t = zones.time(in: s, from: start, to: at(1800))
         XCTAssertEqual(t.measuredSec, 1800, accuracy: 0.001)
         XCTAssertEqual(t.intenseSec, 1800, accuracy: 0.001)
     }
 
     func testOrdreDesMesuresSansImportance() {
         let s = samples([150, 165, 185])
-        XCTAssertEqual(zones.time(in: s.reversed(), end: at(30)), zones.time(in: s, end: at(30)))
+        XCTAssertEqual(zones.time(in: s.reversed(), from: start, to: at(30)), zones.time(in: s, from: start, to: at(30)))
     }
 
     // MARK: Km intenses
