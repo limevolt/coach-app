@@ -41,7 +41,10 @@ chacune avec ses propres réglages et son propre plan.
 
 ## Moteur de coaching local (#52)
 
-- Le coach est un moteur de règles 100 % local, par modules, dans `Coach/Engine/` : pas d'IA en V1.
+- Le coach est un moteur de règles 100 % local, par modules, dans `Coach/Engine/` : pas d'IA générative en V1.
+  Exception décidée le 06/12/2026 : des modèles appris sur des données publiques sous licence compatible
+  (`docs/DONNEES_ML.md`), embarqués et exécutés sur l'appareil (risque de blessure, #166 ; progression, #168).
+  Les règles gardent le dernier mot.
 - Les règles et leurs valeurs de départ sont décidées dans les issues des modules : le code les suit,
   et toute valeur différente se discute d'abord dans l'issue.
 - Chaque règle a un test automatique avec des données fictives.

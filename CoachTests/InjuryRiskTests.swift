@@ -281,6 +281,34 @@ final class InjuryRiskTests: XCTestCase {
         }
     }
 
+    func testDouleurRemplaceUnChangementDuRisque() {
+        var q = qualityRun("q", day(9))
+        q.coachNote = LoadPlanner.riskLightNote
+        let done = easyRun("d", day(7))
+        let log = SessionLog(id: UUID(), sessionId: "d", completedAt: day(7), rpe: 6, note: nil, sets: nil,
+                             title: nil, kind: nil, pain: SessionPain(zone: "other", marked: true))
+        let fd = FeedbackPlanner.decide(session: done, log: log, history: [], sessions: [done, q],
+                                        isDone: { $0 == "d" }, now: now)
+        XCTAssertEqual(fd.changed["q"]?.coachNote, "Allégée par le coach (douleur signalée)")
+    }
+
+    func testSeanceFaiteNeBloquePasLAllegementDeLaSuivante() {
+        let d = LoadPlanner.decide(items: [], sessions: [qualityRun("q1", day(7, hour: 21)), qualityRun("q2", day(9))],
+                                   isDone: { $0 == "q1" }, risk: .high, now: now)
+        XCTAssertEqual(d.changed["q2"]?.coachNote, LoadPlanner.riskLightNote)
+    }
+
+    func testPlafondDeChargeEtRisqueLaPlusCourteDureeReste() {
+        // Rapport de charge > 1,3 (plafond à 40 min) et risque élevé (−15 % → 50 min) : 40 min.
+        let start = cal.startOfDay(for: monday)
+        func ago(_ w: Int, _ d: Int) -> Date { start.addingTimeInterval(Double(-(w + 1) * 7 + d) * 86_400 + 43_200) }
+        let items = (0...3).flatMap { w in [0, 2, 4].map { LoadItem(date: ago(w, $0), minutes: 50, effort: 5) } }
+            + [LoadItem(date: ago(0, 5), minutes: 50, effort: 8)]  // 1150 / 850 ≈ 1,35
+        let sessions = [easyRun("e0", day(26, month: 2), minutes: 40), easyRun("e", day(9), minutes: 60)]
+        let d = LoadPlanner.decide(items: items, sessions: sessions, isDone: { _ in false }, risk: .high, now: now)
+        XCTAssertEqual(d.changed["e"]?.plannedMinutes, 40)
+    }
+
     func testRisqueEleveNeTouchePasUneSeanceFaite() {
         let d = LoadPlanner.decide(items: [], sessions: [qualityRun("q", day(8)), easyRun("e", day(9))],
                                    isDone: { _ in true }, risk: .high, now: now)

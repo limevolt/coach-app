@@ -315,13 +315,14 @@ enum HealthLinking {
 // MARK: - Lecture
 
 extension HealthReader {
-    /// Séances Santé de la période, avec l'app qui les a enregistrées.
-    func activities(from start: Date, to end: Date) async -> [HealthActivity] {
+    /// Séances Santé de la période, avec l'app qui les a enregistrées. Nil si la lecture a échoué
+    /// (à distinguer d'une période sans séance : le cache doit alors être gardé).
+    func activities(from start: Date, to end: Date) async -> [HealthActivity]? {
         guard HKHealthStore.isHealthDataAvailable() else { return [] }
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end)
         let query = HKSampleQueryDescriptor(predicates: [.workout(predicate)],
                                             sortDescriptors: [SortDescriptor(\.startDate)])
-        guard let workouts = try? await query.result(for: healthStore) else { return [] }
+        guard let workouts = try? await query.result(for: healthStore) else { return nil }
         return workouts.map { w in
             let distance = w.statistics(for: HKQuantityType(.distanceWalkingRunning))?
                 .sumQuantity()?.doubleValue(for: .meterUnit(with: .kilo))

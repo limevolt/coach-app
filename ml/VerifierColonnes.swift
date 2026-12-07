@@ -57,3 +57,24 @@ print("  = km « sans suffixe » / km « .1 » : \(commeK0surK1)")
 print("  = km « .1 » / km « sans suffixe » : \(commeK1surK0)")
 let exemples = (0..<df.rows.count).filter { (k1[$0] ?? 1) == 0 && (k0[$0] ?? 0) > 0 }.prefix(3)
 print("  Exemples quand km « .1 » = 0 et km « sans suffixe » > 0 :", exemples.map { "km0=\(k0[$0] ?? -1), rapport=\(r01[$0] ?? -1)" }.joined(separator: " ; "))
+
+// 3. Rapports 1_2 et 0_2, et ordre « .1 » / « .2 ».
+for (nom, haut, bas) in [("rel total kms week 1_2", k1, k2), ("rel total kms week 0_2", k0, k2)] {
+    let r = col(nom)
+    var bons = 0, inverses = 0, n = 0
+    for i in 0..<df.rows.count {
+        guard let v = r[i], let a = haut[i], let b = bas[i], a > 0, b > 0, a != b else { continue }
+        n += 1
+        if abs(v - a / b) < 0.01 { bons += 1 }
+        if abs(v - b / a) < 0.01 { inverses += 1 }
+    }
+    print("Rapport « \(nom) » sur \(n) lignes (km différents) : sens attendu \(bons), inverse \(inverses)")
+}
+var suite12 = 0, paires12 = 0
+for a in 0..<df.rows.count {
+    guard let at = athlete[a], let da = date[a], let b = parJour["\(at)|\(da + 7)"],
+          let a1 = k1[a], let a2 = k2[a], let b2 = k2[b], a1 != a2 else { continue }
+    paires12 += 1
+    if abs(b2 - a1) < 0.01 { suite12 += 1 }
+}
+print("« .2 » 7 jours plus tard = « .1 » d'aujourd'hui : \(suite12) sur \(paires12)")

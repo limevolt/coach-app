@@ -183,21 +183,17 @@ enum LoadPlanner {
 
         // Très chargée : la première séance dure ou clé à venir, et seulement elle.
         // Risque seul : la première séance dure de course ou de circuit (pas le renfo).
+        // Une séance déjà faite aujourd'hui ne bloque pas l'allègement de la suivante.
         if r > lightenRatio || activeRisk == .high,
-           let hard = upcoming.first(where: { ($0.countsAsHard || $0.isKey) && (r > lightenRatio || $0.type != .strength) }),
+           let hard = upcoming.first(where: { !isDone($0.id) && ($0.countsAsHard || $0.isKey)
+                                              && (r > lightenRatio || $0.type != .strength) }),
            free(hard) {
-            d.changed[hard.id] = hard.lightened(note: r > lightenRatio ? "Allégée par le coach (semaine très chargée)"
-                                                                        : riskLightNote)
-        }
-        // Risque élevé : les autres courses faciles et longues à venir perdent 15 % de leur durée (durée
-        // estimée pour une sortie écrite en km) ; jamais allongées. La qualité reste sans progression.
-        if activeRisk == .high {
-            for s in upcoming where s.type == .run && s.role != .quality && d.changed[s.id] == nil && free(s)
-                && s.coachNote == nil {
-                let current = minutes(of: s)
-                let base = Double(s.plannedMinutes ?? 40)
-                let shorter = s.lightened(factor: current * riskVolumeFactor / base, note: riskVolumeNote)
-                if let m = shorter.plannedMinutes, Double(m) < current { d.changed[s.id] = shorter }
+            if r > lightenRatio {
+                d.changed[hard.id] = hard.lightened(note: "Allégée par le coach (semaine très chargée)")
+            } else if hard.type != .run {
+                d.changed[hard.id] = hard.lightened(note: riskLightNote)  // circuit : version calme
+            } else if let light = shortened(hard, by: ReplacementPlanner.lightFactor, note: riskLightNote) {
+                d.changed[hard.id] = light
             }
         }
         // La course de cette semaine ne dépasse pas celle de la semaine dernière (séances non changées).
@@ -209,7 +205,8 @@ enum LoadPlanner {
                 // Escaliers, intervalles : même contenu (et même consigne) que la même séance de la semaine
                 // dernière, si celle-ci a plus de répétitions ou plus de temps d'effort (montées libres comprises).
                 if let same = reference.first(where: { $0.role == .quality && $0.title == s.title }),
-                   let run = s.run, let before = same.run, workAmount(run) > workAmount(before) {
+                   let run = s.run, let before = same.run, workAmount(run) > workAmount(before),
+                   minutes(of: same) <= minutes(of: s) {
                     var copy = s
                     copy.run = same.run
                     copy.notes = same.notes
@@ -223,7 +220,26 @@ enum LoadPlanner {
                                               note: softNoteNow)
             }
         }
+        // Risque élevé : les courses faciles et longues à venir perdent 15 % de leur durée (durée estimée pour
+        // une sortie écrite en km). Si la règle de charge les a déjà plafonnées, la plus courte des deux reste.
+        if activeRisk == .high {
+            for s in upcoming where s.type == .run && s.role != .quality && free(s) && s.coachNote == nil {
+                guard let shorter = shortened(s, by: riskVolumeFactor, note: riskVolumeNote) else { continue }
+                if let existing = d.changed[s.id], minutes(of: existing) <= minutes(of: shorter) { continue }
+                d.changed[s.id] = shorter
+            }
+        }
         return d
+    }
+
+    /// Séance raccourcie à `factor` de sa durée (estimée pour une sortie en km), ou nil si elle ne serait pas
+    /// strictement plus courte (minimum de 15 min de `lightened`, durée nulle) : le risque n'allonge jamais.
+    static func shortened(_ s: PlannedSession, by factor: Double, note: String) -> PlannedSession? {
+        let current = minutes(of: s)
+        let base = Double(s.plannedMinutes ?? 40)
+        guard current > 0, base > 0 else { return nil }
+        let shorter = s.lightened(factor: current * factor / base, note: note)
+        return minutes(of: shorter) < current ? shorter : nil
     }
 
     /// Travail d'une séance de qualité : répétitions d'effort, puis secondes d'effort au temps.

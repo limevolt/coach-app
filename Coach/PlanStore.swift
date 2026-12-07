@@ -832,21 +832,27 @@ final class PlanStore {
         refreshGeneration += 1
         let generation = refreshGeneration
         if connectsToWatch, await HealthReader().wasReadRequested() {
+            // Le niveau de risque de la semaine n'est gardé qu'une fois cette lecture et ses zones terminées.
+            zonesRead = false
             // 20 semaines : risque de blessure (#166) ; charge des 4 dernières semaines et niveau de course (#115).
             let from = Calendar.current.date(byAdding: .day, value: -max(LoadPlanner.levelDays, InjuryRisk.historyDays),
                                              to: Calendar.current.startOfDay(for: now)) ?? now
             let list = await HealthReader().activities(from: from, to: now)
             // Une lecture lancée après celle-ci écrira un résultat plus frais : ne pas l'écraser.
             guard generation == refreshGeneration else { return }
-            // La période relue remplace ce qu'on avait (séances supprimées de Santé comprises) ; le reste est gardé.
-            let merged = (healthActivities.filter { $0.start < from } + list).sorted { $0.start < $1.start }
-            if merged != healthActivities {
-                healthActivities = merged
-                persistActivityFile()
-                pushToWatch()
+            // Lecture en échec : le cache est gardé tel quel, et le risque de la semaine reste à calculer.
+            if let list {
+                // La période relue remplace ce qu'on avait (séances supprimées de Santé comprises) ; le reste est gardé.
+                let merged = (healthActivities.filter { $0.start < from } + list).sorted { $0.start < $1.start }
+                if merged != healthActivities {
+                    healthActivities = merged
+                    persistActivityFile()
+                    pushToWatch()
+                }
+                updateRunLevel(now: now)
+                await refreshZoneTimes(now: now, generation: generation)
+                guard generation == refreshGeneration else { return }
             }
-            updateRunLevel(now: now)
-            await refreshZoneTimes(now: now)
         } else {
             zonesRead = true  // pas d'accès à Santé : le risque se calcule avec les séances Coach seules
         }
@@ -1013,18 +1019,25 @@ final class PlanStore {
     private static let injuryRiskModel = InjuryRiskModel()
     private static let riskKeyPrefix = "injuryRisk:"
 
-    private func refreshZoneTimes(now: Date) async {
+    /// `generation` : la lecture en cours ; une lecture plus récente l'emporte (rien n'est écrit après elle).
+    private func refreshZoneTimes(now: Date, generation: Int) async {
         let reader = HealthReader()
-        defer { zonesRead = true }
-        guard let zones = await reader.heartRateZones(ending: now) else { return }
+        let zones = await reader.heartRateZones(ending: now)
+        guard generation == refreshGeneration else { return }
+        guard let zones else { zonesRead = true; return }  // pas de FC max connue : pas de zones
         if zones.maxHR != zoneMaxHR {
             // Nouvelle FC max : tout l'historique est recalculé avec la même valeur (#172).
             zoneTimes = [:]
             zoneMaxHR = zones.maxHR
         }
-        for a in healthActivities where InjuryRisk.sport(of: a) == .run && zoneTimes[a.id] == nil {
-            if let t = await reader.zoneTime(for: a, zones: zones) { zoneTimes[a.id] = t }
+        // Seulement les courses qui peuvent compter dans le score (20 semaines avant lundi).
+        let oldest = Calendar.current.date(byAdding: .day, value: -InjuryRisk.historyDays - 7, to: now) ?? now
+        for a in healthActivities where a.start >= oldest && InjuryRisk.sport(of: a) == .run && zoneTimes[a.id] == nil {
+            let t = await reader.zoneTime(for: a, zones: zones)
+            guard generation == refreshGeneration else { return }
+            if let t { zoneTimes[a.id] = t }
         }
+        zonesRead = true
     }
 
     /// Séances faites pour le risque de blessure : les mêmes que pour la charge.

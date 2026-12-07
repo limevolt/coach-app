@@ -23,7 +23,7 @@ Copie la sortie du terminal dans la conversation : on décide ensemble si le mod
 
 ### Intégration dans l'app (#166)
 
-Les 5 modèles sont dans `Coach/Models/` ; `Coach/Engine/InjuryRisk.swift` construit leurs entrées exactement comme ce script, et `Coach/InjuryRiskModel.swift` fait la moyenne des 5, bornée entre 0 et 1.
+Les 5 modèles sont dans `Coach/Models/` ; `Coach/Engine/InjuryRisk.swift` construit leurs entrées avec les mêmes conventions que ce script (écarts connus ci-dessous), et `Coach/InjuryRiskModel.swift` fait la moyenne des 5, bornée entre 0 et 1.
 
 Conventions du jeu de données, vérifiées avec `ml/VerifierColonnes.swift` :
 
@@ -31,6 +31,8 @@ Conventions du jeu de données, vérifiées avec `ml/VerifierColonnes.swift` :
 - **« sans suffixe » = semaine la plus récente** (`…S0`), puis « .1 » (`…S1`) et « .2 » (`…S2`).
 - **Rapport des km** = km S0 ÷ km S1 (et S1 ÷ S2, S0 ÷ S2). Semaine de référence à 0 km : division par 0,000001 (valeurs énormes reproduites telles quelles).
 - **Habitudes** : chaque entrée est comparée aux jours précédents de l'utilisateur (moyenne et écart type cumulés), jamais au futur ; 8 jours précédents au minimum.
+- **Écarts connus avec l'entraînement** : dans l'app, les 3 premières semaines de données ne servent pas de référence (premier score possible 29 jours après la première séance) ; au moins 3 semaines de scores avant toute décision. Le score de vérification (0,67) mesure le modèle sur le jeu de données, pas ce traitement exact de l'app : pas de comparaison de parité pour l'instant.
+- **Contrôlé avec `VerifierColonnes.swift`** : ordre « sans suffixe » / « .1 » et sens du rapport 0_1. Le script contrôle aussi les rapports 1_2 et 0_2 et l'ordre « .1 » / « .2 » (à relancer pour confirmer).
 - **Km intenses et séances dures** : FC par zone (#172). Séance dure aussi si la séance prévue est de qualité (fractionné, escaliers) ou si l'effort ressenti est d'au moins 8/10.
 - **Population** : coureurs de haut niveau. Le score sert à comparer les semaines de l'utilisateur entre elles : il est rangé parmi ses scores des 12 semaines précédentes (10 % les plus hauts : risque élevé ; 25 % : à surveiller ; rien avant 3 semaines).
 - **Garde-fous** : le risque ne fait jamais augmenter la charge ; les règles de sécurité gardent le dernier mot.
