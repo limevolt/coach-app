@@ -1095,11 +1095,6 @@ final class PlanStore {
                 factor = ProgressionModel.weeklyFactor(params, loads: loads)
             }
         }
-        // Pas deux semaines de suite au maximum.
-        if let previousMonday = cal.date(byAdding: .day, value: -7, to: monday) {
-            factor = ProgressionModel.cappedFactor(
-                factor, previous: defaults.object(forKey: Self.progressionKeyPrefix + Day.key(previousMonday)) as? Double)
-        }
         defaults.set(factor ?? 0, forKey: key)
         return factor
     }

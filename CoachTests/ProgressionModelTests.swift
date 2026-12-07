@@ -72,14 +72,6 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertEqual(ProgressionModel.rawSamples(list, excluded: []).count, 5)
     }
 
-    func testPasDeuxSemainesDeSuiteAuMaximum() {
-        XCTAssertEqual(ProgressionModel.cappedFactor(1.10, previous: nil), 1.10)
-        XCTAssertEqual(ProgressionModel.cappedFactor(1.10, previous: 1.05), 1.10)
-        XCTAssertEqual(ProgressionModel.cappedFactor(1.10, previous: 1.10), 1.05)
-        XCTAssertEqual(ProgressionModel.cappedFactor(0.95, previous: 1.10), 0.95)
-        XCTAssertNil(ProgressionModel.cappedFactor(nil, previous: 1.10))
-    }
-
     func testCoursesDeQualiteExclues() {
         let list = [run(0, minutes: 40, km: 8, hr: 150), run(2, minutes: 40, km: 8, hr: 160)]
         XCTAssertEqual(ProgressionModel.rawSamples(list, excluded: ["r2"]).count, 1)
@@ -222,20 +214,42 @@ final class ProgressionModelTests: XCTestCase {
         sessions.reduce(0) { $0 + LoadPlanner.minutes(of: d.changed[$1.id] ?? $1) }
     }
 
-    func testProgressionAllongeSansDepasserDixPourCent() {
+    func testProgressionAllongeJusquALaCible() {
         let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, progression: 1.10, now: now)
-        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 45)
-        XCTAssertEqual(d.changed["b"]?.plannedMinutes, 45)
-        XCTAssertNil(d.changed["c"], "+10 min sur 12 permises : pas de troisième pas de 5 min")
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 44)
+        XCTAssertEqual(d.changed["b"]?.plannedMinutes, 44)
+        XCTAssertEqual(d.changed["c"]?.plannedMinutes, 44)
         XCTAssertEqual(d.changed["a"]?.coachNote, LoadPlanner.progressionUpNote)
         XCTAssertLessThanOrEqual(runMinutes(d, three40), 132)
+    }
+
+    func testJusquATrentePourCentQuandLaPlusLongueSortieLePermet() {
+        // Une sortie de 60 min il y a 2 semaines : chaque footing peut monter jusqu'à 66 min.
+        let long = LoadItem(date: cal.date(byAdding: .day, value: -12, to: monday)!, minutes: 60, effort: 5, isRun: true)
+        let d = LoadPlanner.decide(items: history() + [long], sessions: three40, isDone: { _ in false },
+                                   progression: 1.30, now: now)
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 52, "+30 % par séance")
+        XCTAssertLessThanOrEqual(runMinutes(d, three40), 156, "+30 % sur la semaine au plus")
+    }
+
+    func testAucuneSortieAuDelaDeDixPourCentDeLaPlusLongue() {
+        // Plus longue sortie des 30 derniers jours : 40 min → 44 au plus, même si le modèle veut +30 %.
+        let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, progression: 1.30, now: now)
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 44)
+        XCTAssertEqual(d.changed["c"]?.plannedMinutes, 44)
+    }
+
+    func testHausseApriseDescendueSApplique() {
+        let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, progression: 1.30,
+                                   limits: ProgressionLimits(weeklyIncrease: 0.05), now: now)
+        XCTAssertLessThanOrEqual(runMinutes(d, three40), 126, "fatigue signalée : +5 % au plus")
     }
 
     func testProgressionRaccourcitSiLeModeleLeDemande() {
         let sessions = [easy("a", 1, minutes: 50), easy("b", 3, minutes: 50), easy("c", 5, minutes: 50)]
         let d = LoadPlanner.decide(items: history(), sessions: sessions, isDone: { _ in false }, progression: 0.85, now: now)
-        // Visé 102 min : chaque footing au plus −15 % (42,5 → 45).
-        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 45)
+        // Visé 102 min : chaque footing au plus −15 % (42,5 → 43).
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 43)
         XCTAssertEqual(d.changed["a"]?.coachNote, LoadPlanner.progressionDownNote)
     }
 
@@ -254,7 +268,7 @@ final class ProgressionModelTests: XCTestCase {
     func testRepriseEnDouceurApresUneSemaineSansCourse() {
         // Même sans modèle : la reprise après une coupure est une règle de sécurité.
         let d = LoadPlanner.decide(items: history(2...4), sessions: three40, isDone: { _ in false }, progression: nil, now: now)
-        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 35)
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 34)
         XCTAssertEqual(d.changed["a"]?.coachNote, LoadPlanner.progressionRestartNote)
     }
 
@@ -274,14 +288,14 @@ final class ProgressionModelTests: XCTestCase {
         let d = LoadPlanner.decide(items: history(), sessions: [z1, easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)],
                                    isDone: { _ in false }, progression: 1.10, now: now)
         XCTAssertEqual(d.changed["a"]?.run?.blocks.first?.steps.first?.alert?.zone, 1, "footing de récupération : zone 1 gardée")
-        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 45)
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 44)
     }
 
     func testLeLundiSuivantNestPasDansLaSemaine() {
         let sessions = three40 + [easy("next", 7, minutes: 40)]
         let d = LoadPlanner.decide(items: history(), sessions: sessions, isDone: { _ in false }, progression: 1.10, now: now)
         XCTAssertNil(d.changed["next"])
-        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 45, "le lundi suivant ne compte pas dans le volume")
+        XCTAssertEqual(d.changed["a"]?.plannedMinutes, 44, "le lundi suivant ne compte pas dans le volume")
     }
 
     func testCourseFaitePlusLongueDeduiteDuBudget() {
@@ -291,7 +305,7 @@ final class ProgressionModelTests: XCTestCase {
         let d = LoadPlanner.decide(items: history() + [done], sessions: sessions, isDone: { $0 == "a" },
                                    progression: 1.10, now: now)
         XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionUpNote })
-        XCTAssertEqual(d.changed["b"]?.plannedMinutes, 35)
+        XCTAssertEqual(d.changed["b"]?.plannedMinutes, 34)
     }
 
     func testSemaineApresUneProgressionPasBloquee() {
@@ -336,7 +350,7 @@ final class ProgressionModelTests: XCTestCase {
     func testLimiteDeHausseApprise() {
         let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, progression: 1.10,
                                    limits: ProgressionLimits(weeklyIncrease: 0.03), now: now)
-        XCTAssertTrue(d.changed.isEmpty, "+3 % appris : moins qu'un pas de 5 min")
+        XCTAssertTrue(d.changed.isEmpty, "+3 % appris : écart de moins de 5 %, rien")
     }
 
     func testAutreRegleDabordPasDeProgression() {
@@ -350,7 +364,7 @@ final class ProgressionModelTests: XCTestCase {
                                    progression: 1.10, now: now)
         XCTAssertNil(d.changed["a"])
         XCTAssertNil(d.changed["b"])
-        XCTAssertEqual(d.changed["c"]?.plannedMinutes, 45)
+        XCTAssertEqual(d.changed["c"]?.plannedMinutes, 44)
     }
 
     func testProgressionEstUnChangementFaible() {

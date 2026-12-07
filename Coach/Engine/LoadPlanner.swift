@@ -19,8 +19,9 @@
 //   première séance dure ou clé est allégée et les autres courses à venir perdent 15 % de leur durée.
 //   Les règles de sécurité gardent le dernier mot : le risque ne fait jamais augmenter la charge.
 // - Progression apprise (#168, `ProgressionModel`) : si aucune règle ci-dessus ne change la semaine, les
-//   footings et sorties longues à venir sont ajustés (−15 % à +15 % chacun) pour viser la charge
-//   « semaine dernière × facteur ». Écart de moins de 5 % : rien. Jamais plus de +10 % sur la semaine.
+//   footings et sorties longues à venir sont ajustés (−15 % à +30 % chacun) pour viser le volume de course
+//   « semaine dernière × facteur ». Écart de moins de 5 % : rien. Au plus +30 % sur la semaine, et aucune
+//   sortie au-delà de +10 % de la plus longue des 30 derniers jours.
 // Aucune règle ne dépend de l'app d'origine.
 
 import Foundation
@@ -83,8 +84,14 @@ enum LoadPlanner {
     static let progressionDownNote = "Raccourcie par le coach (fatigue à faire retomber)"
     static let progressionRestartNote = "Raccourcie par le coach (reprise en douceur)"
     static let progressionNotes: Set<String> = [progressionUpNote, progressionDownNote, progressionRestartNote]
-    /// Progression : chaque séance change de 15 % au plus, et pas pour moins de 5 %.
+    /// Progression : hausse de la semaine jusqu'à +30 % (décision du 07/12/2026, #168) ; chaque séance au plus
+    /// +30 % ou −15 %, et rien pour moins de 5 %. Aucune sortie au-delà de +10 % de la plus longue sortie des
+    /// 30 derniers jours (risque le mieux établi : pic d'une seule sortie, pas la hausse de la semaine).
+    static let progressionMaxIncrease = 0.30
     static let progressionStep = 0.15
+    static let progressionUpStep = 0.30
+    static let longestRunSpike = 0.10
+    static let longestRunDays = 30.0
     static let progressionMinimumChange = 0.05
     /// Risque élevé : les courses à venir gardent 85 % de leur durée.
     static let riskVolumeFactor = 0.85
@@ -264,8 +271,9 @@ enum LoadPlanner {
     /// de la semaine vise « course de la semaine dernière × `factor` ». Rien si une autre règle a changé une
     /// séance de la semaine (douleur, fatigue, remplacement : pas de rattrapage), ni en semaine que le plan
     /// veut plus légère (récupération, affûtage). Semaine dernière sans course : reprise en douceur (−15 %).
-    /// À la hausse : arrondi au multiple de 5 min inférieur, jamais au-delà de +`limits.weeklyIncrease` sur
-    /// la semaine, ni des durées maximales des réglages, et un footing reste sous le seuil d'une sortie longue.
+    /// À la hausse (minute entière inférieure) : au plus +30 % sur la semaine (la hausse apprise, si la fatigue l'a
+    /// fait descendre sous 10 %), +30 % par séance, +10 % de la plus longue sortie des 30 derniers jours, les durées
+    /// maximales des réglages, et un footing reste sous le seuil d'une sortie longue.
     static func progressed(items: [LoadItem], sessions: [PlannedSession], factor: Double?, isDone: (String) -> Bool,
                            declined: Set<String>, limits: ProgressionLimits = ProgressionLimits(), week: DateInterval,
                            now: Date, cal: Calendar) -> [String: PlannedSession] {
@@ -289,7 +297,8 @@ enum LoadPlanner {
         let restart = doneBefore == 0
             && runDone(from: lastWeekInterval.start.addingTimeInterval(-21 * 86_400), to: lastWeekInterval.start) > 0
         guard restart || (factor != nil && doneBefore > 0) else { return [:] }
-        let increase = min(limits.weeklyIncrease, CoachMemory.maxWeeklyIncrease)
+        // Hausse apprise descendue sous 10 % (fatigue signalée) : elle s'applique ; sinon +30 %.
+        let increase = limits.weeklyIncrease < CoachMemory.maxWeeklyIncrease ? limits.weeklyIncrease : progressionMaxIncrease
         let cap = doneBefore * (1 + increase)
         let target = restart ? 0 : doneBefore * min(factor ?? 1, 1 + increase)
 
@@ -308,7 +317,9 @@ enum LoadPlanner {
         let weekVolume = runDone(from: week.start, to: week.end) + upcomingRun
         guard plannedNow > 0, adjustableMinutes > 0 else { return [:] }
         let wanted = restart ? 1 - progressionStep : 1 + (target - weekVolume) / adjustableMinutes
-        let scale = min(1 + progressionStep, max(1 - progressionStep, wanted))
+        let scale = min(1 + progressionUpStep, max(1 - progressionStep, wanted))
+        let longest = items.filter { $0.isRun && $0.date >= now.addingTimeInterval(-longestRunDays * 86_400) && $0.date < now }
+            .map(\.minutes).max()
         guard abs(scale - 1) >= progressionMinimumChange, !(lighterWeek && scale > 1) else { return [:] }
 
         var changed: [String: PlannedSession] = [:]
@@ -324,26 +335,27 @@ enum LoadPlanner {
             return minutes(of: copy) == new ? copy : nil
         }
         if scale > 1 {
-            // Hausse : par pas de 5 min, chaque séance au plus +15 %, tant que la semaine reste sous la cible.
+            // Hausse : à la minute près, chaque séance au plus +30 %, tant que la semaine reste sous la cible.
             var budget = min(target, cap) - weekVolume
-            for s in adjustable where budget >= 5 {
+            for s in adjustable where budget >= 1 {
                 let current = minutes(of: s)
                 guard current > 0 else { continue }
-                let longest = s.role == .longRun ? limits.longRunMinutes
+                let maxForKind = s.role == .longRun ? limits.longRunMinutes
                     : min(limits.sessionMinutes ?? .infinity, Double(ReplacementPlanner.longRunMinutes - 5))
-                let step = min(current * progressionStep, budget)
-                let new = min(((current + step) / 5).rounded(.down) * 5, ((longest ?? .infinity) / 5).rounded(.down) * 5)
+                let spike = longest.map { $0 * (1 + longestRunSpike) } ?? .infinity
+                let step = min(current * progressionUpStep, budget)
+                let new = min(current + step, maxForKind ?? .infinity, spike).rounded(.down)
                 guard new > current, let resized = resize(s, to: new, note: progressionUpNote) else { continue }
                 budget -= new - current
                 changed[s.id] = resized
             }
         } else {
-            // Baisse : chaque séance au plus −15 % (arrondi au multiple de 5 supérieur), jusqu'à la cible.
+            // Baisse : chaque séance au plus −15 % (minute entière supérieure), jusqu'à la cible.
             var need = restart ? Double.infinity : weekVolume - target
-            for s in adjustable where need > 0 {
+            for s in adjustable where need >= 1 {
                 let current = minutes(of: s)
                 guard current > 0 else { continue }
-                let new = max(15, ((current - min(current * progressionStep, need)) / 5).rounded(.up) * 5)
+                let new = max(15, (current - min(current * progressionStep, need)).rounded(.up))
                 guard new < current,
                       let resized = resize(s, to: new, note: restart ? progressionRestartNote : progressionDownNote) else { continue }
                 need -= current - new
