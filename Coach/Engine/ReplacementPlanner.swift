@@ -28,9 +28,6 @@ extension PlannedSession {
         s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
     }
 
-    /// Séance d'escaliers (d'après son titre).
-    var isStairs: Bool { type == .run && Self.folded(title).contains("escalier") }
-
     /// Ce que la séance représente pour le coach, lu dans son contenu.
     var role: SessionRole {
         switch type {
