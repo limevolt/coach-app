@@ -110,6 +110,13 @@ final class LongestRunSafetyTests: XCTestCase {
         XCTAssertNil(decide([copy]).changed["c"], "séance refaite par le coach")
     }
 
+    func testSemaineTresChargeePuisPlafond() {
+        // Semaine dernière très chargée (rapport > 1,5) : la sortie de 90 min est allégée (63), puis plafonnée à 49.
+        let heavy = (0..<3).map { d in LoadItem(date: day(-7 + 2 * d).addingTimeInterval(50_000), minutes: 45, effort: 8, isRun: true) }
+        let d = decide([run("l", 6, minutes: 90, title: "Sortie longue")], items: history + heavy)
+        XCTAssertEqual(d.changed["l"]?.plannedMinutes, 49)
+    }
+
     func testDejaSousLePlafondApresUneAutreRegleNonTouchee() {
         var short = run("s", 3, minutes: 40)
         short.coachNote = LoadPlanner.riskVolumeNote

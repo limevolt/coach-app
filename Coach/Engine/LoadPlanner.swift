@@ -208,7 +208,8 @@ enum LoadPlanner {
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return d }
         for (id, capped) in cappedToLongestRun(items: items, sessions: sessions.map { d.changed[$0.id] ?? $0 },
-                                               isDone: isDone, declined: declined, week: week, now: now, cal: cal) {
+                                               isDone: isDone, declined: declined, week: week, now: now, cal: cal,
+                                               ownChanges: Set(d.changed.keys)) {
             d.changed[id] = capped
         }
         return d
@@ -239,13 +240,15 @@ enum LoadPlanner {
     /// et leur annulation doit retrouver leur propre version.
     static func cappedToLongestRun(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                                    declined: Set<String>, week: DateInterval, now: Date,
-                                   cal: Calendar) -> [String: PlannedSession] {
+                                   cal: Calendar, ownChanges: Set<String> = []) -> [String: PlannedSession] {
         let today = cal.startOfDay(for: now)
         var changed: [String: PlannedSession] = [:]
         for s in sessions where s.type == .run && !s.isStairs
             && !(s.run?.blocks.contains { $0.iterations > 1 } ?? false)
             && (s.dayStart.map { $0 >= today && $0 >= week.start && $0 < week.end } ?? false) && !isDone(s.id)
-            && (s.coachNote == nil || s.hasSoftCoachChange) {
+            // Changée par la décision de cette semaine (charge, risque, progression : défaite et refaite ensemble)
+            // ou faiblement : plafonnée aussi.
+            && (s.coachNote == nil || s.hasSoftCoachChange || ownChanges.contains(s.id)) {
             let cap: Double
             if let longest = longestRecentRun(items, now: now, day: s.dayStart) {
                 cap = max(15, (longest * (1 + longestRunSpike)).rounded(.down))
