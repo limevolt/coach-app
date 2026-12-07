@@ -11,7 +11,10 @@
 // Règles du coach, validées par le propriétaire (#166, 07/12/2026) :
 // - le score du jour est comparé aux scores des 12 semaines précédentes de la personne, pas à un seuil fixe ;
 // - dans ses 10 % les plus hauts : risque élevé ; dans ses 25 % les plus hauts : risque à surveiller ;
-// - rien avant 3 semaines d'historique.
+// - rien avant 3 semaines de scores ; niveau décidé le lundi pour toute la semaine (gardé par PlanStore) ;
+// - écart volontaire au script : les 3 premières semaines de données ne servent pas de référence (leurs
+//   semaines S1 et S2 tombent avant le début de l'historique lu et vaudraient 0, d'où des rapports de km
+//   énormes qui fausseraient les habitudes pour toujours).
 
 import Foundation
 
@@ -60,14 +63,17 @@ enum InjuryRisk {
     static let scoreWindowDays = 84
     static let highShare = 0.90
     static let elevatedShare = 0.75
-    /// Séances Santé relues pour le risque : 16 semaines (12 de scores + 3 semaines de fenêtre + marge).
-    static let historyDays = 112
+    /// Données utilisées pour le risque : 20 semaines avant lundi (12 de scores, 3 de démarrage des
+    /// habitudes, 3 de fenêtre, 8 jours d'historique minimum, marge).
+    static let historyDays = 140
 
     // MARK: Séances
 
     /// Sport d'une séance Santé : course et escaliers comptent comme course.
     static func sport(of a: HealthActivity) -> RiskSport {
         if a.info.family == .run || a.kind == "stairClimbing" { return .run }
+        // HIIT et cross training (souvent le martial cross enregistré par la montre) : autres sports.
+        if a.kind == "hiit" || a.kind == "crossTraining" { return .other }
         return a.info.family == .strength ? .strength : .other
     }
 
@@ -83,9 +89,9 @@ enum InjuryRisk {
     /// Séance enregistrée dans Santé (par la montre ou une autre app). `session` : séance du plan qu'elle
     /// représente, si elle est connue ; `zoneTime` : temps en zones (#172), si la FC est connue.
     static func item(activity a: HealthActivity, session: PlannedSession?, rpe: Int?, zoneTime: ZoneTime?) -> RiskItem {
-        let sport = session.map { sport(of: $0) } ?? sport(of: a)
-        let isRun = sport == .run
-        return RiskItem(date: a.start, sport: sport, minutes: a.durationSec / 60,
+        let kind = session.map { Self.sport(of: $0) } ?? Self.sport(of: a)
+        let isRun = kind == .run
+        return RiskItem(date: a.start, sport: kind, minutes: a.durationSec / 60,
                         km: isRun ? (a.distanceKm ?? 0) : 0,
                         intenseKm: isRun ? (zoneTime?.intenseKm(distanceKm: a.distanceKm) ?? 0) : 0,
                         hard: isRun && HeartRateZones.isHardSession(zoneTime: zoneTime,
@@ -95,22 +101,25 @@ enum InjuryRisk {
 
     /// Séance du plan faite dans Coach sans enregistrement Santé : pas de distance ni de FC connues.
     static func item(session s: PlannedSession, log: SessionLog) -> RiskItem {
-        let sport = sport(of: s)
-        return RiskItem(date: log.completedAt, sport: sport,
+        let kind = Self.sport(of: s)
+        return RiskItem(date: log.completedAt, sport: kind,
                         minutes: LoadPlanner.minutes(of: s) * min(1, max(0, log.doneFraction ?? 1)),
-                        hard: sport == .run && HeartRateZones.isHardSession(zoneTime: nil,
+                        hard: kind == .run && HeartRateZones.isHardSession(zoneTime: nil,
                                                                              plannedIntense: s.role == .quality,
                                                                              rpe: log.rpe),
                         effort: log.rpe.map(Double.init))
     }
 
     /// Niveau de risque de la semaine qui commence `weekStart` : score de ce jour (3 semaines précédentes)
-    /// comparé aux scores des 12 semaines d'avant. `score` : le modèle (nil si une entrée manque).
+    /// comparé aux scores des 12 semaines d'avant. Seules les séances des `historyDays` jours avant lundi
+    /// comptent. `score` : le modèle (nil si une entrée manque).
     static func level(items: [RiskItem], weekStart: Date, cal: Calendar,
                       score: ([String: Double]) -> Double?) -> RiskLevel {
         let start = cal.startOfDay(for: weekStart)
-        guard let from = cal.date(byAdding: .day, value: -scoreWindowDays, to: start) else { return .normal }
-        let rows = standardizedInputs(items, through: start, cal: cal).filter { $0.day >= from }
+        guard let from = cal.date(byAdding: .day, value: -scoreWindowDays, to: start),
+              let oldest = cal.date(byAdding: .day, value: -historyDays, to: start) else { return .normal }
+        let recent = items.filter { $0.date >= oldest && $0.date < start }
+        let rows = standardizedInputs(recent, through: start, cal: cal).filter { $0.day >= from }
         let scores = rows.compactMap { row in score(row.inputs).map { (day: row.day, score: $0) } }
         return level(scores: scores, today: start, cal: cal)
     }
@@ -159,15 +168,15 @@ enum InjuryRisk {
 
     // MARK: Entrées comparées aux habitudes
 
-    /// Pour chaque jour du premier jour d'historique à `lastDay` : entrées brutes comparées aux jours
+    /// Pour chaque jour, 3 semaines après la première séance et jusqu'à `lastDay` : entrées brutes comparées aux jours
     /// précédents (écart à leur moyenne ÷ leur écart type, méthode de Welford ; 0 si l'écart type est nul).
     /// Ne renvoie que les jours qui ont au moins `minimumHistoryDays` jours précédents.
     static func standardizedInputs(_ items: [RiskItem], through lastDay: Date,
                                    cal: Calendar) -> [(day: Date, inputs: [String: Double])] {
-        guard let first = items.map(\.date).min() else { return [] }
+        guard let first = items.map(\.date).min(),
+              var day = cal.date(byAdding: .day, value: 21, to: cal.startOfDay(for: first)) else { return [] }
         let names = inputNames
         let lastStart = cal.startOfDay(for: lastDay)
-        var day = cal.startOfDay(for: first)
         var count = 0.0
         var means = Array(repeating: 0.0, count: names.count)
         var squares = Array(repeating: 0.0, count: names.count)

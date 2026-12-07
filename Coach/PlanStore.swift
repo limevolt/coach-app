@@ -832,7 +832,7 @@ final class PlanStore {
         refreshGeneration += 1
         let generation = refreshGeneration
         if connectsToWatch, await HealthReader().wasReadRequested() {
-            // 16 semaines : risque de blessure (#166) ; charge des 4 dernières semaines et niveau de course (#115).
+            // 20 semaines : risque de blessure (#166) ; charge des 4 dernières semaines et niveau de course (#115).
             let from = Calendar.current.date(byAdding: .day, value: -max(LoadPlanner.levelDays, InjuryRisk.historyDays),
                                              to: Calendar.current.startOfDay(for: now)) ?? now
             let list = await HealthReader().activities(from: from, to: now)
@@ -847,6 +847,8 @@ final class PlanStore {
             }
             updateRunLevel(now: now)
             await refreshZoneTimes(now: now)
+        } else {
+            zonesRead = true  // pas d'accès à Santé : le risque se calcule avec les séances Coach seules
         }
         // Sports faits ailleurs et charge de la semaine : le plan s'ajuste (#115), même sans accès à Santé
         // (la charge compte aussi les séances Coach). Sans effet si rien n'a changé.
@@ -956,41 +958,49 @@ final class PlanStore {
 
     // MARK: Charge de la semaine, lot C2 (#115)
 
-    /// Séances faites (Coach et autres apps) pour le calcul de charge. Une séance n'est comptée qu'une fois.
-    func loadItems() -> [LoadItem] {
+    /// Séances faites (Coach et autres apps), une fois chacune : pour la charge (#115) et le risque (#166).
+    /// `health` : séance Santé, avec la séance du plan qu'elle représente si elle est connue, et le ressenti ;
+    /// `coach` : séance faite dans Coach sans enregistrement Santé.
+    private func doneItems<T>(health: (HealthActivity, PlannedSession?, Int?) -> T,
+                              coach: (PlannedSession, SessionLog) -> T) -> [T] {
         let sessions = Dictionary((plan?.sessions ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let efforts = activityChoices.efforts
         // Un seul journal par séance (le dernier), comme pour « faite ».
         let active = Set(logs.filter { $0.archivedAt == nil && $0.kind == nil }.map(\.sessionId))
             .compactMap { DoneState.activeLog(for: $0, in: logs) }
-        var items: [LoadItem] = active.compactMap { l in
+        var items: [T] = active.compactMap { l in
             guard let session = sessions[l.sessionId] else { return nil }
             // Aussi enregistrée par la montre (#154) : sa vraie durée, avec le ressenti noté dans Coach.
             if let a = healthLinks.absorbedBySession[l.sessionId], LoadPlanner.countsForLoad(a) {
-                return LoadPlanner.item(activity: a, effort: l.rpe, plannedAs: session)
+                return health(a, session, l.rpe)
             }
-            return LoadPlanner.item(session: session, log: l)
+            return coach(session, l)
         }
         let links = healthLinks
         for (sessionId, link) in links.bySession where LoadPlanner.countsForLoad(link.activity) {
-            items.append(LoadPlanner.item(activity: link.activity, effort: efforts[link.activity.id],
-                                          plannedAs: link.kind == .auto ? sessions[sessionId] : nil))
+            items.append(health(link.activity, link.kind == .auto ? sessions[sessionId] : nil, efforts[link.activity.id]))
         }
         // Sport en plus qui recouvre une séance faite dans Coach (faite un autre jour que prévu) : la même séance.
         let margin: TimeInterval = 15 * 60
         for a in links.extras where LoadPlanner.countsForLoad(a) && !active.contains(where: { l in
             l.completedAt >= a.start.addingTimeInterval(-margin) && l.completedAt <= a.end.addingTimeInterval(margin)
         }) {
-            items.append(LoadPlanner.item(activity: a, effort: efforts[a.id], plannedAs: nil))
+            items.append(health(a, nil, efforts[a.id]))
         }
         // Avant un nouveau plan : toutes les séances Santé, celles écrites par Coach sur la montre comprises
         // (les journaux archivés ne comptent pas : pas de doublon).
         if let reset = lastReset {
             for a in healthActivities where a.start < reset && LoadPlanner.countsForLoad(a) {
-                items.append(LoadPlanner.item(activity: a, effort: efforts[a.id], plannedAs: nil))
+                items.append(health(a, nil, efforts[a.id]))
             }
         }
         return items
+    }
+
+    /// Séances faites pour le calcul de charge.
+    func loadItems() -> [LoadItem] {
+        doneItems(health: { LoadPlanner.item(activity: $0, effort: $2, plannedAs: $1) },
+                  coach: { LoadPlanner.item(session: $0, log: $1) })
     }
 
     // MARK: Risque de blessure appris (#166)
@@ -998,10 +1008,14 @@ final class PlanStore {
     /// Temps en zones de FC des courses Santé (#172), recalculé quand la FC max change.
     @ObservationIgnored private var zoneTimes: [String: ZoneTime] = [:]
     @ObservationIgnored private var zoneMaxHR: Double?
+    /// Les zones ont été relues depuis le lancement (même sans FC max connue).
+    @ObservationIgnored private var zonesRead = false
     private static let injuryRiskModel = InjuryRiskModel()
+    private static let riskKeyPrefix = "injuryRisk:"
 
     private func refreshZoneTimes(now: Date) async {
         let reader = HealthReader()
+        defer { zonesRead = true }
         guard let zones = await reader.heartRateZones(ending: now) else { return }
         if zones.maxHR != zoneMaxHR {
             // Nouvelle FC max : tout l'historique est recalculé avec la même valeur (#172).
@@ -1013,46 +1027,23 @@ final class PlanStore {
         }
     }
 
-    /// Séances faites pour le risque de blessure : les mêmes que pour la charge (`loadItems`), une fois chacune.
+    /// Séances faites pour le risque de blessure : les mêmes que pour la charge.
     func riskItems() -> [RiskItem] {
-        let sessions = Dictionary((plan?.sessions ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let efforts = activityChoices.efforts
-        let active = Set(logs.filter { $0.archivedAt == nil && $0.kind == nil }.map(\.sessionId))
-            .compactMap { DoneState.activeLog(for: $0, in: logs) }
-        func fromHealth(_ a: HealthActivity, _ session: PlannedSession?, _ rpe: Int?) -> RiskItem {
-            InjuryRisk.item(activity: a, session: session, rpe: rpe, zoneTime: zoneTimes[a.id])
-        }
-        var items: [RiskItem] = active.compactMap { l in
-            guard let session = sessions[l.sessionId] else { return nil }
-            if let a = healthLinks.absorbedBySession[l.sessionId], LoadPlanner.countsForLoad(a) {
-                return fromHealth(a, session, l.rpe)
-            }
-            return InjuryRisk.item(session: session, log: l)
-        }
-        let links = healthLinks
-        for (sessionId, link) in links.bySession where LoadPlanner.countsForLoad(link.activity) {
-            items.append(fromHealth(link.activity, link.kind == .auto ? sessions[sessionId] : nil,
-                                    efforts[link.activity.id]))
-        }
-        let margin: TimeInterval = 15 * 60
-        for a in links.extras where LoadPlanner.countsForLoad(a) && !active.contains(where: { l in
-            l.completedAt >= a.start.addingTimeInterval(-margin) && l.completedAt <= a.end.addingTimeInterval(margin)
-        }) {
-            items.append(fromHealth(a, nil, efforts[a.id]))
-        }
-        if let reset = lastReset {
-            for a in healthActivities where a.start < reset && LoadPlanner.countsForLoad(a) {
-                items.append(fromHealth(a, nil, efforts[a.id]))
-            }
-        }
-        return items
+        doneItems(health: { InjuryRisk.item(activity: $0, session: $1, rpe: $2, zoneTime: self.zoneTimes[$0.id]) },
+                  coach: { InjuryRisk.item(session: $0, log: $1) })
     }
 
-    /// Niveau de risque de la semaine en cours, calculé sur les 3 semaines avant lundi : stable toute la semaine.
+    /// Niveau de risque de la semaine en cours, calculé une seule fois (sur les 3 semaines avant lundi) et
+    /// gardé : le plan ne bouge pas en cours de semaine. Pas encore calculé tant que les zones de FC n'ont
+    /// pas été relues (l'accès à Santé, s'il est donné, doit d'abord être lu).
     func injuryRiskLevel(now: Date = .now) -> RiskLevel {
-        guard let model = Self.injuryRiskModel else { return .normal }
-        return InjuryRisk.level(items: riskItems(), weekStart: PlanWeeks.start(of: now), cal: Calendar.current,
-                                score: model.score)
+        let monday = PlanWeeks.start(of: now)
+        let key = Self.riskKeyPrefix + Day.key(monday)
+        if let saved = defaults.object(forKey: key) as? Int, let level = RiskLevel(rawValue: saved) { return level }
+        guard let model = Self.injuryRiskModel, zonesRead || !connectsToWatch || DemoMode.isOn else { return .normal }
+        let level = InjuryRisk.level(items: riskItems(), weekStart: monday, cal: Calendar.current, score: model.score)
+        defaults.set(level.rawValue, forKey: key)
+        return level
     }
 
     /// Semaine dernière trop chargée : course sans progression cette semaine, première séance dure allégée.

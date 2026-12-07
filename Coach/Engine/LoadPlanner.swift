@@ -47,7 +47,11 @@ struct RunLevel: Equatable {
 
 extension PlannedSession {
     /// Changement du coach le plus faible (« Sans progression ») : une règle plus forte peut le remplacer.
-    var hasSoftCoachChange: Bool { coachNote == LoadPlanner.softNote || coachNote == LoadPlanner.softRiskNote }
+    /// Les changements dus au risque appris (#166) sont faibles aussi : douleur et fatigue passent devant.
+    var hasSoftCoachChange: Bool {
+        guard let note = coachNote else { return false }
+        return note == LoadPlanner.softNote || LoadPlanner.riskNotes.contains(note)
+    }
 
     /// Libre pour une règle du coach : pas de changement, ou seulement « Sans progression »,
     /// ou séance refaite par le coach.
@@ -58,9 +62,10 @@ enum LoadPlanner {
     static let keyPrefix = "load:"
     /// Seule la note de la charge est « faible » (celles du retour après séance restent suivies par #44).
     static let softNote = "Sans progression (semaine chargée)"
-    static let softRiskNote = "Sans progression (risque de blessure)"
-    static let riskLightNote = "Allégée par le coach (risque de blessure élevé)"
-    static let riskVolumeNote = "Raccourcie par le coach (risque de blessure élevé)"
+    static let softRiskNote = "Sans progression (charge inhabituelle)"
+    static let riskLightNote = "Allégée par le coach (charge inhabituelle)"
+    static let riskVolumeNote = "Raccourcie par le coach (charge inhabituelle)"
+    static let riskNotes: Set<String> = [softRiskNote, riskLightNote, riskVolumeNote]
     /// Risque élevé : les courses à venir gardent 85 % de leur durée.
     static let riskVolumeFactor = 0.85
     static let noProgressionRatio = 1.3
@@ -164,7 +169,10 @@ enum LoadPlanner {
         var d = LoadDecision(ratio: ratio(items, weekStart: thisWeek.start), risk: risk)
         let r = d.ratio ?? 0
         let loadTooHigh = r > noProgressionRatio
-        guard loadTooHigh || risk >= .elevated else { return d }
+        // Le risque appris n'agit pas après une semaine plus légère que d'habitude (récupération, reprise).
+        let activeRisk: RiskLevel = (d.ratio ?? 1) < 1 ? .normal : risk
+        d.risk = activeRisk
+        guard loadTooHigh || activeRisk >= .elevated else { return d }
         let softNoteNow = loadTooHigh ? softNote : softRiskNote
         let today = cal.startOfDay(for: now)
         func inWeek(_ s: PlannedSession, _ w: DateInterval) -> Bool { s.dayStart.map { w.contains($0) } ?? false }
@@ -174,16 +182,22 @@ enum LoadPlanner {
         func free(_ s: PlannedSession) -> Bool { !isDone(s.id) && !declined.contains(s.id) && s.isFreeForCoach }
 
         // Très chargée : la première séance dure ou clé à venir, et seulement elle.
-        if r > lightenRatio || risk == .high, let hard = upcoming.first(where: { $0.countsAsHard || $0.isKey }),
+        // Risque seul : la première séance dure de course ou de circuit (pas le renfo).
+        if r > lightenRatio || activeRisk == .high,
+           let hard = upcoming.first(where: { ($0.countsAsHard || $0.isKey) && (r > lightenRatio || $0.type != .strength) }),
            free(hard) {
             d.changed[hard.id] = hard.lightened(note: r > lightenRatio ? "Allégée par le coach (semaine très chargée)"
                                                                         : riskLightNote)
         }
-        // Risque élevé : les autres courses à venir (hors qualité) perdent 15 % de leur durée.
-        if risk == .high {
+        // Risque élevé : les autres courses faciles et longues à venir perdent 15 % de leur durée (durée
+        // estimée pour une sortie écrite en km) ; jamais allongées. La qualité reste sans progression.
+        if activeRisk == .high {
             for s in upcoming where s.type == .run && s.role != .quality && d.changed[s.id] == nil && free(s)
-                && s.coachNote == nil && s.plannedMinutes != nil {
-                d.changed[s.id] = s.lightened(factor: riskVolumeFactor, note: riskVolumeNote)
+                && s.coachNote == nil {
+                let current = minutes(of: s)
+                let base = Double(s.plannedMinutes ?? 40)
+                let shorter = s.lightened(factor: current * riskVolumeFactor / base, note: riskVolumeNote)
+                if let m = shorter.plannedMinutes, Double(m) < current { d.changed[s.id] = shorter }
             }
         }
         // La course de cette semaine ne dépasse pas celle de la semaine dernière (séances non changées).

@@ -63,25 +63,40 @@ final class InjuryRiskTests: XCTestCase {
 
     // MARK: Comparaison aux habitudes
 
-    func testPasDeScoreAvantHuitJoursDHistorique() {
-        let rows = InjuryRisk.standardizedInputs([run(day(1), km: 5)], through: day(8), cal: cal)
-        XCTAssertEqual(rows.count, 0, "1er au 8 mars : 7 jours précédents au plus")
-        let more = InjuryRisk.standardizedInputs([run(day(1), km: 5)], through: day(9), cal: cal)
+    func testTroisSemainesDeDemarragePuisHuitJoursDHistorique() {
+        // Première séance le 1er mars : référence à partir du 22, premier score le 30 (8 jours précédents).
+        let rows = InjuryRisk.standardizedInputs([run(day(1), km: 5)], through: day(29), cal: cal)
+        XCTAssertEqual(rows.count, 0)
+        let more = InjuryRisk.standardizedInputs([run(day(1), km: 5)], through: day(30), cal: cal)
         XCTAssertEqual(more.count, 1)
-        XCTAssertTrue(cal.isDate(more[0].day, inSameDayAs: day(9)))
+        XCTAssertTrue(cal.isDate(more[0].day, inSameDayAs: day(30)))
     }
 
     func testHabitudesSansLeFutur() {
-        let past = [run(day(1), km: 5), run(day(3), km: 6), run(day(10), km: 5)]
-        let withFuture = past + [run(day(25), km: 40)]
-        let a = InjuryRisk.standardizedInputs(past, through: day(15), cal: cal)
-        let b = InjuryRisk.standardizedInputs(withFuture, through: day(15), cal: cal)
+        let past = [run(day(1, month: 1), km: 5), run(day(3, month: 1), km: 6), run(day(10, month: 1), km: 5)]
+        let withFuture = past + [run(day(20, month: 3), km: 40)]
+        let a = InjuryRisk.standardizedInputs(past, through: day(20, month: 2), cal: cal)
+        let b = InjuryRisk.standardizedInputs(withFuture, through: day(20, month: 2), cal: cal)
+        XCTAssertFalse(a.isEmpty)
         XCTAssertEqual(a.map(\.inputs), b.map(\.inputs), "une séance future ne change pas les jours passés")
     }
 
     func testMesureConstanteVautZero() {
-        let rows = InjuryRisk.standardizedInputs([run(day(1), km: 5)], through: day(20), cal: cal)
+        let rows = InjuryRisk.standardizedInputs([run(day(1, month: 1), km: 5)], through: day(20, month: 2), cal: cal)
         XCTAssertEqual(rows.last?.inputs["seancesRenfoS0"], 0, "aucun renfo, jamais : écart type nul")
+    }
+
+    func testSemaineInhabituelleRisqueEleveDeBoutEnBout() {
+        // 19 semaines d'un footing le mardi (18 ou 22 km), puis 60 km la semaine dernière. Score factice : km S0.
+        var items: [RiskItem] = []
+        for w in 2...19 {
+            items.append(run(cal.date(byAdding: .day, value: -7 * w + 1, to: monday)!, km: w % 2 == 0 ? 18 : 22))
+        }
+        items.append(run(cal.date(byAdding: .day, value: -6, to: monday)!, km: 60))
+        let level = InjuryRisk.level(items: items, weekStart: monday, cal: cal, score: { $0["kmS0"] })
+        XCTAssertEqual(level, .high)
+        let calm = InjuryRisk.level(items: Array(items.dropLast()), weekStart: monday, cal: cal, score: { $0["kmS0"] })
+        XCTAssertEqual(calm, .normal, "semaine dernière sans course : rien d'inhabituel vers le haut")
     }
 
     func testSemaineAuDessusDesHabitudesEstPositive() {
@@ -136,6 +151,12 @@ final class InjuryRiskTests: XCTestCase {
         HealthActivity(id: "a-\(kind)", start: day(5), end: day(5).addingTimeInterval(3600), kind: kind,
                        durationSec: 3600, distanceKm: km, avgHR: nil, sourceName: "Autre app",
                        sourceBundleId: "com.example.autre")
+    }
+
+    func testHIITEtCrossTrainingDansLesAutresSports() {
+        XCTAssertEqual(InjuryRisk.sport(of: activity("hiit", km: nil)), .other)
+        XCTAssertEqual(InjuryRisk.sport(of: activity("crossTraining", km: nil)), .other)
+        XCTAssertEqual(InjuryRisk.sport(of: activity("strength", km: nil)), .strength)
     }
 
     func testEscaliersComptentCommeCourse() {
@@ -214,6 +235,50 @@ final class InjuryRiskTests: XCTestCase {
         XCTAssertEqual(d.changed["e"]?.plannedMinutes, 50, "60 min × 0,85 = 51, arrondi à 5 min")
         XCTAssertEqual(d.changed["e"]?.coachNote, LoadPlanner.riskVolumeNote)
         XCTAssertNil(d.changed["q2"], "une seule séance dure allégée")
+    }
+
+    func testRisqueSeulNAllegePasLeRenfo() {
+        let renfo = PlannedSession(id: "r", date: Day.key(day(8)), type: .strength, title: "Renfo")
+        let d = LoadPlanner.decide(items: [], sessions: [renfo, qualityRun("q", day(9))],
+                                   isDone: { _ in false }, risk: .high, now: now)
+        XCTAssertNil(d.changed["r"])
+        XCTAssertEqual(d.changed["q"]?.coachNote, LoadPlanner.riskLightNote, "la première séance dure de course")
+    }
+
+    func testRisqueEleveRaccourcitUneSortieLongueEnKm() {
+        let long = PlannedSession(id: "l", date: Day.key(day(9)), type: .run, title: "Sortie longue",
+                                  run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [
+                                      RunStep(purpose: "work", goal: StepGoal(type: "distance", value: 15, unit: "km"))])]))
+        // Le fractionné du vendredi est la séance dure allégée ; la sortie longue perd 15 %.
+        let d = LoadPlanner.decide(items: [], sessions: [qualityRun("q", day(8)), long], isDone: { _ in false },
+                                   risk: .high, now: now)
+        XCTAssertEqual(d.changed["l"]?.plannedMinutes, 75, "15 km estimés à 90 min, × 0,85 = 76,5, arrondi à 75")
+    }
+
+    func testRisqueNAllongeJamaisUneCourse() {
+        let d = LoadPlanner.decide(items: [], sessions: [easyRun("e", day(9), minutes: 15)],
+                                   isDone: { _ in false }, risk: .high, now: now)
+        XCTAssertNil(d.changed["e"], "15 min × 0,85 serait remonté au minimum de 15 min : rien")
+    }
+
+    func testRisqueIgnoreApresUneSemainePlusLegere() {
+        // Semaine dernière : 1 séance ; les 3 d'avant : 3 séances chacune → rapport < 1.
+        let start = cal.startOfDay(for: monday)
+        func ago(_ w: Int, _ d: Int) -> Date { start.addingTimeInterval(Double(-(w + 1) * 7 + d) * 86_400 + 43_200) }
+        let items = (1...3).flatMap { w in [0, 2, 4].map { LoadItem(date: ago(w, $0), minutes: 50, effort: 5) } }
+            + [LoadItem(date: ago(0, 2), minutes: 50, effort: 5)]
+        let d = LoadPlanner.decide(items: items, sessions: [qualityRun("q", day(9)), easyRun("e", day(10), minutes: 60)],
+                                   isDone: { _ in false }, risk: .high, now: now)
+        XCTAssertTrue(d.changed.isEmpty)
+        XCTAssertEqual(d.risk, .normal)
+    }
+
+    func testDouleurEtFatiguePassentDevantLeRisque() {
+        for note in [LoadPlanner.softRiskNote, LoadPlanner.riskLightNote, LoadPlanner.riskVolumeNote] {
+            var s = easyRun("e", day(9))
+            s.coachNote = note
+            XCTAssertTrue(s.hasSoftCoachChange, note)
+        }
     }
 
     func testRisqueEleveNeTouchePasUneSeanceFaite() {
