@@ -7,7 +7,7 @@
 //   sont les charges des jours précédents (durée × ressenti, comme #115) qui s'effacent avec τ1 et τ2.
 // - Étape 1 : τ1 = 42 j, τ2 = 7 j, k2 = 2 × k1 fixés ; base et k1 appris. Étape 2 : τ1, τ2, k1, k2 appris.
 //   Moindres carrés, les indices récents comptant plus. Pas de modèle valide → le coach suit le plan.
-// - Décision du lundi : charge de la semaine = semaine dernière × f (0,85 à 1,10) ; le f qui donne la
+// - Décision du lundi : charge de la semaine = semaine dernière × f (0,85 à 1,30) ; le f qui donne la
 //   meilleure performance prévue dans 3 semaines, le plus haut à égalité (ambitieux), sans que la fatigue
 //   dépasse 110 % de la plus haute des 12 dernières semaines.
 
@@ -46,7 +46,8 @@ enum ProgressionModel {
     static let stage2Minimum = 15
     static let stage2SpanDays = 42.0
     static let halfLifeDays = 90.0
-    static let factors: [Double] = [0.85, 0.90, 0.95, 1.00, 1.05, 1.10]
+    /// Choix de la semaine : de −15 % à +30 % (décision du propriétaire du 07/12/2026, #168).
+    static let factors: [Double] = [0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.25, 1.30]
     static let horizonDays = 21
     static let fatigueCeiling = 1.10
     static let fatigueWindowDays = 84
@@ -215,12 +216,6 @@ enum ProgressionModel {
     }
 
     // MARK: Décision de la semaine
-
-    /// Jamais le facteur maximal deux semaines de suite : la deuxième, le cran en dessous.
-    static func cappedFactor(_ factor: Double?, previous: Double?) -> Double? {
-        guard let factor, let top = factors.last, factor >= top, (previous ?? 0) >= top else { return factor }
-        return factors.dropLast().last
-    }
 
     /// Le modèle est-il assez fiable pour décider ? (au moins 20 % des écarts expliqués)
     static func isReliable(_ p: ProgressionParams) -> Bool { p.quality >= minimumQuality }
