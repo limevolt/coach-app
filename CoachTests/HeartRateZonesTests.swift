@@ -123,7 +123,7 @@ final class HeartRateZonesTests: XCTestCase {
 
     func testMesureRegroupeeVautSaDuree() {
         // Une autre app range 30 min de course en une seule mesure (moyenne 170).
-        let s = [HeartRateSample(date: start, bpm: 170, from: start, to: at(1800))]
+        let s = [HeartRateSample(date: start, bpm: 170, end: at(1800))]
         let t = zones.time(in: s, from: start, to: at(1800))
         XCTAssertEqual(t.measuredSec, 1800, accuracy: 0.001)
         XCTAssertEqual(t.intenseSec, 1800, accuracy: 0.001)
