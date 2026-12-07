@@ -55,7 +55,8 @@ final class LongestRunSafetyTests: XCTestCase {
     }
 
     func testEscaliersPasUneReference() {
-        let stairs = [LoadItem(date: day(-3), minutes: 90, effort: 7, isRun: true, isStairs: true)]
+        // Escaliers peu chargés (effort 2) pour ne pas déclencher la règle de charge.
+        let stairs = [LoadItem(date: day(-3), minutes: 90, effort: 2, isRun: true, isStairs: true)]
         let d = decide([run("l", 6, minutes: 90, title: "Sortie longue")], items: history + stairs)
         XCTAssertEqual(d.changed["l"]?.plannedMinutes, 49)
     }
@@ -90,10 +91,19 @@ final class LongestRunSafetyTests: XCTestCase {
         XCTAssertEqual(d.changed["l"]?.plannedMinutes, 49)
     }
 
-    func testNoteDeDouleurGardee() {
-        var hurt = run("h", 3, minutes: 80)
+    func testSeanceChangeeParUneRegleForteNonTouchee() {
+        var hurt = run("h", 3, minutes: 60)
         hurt.coachNote = "Allégée par le coach (douleur signalée)"
-        XCTAssertEqual(decide([hurt]).changed["h"]?.coachNote, "Allégée par le coach (douleur signalée)")
+        XCTAssertNil(decide([hurt]).changed["h"], "son annulation doit retrouver sa propre version")
+        var copy = run("c", 4, minutes: 60)
+        copy.coachNote = ReplacementPlanner.movedPrefix + " mardi"
+        XCTAssertNil(decide([copy]).changed["c"], "séance refaite par le coach")
+    }
+
+    func testDejaSousLePlafondApresUneAutreRegleNonTouchee() {
+        var short = run("s", 3, minutes: 40)
+        short.coachNote = LoadPlanner.riskVolumeNote
+        XCTAssertNil(decide([short]).changed["s"])
     }
 
     func testSeancesFaitesOuDeQualiteNonTouchees() {
@@ -110,15 +120,21 @@ final class LongestRunSafetyTests: XCTestCase {
     }
 
     func testAppliqueeApresLesAutresRegles() {
-        // Risque élevé : le footing de 80 min perd 15 % (68), puis la sécurité le ramène à 49.
+        // 80 min = sortie longue, donc séance clé : le risque élevé l'allège (56), puis la sécurité la ramène à 49.
         let d = decide([run("e", 3, minutes: 80)], risk: .high)
         XCTAssertEqual(d.changed["e"]?.plannedMinutes, 49)
         XCTAssertEqual(d.changed["e"]?.coachNote, LoadPlanner.longestRunNote)
     }
 
-    func testDouleurEtFatiguePassentDevant() {
-        var s = run("a", 2, minutes: 49)
-        s.coachNote = LoadPlanner.longestRunNote
-        XCTAssertTrue(s.hasSoftCoachChange)
+    func testLaDouleurPeutRemplacerUneSeancePlafonnee() {
+        var capped = run("a", 5, minutes: 49, title: "Sortie longue")  // séance clé
+        capped.coachNote = LoadPlanner.longestRunNote
+        XCTAssertTrue(capped.hasSoftCoachChange)
+        let done = run("d", 1, minutes: 40)
+        let log = SessionLog(id: UUID(), sessionId: "d", completedAt: day(1), rpe: 6, note: nil, sets: nil,
+                             title: nil, kind: nil, pain: SessionPain(zone: "other", marked: true))
+        let fd = FeedbackPlanner.decide(session: done, log: log, history: [], sessions: [done, capped],
+                                        isDone: { $0 == "d" }, now: now)
+        XCTAssertEqual(fd.changed["a"]?.coachNote, "Allégée par le coach (douleur signalée)")
     }
 }

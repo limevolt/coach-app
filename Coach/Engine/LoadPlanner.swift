@@ -197,10 +197,9 @@ enum LoadPlanner {
         return byWeek[0] / average
     }
 
-    /// Ce que le coach change cette semaine si la semaine dernière a été trop chargée.
-    /// `declined` : séances dont un changement a été annulé à la main.
     /// Décision de la semaine : règles de charge, risque et progression, puis la sécurité de la plus longue
-    /// sortie (#179) sur toutes les courses à venir du plan.
+    /// sortie (#179) sur toutes les courses à venir du plan. `declined` : séances dont un changement a été
+    /// annulé à la main (la sécurité de la plus longue sortie s'applique quand même).
     static func decide(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                        declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
                        limits: ProgressionLimits = ProgressionLimits(), now: Date = .now) -> LoadDecision {
@@ -233,7 +232,9 @@ enum LoadPlanner {
     /// Sécurité (#179) : une course à venir de la semaine (toute course sauf escaliers et fractionné à répétitions)
     /// qui dépasse de plus de 10 % la plus longue course des 30 jours qui précèdent son jour est ramenée à ce
     /// plafond (15 min au moins), qu'elle vienne du plan ou d'une autre règle, même si une autre adaptation a été
-    /// refusée. Sans course dans la fenêtre : rien. Une note plus forte (douleur, fatigue…) est gardée.
+    /// refusée. Sans course dans la fenêtre : rien. Une séance déjà changée par une règle forte (douleur,
+    /// fatigue, sport la veille) ou refaite par le coach n'est pas touchée : ces règles ne font que raccourcir,
+    /// et leur annulation doit retrouver leur propre version.
     static func cappedToLongestRun(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                                    declined: Set<String>, week: DateInterval, now: Date,
                                    cal: Calendar) -> [String: PlannedSession] {
@@ -241,13 +242,13 @@ enum LoadPlanner {
         var changed: [String: PlannedSession] = [:]
         for s in sessions where s.type == .run && !s.isStairs
             && !(s.run?.blocks.contains { $0.iterations > 1 } ?? false)
-            && (s.dayStart.map { $0 >= today && $0 >= week.start && $0 < week.end } ?? false) && !isDone(s.id) {
+            && (s.dayStart.map { $0 >= today && $0 >= week.start && $0 < week.end } ?? false) && !isDone(s.id)
+            && (s.coachNote == nil || s.hasSoftCoachChange) {
             guard let longest = longestRecentRun(items, now: now, day: s.dayStart) else { continue }
             let cap = max(15, (longest * (1 + longestRunSpike)).rounded(.down))
             let current = minutes(of: s)
             guard current > cap else { continue }
-            // La note la plus forte reste (douleur, fatigue…) ; sinon, la raison du plafond.
-            let note = (s.coachNote != nil && !s.hasSoftCoachChange) ? s.coachNote! : longestRunNote
+            let note = longestRunNote
             if let simple = s.run, simple.warmup == nil, simple.cooldown == nil, simple.blocks.count == 1,
                simple.blocks[0].steps.count == 1, simple.blocks[0].steps[0].goal.type == "time" {
                 var run = simple
@@ -267,7 +268,8 @@ enum LoadPlanner {
         return changed
     }
 
-    /// `risk` : niveau du risque de blessure appris (#166).
+    /// Ce que le coach change cette semaine si la semaine dernière a été trop chargée, si le risque appris est
+    /// élevé, ou selon la progression apprise. `risk` : niveau du risque de blessure appris (#166).
     private static func decideRules(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                        declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
                        limits: ProgressionLimits = ProgressionLimits(), now: Date = .now) -> LoadDecision {
