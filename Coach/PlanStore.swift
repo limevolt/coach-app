@@ -832,8 +832,8 @@ final class PlanStore {
         refreshGeneration += 1
         let generation = refreshGeneration
         if connectsToWatch, await HealthReader().wasReadRequested() {
-            // 6 semaines : charge des 4 dernières semaines et niveau de course (#115).
-            let from = Calendar.current.date(byAdding: .day, value: -LoadPlanner.levelDays,
+            // 16 semaines : risque de blessure (#166) ; charge des 4 dernières semaines et niveau de course (#115).
+            let from = Calendar.current.date(byAdding: .day, value: -max(LoadPlanner.levelDays, InjuryRisk.historyDays),
                                              to: Calendar.current.startOfDay(for: now)) ?? now
             let list = await HealthReader().activities(from: from, to: now)
             // Une lecture lancée après celle-ci écrira un résultat plus frais : ne pas l'écraser.
@@ -846,6 +846,7 @@ final class PlanStore {
                 pushToWatch()
             }
             updateRunLevel(now: now)
+            await refreshZoneTimes(now: now)
         }
         // Sports faits ailleurs et charge de la semaine : le plan s'ajuste (#115), même sans accès à Santé
         // (la charge compte aussi les séances Coach). Sans effet si rien n'a changé.
@@ -992,6 +993,68 @@ final class PlanStore {
         return items
     }
 
+    // MARK: Risque de blessure appris (#166)
+
+    /// Temps en zones de FC des courses Santé (#172), recalculé quand la FC max change.
+    @ObservationIgnored private var zoneTimes: [String: ZoneTime] = [:]
+    @ObservationIgnored private var zoneMaxHR: Double?
+    private static let injuryRiskModel = InjuryRiskModel()
+
+    private func refreshZoneTimes(now: Date) async {
+        let reader = HealthReader()
+        guard let zones = await reader.heartRateZones(ending: now) else { return }
+        if zones.maxHR != zoneMaxHR {
+            // Nouvelle FC max : tout l'historique est recalculé avec la même valeur (#172).
+            zoneTimes = [:]
+            zoneMaxHR = zones.maxHR
+        }
+        for a in healthActivities where InjuryRisk.sport(of: a) == .run && zoneTimes[a.id] == nil {
+            if let t = await reader.zoneTime(for: a, zones: zones) { zoneTimes[a.id] = t }
+        }
+    }
+
+    /// Séances faites pour le risque de blessure : les mêmes que pour la charge (`loadItems`), une fois chacune.
+    func riskItems() -> [RiskItem] {
+        let sessions = Dictionary((plan?.sessions ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let efforts = activityChoices.efforts
+        let active = Set(logs.filter { $0.archivedAt == nil && $0.kind == nil }.map(\.sessionId))
+            .compactMap { DoneState.activeLog(for: $0, in: logs) }
+        func fromHealth(_ a: HealthActivity, _ session: PlannedSession?, _ rpe: Int?) -> RiskItem {
+            InjuryRisk.item(activity: a, session: session, rpe: rpe, zoneTime: zoneTimes[a.id])
+        }
+        var items: [RiskItem] = active.compactMap { l in
+            guard let session = sessions[l.sessionId] else { return nil }
+            if let a = healthLinks.absorbedBySession[l.sessionId], LoadPlanner.countsForLoad(a) {
+                return fromHealth(a, session, l.rpe)
+            }
+            return InjuryRisk.item(session: session, log: l)
+        }
+        let links = healthLinks
+        for (sessionId, link) in links.bySession where LoadPlanner.countsForLoad(link.activity) {
+            items.append(fromHealth(link.activity, link.kind == .auto ? sessions[sessionId] : nil,
+                                    efforts[link.activity.id]))
+        }
+        let margin: TimeInterval = 15 * 60
+        for a in links.extras where LoadPlanner.countsForLoad(a) && !active.contains(where: { l in
+            l.completedAt >= a.start.addingTimeInterval(-margin) && l.completedAt <= a.end.addingTimeInterval(margin)
+        }) {
+            items.append(fromHealth(a, nil, efforts[a.id]))
+        }
+        if let reset = lastReset {
+            for a in healthActivities where a.start < reset && LoadPlanner.countsForLoad(a) {
+                items.append(fromHealth(a, nil, efforts[a.id]))
+            }
+        }
+        return items
+    }
+
+    /// Niveau de risque de la semaine en cours, calculé sur les 3 semaines avant lundi : stable toute la semaine.
+    func injuryRiskLevel(now: Date = .now) -> RiskLevel {
+        guard let model = Self.injuryRiskModel else { return .normal }
+        return InjuryRisk.level(items: riskItems(), weekStart: PlanWeeks.start(of: now), cal: Calendar.current,
+                                score: model.score)
+    }
+
     /// Semaine dernière trop chargée : course sans progression cette semaine, première séance dure allégée.
     /// Décidé pour la semaine en cours ; les changements des semaines passées restent.
     private func readaptLoad(now: Date = .now) async {
@@ -1020,7 +1083,7 @@ final class PlanStore {
                 return parts.count == 2 ? String(parts[1]) : nil
             })
             let d = LoadPlanner.decide(items: loadItems(), sessions: current.sessions, isDone: isDone,
-                                       declined: declined, now: now)
+                                       declined: declined, risk: injuryRiskLevel(now: now), now: now)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
                 guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }
                 adaptation.originals.append(current.sessions[i])

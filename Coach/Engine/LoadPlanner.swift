@@ -14,6 +14,10 @@
 // - Niveau de course : footings et sorties longues d'au moins 20 min avec distance (Coach ou autre app),
 //   6 dernières semaines, allures entre 2:30 et 15:00 au km : allure habituelle (médiane) et meilleure
 //   allure sur 5 km ou plus.
+// - Risque de blessure appris (#166, `InjuryRisk`) : risque à surveiller (25 % des scores les plus hauts
+//   de la personne) → même effet qu'un rapport > 1,3 ; risque élevé (10 % les plus hauts) → en plus, la
+//   première séance dure ou clé est allégée et les autres courses à venir perdent 15 % de leur durée.
+//   Les règles de sécurité gardent le dernier mot : le risque ne fait jamais augmenter la charge.
 // Aucune règle ne dépend de l'app d'origine.
 
 import Foundation
@@ -30,6 +34,7 @@ struct LoadItem: Equatable {
 struct LoadDecision: Equatable {
     /// Charge de la dernière semaine terminée / moyenne des semaines couvertes (nil : pas assez de données).
     var ratio: Double?
+    var risk: RiskLevel = .normal
     var changed: [String: PlannedSession] = [:]
 }
 
@@ -42,7 +47,7 @@ struct RunLevel: Equatable {
 
 extension PlannedSession {
     /// Changement du coach le plus faible (« Sans progression ») : une règle plus forte peut le remplacer.
-    var hasSoftCoachChange: Bool { coachNote == LoadPlanner.softNote }
+    var hasSoftCoachChange: Bool { coachNote == LoadPlanner.softNote || coachNote == LoadPlanner.softRiskNote }
 
     /// Libre pour une règle du coach : pas de changement, ou seulement « Sans progression »,
     /// ou séance refaite par le coach.
@@ -53,6 +58,11 @@ enum LoadPlanner {
     static let keyPrefix = "load:"
     /// Seule la note de la charge est « faible » (celles du retour après séance restent suivies par #44).
     static let softNote = "Sans progression (semaine chargée)"
+    static let softRiskNote = "Sans progression (risque de blessure)"
+    static let riskLightNote = "Allégée par le coach (risque de blessure élevé)"
+    static let riskVolumeNote = "Raccourcie par le coach (risque de blessure élevé)"
+    /// Risque élevé : les courses à venir gardent 85 % de leur durée.
+    static let riskVolumeFactor = 0.85
     static let noProgressionRatio = 1.3
     static let lightenRatio = 1.5
     static let minWeeksWithData = 3
@@ -146,12 +156,16 @@ enum LoadPlanner {
 
     /// Ce que le coach change cette semaine si la semaine dernière a été trop chargée.
     /// `declined` : séances dont un changement a été annulé à la main.
+    /// `risk` : niveau du risque de blessure appris (#166).
     static func decide(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
-                       declined: Set<String> = [], now: Date = .now) -> LoadDecision {
+                       declined: Set<String> = [], risk: RiskLevel = .normal, now: Date = .now) -> LoadDecision {
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
-        guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: now) else { return LoadDecision() }
-        var d = LoadDecision(ratio: ratio(items, weekStart: thisWeek.start))
-        guard let r = d.ratio, r > noProgressionRatio else { return d }
+        guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: now) else { return LoadDecision(risk: risk) }
+        var d = LoadDecision(ratio: ratio(items, weekStart: thisWeek.start), risk: risk)
+        let r = d.ratio ?? 0
+        let loadTooHigh = r > noProgressionRatio
+        guard loadTooHigh || risk >= .elevated else { return d }
+        let softNoteNow = loadTooHigh ? softNote : softRiskNote
         let today = cal.startOfDay(for: now)
         func inWeek(_ s: PlannedSession, _ w: DateInterval) -> Bool { s.dayStart.map { w.contains($0) } ?? false }
         let upcoming = sessions
@@ -160,9 +174,17 @@ enum LoadPlanner {
         func free(_ s: PlannedSession) -> Bool { !isDone(s.id) && !declined.contains(s.id) && s.isFreeForCoach }
 
         // Très chargée : la première séance dure ou clé à venir, et seulement elle.
-        if r > lightenRatio, let hard = upcoming.first(where: { $0.countsAsHard || $0.isKey }),
+        if r > lightenRatio || risk == .high, let hard = upcoming.first(where: { $0.countsAsHard || $0.isKey }),
            free(hard) {
-            d.changed[hard.id] = hard.lightened(note: "Allégée par le coach (semaine très chargée)")
+            d.changed[hard.id] = hard.lightened(note: r > lightenRatio ? "Allégée par le coach (semaine très chargée)"
+                                                                        : riskLightNote)
+        }
+        // Risque élevé : les autres courses à venir (hors qualité) perdent 15 % de leur durée.
+        if risk == .high {
+            for s in upcoming where s.type == .run && s.role != .quality && d.changed[s.id] == nil && free(s)
+                && s.coachNote == nil && s.plannedMinutes != nil {
+                d.changed[s.id] = s.lightened(factor: riskVolumeFactor, note: riskVolumeNote)
+            }
         }
         // La course de cette semaine ne dépasse pas celle de la semaine dernière (séances non changées).
         guard let lastStart = cal.date(byAdding: .day, value: -7, to: thisWeek.start) else { return d }
@@ -177,14 +199,14 @@ enum LoadPlanner {
                     var copy = s
                     copy.run = same.run
                     copy.notes = same.notes
-                    copy.coachNote = softNote
+                    copy.coachNote = softNoteNow
                     d.changed[s.id] = copy
                 }
             } else if let planned = s.plannedMinutes,
                       let before = reference.filter({ $0.role == s.role }).compactMap(\.plannedMinutes).max(),
                       planned > before {
                 d.changed[s.id] = s.lightened(factor: Double(before) / Double(planned),
-                                              note: softNote)
+                                              note: softNoteNow)
             }
         }
         return d

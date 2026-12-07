@@ -21,15 +21,19 @@ Avant d'utiliser une nouvelle source de données : vérifier sa licence et l'ins
 
 Copie la sortie du terminal dans la conversation : on décide ensemble si le modèle est assez bon pour entrer dans l'app.
 
-### Points à vérifier avant l'intégration
+### Intégration dans l'app (#166)
 
-- **Ordre des semaines** : le jeu de données nomme ses semaines « sans suffixe », « .1 » et « .2 ». Selon la convention de l'article (comptage à partir de 0), « sans suffixe » est la semaine juste avant ; à confirmer dans le lisez-moi de DataverseNL. L'app devra remplir `…S0`, `…S1`, `…S2` dans le même ordre.
-- **Habitudes de l'utilisateur** : comme à l'entraînement, l'app calcule pour chaque mesure la moyenne et l'écart type sur **toutes** les semaines passées de l'utilisateur (avec ou sans douleur, jamais la semaine en cours ni le futur), et donne au modèle l'écart à cette moyenne. Une mesure qui ne varie jamais vaut 0. Pas de score avant 8 semaines d'historique, comme à l'entraînement.
-- **Mesures pas encore disponibles dans l'app** : `kmIntenses` (km en zone 3 et plus) et `seancesDures` (séances en zone 5 ou au seuil) supposent la FC détaillée par zone ; l'app ne lit aujourd'hui que la distance totale et la FC moyenne de chaque séance, et ne connaît pas les zones de l'utilisateur. À obtenir (FC détaillée de la montre) ou à remplacer avant l'intégration ; sinon, réentraîner sans ces mesures.
-- **Variation des km** : le modèle reçoit les rapports de km fournis par le jeu de données (entrées `rapportKm…`). Si ces colonnes manquent, le script se rabat sur des différences en km (entrées `variationKm…`) et le signale à l'étape 2 : l'app devra alors calculer des différences, pas des rapports. Le nom des entrées du modèle indique toujours lequel des deux.
-- **Échelles** : dans le jeu de données, l'effort ressenti va de 0 à 1 ; comme chaque mesure est comparée aux habitudes de la personne, l'échelle de Coach (de 1 à 10) convient telle quelle. Les « km intenses » correspondent aux zones 3 et plus.
-- **Population** : ce sont des coureurs de haut niveau. Pour un coureur amateur, le score sert à comparer les semaines entre elles, pas comme une probabilité exacte.
-- **Garde-fous** : le moteur de règles garde le dernier mot (jamais plus de +10 % de volume par semaine, douleurs signalées).
+Les 5 modèles sont dans `Coach/Models/` ; `Coach/Engine/InjuryRisk.swift` construit leurs entrées exactement comme ce script, et `Coach/InjuryRiskModel.swift` fait la moyenne des 5, bornée entre 0 et 1.
+
+Conventions du jeu de données, vérifiées avec `ml/VerifierColonnes.swift` :
+
+- **Une ligne par jour** : chaque ligne décrit les 3 semaines qui précèdent ce jour. L'app calcule une ligne par jour de la même façon.
+- **« sans suffixe » = semaine la plus récente** (`…S0`), puis « .1 » (`…S1`) et « .2 » (`…S2`).
+- **Rapport des km** = km S0 ÷ km S1 (et S1 ÷ S2, S0 ÷ S2). Semaine de référence à 0 km : division par 0,000001 (valeurs énormes reproduites telles quelles).
+- **Habitudes** : chaque entrée est comparée aux jours précédents de l'utilisateur (moyenne et écart type cumulés), jamais au futur ; 8 jours précédents au minimum.
+- **Km intenses et séances dures** : FC par zone (#172). Séance dure aussi si la séance prévue est de qualité (fractionné, escaliers) ou si l'effort ressenti est d'au moins 8/10.
+- **Population** : coureurs de haut niveau. Le score sert à comparer les semaines de l'utilisateur entre elles : il est rangé parmi ses scores des 12 semaines précédentes (10 % les plus hauts : risque élevé ; 25 % : à surveiller ; rien avant 3 semaines).
+- **Garde-fous** : le risque ne fait jamais augmenter la charge ; les règles de sécurité gardent le dernier mot.
 
 ## Cross training / HIIT (renfo, martial cross)
 
