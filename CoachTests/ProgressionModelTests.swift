@@ -384,6 +384,16 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertEqual(d.changed["a"]?.plannedMinutes, 44)
     }
 
+    func testSansCourseDeReferencePasDAllongement() {
+        // 30 derniers jours : uniquement des escaliers (volume de course compté, mais aucune course de référence).
+        let stairsOnly = (1...4).flatMap { w in [0, 2, 4].map { d in
+            LoadItem(date: cal.date(byAdding: .day, value: -7 * w + d, to: monday)!.addingTimeInterval(43_200),
+                     minutes: 40, effort: 7, isRun: true, isStairs: true)
+        } }
+        let d = LoadPlanner.decide(items: stairsOnly, sessions: three40, isDone: { _ in false }, progression: 1.30, now: now)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionUpNote })
+    }
+
     func testSemaineAllegeeDuPlanPasAllongee() {
         let last = [easy("l1", -6, minutes: 40), easy("l2", -4, minutes: 40), easy("l3", -2, minutes: 40)]
         let light = [easy("a", 1, minutes: 25), easy("b", 3, minutes: 25), easy("c", 5, minutes: 25)]

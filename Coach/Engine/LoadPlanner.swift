@@ -360,7 +360,8 @@ enum LoadPlanner {
                 let maxForKind = s.role == .longRun ? (limits.longRunMinutes ?? .infinity)
                     : min(limits.sessionMinutes ?? .infinity, Double(ReplacementPlanner.longRunMinutes - 5),
                           weekLongRun ?? .infinity)
-                let spike = longest.map { $0 * (1 + longestRunSpike) } ?? .infinity
+                // Aucune course de référence sur 30 jours (escaliers seuls, par exemple) : pas d'allongement.
+                let spike = longest.map { $0 * (1 + longestRunSpike) } ?? current
                 let step = min(current * progressionUpStep, budget)
                 let new = min(current + step, maxForKind, spike).rounded(.down)
                 guard new - current >= minimumSessionChange,
