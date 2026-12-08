@@ -46,6 +46,16 @@ final class LongestRunSafetyTests: XCTestCase {
         XCTAssertLessThanOrEqual(m, 49, "plafond 49 : 45 min (multiple de 5 inférieur)")
     }
 
+    func testNoteDAllegementGardeeApresLePlafond() {
+        // Séance allégée (charge inhabituelle) encore au-delà du plafond : plafonnée, mais sa note reste, pour qu'une
+        // seule séance soit allégée dans la semaine.
+        var l = run("l", 6, minutes: 90, title: "Sortie longue")
+        l.coachNote = LoadPlanner.riskLightNote
+        let d = decide([l])
+        XCTAssertEqual(d.changed["l"]?.plannedMinutes, 49)
+        XCTAssertEqual(d.changed["l"]?.coachNote, LoadPlanner.riskLightNote)
+    }
+
     func testCourseSousLePlafondPasTouchee() {
         XCTAssertNil(decide([run("a", 2, minutes: 49)]).changed["a"])
     }

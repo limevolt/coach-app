@@ -93,12 +93,29 @@ Le coach n'attend plus le lundi pour réagir :
 Ces deux règles n'agissent que quand le modèle de progression est assez fiable (assez de footings) ;
 avant, ce sont les règles du retour rapide (§ 2) qui protègent.
 
-## 6. Ce qui vient ensuite
+## 6. Les intervalles s'adaptent à toi (#168, lot 2)
 
-- Progression des intervalles (#168, lot 2) : le coach adapte lui-même répétitions, durée d'effort,
-  récupération et allure selon ta forme, ta fatigue et la réussite des séances précédentes, en s'appuyant
-  sur les études d'entraînement.
-- Escaliers et séances-tests ; écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
+Le plan choisit le type d'intervalles selon la période (courts, longs ou au seuil, par blocs de plusieurs
+semaines) ; le coach en choisit le contenu, séance après séance, d'après ce que disent les études :
+les intervalles longs (2 min et plus, au moins 15 min d'effort) font le plus progresser la VO2max, les
+intervalles courts répétés (30 s / 15 s) aussi, le travail au seuil apporte beaucoup pour peu de fatigue,
+et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
+
+- Chaque type a une **échelle de séances**, chaque cran environ +10 % d'effort, un seul réglage à la fois :
+  une répétition de plus, un effort un peu plus long, ou une récupération plus courte.
+- **Séance précédente réussie** (toute faite, ressenti pas plus d'un point au-dessus de l'effort prévu, sans
+  douleur) → un cran au-dessus ; **deux crans** si ta forme mesurée est meilleure que prévu.
+- **Juste** (ressenti 2 points au-dessus, ou pas de ressenti noté) → même niveau.
+- **Ratée** (raccourcie, douleur marquée, ressenti 3 points au-dessus) → un cran en dessous.
+- **Jamais de hausse** en cas de frein, de fatigue, de charge inhabituelle ou de douleur dans les 14 jours,
+  ni si l'effort dépasserait un quart du temps de course de la semaine.
+- **Plafonds** : environ 24 min d'effort pour les courts, 25 min pour les longs, 40 min pour le seuil.
+- Une semaine voulue légère par le plan reste légère ; la séance test n'est jamais modifiée.
+
+## 7. Ce qui vient ensuite
+
+- Escaliers et séances-tests régulières ; écran « Pourquoi ? » qui affiche ces explications pour chaque
+  changement (#170).
 
 ## Historique
 
@@ -110,3 +127,4 @@ avant, ce sont les règles du retour rapide (§ 2) qui protègent.
 | 12/2026 | #166, #172 | Risque de blessure appris, zones cardiaques |
 | 12/2026 | #168, #179 | Progression apprise, sécurité de la plus longue sortie |
 | 12/2026 | #168 | Frein et seconde chance entre deux lundis |
+| 12/2026 | #168 (lot 2) | Intervalles adaptés séance après séance |

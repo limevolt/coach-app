@@ -1107,7 +1107,7 @@ final class PlanStore {
     /// décidée une fois et gardée), et le frein si le dernier footing montre un cœur plus haut que d'habitude.
     /// Le frein, une fois déclenché, reste jusqu'au lundi suivant (pas de rattrapage juste après une alerte).
     /// Les décisions enregistrées sont relues même avant la lecture de Santé (pas d'allers-retours).
-    private func betweenMondays(now: Date) -> (factor: Double?, brake: Bool) {
+    private func betweenMondays(now: Date) -> (factor: Double?, brake: Bool, formAhead: Bool) {
         let monday = PlanWeeks.start(of: now)
         var factor = progressionFactor(now: now)
         let cal = Calendar.current
@@ -1117,9 +1117,9 @@ final class PlanStore {
         let saved = defaults.object(forKey: key) as? Double
         if let saved, saved > 0, !brake { factor = saved }
         guard let params = CoachStorage.loadMemory().runProgression, ProgressionModel.isReliable(params),
-              zonesRead || !connectsToWatch || DemoMode.isOn else { return (factor, brake) }
+              zonesRead || !connectsToWatch || DemoMode.isOn else { return (factor, brake, false) }
         let items = loadItems().filter { $0.date < now }
-        guard let start = items.map(\.date).min() else { return (factor, brake) }
+        guard let start = items.map(\.date).min() else { return (factor, brake, false) }
         let loads = ProgressionModel.dailyLoads(items, from: start, through: now, cal: cal)
         let past = healthActivities.filter { $0.start < now }
         func scaled(_ raw: [FormSample]) -> [FormSample] {
@@ -1132,7 +1132,7 @@ final class PlanStore {
             defaults.set(true, forKey: brakeKey)
         }
         // Frein après une seconde chance : retour au facteur du lundi (et, dans le moteur, jamais au-dessus de 1).
-        if brake { return (progressionFactor(now: now), true) }
+        if brake { return (progressionFactor(now: now), true, false) }
         let daysIn = cal.dateComponents([.day], from: monday, to: cal.startOfDay(for: now)).day ?? 0
         if saved == nil, daysIn >= 2, let base = factor, !brake {
             let push = ProgressionModel.deservesMidweekPush(params, loads: loads, start: start, samples: samples,
@@ -1141,7 +1141,29 @@ final class PlanStore {
             defaults.set(push ? pushed : 0, forKey: key)
             factor = pushed
         }
-        return (factor, brake)
+        // Forme au-dessus de la prévision au dernier footing : cran double pour les intervalles.
+        let ahead = ProgressionModel.residuals(params, loads: loads, start: start, samples: samples, cal: cal).last
+            .map { $0.value >= ProgressionModel.midweekMargin } ?? false
+        return (factor, brake, ahead)
+    }
+
+    /// Séances d'intervalles faites (#168, lot 2) : contenu fait et retour après séance. Une séance rendue faite par
+    /// Santé sans retour compte sans ressenti (même niveau ensuite).
+    private func intervalHistory(sessions: [PlannedSession], now: Date) -> [IntervalResult] {
+        let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var results: [String: IntervalResult] = [:]
+        for l in logs where l.archivedAt == nil && l.kind == nil && l.completedAt < now {
+            guard let s = byId[l.sessionId], let f = IntervalFamily.of(s) else { continue }
+            results[s.id] = IntervalResult(date: l.completedAt, family: f, workMinutes: IntervalPlanner.workMinutes(of: s),
+                                           rpe: l.rpe, doneFraction: l.doneFraction, markedPain: l.pain?.marked ?? false,
+                                           anyPain: l.pain != nil)
+        }
+        for id in healthLinks.bySession.keys where results[id] == nil {
+            guard let s = byId[id], let f = IntervalFamily.of(s), let date = s.startDate, date < now else { continue }
+            results[id] = IntervalResult(date: date, family: f, workMinutes: IntervalPlanner.workMinutes(of: s),
+                                         rpe: nil, doneFraction: nil, markedPain: false, anyPain: false)
+        }
+        return Array(results.values)
     }
 
     /// Bornes de la progression : hausse hebdomadaire apprise et durées maximales des réglages.
@@ -1202,7 +1224,8 @@ final class PlanStore {
                                        declined: declined, risk: injuryRiskLevel(now: now),
                                        progression: signals.factor, limits: progressionLimits(),
                                        firstDay: decided ? Calendar.current.date(byAdding: .day, value: 1, to: today) : today,
-                                       brake: signals.brake, now: now)
+                                       brake: signals.brake, intervals: intervalHistory(sessions: current.sessions, now: now),
+                                       formAhead: signals.formAhead, now: now)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
                 guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }
                 adaptation.originals.append(current.sessions[i])

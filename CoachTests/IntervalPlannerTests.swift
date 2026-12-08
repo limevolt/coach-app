@@ -1,0 +1,154 @@
+// IntervalPlannerTests.swift — #168, lot 2 : intervalles dynamiques. Une règle = un test. Données fictives.
+
+import XCTest
+@testable import Coach
+
+final class IntervalPlannerTests: XCTestCase {
+    private let cal = Calendar.current
+    private var monday: Date { cal.date(from: DateComponents(year: 2030, month: 3, day: 4))! }
+    private var now: Date { cal.date(from: DateComponents(year: 2030, month: 3, day: 5, hour: 8))! }  // mardi
+    private var week: DateInterval { DateInterval(start: monday, duration: 7 * 86_400) }
+
+    private func step(_ sec: Double, _ purpose: String, zone: Int? = nil) -> RunStep {
+        RunStep(purpose: purpose, goal: StepGoal(type: "time", value: sec, unit: "s"),
+                alert: zone.map { StepAlert(type: "hrZone", zone: $0) })
+    }
+
+    /// Intervalles longs du plan : `reps` × 4 min, 2 min de trot, échauffement 15 min, retour au calme 10 min.
+    private func long(_ id: String, _ day: Int, reps: Int = 4) -> PlannedSession {
+        let d = cal.date(byAdding: .day, value: day, to: monday)!
+        let warm = RunStep(purpose: nil, goal: StepGoal(type: "time", value: 15, unit: "min"), alert: StepAlert(type: "hrZone", zone: 2))
+        let cool = RunStep(purpose: nil, goal: StepGoal(type: "time", value: 10, unit: "min"), alert: nil)
+        return PlannedSession(id: id, date: Day.key(d), type: .run, title: "Intervalles longs",
+                              run: RunWorkout(warmup: warm, blocks: [RunBlock(iterations: reps, steps: [
+                                  step(240, "work", zone: 4), step(120, "recovery")])], cooldown: cool))
+    }
+
+    private func easy(_ id: String, _ day: Int, minutes: Double) -> PlannedSession {
+        let d = cal.date(byAdding: .day, value: day, to: monday)!
+        return PlannedSession(id: id, date: Day.key(d), type: .run, title: "Footing",
+                              run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [
+                                  RunStep(purpose: "work", goal: StepGoal(type: "time", value: minutes, unit: "min"), alert: nil)])]))
+    }
+
+    /// Dernière séance d'intervalles longs faite il y a 5 jours : 4 × 4 min (16 min d'effort).
+    private func done(rpe: Int?, fraction: Double? = nil, pain: SessionPain? = nil, work: Double = 16,
+                      family: IntervalFamily = .long) -> IntervalResult {
+        IntervalResult(date: now.addingTimeInterval(-5 * 86_400), family: family, workMinutes: work, rpe: rpe,
+                       doneFraction: fraction, markedPain: pain?.marked ?? false, anyPain: pain != nil)
+    }
+
+    private var week4: [PlannedSession] {
+        [long("q", 3), easy("a", 1, minutes: 50), easy("b", 4, minutes: 50), easy("c", 6, minutes: 90)]
+    }
+
+    private func adjust(_ sessions: [PlannedSession], _ history: [IntervalResult],
+                        _ signals: IntervalSignals = IntervalSignals()) -> [String: PlannedSession] {
+        IntervalPlanner.adjusted(sessions: sessions, history: history, signals: signals, isDone: { _ in false },
+                                 declined: [], week: week, firstDay: cal.startOfDay(for: now), untouchable: [], now: now)
+    }
+
+    private func work(_ s: PlannedSession?) -> Double { s.map(IntervalPlanner.workMinutes) ?? 0 }
+
+    // MARK: Règles
+
+    func testChaqueEchelleMonteParPetitsCransJusquAuPlafond() {
+        let caps: [IntervalFamily: Double] = [.short: 24, .long: 25, .threshold: 40]
+        for f in IntervalFamily.allCases {
+            let l = IntervalPlanner.ladder(f)
+            XCTAssertEqual(l.last?.workMinutes ?? 0, caps[f]!, accuracy: 0.01, "\(f)")
+            for (a, b) in zip(l, l.dropFirst()) {
+                XCTAssertGreaterThanOrEqual(b.workMinutes, a.workMinutes, "\(f) : jamais moins d'effort au cran suivant")
+                XCTAssertLessThanOrEqual(b.workMinutes, a.workMinutes * 1.30, "\(f) : cran trop grand")
+            }
+        }
+    }
+
+    func testReussieUnCranAuDessus() {
+        let c = adjust(week4, [done(rpe: 8)])
+        XCTAssertEqual(work(c["q"]), 18, accuracy: 0.01)  // 4 × 4 min → 4 × 4 min 30 : un seul levier
+        XCTAssertEqual(c["q"]?.run?.blocks.first?.iterations, 4)
+        XCTAssertEqual(c["q"]?.coachNote, IntervalPlanner.upNote)
+    }
+
+    func testEnFormeDeuxCrans() {
+        let c = adjust(week4, [done(rpe: 7)], IntervalSignals(formAhead: true))
+        XCTAssertEqual(work(c["q"]), 20, accuracy: 0.01)  // 4 × 4 min → 4 × 5 min : deux crans
+        XCTAssertEqual(c["q"]?.run?.blocks.first?.steps.first?.goal.value, 300)
+    }
+
+    func testJusteMemeNiveau() {
+        XCTAssertNil(adjust(week4, [done(rpe: 10)])["q"], "même contenu que le plan : rien ne change")
+        XCTAssertNil(adjust(week4, [done(rpe: nil)])["q"], "sans ressenti : même niveau")
+    }
+
+    func testRateeUnCranEnDessous() {
+        XCTAssertEqual(work(adjust(week4, [done(rpe: 9, fraction: 0.75)])["q"]), 14, accuracy: 0.01)
+        XCTAssertEqual(work(adjust(week4, [done(rpe: 11)])["q"]), 14, accuracy: 0.01)
+        let c = adjust(week4, [done(rpe: 7, pain: SessionPain(zone: "calf", marked: true))])
+        XCTAssertEqual(c["q"]?.coachNote, IntervalPlanner.downNote)
+    }
+
+    func testPasDeHausseSiFreinOuFatigue() {
+        XCTAssertNil(adjust(week4, [done(rpe: 7)], IntervalSignals(formAhead: true, noIncrease: true))["q"])
+    }
+
+    func testPasDeHausseApresUneDouleurRecente() {
+        XCTAssertNil(adjust(week4, [done(rpe: 7, pain: SessionPain(zone: "calf", marked: false))])["q"])
+    }
+
+    func testAuMoinsTroisQuartsEnFacile() {
+        // Semaine courte (49 + 20 min de course) : 4 × 4 min 30 dépasserait 25 % du temps en effort.
+        let sessions = [long("q", 3), easy("a", 1, minutes: 20)]
+        XCTAssertNil(adjust(sessions, [done(rpe: 7)])["q"])
+    }
+
+    func testSemaineLegereDuPlanGardee() {
+        // Le plan prévoit 2 × 4 min (semaine de récupération) alors que la dernière en faisait 4 : rien ne change.
+        XCTAssertNil(adjust([long("q", 3, reps: 2)] + week4.dropFirst(), [done(rpe: 7)])["q"])
+    }
+
+    func testPremiereSeanceDeLaFamilleTelleQueLePlan() {
+        XCTAssertNil(adjust(week4, [done(rpe: 7, family: .short)])["q"])
+    }
+
+    func testEchauffementEtRetourAuCalmeGardes() {
+        let q = adjust(week4, [done(rpe: 7)])["q"]
+        XCTAssertEqual(q?.run?.warmup, long("q", 3).run?.warmup)
+        XCTAssertEqual(q?.run?.cooldown, long("q", 3).run?.cooldown)
+    }
+
+    func testSeriesDIntervallesCourts() {
+        var s = long("q", 3)
+        s.title = "Intervalles courts"
+        let c = adjust([s] + week4.dropFirst(), [done(rpe: 7, work: 8, family: .short)])
+        // 2 × 8 × 30 s → 2 × 9 × 30 s : deux blocs de répétitions séparés par 3 min.
+        XCTAssertEqual(c["q"]?.run?.blocks.map(\.iterations), [9, 1, 9])
+        XCTAssertEqual(work(c["q"]), 9, accuracy: 0.01)
+    }
+
+    func testJamaisLeJourMemeNiUneSeanceDejaChangee() {
+        var today = long("q", 1)
+        today.id = "t"
+        let first = IntervalPlanner.adjusted(sessions: [today] + week4, history: [done(rpe: 7)], signals: IntervalSignals(),
+                                             isDone: { _ in false }, declined: [], week: week,
+                                             firstDay: cal.date(byAdding: .day, value: 2, to: monday)!,
+                                             untouchable: ["q"], now: now)
+        XCTAssertTrue(first.isEmpty)
+    }
+
+    func testSeanceTestEtFootingJamaisTouches() {
+        var t = long("q", 3)
+        t.title = "Séance test"
+        XCTAssertNil(IntervalFamily.of(t))
+        XCTAssertNil(IntervalFamily.of(easy("a", 1, minutes: 40)))
+    }
+
+    func testBrancheDansLeMoteurDeCharge() {
+        let d = LoadPlanner.decide(items: [], sessions: week4, isDone: { _ in false }, intervals: [done(rpe: 7)], now: now)
+        XCTAssertEqual(d.changed["q"]?.coachNote, IntervalPlanner.upNote)
+        let braked = LoadPlanner.decide(items: [], sessions: week4, isDone: { _ in false }, brake: true,
+                                        intervals: [done(rpe: 7)], now: now)
+        XCTAssertNotEqual(braked.changed["q"]?.coachNote, IntervalPlanner.upNote)
+    }
+}
