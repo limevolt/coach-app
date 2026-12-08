@@ -250,8 +250,12 @@ enum ProgressionModel {
         let last = residuals(p, loads: loads, start: start, samples: samples, cal: cal).suffix(2)
         guard last.count == 2, last.allSatisfy({ $0.value >= midweekMargin }) else { return false }
         if let since, let newest = last.last, newest.date < since { return false }
+        return fatigueUnderCeiling(p, loads: loads)
+    }
+
+    /// Fatigue des 7 derniers jours sous 110 % de la plus haute des 12 semaines d'avant.
+    static func fatigueUnderCeiling(_ p: ProgressionParams, loads: [Double]) -> Bool {
         let g = component(loads, tau: p.tau2)
-        // Fatigue des 7 derniers jours comparée à la plus haute des 12 semaines d'avant.
         let means = weeklyMeans(Array(g.suffix(fatigueWindowDays)))
         guard let now = means.last, let top = means.dropLast(7).max() else { return false }
         return now <= top * fatigueCeiling

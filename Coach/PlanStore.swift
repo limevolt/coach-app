@@ -1141,11 +1141,9 @@ final class PlanStore {
             defaults.set(push ? pushed : 0, forKey: key)
             factor = pushed
         }
-        // Seconde chance active (2 footings au-dessus de la prévision, dont un de la semaine, fatigue sous le
-        // plafond) : cran double pour les intervalles.
-        let ahead = ProgressionModel.deservesMidweekPush(params, loads: loads, start: start, samples: samples,
-                                                         since: monday, cal: cal)
-        return (factor, brake, ahead)
+        // Seconde chance accordée cette semaine : cran double pour les intervalles.
+        let granted = (defaults.object(forKey: key) as? Double).map { $0 > 0 } ?? false
+        return (factor, brake, granted)
     }
 
     /// Séances d'intervalles faites (#168, lot 2) : contenu fait et retour après séance. Seules comptent les séances
@@ -1170,6 +1168,15 @@ final class PlanStore {
             results[id] = r
         }
         return Array(results.values)
+    }
+
+    /// Fatigue actuelle au-dessus du plafond (modèle de progression fiable) : les intervalles ne montent pas.
+    private func fatigueAboveCeiling(now: Date) -> Bool {
+        guard let params = CoachStorage.loadMemory().runProgression, ProgressionModel.isReliable(params) else { return false }
+        let items = loadItems().filter { $0.date < now }
+        guard let start = items.map(\.date).min() else { return false }
+        let loads = ProgressionModel.dailyLoads(items, from: start, through: now, cal: Calendar.current)
+        return !ProgressionModel.fatigueUnderCeiling(params, loads: loads)
     }
 
     /// Douleur notée sur n'importe quelle séance dans les 14 derniers jours : les intervalles ne montent pas.
@@ -1238,7 +1245,7 @@ final class PlanStore {
                                        firstDay: decided ? Calendar.current.date(byAdding: .day, value: 1, to: today) : today,
                                        brake: signals.brake, intervals: intervalHistory(sessions: current.sessions, now: now),
                                        intervalSignals: IntervalSignals(formAhead: signals.formAhead,
-                                                                        noIncrease: recentPain(now: now)),
+                                                                        noIncrease: recentPain(now: now) || fatigueAboveCeiling(now: now)),
                                        now: now)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
                 guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }

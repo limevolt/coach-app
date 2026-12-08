@@ -113,6 +113,21 @@ final class IntervalPlannerTests: XCTestCase {
         XCTAssertNil(adjust([q] + week4.dropFirst(), [done(rpe: 7)])["q"])
     }
 
+    func testEchauffementAuKmJamaisTouche() {
+        var q = long("q", 3)
+        q.run?.warmup = RunStep(purpose: nil, goal: StepGoal(type: "distance", value: 3, unit: "km"), alert: nil)
+        XCTAssertNil(adjust([q] + week4.dropFirst(), [done(rpe: 7)])["q"])
+    }
+
+    func testEffortAuKmCompteDansLaPartDure() {
+        // 4 × 1 000 m en zone 4 (≈ 24 min estimées) : la part dure est déjà haute, les longs ne montent pas.
+        var k = long("k", 5)
+        k.title = "Fractionné"
+        k.run?.blocks[0].steps[0].goal = StepGoal(type: "distance", value: 1000, unit: "m")
+        XCTAssertEqual(IntervalPlanner.hardMinutes(of: k), 24, accuracy: 0.01)
+        XCTAssertNil(adjust([long("q", 3), k, easy("a", 1, minutes: 60)], [done(rpe: 7)])["q"])
+    }
+
     func testDureeDeSeanceDesReglagesRespectee() {
         // 15 + 10 min d'échauffement et retour au calme : 4 × 4 min 30 / 2 min (26 min) dépasse 50 min.
         XCTAssertNil(adjust(week4, [done(rpe: 7)], IntervalSignals(sessionMinutes: 50))["q"])

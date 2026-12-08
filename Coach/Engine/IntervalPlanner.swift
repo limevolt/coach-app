@@ -135,14 +135,27 @@ enum IntervalPlanner {
         return total
     }
 
-    /// Minutes d'effort dures (zone 3 et plus, ou répétitions sans zone) : pour la règle des 75 % en facile.
+    /// Minutes d'effort dures (zone 3 et plus, ou répétitions sans zone) : pour la règle des 75 % en facile. Une
+    /// étape au km compte pour sa durée estimée, comme dans `LoadPlanner.minutes`.
     static func hardMinutes(of s: PlannedSession) -> Double {
         guard s.type == .run, let run = s.run else { return 0 }
+        func minutes(_ g: StepGoal) -> Double {
+            if let sec = g.seconds { return sec / 60 }
+            if g.type == "distance", let v = g.value { return (g.unit == "m" ? v / 1000 : v) * LoadPlanner.estimatePaceMinPerKm }
+            return 0
+        }
         return run.blocks.reduce(0) { total, b in
             total + Double(max(1, b.iterations)) * b.steps.filter { step in
                 step.purpose == "work" && ((step.alert?.zone ?? 0) >= 3 || (step.alert == nil && b.iterations > 1))
-            }.reduce(0) { $0 + ($1.goal.seconds ?? 0) / 60 }
+            }.reduce(0) { $0 + minutes($1.goal) }
         }
+    }
+
+    /// Toutes les étapes au temps (échauffement, récupérations, retour au calme compris).
+    static func isFullyTimed(_ s: PlannedSession) -> Bool {
+        guard let run = s.run else { return false }
+        let steps = [run.warmup, run.cooldown].compactMap { $0 } + run.blocks.flatMap(\.steps)
+        return steps.allSatisfy { $0.goal.seconds != nil }
     }
 
     /// Minutes hors répétitions (échauffement et retour au calme).
@@ -222,7 +235,7 @@ enum IntervalPlanner {
         func inWeek(_ s: PlannedSession) -> Bool { s.dayStart.map { $0 >= week.start && $0 < week.end } ?? false }
         func start(_ s: PlannedSession) -> Date { s.startDate ?? .distantPast }
         let weekSessions = sessions.filter(inWeek)
-        let runMinutes = weekSessions.filter { $0.type == .run }.reduce(0) { $0 + LoadPlanner.minutes(of: $1) }
+        var runMinutes = weekSessions.filter { $0.type == .run }.reduce(0) { $0 + LoadPlanner.minutes(of: $1) }
         var hard = weekSessions.reduce(0) { $0 + hardMinutes(of: $1) }
         var changed: [String: PlannedSession] = [:]
         let upcoming = weekSessions.filter { s in
@@ -231,7 +244,7 @@ enum IntervalPlanner {
             return IntervalFamily.of(s) != nil
         }.sorted { start($0) < start($1) }
         for s in upcoming {
-            guard let f = IntervalFamily.of(s), let planned = workMinutes(of: s), planned > 0,
+            guard let f = IntervalFamily.of(s), isFullyTimed(s), let planned = workMinutes(of: s), planned > 0,
                   let next = nextRung(f, history: history, signals: signals, now: now) else { continue }
             // Semaine voulue légère par le plan (récupération, affûtage) : la séance du plan reste.
             let lastDone = history.filter { $0.family == f }.max { $0.date < $1.date }?.workMinutes ?? 0
@@ -256,9 +269,14 @@ enum IntervalPlanner {
             // Même niveau que le plan : la séance du plan reste telle quelle (même sous une autre forme).
             guard index != plannedIndex else { continue }
             let rung = ladder(f)[index]
+            // Plus bas que le plan mais plus long (récupérations ajoutées à un effort continu) au-delà de la durée
+            // des réglages : la séance du plan reste.
+            let total = overhead + rung.totalMinutes, plannedTotal = LoadPlanner.minutes(of: s)
+            if index < plannedIndex, let limit = signals.sessionMinutes, total > limit, total > plannedTotal { continue }
             let note = index > plannedIndex ? upNote : downNote
             changed[s.id] = rewritten(s, family: f, rung: rung, note: note)
             hard += rung.workMinutes - planHard
+            runMinutes += total - plannedTotal
         }
         return changed
     }
