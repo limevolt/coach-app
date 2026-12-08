@@ -81,7 +81,8 @@ Le coach n'attend plus le lundi pour réagir :
 
 - **Frein.** Si un footing montre un cœur nettement plus haut que d'habitude pour l'allure (forme au moins
   3 points sous ce que le modèle prévoyait), la prochaine séance dure de la semaine est allégée tout de suite
-  (« cœur plus haut que d'habitude »). Le frein reste jusqu'au lundi : pas d'allongement ensuite.
+  (« cœur plus haut que d'habitude »). Le frein reste jusqu'au lundi : pas d'allongement ensuite, une
+  seconde chance déjà accordée est annulée, mais une baisse décidée lundi reste appliquée.
   Les footings très mauvais (maladie, chaleur) comptent, même s'ils sont écartés du calcul de la forme.
 - **Seconde chance de pousser.** À partir du mercredi, si les 2 derniers footings sont nettement au-dessus de
   la prévision (2 points), dont un de cette semaine, et que la fatigue reste sous le plafond, le coach ajoute
