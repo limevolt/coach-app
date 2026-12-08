@@ -207,7 +207,8 @@ enum LoadPlanner {
     static func decide(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                        declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
                        limits: ProgressionLimits = ProgressionLimits(), firstDay: Date? = nil, brake: Bool = false,
-                       intervals: [IntervalResult]? = nil, formAhead: Bool = false, now: Date = .now) -> LoadDecision {
+                       intervals: [IntervalResult]? = nil, intervalSignals: IntervalSignals = IntervalSignals(),
+                       now: Date = .now) -> LoadDecision {
         // Frein : pas d'allongement, mais une baisse décidée lundi (fatigue) reste.
         let factor = brake ? progression.map { min($0, 1) } : progression
         var d = decideRules(items: items, sessions: sessions, isDone: isDone, declined: declined, risk: risk,
@@ -219,11 +220,15 @@ enum LoadPlanner {
             d.changed[hard.id] = hard.lightened(note: heartBrakeNote)
         }
         // Intervalles (#168, lot 2) : contenu choisi d'après la réussite des précédentes ; pas de hausse si frein,
-        // fatigue, charge inhabituelle ou semaine trop chargée.
+        // fatigue, charge inhabituelle ou semaine trop chargée (en plus des signaux de `intervalSignals`).
         if let intervals {
-            let noIncrease = brake || (progression ?? 1) < 1 || d.risk != .normal || (d.ratio ?? 0) > noProgressionRatio
-            for (id, s) in IntervalPlanner.adjusted(sessions: sessions, history: intervals,
-                                                    signals: IntervalSignals(formAhead: formAhead, noIncrease: noIncrease),
+            var signals = intervalSignals
+            signals.noIncrease = signals.noIncrease || brake || (progression ?? 1) < 1 || d.risk != .normal
+                || (d.ratio ?? 0) > noProgressionRatio
+            signals.volumeFactor = brake ? min(progression ?? 1, 1) : (progression ?? 1)
+            if signals.sessionMinutes == nil { signals.sessionMinutes = limits.sessionMinutes }
+            for (id, s) in IntervalPlanner.adjusted(sessions: sessions.map { d.changed[$0.id] ?? $0 }, history: intervals,
+                                                    signals: signals,
                                                     isDone: isDone, declined: declined, week: week,
                                                     firstDay: cal.startOfDay(for: max(firstDay ?? now, now)),
                                                     untouchable: Set(d.changed.keys), now: now) {

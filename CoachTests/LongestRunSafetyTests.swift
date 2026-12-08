@@ -150,7 +150,8 @@ final class LongestRunSafetyTests: XCTestCase {
         // 80 min = sortie longue, donc séance clé : le risque élevé l'allège (56), puis la sécurité la ramène à 49.
         let d = decide([run("e", 3, minutes: 80)], risk: .high)
         XCTAssertEqual(d.changed["e"]?.plannedMinutes, 49)
-        XCTAssertEqual(d.changed["e"]?.coachNote, LoadPlanner.longestRunNote)
+        // La note d'allègement reste (une seule séance allégée par semaine) ; la durée est bien plafonnée.
+        XCTAssertEqual(d.changed["e"]?.coachNote, LoadPlanner.riskLightNote)
     }
 
     func testLaDouleurPeutRemplacerUneSeancePlafonnee() {

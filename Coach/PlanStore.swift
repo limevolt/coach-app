@@ -1141,29 +1141,41 @@ final class PlanStore {
             defaults.set(push ? pushed : 0, forKey: key)
             factor = pushed
         }
-        // Forme au-dessus de la prévision au dernier footing : cran double pour les intervalles.
-        let ahead = ProgressionModel.residuals(params, loads: loads, start: start, samples: samples, cal: cal).last
-            .map { $0.value >= ProgressionModel.midweekMargin } ?? false
+        // Seconde chance active (2 footings au-dessus de la prévision, dont un de la semaine, fatigue sous le
+        // plafond) : cran double pour les intervalles.
+        let ahead = ProgressionModel.deservesMidweekPush(params, loads: loads, start: start, samples: samples,
+                                                         since: monday, cal: cal)
         return (factor, brake, ahead)
     }
 
-    /// Séances d'intervalles faites (#168, lot 2) : contenu fait et retour après séance. Une séance rendue faite par
-    /// Santé sans retour compte sans ressenti (même niveau ensuite).
+    /// Séances d'intervalles faites (#168, lot 2) : contenu fait et retour après séance. Seules comptent les séances
+    /// au contenu du plan ou des intervalles (une séance allégée par une autre règle n'est pas un niveau atteint).
+    /// Une séance rendue faite par Santé (même type, même jour) sans retour compte sans ressenti (même niveau ensuite).
     private func intervalHistory(sessions: [PlannedSession], now: Date) -> [IntervalResult] {
         let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var results: [String: IntervalResult] = [:]
-        for l in logs where l.archivedAt == nil && l.kind == nil && l.completedAt < now {
-            guard let s = byId[l.sessionId], let f = IntervalFamily.of(s) else { continue }
-            results[s.id] = IntervalResult(date: l.completedAt, family: f, workMinutes: IntervalPlanner.workMinutes(of: s),
-                                           rpe: l.rpe, doneFraction: l.doneFraction, markedPain: l.pain?.marked ?? false,
-                                           anyPain: l.pain != nil)
+        func result(_ s: PlannedSession, date: Date, log: SessionLog?) -> IntervalResult? {
+            guard s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? ""), let f = IntervalFamily.of(s),
+                  let work = IntervalPlanner.workMinutes(of: s), work > 0 else { return nil }
+            return IntervalResult(date: date, family: f, workMinutes: work, rung: IntervalPlanner.exactRung(f, of: s),
+                                  rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil)
         }
-        for id in healthLinks.bySession.keys where results[id] == nil {
-            guard let s = byId[id], let f = IntervalFamily.of(s), let date = s.startDate, date < now else { continue }
-            results[id] = IntervalResult(date: date, family: f, workMinutes: IntervalPlanner.workMinutes(of: s),
-                                         rpe: nil, doneFraction: nil, markedPain: false, anyPain: false)
+        var results: [String: IntervalResult] = [:]
+        // Plusieurs retours pour une séance : le plus récent.
+        for l in logs.sorted(by: { $0.completedAt < $1.completedAt })
+        where l.archivedAt == nil && l.kind == nil && l.completedAt < now {
+            if let s = byId[l.sessionId], let r = result(s, date: l.completedAt, log: l) { results[s.id] = r }
+        }
+        for (id, link) in healthLinks.bySession where results[id] == nil && link.kind == .auto {
+            guard let s = byId[id], let date = s.startDate, date < now, let r = result(s, date: date, log: nil) else { continue }
+            results[id] = r
         }
         return Array(results.values)
+    }
+
+    /// Douleur notée sur n'importe quelle séance dans les 14 derniers jours : les intervalles ne montent pas.
+    private func recentPain(now: Date) -> Bool {
+        logs.contains { $0.archivedAt == nil && $0.pain != nil && $0.completedAt <= now
+            && now.timeIntervalSince($0.completedAt) < IntervalPlanner.painWindowDays * 86_400 }
     }
 
     /// Bornes de la progression : hausse hebdomadaire apprise et durées maximales des réglages.
@@ -1225,7 +1237,9 @@ final class PlanStore {
                                        progression: signals.factor, limits: progressionLimits(),
                                        firstDay: decided ? Calendar.current.date(byAdding: .day, value: 1, to: today) : today,
                                        brake: signals.brake, intervals: intervalHistory(sessions: current.sessions, now: now),
-                                       formAhead: signals.formAhead, now: now)
+                                       intervalSignals: IntervalSignals(formAhead: signals.formAhead,
+                                                                        noIncrease: recentPain(now: now)),
+                                       now: now)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
                 guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }
                 adaptation.originals.append(current.sessions[i])

@@ -33,9 +33,9 @@ final class IntervalPlannerTests: XCTestCase {
 
     /// Dernière séance d'intervalles longs faite il y a 5 jours : 4 × 4 min (16 min d'effort).
     private func done(rpe: Int?, fraction: Double? = nil, pain: SessionPain? = nil, work: Double = 16,
-                      family: IntervalFamily = .long) -> IntervalResult {
-        IntervalResult(date: now.addingTimeInterval(-5 * 86_400), family: family, workMinutes: work, rpe: rpe,
-                       doneFraction: fraction, markedPain: pain?.marked ?? false, anyPain: pain != nil)
+                      family: IntervalFamily = .long, rung: Int? = nil, daysAgo: Double = 5) -> IntervalResult {
+        IntervalResult(date: now.addingTimeInterval(-daysAgo * 86_400), family: family, workMinutes: work, rung: rung,
+                       rpe: rpe, doneFraction: fraction, anyPain: pain != nil)
     }
 
     private var week4: [PlannedSession] {
@@ -48,7 +48,7 @@ final class IntervalPlannerTests: XCTestCase {
                                  declined: [], week: week, firstDay: cal.startOfDay(for: now), untouchable: [], now: now)
     }
 
-    private func work(_ s: PlannedSession?) -> Double { s.map(IntervalPlanner.workMinutes) ?? 0 }
+    private func work(_ s: PlannedSession?) -> Double { s.flatMap { IntervalPlanner.workMinutes(of: $0) } ?? 0 }
 
     // MARK: Règles
 
@@ -93,8 +93,69 @@ final class IntervalPlannerTests: XCTestCase {
         XCTAssertNil(adjust(week4, [done(rpe: 7)], IntervalSignals(formAhead: true, noIncrease: true))["q"])
     }
 
-    func testPasDeHausseApresUneDouleurRecente() {
-        XCTAssertNil(adjust(week4, [done(rpe: 7, pain: SessionPain(zone: "calf", marked: false))])["q"])
+    func testGeneLegereCompteCommeRatee() {
+        let c = adjust(week4, [done(rpe: 7, pain: SessionPain(zone: "calf", marked: false))])
+        XCTAssertEqual(work(c["q"]), 14, accuracy: 0.01)
+    }
+
+    func testSeanceDuPlanEnMinutesPasReecrite() {
+        // Format du plan généré (4 min, unité « min ») : même niveau → la séance ne change pas.
+        var q = long("q", 3)
+        q.run?.blocks[0].steps[0].goal = StepGoal(type: "time", value: 4, unit: "min")
+        q.run?.blocks[0].steps[1].goal = StepGoal(type: "time", value: 2, unit: "min")
+        XCTAssertEqual(IntervalPlanner.exactRung(.long, of: q), 4)
+        XCTAssertNil(adjust([q] + week4.dropFirst(), [done(rpe: 10)])["q"])
+    }
+
+    func testSeanceAuKmJamaisTouchee() {
+        var q = long("q", 3)
+        q.run?.blocks[0].steps[0].goal = StepGoal(type: "distance", value: 1000, unit: "m")
+        XCTAssertNil(adjust([q] + week4.dropFirst(), [done(rpe: 7)])["q"])
+    }
+
+    func testDureeDeSeanceDesReglagesRespectee() {
+        // 15 + 10 min d'échauffement et retour au calme : 4 × 4 min 30 / 2 min (26 min) dépasse 50 min.
+        XCTAssertNil(adjust(week4, [done(rpe: 7)], IntervalSignals(sessionMinutes: 50))["q"])
+        XCTAssertNotNil(adjust(week4, [done(rpe: 7)], IntervalSignals(sessionMinutes: 60))["q"])
+    }
+
+    func testHistoriqueAncien() {
+        XCTAssertNil(adjust(week4, [done(rpe: 7, daysAgo: 30)])["q"], "plus de 21 jours : pas de hausse")
+        XCTAssertEqual(work(adjust(week4, [done(rpe: 7, daysAgo: 60)])["q"]), 14, accuracy: 0.01, "plus de 42 jours : un cran en dessous")
+    }
+
+    func testForteHausseDeVolumeRetientLIntensite() {
+        XCTAssertNil(adjust(week4, [done(rpe: 7)], IntervalSignals(formAhead: true, volumeFactor: 1.25))["q"])
+        XCTAssertEqual(work(adjust(week4, [done(rpe: 7)], IntervalSignals(formAhead: true, volumeFactor: 1.15))["q"]), 18,
+                       accuracy: 0.01, "un seul cran")
+    }
+
+    func testSansReussiteJamaisAuDessusDuPlan() {
+        // Dernière faite à 4 × 5 min, ressentie dure : le plan (4 × 4 min) reste.
+        XCTAssertNil(adjust(week4, [done(rpe: 10, work: 20)])["q"])
+    }
+
+    func testSemaineLegereParRapportAuPlanPrecedent() {
+        let before = long("p", -4)  // semaine d'avant : 4 × 4 min
+        XCTAssertNil(adjust([before, long("q", 3, reps: 3)] + week4.dropFirst(), [done(rpe: 7)])["q"])
+    }
+
+    func testCransDeMemeEffortReconnusParLeContenu() {
+        // Tempo continu de 40 min (cran le plus haut au seuil) raté : 4 × 10 min, récupération 1 min 30.
+        var t = easy("q", 3, minutes: 40)
+        t.title = "Tempo"
+        t.run?.blocks[0].steps[0].alert = StepAlert(type: "hrZone", zone: 4)
+        let c = adjust([t] + week4.dropFirst(), [done(rpe: 11, work: 40, family: .threshold, rung: 8)])
+        XCTAssertEqual(c["q"]?.run?.blocks.first?.steps.last?.goal.value, 90)
+        XCTAssertEqual(c["q"]?.coachNote, IntervalPlanner.downNote)
+    }
+
+    func testConsignesDuPlanGardees() {
+        var q = long("q", 3)
+        q.notes = "Sur piste."
+        let c = adjust([q] + week4.dropFirst(), [done(rpe: 7)])
+        XCTAssertTrue(c["q"]?.notes?.contains("Sur piste.") ?? false)
+        XCTAssertTrue(c["q"]?.notes?.contains("4 × 4 min 30") ?? false)
     }
 
     func testAuMoinsTroisQuartsEnFacile() {

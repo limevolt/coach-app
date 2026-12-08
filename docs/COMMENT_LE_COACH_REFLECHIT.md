@@ -101,16 +101,24 @@ les intervalles longs (2 min et plus, au moins 15 min d'effort) font le plus pro
 intervalles courts répétés (30 s / 15 s) aussi, le travail au seuil apporte beaucoup pour peu de fatigue,
 et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
 
-- Chaque type a une **échelle de séances**, chaque cran environ +10 % d'effort, un seul réglage à la fois :
-  une répétition de plus, un effort un peu plus long, ou une récupération plus courte.
+- Chaque type a une **échelle de séances**, chaque cran environ +10 % d'effort (un peu plus tout en bas), un
+  seul réglage à la fois : une répétition de plus (courts), un effort 30 s plus long (longs, seuil), ou une
+  récupération plus courte (seuil).
 - **Séance précédente réussie** (toute faite, ressenti pas plus d'un point au-dessus de l'effort prévu, sans
-  douleur) → un cran au-dessus ; **deux crans** si ta forme mesurée est meilleure que prévu.
-- **Juste** (ressenti 2 points au-dessus, ou pas de ressenti noté) → même niveau.
-- **Ratée** (raccourcie, douleur marquée, ressenti 3 points au-dessus) → un cran en dessous.
-- **Jamais de hausse** en cas de frein, de fatigue, de charge inhabituelle ou de douleur dans les 14 jours,
-  ni si l'effort dépasserait un quart du temps de course de la semaine.
-- **Plafonds** : environ 24 min d'effort pour les courts, 25 min pour les longs, 40 min pour le seuil.
-- Une semaine voulue légère par le plan reste légère ; la séance test n'est jamais modifiée.
+  douleur) → un cran au-dessus ; **deux crans** si la seconde chance de la semaine est active (deux footings
+  nettement meilleurs que prévu, fatigue sous le plafond).
+- **Juste** (ressenti 2 points au-dessus, ou pas de retour noté) → même niveau.
+- **Ratée** (raccourcie, douleur, ressenti 3 points au-dessus) → un cran en dessous.
+- **Jamais de hausse** en cas de frein, de fatigue, de charge inhabituelle, de douleur notée sur n'importe
+  quelle séance dans les 14 jours, ou de forte hausse du volume de course la même semaine (+20 % ; un seul cran
+  dès +10 %). Sans réussite, la séance ne dépasse jamais celle du plan.
+- **Après une pause** : dernière séance du même type il y a plus de 3 semaines → pas de hausse ; plus de
+  6 semaines → un cran en dessous.
+- **Limites** : au moins trois quarts du temps de course en facile, durée de séance choisie dans les réglages
+  respectée, plafonds d'environ 24 min d'effort (courts), 25 min (longs) et 40 min (seuil).
+- Une semaine voulue légère par le plan reste légère ; la séance test, les sorties longues et les séances au km
+  ne sont jamais modifiées. Échauffement, retour au calme et consignes du plan restent, avec une phrase
+  d'intensité en plus.
 
 ## 7. Ce qui vient ensuite
 
