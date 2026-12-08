@@ -60,7 +60,7 @@ extension PlannedSession {
     /// Les changements dus au risque appris (#166) sont faibles aussi : douleur et fatigue passent devant.
     var hasSoftCoachChange: Bool {
         guard let note = coachNote else { return false }
-        return note == LoadPlanner.softNote || note == LoadPlanner.longestRunNote
+        return note == LoadPlanner.softNote || note == LoadPlanner.longestRunNote || note == LoadPlanner.heartBrakeNote
             || LoadPlanner.progressionNotes.contains(note) || LoadPlanner.riskNotes.contains(note)
     }
 
@@ -200,16 +200,32 @@ enum LoadPlanner {
     /// Décision de la semaine : règles de charge, risque et progression, puis la sécurité de la plus longue
     /// sortie (#179) sur toutes les courses à venir du plan. `declined` : séances dont un changement a été
     /// annulé à la main (la sécurité de la plus longue sortie s'applique quand même).
+    /// `firstDay` : premier jour qu'une décision peut changer (le lendemain quand la semaine est déjà affichée :
+    /// une séance ne change jamais le jour même) ; aujourd'hui par défaut.
     static func decide(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                        declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
-                       limits: ProgressionLimits = ProgressionLimits(), now: Date = .now) -> LoadDecision {
+                       limits: ProgressionLimits = ProgressionLimits(), firstDay: Date? = nil, brake: Bool = false,
+                       now: Date = .now) -> LoadDecision {
         var d = decideRules(items: items, sessions: sessions, isDone: isDone, declined: declined, risk: risk,
-                            progression: progression, limits: limits, now: now)
+                            progression: brake ? nil : progression, limits: limits, firstDay: firstDay, now: now)
+        // Frein (#168) : cœur plus haut que d'habitude au dernier footing → prochaine séance dure de course
+        // ou de circuit allégée, sans attendre lundi (aucun allongement de progression cette semaine-là).
+        if brake {
+            let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
+            let today = cal.startOfDay(for: max(firstDay ?? now, now))
+            if let hard = sessions.map({ d.changed[$0.id] ?? $0 })
+                .filter({ ($0.dayStart ?? .distantPast) >= today && !isDone($0.id) && !declined.contains($0.id)
+                          && $0.type != .strength && ($0.countsAsHard || $0.isKey) && ($0.coachNote == nil || $0.hasSoftCoachChange) })
+                .sorted(by: { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }).first,
+               let week = cal.dateInterval(of: .weekOfYear, for: now), (hard.dayStart ?? .distantPast) < week.end {
+                d.changed[hard.id] = hard.lightened(note: heartBrakeNote)
+            }
+        }
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return d }
         for (id, capped) in cappedToLongestRun(items: items, sessions: sessions.map { d.changed[$0.id] ?? $0 },
                                                isDone: isDone, declined: declined, week: week, now: now, cal: cal,
-                                               ownChanges: Set(d.changed.keys)) {
+                                               ownChanges: Set(d.changed.keys), firstDay: firstDay) {
             d.changed[id] = capped
         }
         return d
@@ -229,6 +245,7 @@ enum LoadPlanner {
     }
 
     static let longestRunNote = "Raccourcie par le coach (plus longue que tes sorties récentes)"
+    static let heartBrakeNote = "Allégée par le coach (cœur plus haut que d'habitude)"
     /// Reprise après plus de 30 jours sans course (décision du propriétaire du 07/12/2026, #179).
     static let restartCapMinutes = 30.0
 
@@ -240,8 +257,8 @@ enum LoadPlanner {
     /// et leur annulation doit retrouver leur propre version.
     static func cappedToLongestRun(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                                    declined: Set<String>, week: DateInterval, now: Date,
-                                   cal: Calendar, ownChanges: Set<String> = []) -> [String: PlannedSession] {
-        let today = cal.startOfDay(for: now)
+                                   cal: Calendar, ownChanges: Set<String> = [], firstDay: Date? = nil) -> [String: PlannedSession] {
+        let today = cal.startOfDay(for: max(firstDay ?? now, now))
         var changed: [String: PlannedSession] = [:]
         for s in sessions where s.type == .run && !s.isStairs
             && !(s.run?.blocks.contains { $0.iterations > 1 } ?? false)
@@ -283,7 +300,7 @@ enum LoadPlanner {
     /// élevé, ou selon la progression apprise. `risk` : niveau du risque de blessure appris (#166).
     private static func decideRules(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                        declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
-                       limits: ProgressionLimits = ProgressionLimits(), now: Date = .now) -> LoadDecision {
+                       limits: ProgressionLimits = ProgressionLimits(), firstDay: Date? = nil, now: Date = .now) -> LoadDecision {
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: now) else { return LoadDecision(risk: risk) }
         var d = LoadDecision(ratio: ratio(items, weekStart: thisWeek.start), risk: risk)
@@ -295,11 +312,11 @@ enum LoadPlanner {
         guard loadTooHigh || activeRisk >= .elevated else {
             // Sans modèle (`progression` nil), seule la reprise en douceur après une coupure peut agir.
             d.changed = progressed(items: items, sessions: sessions, factor: progression, isDone: isDone,
-                                   declined: declined, limits: limits, week: thisWeek, now: now, cal: cal)
+                                   declined: declined, limits: limits, week: thisWeek, firstDay: firstDay, now: now, cal: cal)
             return d
         }
         let softNoteNow = loadTooHigh ? softNote : softRiskNote
-        let today = cal.startOfDay(for: now)
+        let today = cal.startOfDay(for: max(firstDay ?? now, now))
         // Semaine [lundi ; lundi suivant[ : `DateInterval.contains` inclurait le lundi suivant.
         func inWeek(_ s: PlannedSession, _ w: DateInterval) -> Bool { s.dayStart.map { $0 >= w.start && $0 < w.end } ?? false }
         let upcoming = sessions
@@ -367,7 +384,7 @@ enum LoadPlanner {
     /// maximales des réglages, et un footing reste sous le seuil d'une sortie longue.
     static func progressed(items: [LoadItem], sessions: [PlannedSession], factor: Double?, isDone: (String) -> Bool,
                            declined: Set<String>, limits: ProgressionLimits = ProgressionLimits(), week: DateInterval,
-                           now: Date, cal: Calendar) -> [String: PlannedSession] {
+                           firstDay: Date? = nil, now: Date, cal: Calendar) -> [String: PlannedSession] {
         let lastWeekInterval = DateInterval(start: week.start.addingTimeInterval(-7 * 86_400), end: week.start)
         // Semaine [lundi ; lundi suivant[ : `DateInterval.contains` inclurait le lundi suivant.
         func inWeek(_ s: PlannedSession, _ w: DateInterval) -> Bool { s.dayStart.map { $0 >= w.start && $0 < w.end } ?? false }
@@ -396,7 +413,7 @@ enum LoadPlanner {
         let cap = doneBefore * (1 + increase)
         let target = restart ? 0 : doneBefore * min(factor ?? 1, 1 + increase)
 
-        let today = cal.startOfDay(for: now)
+        let today = cal.startOfDay(for: max(firstDay ?? now, now))
         let adjustable = thisWeek.filter { s in
             guard s.type == .run, s.role == .easyRun || s.role == .longRun, (s.dayStart ?? .distantPast) >= today,
                   !isDone(s.id), !declined.contains(s.id), s.coachNote == nil, let run = s.run else { return false }

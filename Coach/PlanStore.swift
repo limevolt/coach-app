@@ -1099,6 +1099,35 @@ final class PlanStore {
         return factor
     }
 
+    private static let midweekKeyPrefix = "progression-mid:"
+
+    /// Entre deux lundis (#168) : facteur de la semaine, avec la seconde chance de pousser (à partir du mercredi,
+    /// décidée une fois et gardée), et le frein si le dernier footing montre un cœur plus haut que d'habitude.
+    private func betweenMondays(now: Date) -> (factor: Double?, brake: Bool) {
+        let monday = PlanWeeks.start(of: now)
+        var factor = progressionFactor(now: now)
+        let cal = Calendar.current
+        guard let params = CoachStorage.loadMemory().runProgression, ProgressionModel.isReliable(params),
+              zonesRead || !connectsToWatch || DemoMode.isOn else { return (factor, false) }
+        let items = loadItems().filter { $0.date < now }
+        guard let start = items.map(\.date).min() else { return (factor, false) }
+        let loads = ProgressionModel.dailyLoads(items, from: start, through: now, cal: cal)
+        let samples = ProgressionModel.rawSamples(healthActivities.filter { $0.start < now }, excluded: qualityActivityIds())
+            .map { FormSample(date: $0.date, index: $0.index / params.reference * 100) }
+        let brake = ProgressionModel.needsBrake(params, loads: loads, start: start, samples: samples, now: now, cal: cal)
+        let key = Self.midweekKeyPrefix + Day.key(monday)
+        let daysIn = cal.dateComponents([.day], from: monday, to: cal.startOfDay(for: now)).day ?? 0
+        if let saved = defaults.object(forKey: key) as? Double {
+            factor = saved > 0 ? saved : factor
+        } else if daysIn >= 2, let base = factor, !brake {
+            let push = ProgressionModel.deservesMidweekPush(params, loads: loads, start: start, samples: samples, cal: cal)
+            let pushed = push ? min(base + ProgressionModel.midweekBonus, ProgressionModel.factors.last ?? base) : base
+            defaults.set(push ? pushed : 0, forKey: key)
+            factor = pushed
+        }
+        return (factor, brake)
+    }
+
     /// Bornes de la progression : hausse hebdomadaire apprise et durées maximales des réglages.
     private func progressionLimits() -> ProgressionLimits {
         let settings = CoachStorage.loadSettings()
@@ -1116,14 +1145,24 @@ final class PlanStore {
         let existing = activityChoices.byFeedback[key]
         var current = before
         var adaptation = ActivityChoices.Adaptation()
-        if let existing, existing.originals.contains(where: { isDone($0.id) }) {
-            // Une séance changée est déjà faite : la décision de la semaine reste telle quelle.
-            adaptation = existing
-        } else {
+        let today = Calendar.current.startOfDay(for: now)
+        do {
             if let existing {
-                current = ReplacementPlanner.undo(existing, in: current, isDone: isDone)
+                // Séances faites ou du jour : leur changement reste (jamais changé le jour même). Les suivantes
+                // sont remises comme avant puis recalculées (frein, seconde chance, plafond à jour).
+                var later = existing
+                later.originals = existing.originals.filter { o in !isDone(o.id) && (o.dayStart ?? .distantPast) > today }
+                later.created = existing.created.filter { id in
+                    !isDone(id) && (before.sessions.first { $0.id == id }?.dayStart ?? .distantPast) > today
+                }
+                current = ReplacementPlanner.undo(later, in: current, isDone: isDone)
+                for o in existing.originals where !later.originals.contains(where: { $0.id == o.id }) {
+                    adaptation.originals.append(o)
+                    adaptation.lightNotes[o.id] = existing.lightNotes[o.id]
+                }
+                adaptation.created = existing.created.filter { !later.created.contains($0) }
                 // Remplacé depuis par une règle plus forte : suivi gardé, pour pouvoir revenir si elle disparaît.
-                for o in existing.originals {
+                for o in later.originals {
                     if let s = current.sessions.first(where: { $0.id == o.id }), s.coachNote != o.coachNote {
                         adaptation.originals.append(o)
                         adaptation.lightNotes[o.id] = existing.lightNotes[o.id]
@@ -1134,9 +1173,12 @@ final class PlanStore {
                 let parts = pair.split(separator: "|", maxSplits: 1)
                 return parts.count == 2 ? String(parts[1]) : nil
             })
+            let signals = betweenMondays(now: now)
             let d = LoadPlanner.decide(items: loadItems(), sessions: current.sessions, isDone: isDone,
                                        declined: declined, risk: injuryRiskLevel(now: now),
-                                       progression: progressionFactor(now: now), limits: progressionLimits(), now: now)
+                                       progression: signals.factor, limits: progressionLimits(),
+                                       firstDay: existing == nil ? today : Calendar.current.date(byAdding: .day, value: 1, to: today),
+                                       brake: signals.brake, now: now)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
                 guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }
                 adaptation.originals.append(current.sessions[i])
