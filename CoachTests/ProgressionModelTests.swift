@@ -243,6 +243,54 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionUpNote }, "pas d'allongement")
     }
 
+    private func interval(_ id: String, _ day: Int) -> PlannedSession {
+        var q = easy(id, day, minutes: 3)
+        q.title = "Fractionné"
+        q.run?.blocks[0].iterations = 6
+        q.run?.blocks[0].steps[0].alert = StepAlert(type: "hrZone", zone: 4)
+        return q
+    }
+
+    func testFreinUneSeuleSeanceParSemaine() {
+        // Le fractionné de mercredi, gardé (fait ou du jour), porte déjà la note du frein : vendredi ne bouge pas.
+        var kept = interval("q1", 2)
+        kept.coachNote = LoadPlanner.heartBrakeNote
+        let d = LoadPlanner.decide(items: history(), sessions: three40 + [kept, interval("q2", 4)], isDone: { _ in false },
+                                   progression: 1.10, brake: true, now: now)
+        XCTAssertNil(d.changed["q2"])
+    }
+
+    func testFreinNeRallongePasUneSemaineQuiDevaitBaisser() {
+        // Facteur du lundi à 0,85 (fatigue) : le frein garde la baisse.
+        let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false },
+                                   progression: 0.85, brake: true, now: now)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionUpNote })
+        XCTAssertTrue(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionDownNote })
+    }
+
+    func testFreinIgnoreLeRenfoEtLaSortieFacile() {
+        let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, brake: true, now: now)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.heartBrakeNote })
+    }
+
+    func testFreinVoitUnFootingTresMauvais() {
+        // Dernier footing à −10 % : écarté des indices du modèle, mais gardé pour le frein.
+        let acts = (0..<10).map { i -> HealthActivity in
+            HealthActivity(id: "r\(i)", start: date(2 * i), end: date(2 * i).addingTimeInterval(2400), kind: "running",
+                           durationSec: 2400, distanceKm: i == 9 ? 6.75 : 7.5, avgHR: 140,
+                           sourceName: "Autre app", sourceBundleId: "com.example")
+        }
+        XCTAssertEqual(ProgressionModel.rawSamples(acts, excluded: []).count, 9)
+        XCTAssertEqual(ProgressionModel.rawSamples(acts, excluded: [], keepLow: true).count, 10)
+    }
+
+    func testSecondeChanceIgnoreLesFootingsDejaConnusLundi() {
+        let l = steady(days: 84, daily: 50)
+        let list = shifted(truth(), l, last: 2, by: 3)
+        XCTAssertFalse(ProgressionModel.deservesMidweekPush(truth(), loads: l, start: start, samples: list,
+                                                            since: list.last!.date.addingTimeInterval(86_400), cal: cal))
+    }
+
     func testJamaisLeJourMeme() {
         // Semaine déjà affichée : changements à partir de demain (mercredi).
         let tomorrow = cal.date(byAdding: .day, value: 2, to: monday)!

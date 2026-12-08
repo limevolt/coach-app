@@ -1100,27 +1100,41 @@ final class PlanStore {
     }
 
     private static let midweekKeyPrefix = "progression-mid:"
+    private static let brakeKeyPrefix = "brake:"
+    private static let decidedKeyPrefix = "load-decided:"
 
     /// Entre deux lundis (#168) : facteur de la semaine, avec la seconde chance de pousser (à partir du mercredi,
     /// décidée une fois et gardée), et le frein si le dernier footing montre un cœur plus haut que d'habitude.
+    /// Le frein, une fois déclenché, reste jusqu'au lundi suivant (pas de rattrapage juste après une alerte).
+    /// Les décisions enregistrées sont relues même avant la lecture de Santé (pas d'allers-retours).
     private func betweenMondays(now: Date) -> (factor: Double?, brake: Bool) {
         let monday = PlanWeeks.start(of: now)
         var factor = progressionFactor(now: now)
         let cal = Calendar.current
-        guard let params = CoachStorage.loadMemory().runProgression, ProgressionModel.isReliable(params),
-              zonesRead || !connectsToWatch || DemoMode.isOn else { return (factor, false) }
-        let items = loadItems().filter { $0.date < now }
-        guard let start = items.map(\.date).min() else { return (factor, false) }
-        let loads = ProgressionModel.dailyLoads(items, from: start, through: now, cal: cal)
-        let samples = ProgressionModel.rawSamples(healthActivities.filter { $0.start < now }, excluded: qualityActivityIds())
-            .map { FormSample(date: $0.date, index: $0.index / params.reference * 100) }
-        let brake = ProgressionModel.needsBrake(params, loads: loads, start: start, samples: samples, now: now, cal: cal)
         let key = Self.midweekKeyPrefix + Day.key(monday)
+        let brakeKey = Self.brakeKeyPrefix + Day.key(monday)
+        var brake = defaults.bool(forKey: brakeKey)
+        let saved = defaults.object(forKey: key) as? Double
+        if let saved, saved > 0 { factor = saved }
+        guard let params = CoachStorage.loadMemory().runProgression, ProgressionModel.isReliable(params),
+              zonesRead || !connectsToWatch || DemoMode.isOn else { return (factor, brake) }
+        let items = loadItems().filter { $0.date < now }
+        guard let start = items.map(\.date).min() else { return (factor, brake) }
+        let loads = ProgressionModel.dailyLoads(items, from: start, through: now, cal: cal)
+        let past = healthActivities.filter { $0.start < now }
+        func scaled(_ raw: [FormSample]) -> [FormSample] {
+            raw.map { FormSample(date: $0.date, index: $0.index / params.reference * 100) }
+        }
+        let samples = scaled(ProgressionModel.rawSamples(past, excluded: qualityActivityIds()))
+        let brakeSamples = scaled(ProgressionModel.rawSamples(past, excluded: qualityActivityIds(), keepLow: true))
+        if !brake, ProgressionModel.needsBrake(params, loads: loads, start: start, samples: brakeSamples, now: now, cal: cal) {
+            brake = true
+            defaults.set(true, forKey: brakeKey)
+        }
         let daysIn = cal.dateComponents([.day], from: monday, to: cal.startOfDay(for: now)).day ?? 0
-        if let saved = defaults.object(forKey: key) as? Double {
-            factor = saved > 0 ? saved : factor
-        } else if daysIn >= 2, let base = factor, !brake {
-            let push = ProgressionModel.deservesMidweekPush(params, loads: loads, start: start, samples: samples, cal: cal)
+        if saved == nil, daysIn >= 2, let base = factor, !brake {
+            let push = ProgressionModel.deservesMidweekPush(params, loads: loads, start: start, samples: samples,
+                                                            since: monday, cal: cal)
             let pushed = push ? min(base + ProgressionModel.midweekBonus, ProgressionModel.factors.last ?? base) : base
             defaults.set(push ? pushed : 0, forKey: key)
             factor = pushed
@@ -1174,10 +1188,14 @@ final class PlanStore {
                 return parts.count == 2 ? String(parts[1]) : nil
             })
             let signals = betweenMondays(now: now)
+            // Semaine déjà décidée une fois (même sans changement) : plus rien ne change le jour même.
+            let decidedKey = Self.decidedKeyPrefix + Day.key(monday)
+            let decided = existing != nil || defaults.bool(forKey: decidedKey)
+            defaults.set(true, forKey: decidedKey)
             let d = LoadPlanner.decide(items: loadItems(), sessions: current.sessions, isDone: isDone,
                                        declined: declined, risk: injuryRiskLevel(now: now),
                                        progression: signals.factor, limits: progressionLimits(),
-                                       firstDay: existing == nil ? today : Calendar.current.date(byAdding: .day, value: 1, to: today),
+                                       firstDay: decided ? Calendar.current.date(byAdding: .day, value: 1, to: today) : today,
                                        brake: signals.brake, now: now)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
                 guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }

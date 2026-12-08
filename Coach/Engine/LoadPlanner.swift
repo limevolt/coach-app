@@ -83,6 +83,7 @@ enum LoadPlanner {
     static let softNote = "Sans progression (semaine chargée)"
     static let softRiskNote = "Sans progression (charge inhabituelle)"
     static let riskLightNote = "Allégée par le coach (charge inhabituelle)"
+    static let heavyWeekNote = "Allégée par le coach (semaine très chargée)"
     static let riskVolumeNote = "Raccourcie par le coach (charge inhabituelle)"
     static let riskNotes: Set<String> = [softRiskNote, riskLightNote, riskVolumeNote]
     static let progressionUpNote = "Allongée par le coach (ta forme progresse)"
@@ -206,29 +207,38 @@ enum LoadPlanner {
                        declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
                        limits: ProgressionLimits = ProgressionLimits(), firstDay: Date? = nil, brake: Bool = false,
                        now: Date = .now) -> LoadDecision {
+        // Frein : pas d'allongement, mais une baisse décidée lundi (fatigue) reste.
+        let factor = brake ? progression.map { min($0, 1) } : progression
         var d = decideRules(items: items, sessions: sessions, isDone: isDone, declined: declined, risk: risk,
-                            progression: brake ? nil : progression, limits: limits, firstDay: firstDay, now: now)
-        // Frein (#168) : cœur plus haut que d'habitude au dernier footing → prochaine séance dure de course
-        // ou de circuit allégée, sans attendre lundi (aucun allongement de progression cette semaine-là).
-        if brake {
-            let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
-            let today = cal.startOfDay(for: max(firstDay ?? now, now))
-            if let hard = sessions.map({ d.changed[$0.id] ?? $0 })
-                .filter({ ($0.dayStart ?? .distantPast) >= today && !isDone($0.id) && !declined.contains($0.id)
-                          && $0.type != .strength && ($0.countsAsHard || $0.isKey) && ($0.coachNote == nil || $0.hasSoftCoachChange) })
-                .sorted(by: { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }).first,
-               let week = cal.dateInterval(of: .weekOfYear, for: now), (hard.dayStart ?? .distantPast) < week.end {
-                d.changed[hard.id] = hard.lightened(note: heartBrakeNote)
-            }
-        }
+                            progression: factor, limits: limits, firstDay: firstDay, now: now)
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return d }
+        if brake, let hard = brakeTarget(sessions: sessions, changed: d.changed, isDone: isDone, declined: declined,
+                                         week: week, today: cal.startOfDay(for: max(firstDay ?? now, now))) {
+            d.changed[hard.id] = hard.lightened(note: heartBrakeNote)
+        }
         for (id, capped) in cappedToLongestRun(items: items, sessions: sessions.map { d.changed[$0.id] ?? $0 },
                                                isDone: isDone, declined: declined, week: week, now: now, cal: cal,
                                                ownChanges: Set(d.changed.keys), firstDay: firstDay) {
             d.changed[id] = capped
         }
         return d
+    }
+
+    /// Frein (#168) : cœur plus haut que d'habitude au dernier footing → la prochaine séance dure de course ou de
+    /// circuit de la semaine est allégée, une seule par semaine, sans re-alléger une séance déjà changée.
+    private static func brakeTarget(sessions: [PlannedSession], changed: [String: PlannedSession],
+                                    isDone: (String) -> Bool, declined: Set<String>, week: DateInterval,
+                                    today: Date) -> PlannedSession? {
+        let weekSessions = sessions.filter { s in s.dayStart.map { $0 >= week.start && $0 < week.end } ?? false }
+        if weekSessions.contains(where: { $0.coachNote == heartBrakeNote }) { return nil }
+        func eligible(_ s: PlannedSession) -> Bool {
+            guard let day = s.dayStart, day >= today, changed[s.id] == nil else { return false }
+            guard !isDone(s.id), !declined.contains(s.id), s.type != .strength, s.countsAsHard else { return false }
+            return s.coachNote == nil || s.hasSoftCoachChange
+        }
+        let candidates: [PlannedSession] = weekSessions.filter(eligible)
+        return candidates.min { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
     }
 
     /// Plus longue course des 30 jours qui précèdent `day` (escaliers exclus, courses futures ignorées), ou nil
@@ -327,12 +337,13 @@ enum LoadPlanner {
         // Très chargée : la première séance dure ou clé à venir, et seulement elle.
         // Risque seul : la première séance dure de course ou de circuit (pas le renfo).
         // Une séance déjà faite aujourd'hui ne bloque pas l'allègement de la suivante.
-        if r > lightenRatio || activeRisk == .high,
+        let alreadyLight = sessions.contains { inWeek($0, thisWeek) && ($0.coachNote == heavyWeekNote || $0.coachNote == riskLightNote) }
+        if r > lightenRatio || activeRisk == .high, !alreadyLight,
            let hard = upcoming.first(where: { !isDone($0.id) && ($0.countsAsHard || $0.isKey)
                                               && (r > lightenRatio || $0.type != .strength) }),
            free(hard) {
             if r > lightenRatio {
-                d.changed[hard.id] = hard.lightened(note: "Allégée par le coach (semaine très chargée)")
+                d.changed[hard.id] = hard.lightened(note: heavyWeekNote)
             } else if hard.type != .run {
                 d.changed[hard.id] = hard.lightened(note: riskLightNote)  // circuit : version calme
             } else if let light = shortened(hard, by: ReplacementPlanner.lightFactor, note: riskLightNote) {

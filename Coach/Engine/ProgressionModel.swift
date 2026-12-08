@@ -84,7 +84,8 @@ enum ProgressionModel {
     }
 
     /// Indices bruts des courses faciles (`excluded` : courses reliées à une séance de qualité).
-    static func rawSamples(_ activities: [HealthActivity], excluded: Set<String>) -> [FormSample] {
+    /// `keepLow` : garde les indices très bas (cœur très haut : maladie, chaleur), utile au frein.
+    static func rawSamples(_ activities: [HealthActivity], excluded: Set<String>, keepLow: Bool = false) -> [FormSample] {
         let all = activities.filter { !excluded.contains($0.id) }
             .compactMap { a in rawIndex(a).map { FormSample(date: a.start, index: $0) } }
             .sorted { $0.date < $1.date }
@@ -94,7 +95,7 @@ enum ProgressionModel {
         let mad = median(values.map { abs($0 - m) }) ?? 0
         let spread = mad > 0 ? mad : abs(m) * 0.01
         guard spread > 0 else { return all }
-        return all.filter { abs($0.index - m) <= outlierMADs * spread }
+        return all.filter { $0.index - m <= outlierMADs * spread && (keepLow || m - $0.index <= outlierMADs * spread) }
     }
 
     static func median(_ values: [Double]) -> Double? {
@@ -242,10 +243,13 @@ enum ProgressionModel {
     }
 
     /// Seconde chance : les 2 derniers indices nettement au-dessus de la prévision, fatigue sous le plafond.
+    /// `since` : le dernier indice doit être plus récent (lundi de la semaine : des indices déjà connus lundi
+    /// ont déjà compté dans le facteur de la semaine).
     static func deservesMidweekPush(_ p: ProgressionParams, loads: [Double], start: Date, samples: [FormSample],
-                                    cal: Calendar) -> Bool {
+                                    since: Date? = nil, cal: Calendar) -> Bool {
         let last = residuals(p, loads: loads, start: start, samples: samples, cal: cal).suffix(2)
         guard last.count == 2, last.allSatisfy({ $0.value >= midweekMargin }) else { return false }
+        if let since, let newest = last.last, newest.date < since { return false }
         let g = component(loads, tau: p.tau2)
         // Fatigue des 7 derniers jours comparée à la plus haute des 12 semaines d'avant.
         let means = weeklyMeans(Array(g.suffix(fatigueWindowDays)))

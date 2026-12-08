@@ -177,6 +177,15 @@ final class LoadPlannerTests: XCTestCase {
         XCTAssertNil(d.changed["e"], "un footing facile ne bouge pas")
     }
 
+    func testVeryHeavyWeekKeptLighteningBlocksANewOne() {
+        // Recalcul après la séance allégée (faite) : la suivante ne l'est pas à son tour.
+        var done = quality("q1", at(9))
+        done.coachNote = LoadPlanner.heavyWeekNote
+        let d = LoadPlanner.decide(items: lastWeek(extra: 160), sessions: [done, quality("q2", at(10))],
+                                   isDone: { $0 == "q1" }, now: now)
+        XCTAssertNil(d.changed["q2"])
+    }
+
     func testDeclinedOrChangedFirstHardSessionMovesNothingElse() {
         let items = lastWeek(extra: 160)
         let sessions = [quality("q1", at(9)), quality("q2", at(10))]
