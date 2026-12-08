@@ -48,6 +48,8 @@ chacune avec ses propres réglages et son propre plan.
 - Les règles et leurs valeurs de départ sont décidées dans les issues des modules : le code les suit,
   et toute valeur différente se discute d'abord dans l'issue.
 - Chaque règle a un test automatique avec des données fictives.
+- Chaque lot qui ajoute ou change une règle met à jour `docs/COMMENT_LE_COACH_REFLECHIT.md` (explication simple,
+  base de la future FAQ) et son historique.
 - Avant la pull request d'un lot qui touche le moteur : agent `coach-reviewer` en plus du `code-reviewer`.
 
 ## Compilations GitHub Actions (gratuites en public, mais longues)
