@@ -84,7 +84,8 @@ enum ProgressionModel {
     }
 
     /// Indices bruts des courses faciles (`excluded` : courses reliées à une séance de qualité).
-    static func rawSamples(_ activities: [HealthActivity], excluded: Set<String>) -> [FormSample] {
+    /// `keepLow` : garde les indices très bas (cœur très haut : maladie, chaleur), utile au frein.
+    static func rawSamples(_ activities: [HealthActivity], excluded: Set<String>, keepLow: Bool = false) -> [FormSample] {
         let all = activities.filter { !excluded.contains($0.id) }
             .compactMap { a in rawIndex(a).map { FormSample(date: a.start, index: $0) } }
             .sorted { $0.date < $1.date }
@@ -94,7 +95,7 @@ enum ProgressionModel {
         let mad = median(values.map { abs($0 - m) }) ?? 0
         let spread = mad > 0 ? mad : abs(m) * 0.01
         guard spread > 0 else { return all }
-        return all.filter { abs($0.index - m) <= outlierMADs * spread }
+        return all.filter { $0.index - m <= outlierMADs * spread && (keepLow || m - $0.index <= outlierMADs * spread) }
     }
 
     static func median(_ values: [Double]) -> Double? {
@@ -216,6 +217,54 @@ enum ProgressionModel {
     }
 
     // MARK: Décision de la semaine
+
+    // MARK: Entre deux lundis (#168, décision du 07/12/2026)
+
+    /// Seconde chance de pousser en milieu de semaine : les 2 derniers indices au-dessus de la prévision d'au
+    /// moins 2 points, et la fatigue des 7 derniers jours sous le plafond.
+    static let midweekMargin = 2.0
+    /// Hausse de plus accordée par la seconde chance (dans la limite de +30 %).
+    static let midweekBonus = 0.10
+    /// Frein : dernier footing au moins 3 points sous la prévision (cœur plus haut que d'habitude pour l'allure).
+    static let brakeMargin = 3.0
+    /// Le dernier footing doit dater de 3 jours au plus pour freiner.
+    static let brakeRecentDays = 3
+
+    /// Écart (indice mesuré − indice prévu) de chaque indice. `loads` : charges par jour depuis `start`.
+    static func residuals(_ p: ProgressionParams, loads: [Double], start: Date, samples: [FormSample],
+                          cal: Calendar) -> [(date: Date, value: Double)] {
+        let f = component(loads, tau: p.tau1), g = component(loads, tau: p.tau2)
+        let first = cal.startOfDay(for: start)
+        return samples.compactMap { s in
+            guard let d = cal.dateComponents([.day], from: first, to: cal.startOfDay(for: s.date)).day,
+                  d >= 0, d < f.count else { return nil }
+            return (s.date, s.index - predict(p, fitness: f[d], fatigue: g[d]))
+        }.sorted { $0.date < $1.date }
+    }
+
+    /// Seconde chance : les 2 derniers indices nettement au-dessus de la prévision, fatigue sous le plafond.
+    /// `since` : le dernier indice doit être plus récent (lundi de la semaine : des indices déjà connus lundi
+    /// ont déjà compté dans le facteur de la semaine).
+    static func deservesMidweekPush(_ p: ProgressionParams, loads: [Double], start: Date, samples: [FormSample],
+                                    since: Date? = nil, cal: Calendar) -> Bool {
+        let last = residuals(p, loads: loads, start: start, samples: samples, cal: cal).suffix(2)
+        guard last.count == 2, last.allSatisfy({ $0.value >= midweekMargin }) else { return false }
+        if let since, let newest = last.last, newest.date < since { return false }
+        let g = component(loads, tau: p.tau2)
+        // Fatigue des 7 derniers jours comparée à la plus haute des 12 semaines d'avant.
+        let means = weeklyMeans(Array(g.suffix(fatigueWindowDays)))
+        guard let now = means.last, let top = means.dropLast(7).max() else { return false }
+        return now <= top * fatigueCeiling
+    }
+
+    /// Frein : le dernier footing (3 jours au plus) est nettement sous la prévision.
+    static func needsBrake(_ p: ProgressionParams, loads: [Double], start: Date, samples: [FormSample],
+                           now: Date, cal: Calendar) -> Bool {
+        guard let last = residuals(p, loads: loads, start: start, samples: samples, cal: cal).last,
+              let days = cal.dateComponents([.day], from: cal.startOfDay(for: last.date), to: cal.startOfDay(for: now)).day,
+              days <= brakeRecentDays else { return false }
+        return last.value <= -brakeMargin
+    }
 
     /// Le modèle est-il assez fiable pour décider ? (au moins 20 % des écarts expliqués)
     static func isReliable(_ p: ProgressionParams) -> Bool { p.quality >= minimumQuality }

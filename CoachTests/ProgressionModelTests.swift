@@ -193,6 +193,130 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertNil(ProgressionModel.weeklyFactor(truth(), loads: steady(days: 77, daily: 50) + steady(days: 7, daily: 0)))
     }
 
+    // MARK: Entre deux lundis
+
+    /// Indices exacts du sportif fictif, puis les derniers décalés de `shift` points.
+    private func shifted(_ p: ProgressionParams, _ l: [Double], last: Int, by shift: Double) -> [FormSample] {
+        var list = samples(p, l)
+        for i in (list.count - last)..<list.count { list[i].index += shift }
+        return list
+    }
+
+    func testSecondeChanceSiLesDeuxDerniersFootingsSontAuDessus() {
+        let l = steady(days: 84, daily: 50)
+        XCTAssertTrue(ProgressionModel.deservesMidweekPush(truth(), loads: l, start: start,
+                                                           samples: shifted(truth(), l, last: 2, by: 3), cal: cal))
+    }
+
+    func testPasDeSecondeChanceSurUnSeulBonFooting() {
+        let l = steady(days: 84, daily: 50)
+        XCTAssertFalse(ProgressionModel.deservesMidweekPush(truth(), loads: l, start: start,
+                                                            samples: shifted(truth(), l, last: 1, by: 3), cal: cal))
+    }
+
+    func testPasDeSecondeChanceSiLaFatigueEstAuPlusHaut() {
+        // Semaine très chargée juste avant : fatigue des 7 derniers jours au-delà du plafond.
+        let l = steady(days: 77, daily: 30) + steady(days: 7, daily: 120)
+        XCTAssertFalse(ProgressionModel.deservesMidweekPush(truth(), loads: l, start: start,
+                                                            samples: shifted(truth(), l, last: 2, by: 3), cal: cal))
+    }
+
+    func testFreinSiLeDernierFootingEstNettementSousLaPrevision() {
+        let l = steady(days: 84, daily: 50)
+        let list = shifted(truth(), l, last: 1, by: -4)
+        let lastDay = list.last!.date
+        XCTAssertTrue(ProgressionModel.needsBrake(truth(), loads: l, start: start, samples: list, now: lastDay, cal: cal))
+        XCTAssertFalse(ProgressionModel.needsBrake(truth(), loads: l, start: start, samples: list,
+                                                   now: lastDay.addingTimeInterval(5 * 86_400), cal: cal), "trop ancien")
+        XCTAssertFalse(ProgressionModel.needsBrake(truth(), loads: l, start: start,
+                                                   samples: shifted(truth(), l, last: 1, by: -2), now: lastDay, cal: cal))
+    }
+
+    func testFreinAllegeLaProchaineSeanceDure() {
+        var q = easy("q", 3, minutes: 3)
+        q.title = "Fractionné"
+        q.run?.blocks[0].iterations = 6
+        q.run?.blocks[0].steps[0].alert = StepAlert(type: "hrZone", zone: 4)
+        let d = LoadPlanner.decide(items: history(), sessions: three40 + [q], isDone: { _ in false },
+                                   progression: 1.10, brake: true, now: now)
+        XCTAssertEqual(d.changed["q"]?.coachNote, LoadPlanner.heartBrakeNote)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionUpNote }, "pas d'allongement")
+    }
+
+    private func interval(_ id: String, _ day: Int) -> PlannedSession {
+        var q = easy(id, day, minutes: 3)
+        q.title = "Fractionné"
+        q.run?.blocks[0].iterations = 6
+        q.run?.blocks[0].steps[0].alert = StepAlert(type: "hrZone", zone: 4)
+        return q
+    }
+
+    func testFreinUneSeuleSeanceParSemaine() {
+        // Le fractionné de mercredi, gardé (fait ou du jour), porte déjà la note du frein : vendredi ne bouge pas.
+        var kept = interval("q1", 2)
+        kept.coachNote = LoadPlanner.heartBrakeNote
+        let d = LoadPlanner.decide(items: history(), sessions: three40 + [kept, interval("q2", 4)], isDone: { _ in false },
+                                   progression: 1.10, brake: true, now: now)
+        XCTAssertNil(d.changed["q2"])
+    }
+
+    func testFreinNeRallongePasUneSemaineQuiDevaitBaisser() {
+        // Facteur du lundi à 0,85 (fatigue) : le frein garde la baisse.
+        let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false },
+                                   progression: 0.85, brake: true, now: now)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionUpNote })
+        XCTAssertTrue(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionDownNote })
+    }
+
+    func testFreinNAllongeRienMemeSiLaSemaineEstPlusCourte() {
+        // 120 min faites la semaine dernière, 90 min prévues : sans frein la progression allongerait.
+        let short = ["a", "b", "c"].enumerated().map { easy($1, 1 + 2 * $0, minutes: 30) }
+        let d = LoadPlanner.decide(items: history(), sessions: short, isDone: { _ in false },
+                                   progression: 1.0, brake: true, now: now)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionUpNote })
+    }
+
+    func testBaisseGardeeApresLaSeanceFreinee() {
+        // Le fractionné freiné est fait : la baisse du lundi (0,85) s'applique toujours aux footings suivants.
+        var done = interval("q", 1)
+        done.coachNote = LoadPlanner.heartBrakeNote
+        let d = LoadPlanner.decide(items: history(), sessions: three40 + [done], isDone: { $0 == "q" },
+                                   progression: 0.85, brake: true, now: now)
+        XCTAssertTrue(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionDownNote })
+    }
+
+    func testFreinIgnoreLeRenfoEtLaSortieFacile() {
+        let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, brake: true, now: now)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.heartBrakeNote })
+    }
+
+    func testFreinVoitUnFootingTresMauvais() {
+        // Dernier footing à −10 % : écarté des indices du modèle, mais gardé pour le frein.
+        let acts = (0..<10).map { i -> HealthActivity in
+            HealthActivity(id: "r\(i)", start: date(2 * i), end: date(2 * i).addingTimeInterval(2400), kind: "running",
+                           durationSec: 2400, distanceKm: i == 9 ? 6.75 : 7.5, avgHR: 140,
+                           sourceName: "Autre app", sourceBundleId: "com.example")
+        }
+        XCTAssertEqual(ProgressionModel.rawSamples(acts, excluded: []).count, 9)
+        XCTAssertEqual(ProgressionModel.rawSamples(acts, excluded: [], keepLow: true).count, 10)
+    }
+
+    func testSecondeChanceIgnoreLesFootingsDejaConnusLundi() {
+        let l = steady(days: 84, daily: 50)
+        let list = shifted(truth(), l, last: 2, by: 3)
+        XCTAssertFalse(ProgressionModel.deservesMidweekPush(truth(), loads: l, start: start, samples: list,
+                                                            since: list.last!.date.addingTimeInterval(86_400), cal: cal))
+    }
+
+    func testJamaisLeJourMeme() {
+        // Semaine déjà affichée : changements à partir de demain (mercredi).
+        let tomorrow = cal.date(byAdding: .day, value: 2, to: monday)!
+        let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, progression: 1.10,
+                                   firstDay: tomorrow, now: now)
+        XCTAssertNil(d.changed["a"], "footing du jour (mardi) non touché")
+        XCTAssertNotNil(d.changed["b"])
+    }
+
     // MARK: Application au plan
 
     private var now: Date { cal.date(from: DateComponents(year: 2030, month: 3, day: 5, hour: 8))! }  // mardi
