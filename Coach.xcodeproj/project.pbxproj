@@ -25,6 +25,7 @@
 		1840EC39007B41B7A9DA84B5 /* RunWorkoutFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7716DB0E34571C6D3F93627D /* RunWorkoutFactory.swift */; };
 		192C11FE14950BD17220B8B3 /* TrainingDaysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD08213E28A7BA60061A2A2 /* TrainingDaysTests.swift */; };
 		19D5964FCB4FBAA25413AD6B /* StrengthGuidedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5055CE44BD448E02491CE004 /* StrengthGuidedView.swift */; };
+		1A990F24E0EBA8DC5A592BA3 /* IntervalPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CB39725F9C911F3E8EB18A /* IntervalPlannerTests.swift */; };
 		1B0C5695EB182A024832026B /* WorkoutKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1321A0C4A4FA8CAB6096AC8D /* WorkoutKind.swift */; };
 		1DD64E517674D6B442D43E61 /* Outfit-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EFCD52B3FF61A80EF853190A /* Outfit-Bold.ttf */; };
 		1E20496EC9E94FA4A73CAD8F /* ExerciseGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3819F510E1AE826C638EB6F3 /* ExerciseGuideView.swift */; };
@@ -63,6 +64,7 @@
 		5122F34F87AEE73CA3FE20B0 /* RunWorkoutFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7716DB0E34571C6D3F93627D /* RunWorkoutFactory.swift */; };
 		53C27C4C772AE23BDC8C436A /* HeartRateZonesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09136712022191CED8CC7A78 /* HeartRateZonesTests.swift */; };
 		5500DDCC67021829BC7F6655 /* PlanChangeSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B47CC4BE644A7A75DBD0F51 /* PlanChangeSheets.swift */; };
+		56952804860E6F6109693D28 /* IntervalPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEDE7613B1982C06F2A84EEB /* IntervalPlanner.swift */; };
 		5A9CD021F0A4D707B5532715 /* StartOnWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E2BDDF89704716BC45D9B3 /* StartOnWatch.swift */; };
 		5C07E14D5BC734777280D6A6 /* WizardComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ACCCB90170FD61195AF4A60 /* WizardComponents.swift */; };
 		5C0EB3C81D28EA5B80BC1E69 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10CC75E5364452A24F61B34 /* DesignTokens.swift */; };
@@ -272,6 +274,7 @@
 		52A0C3D6C603370220CB9749 /* ExerciseSteps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseSteps.swift; sourceTree = "<group>"; };
 		55A7998B8FBD6B86ADC046BF /* HomeVariantTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeVariantTests.swift; sourceTree = "<group>"; };
 		55CC634D74040B9A1862DFB4 /* Coach.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Coach.entitlements; sourceTree = "<group>"; };
+		56CB39725F9C911F3E8EB18A /* IntervalPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalPlannerTests.swift; sourceTree = "<group>"; };
 		56FEFFD9C39F28F9938C9D07 /* WorkoutScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutScreens.swift; sourceTree = "<group>"; };
 		5882F6E03FC13D45929EC377 /* RisqueBlessure5.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = RisqueBlessure5.mlmodel; sourceTree = "<group>"; };
 		59CBCEC04B1895240D53C3F1 /* CoachTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachTabBar.swift; sourceTree = "<group>"; };
@@ -372,6 +375,7 @@
 		EE47BC020D48C59C20C4FAAA /* WatchSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSyncTests.swift; sourceTree = "<group>"; };
 		EE7E0C2F99B88BF3C787D961 /* GoalDetailsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalDetailsTests.swift; sourceTree = "<group>"; };
 		EE9C1B9FB0E9FE5572FF9F45 /* StrengthClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrengthClockTests.swift; sourceTree = "<group>"; };
+		EEDE7613B1982C06F2A84EEB /* IntervalPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalPlanner.swift; sourceTree = "<group>"; };
 		EEE5665EC92A631AFA09DBCE /* Collapsible.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Collapsible.swift; sourceTree = "<group>"; };
 		EFB32011DD22151450EEEB28 /* WatchButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchButtons.swift; sourceTree = "<group>"; };
 		EFCD52B3FF61A80EF853190A /* Outfit-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Outfit-Bold.ttf"; sourceTree = "<group>"; };
@@ -447,6 +451,7 @@
 				7939F7406A8D78D28457C11E /* HomeDoneCardTests.swift */,
 				55A7998B8FBD6B86ADC046BF /* HomeVariantTests.swift */,
 				B606C06E812E819DAFB88C2A /* InjuryRiskTests.swift */,
+				56CB39725F9C911F3E8EB18A /* IntervalPlannerTests.swift */,
 				2387D0711A96968259E2BAB7 /* IsolatedStore.swift */,
 				EC3901BC32E255487A17210E /* LegacySettingsTests.swift */,
 				508C84681B4154274EE8C62F /* LoadPlannerTests.swift */,
@@ -585,6 +590,7 @@
 				4A535570E01A094C3E524720 /* FeedbackPlanner.swift */,
 				E476905BAE15183B05FC6FAB /* HeartRateZones.swift */,
 				5E9846D10CE2561660401790 /* InjuryRisk.swift */,
+				EEDE7613B1982C06F2A84EEB /* IntervalPlanner.swift */,
 				200F4B786F75BE43FAC7929B /* LoadPlanner.swift */,
 				7243736ADAC582E44CBEB46D /* PlanCalendar.swift */,
 				177391D6477F2272A627C052 /* PlanChange.swift */,
@@ -903,6 +909,7 @@
 				3B1B88D7CB6ABAC1DFAD6330 /* HomeWeek.swift in Sources */,
 				BFBDCAAB77CFDB63E71E25ED /* InjuryRisk.swift in Sources */,
 				058B0C9F951335B49237B485 /* InjuryRiskModel.swift in Sources */,
+				56952804860E6F6109693D28 /* IntervalPlanner.swift in Sources */,
 				26E2466C37150EDF5A9B2B4A /* LegacySettings.swift in Sources */,
 				31C8C476F1DF6AF1317FB7C8 /* LoadPlanner.swift in Sources */,
 				8118CA7306E3723EE11F4722 /* NavigationBarStyle.swift in Sources */,
@@ -1012,6 +1019,7 @@
 				8BE176E13E6D45D17A8FA872 /* HomeDoneCardTests.swift in Sources */,
 				9E803EBBAB40697186466CCC /* HomeVariantTests.swift in Sources */,
 				79581B73200E8E87AD7FAE59 /* InjuryRiskTests.swift in Sources */,
+				1A990F24E0EBA8DC5A592BA3 /* IntervalPlannerTests.swift in Sources */,
 				B13AD6ACE9B0441EB55CB474 /* IsolatedStore.swift in Sources */,
 				45D2EA33D7B1FA5088557310 /* LegacySettingsTests.swift in Sources */,
 				28CF63EFBD4C0E308E310771 /* LoadPlannerTests.swift in Sources */,

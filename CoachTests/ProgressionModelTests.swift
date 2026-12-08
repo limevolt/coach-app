@@ -308,6 +308,14 @@ final class ProgressionModelTests: XCTestCase {
                                                             since: list.last!.date.addingTimeInterval(86_400), cal: cal))
     }
 
+    func testFatigueAuDessusDuPlafond() {
+        // Charge régulière : fatigue sous le plafond. Charge doublée les 7 derniers jours : au-dessus (les
+        // intervalles ne montent plus).
+        let l = steady(days: 84, daily: 50)
+        XCTAssertTrue(ProgressionModel.fatigueUnderCeiling(truth(), loads: l))
+        XCTAssertFalse(ProgressionModel.fatigueUnderCeiling(truth(), loads: Array(l.dropLast(7)) + Array(repeating: 100, count: 7)))
+    }
+
     func testJamaisLeJourMeme() {
         // Semaine déjà affichée : changements à partir de demain (mercredi).
         let tomorrow = cal.date(byAdding: .day, value: 2, to: monday)!

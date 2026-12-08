@@ -93,12 +93,37 @@ Le coach n'attend plus le lundi pour réagir :
 Ces deux règles n'agissent que quand le modèle de progression est assez fiable (assez de footings) ;
 avant, ce sont les règles du retour rapide (§ 2) qui protègent.
 
-## 6. Ce qui vient ensuite
+## 6. Les intervalles s'adaptent à toi (#168, lot 2)
 
-- Progression des intervalles (#168, lot 2) : le coach adapte lui-même répétitions, durée d'effort,
-  récupération et allure selon ta forme, ta fatigue et la réussite des séances précédentes, en s'appuyant
-  sur les études d'entraînement.
-- Escaliers et séances-tests ; écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
+Le plan choisit le type d'intervalles selon la période (courts, longs ou au seuil, par blocs de plusieurs
+semaines) ; le coach en choisit le contenu, séance après séance, d'après ce que disent les études :
+les intervalles longs (2 min et plus, au moins 15 min d'effort) font le plus progresser la VO2max, les
+intervalles courts répétés (30 s / 15 s) aussi, le travail au seuil apporte beaucoup pour peu de fatigue,
+et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
+
+- Chaque type a une **échelle de séances**, chaque cran environ +10 % d'effort (un peu plus tout en bas), un
+  seul réglage à la fois : une répétition de plus (courts), un effort 30 s plus long (longs, seuil), ou une
+  récupération plus courte (seuil).
+- **Séance précédente réussie** (toute faite, ressenti pas plus d'un point au-dessus de l'effort prévu, sans
+  douleur) → un cran au-dessus ; **deux crans** si la seconde chance de la semaine est active (deux footings
+  nettement meilleurs que prévu, fatigue sous le plafond).
+- **Juste** (ressenti 2 points au-dessus, ou pas de retour noté) → même niveau.
+- **Ratée** (raccourcie, douleur, ressenti 3 points au-dessus) → un cran en dessous.
+- **Jamais de hausse** en cas de frein, de fatigue, de charge inhabituelle, de douleur notée sur n'importe
+  quelle séance dans les 14 jours, ou de forte hausse du volume de course la même semaine (+20 % ; un seul cran
+  dès +10 %). Sans réussite, la séance ne dépasse jamais celle du plan.
+- **Après une pause** : dernière séance du même type il y a plus de 3 semaines → pas de hausse ; plus de
+  6 semaines → un cran en dessous.
+- **Limites** : au moins trois quarts du temps de course en facile, durée de séance choisie dans les réglages
+  respectée, plafonds d'environ 24 min d'effort (courts), 25 min (longs) et 40 min (seuil).
+- Une semaine voulue légère par le plan reste légère ; la séance test, les sorties longues et les séances au km
+  ne sont jamais modifiées. Échauffement, retour au calme et consignes du plan restent, avec une phrase
+  d'intensité en plus.
+
+## 7. Ce qui vient ensuite
+
+- Escaliers et séances-tests régulières ; écran « Pourquoi ? » qui affiche ces explications pour chaque
+  changement (#170).
 
 ## Historique
 
@@ -110,3 +135,4 @@ avant, ce sont les règles du retour rapide (§ 2) qui protègent.
 | 12/2026 | #166, #172 | Risque de blessure appris, zones cardiaques |
 | 12/2026 | #168, #179 | Progression apprise, sécurité de la plus longue sortie |
 | 12/2026 | #168 | Frein et seconde chance entre deux lundis |
+| 12/2026 | #168 (lot 2) | Intervalles adaptés séance après séance |
