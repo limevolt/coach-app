@@ -1115,7 +1115,7 @@ final class PlanStore {
         let brakeKey = Self.brakeKeyPrefix + Day.key(monday)
         var brake = defaults.bool(forKey: brakeKey)
         let saved = defaults.object(forKey: key) as? Double
-        if let saved, saved > 0 { factor = saved }
+        if let saved, saved > 0, !brake { factor = saved }
         guard let params = CoachStorage.loadMemory().runProgression, ProgressionModel.isReliable(params),
               zonesRead || !connectsToWatch || DemoMode.isOn else { return (factor, brake) }
         let items = loadItems().filter { $0.date < now }
@@ -1131,6 +1131,8 @@ final class PlanStore {
             brake = true
             defaults.set(true, forKey: brakeKey)
         }
+        // Frein après une seconde chance : retour au facteur du lundi (et, dans le moteur, jamais au-dessus de 1).
+        if brake { return (progressionFactor(now: now), true) }
         let daysIn = cal.dateComponents([.day], from: monday, to: cal.startOfDay(for: now)).day ?? 0
         if saved == nil, daysIn >= 2, let base = factor, !brake {
             let push = ProgressionModel.deservesMidweekPush(params, loads: loads, start: start, samples: samples,
@@ -1165,7 +1167,11 @@ final class PlanStore {
                 // Séances faites ou du jour : leur changement reste (jamais changé le jour même). Les suivantes
                 // sont remises comme avant puis recalculées (frein, seconde chance, plafond à jour).
                 var later = existing
-                later.originals = existing.originals.filter { o in !isDone(o.id) && (o.dayStart ?? .distantPast) > today }
+                // Date actuelle de la séance (elle a pu être déplacée depuis le changement).
+                func day(_ id: String, _ fallback: Date?) -> Date {
+                    before.sessions.first { $0.id == id }?.dayStart ?? fallback ?? .distantPast
+                }
+                later.originals = existing.originals.filter { o in !isDone(o.id) && day(o.id, o.dayStart) > today }
                 later.created = existing.created.filter { id in
                     !isDone(id) && (before.sessions.first { $0.id == id }?.dayStart ?? .distantPast) > today
                 }

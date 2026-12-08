@@ -268,6 +268,23 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertTrue(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionDownNote })
     }
 
+    func testFreinNAllongeRienMemeSiLaSemaineEstPlusCourte() {
+        // 120 min faites la semaine dernière, 90 min prévues : sans frein la progression allongerait.
+        let short = ["a", "b", "c"].enumerated().map { easy($1, 1 + 2 * $0, minutes: 30) }
+        let d = LoadPlanner.decide(items: history(), sessions: short, isDone: { _ in false },
+                                   progression: 1.0, brake: true, now: now)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionUpNote })
+    }
+
+    func testBaisseGardeeApresLaSeanceFreinee() {
+        // Le fractionné freiné est fait : la baisse du lundi (0,85) s'applique toujours aux footings suivants.
+        var done = interval("q", 1)
+        done.coachNote = LoadPlanner.heartBrakeNote
+        let d = LoadPlanner.decide(items: history(), sessions: three40 + [done], isDone: { $0 == "q" },
+                                   progression: 0.85, brake: true, now: now)
+        XCTAssertTrue(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionDownNote })
+    }
+
     func testFreinIgnoreLeRenfoEtLaSortieFacile() {
         let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, brake: true, now: now)
         XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.heartBrakeNote })

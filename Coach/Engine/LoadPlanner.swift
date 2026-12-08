@@ -210,7 +210,7 @@ enum LoadPlanner {
         // Frein : pas d'allongement, mais une baisse décidée lundi (fatigue) reste.
         let factor = brake ? progression.map { min($0, 1) } : progression
         var d = decideRules(items: items, sessions: sessions, isDone: isDone, declined: declined, risk: risk,
-                            progression: factor, limits: limits, firstDay: firstDay, now: now)
+                            progression: factor, limits: limits, firstDay: firstDay, noIncrease: brake, now: now)
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return d }
         if brake, let hard = brakeTarget(sessions: sessions, changed: d.changed, isDone: isDone, declined: declined,
@@ -286,7 +286,8 @@ enum LoadPlanner {
             } else { continue }  // n'a jamais couru : le plan tel quel
             let current = minutes(of: s)
             guard current > cap else { continue }
-            let note = longestRunNote
+            // Séance déjà freinée : sa note reste (une seule séance freinée par semaine, voir `brakeTarget`).
+            let note = s.coachNote == heartBrakeNote ? heartBrakeNote : longestRunNote
             if let simple = s.run, simple.warmup == nil, simple.cooldown == nil, simple.blocks.count == 1,
                simple.blocks[0].steps.count == 1, simple.blocks[0].steps[0].goal.type == "time" {
                 var run = simple
@@ -310,7 +311,8 @@ enum LoadPlanner {
     /// élevé, ou selon la progression apprise. `risk` : niveau du risque de blessure appris (#166).
     private static func decideRules(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                        declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
-                       limits: ProgressionLimits = ProgressionLimits(), firstDay: Date? = nil, now: Date = .now) -> LoadDecision {
+                       limits: ProgressionLimits = ProgressionLimits(), firstDay: Date? = nil, noIncrease: Bool = false,
+                       now: Date = .now) -> LoadDecision {
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         guard let thisWeek = cal.dateInterval(of: .weekOfYear, for: now) else { return LoadDecision(risk: risk) }
         var d = LoadDecision(ratio: ratio(items, weekStart: thisWeek.start), risk: risk)
@@ -322,7 +324,8 @@ enum LoadPlanner {
         guard loadTooHigh || activeRisk >= .elevated else {
             // Sans modèle (`progression` nil), seule la reprise en douceur après une coupure peut agir.
             d.changed = progressed(items: items, sessions: sessions, factor: progression, isDone: isDone,
-                                   declined: declined, limits: limits, week: thisWeek, firstDay: firstDay, now: now, cal: cal)
+                                   declined: declined, limits: limits, week: thisWeek, firstDay: firstDay,
+                                   noIncrease: noIncrease, now: now, cal: cal)
             return d
         }
         let softNoteNow = loadTooHigh ? softNote : softRiskNote
@@ -395,13 +398,15 @@ enum LoadPlanner {
     /// maximales des réglages, et un footing reste sous le seuil d'une sortie longue.
     static func progressed(items: [LoadItem], sessions: [PlannedSession], factor: Double?, isDone: (String) -> Bool,
                            declined: Set<String>, limits: ProgressionLimits = ProgressionLimits(), week: DateInterval,
-                           firstDay: Date? = nil, now: Date, cal: Calendar) -> [String: PlannedSession] {
+                           firstDay: Date? = nil, noIncrease: Bool = false, now: Date, cal: Calendar) -> [String: PlannedSession] {
         let lastWeekInterval = DateInterval(start: week.start.addingTimeInterval(-7 * 86_400), end: week.start)
         // Semaine [lundi ; lundi suivant[ : `DateInterval.contains` inclurait le lundi suivant.
         func inWeek(_ s: PlannedSession, _ w: DateInterval) -> Bool { s.dayStart.map { $0 >= w.start && $0 < w.end } ?? false }
         let thisWeek = sessions.filter { inWeek($0, week) }
-        // Une autre règle a changé la semaine : la progression n'ajoute rien.
-        guard !thisWeek.contains(where: { s in s.coachNote.map { !progressionNotes.contains($0) } ?? false }) else { return [:] }
+        // Une autre règle a changé la semaine : la progression n'ajoute rien. Le frein n'empêche que les hausses
+        // (`noIncrease`) : une baisse décidée lundi reste appliquée.
+        guard !thisWeek.contains(where: { s in s.coachNote.map { !progressionNotes.contains($0) && $0 != heartBrakeNote } ?? false })
+        else { return [:] }
         func runMinutes(_ list: [PlannedSession]) -> Double { list.filter { $0.type == .run }.reduce(0) { $0 + minutes(of: $1) } }
         let plannedNow = runMinutes(thisWeek)
         // Semaine d'avant telle que prévue par le plan : une séance allongée par la progression compte pour sa
@@ -445,7 +450,7 @@ enum LoadPlanner {
         let wanted = restart ? 1 - progressionStep : 1 + (target - weekVolume) / adjustableMinutes
         let scale = min(1 + progressionUpStep, max(1 - progressionStep, wanted))
         let longest = longestRecentRun(items, now: now)  // progression : référence d'aujourd'hui
-        guard abs(scale - 1) >= progressionMinimumChange, !(lighterWeek && scale > 1) else { return [:] }
+        guard abs(scale - 1) >= progressionMinimumChange, !((lighterWeek || noIncrease) && scale > 1) else { return [:] }
 
         var changed: [String: PlannedSession] = [:]
         // Seule la durée change : zone, consignes et contenu restent ceux du plan.
