@@ -827,7 +827,15 @@ final class PlanStore {
 
     /// Relit les séances Santé de la semaine (depuis le lundi précédent), sans jamais demander l'accès ici.
     func refreshActivities(now: Date = .now) async {
-        if DemoMode.isOn { return }
+        if DemoMode.isOn {
+            // Captures : état de la nuit fictif, séance du jour adaptée comme sur un vrai iPhone (#186).
+            if let demo = DemoMode.recovery.flatMap(RecoveryState.init(rawValue:)) {
+                recoveryState = demo
+                recoveryReadiness = .ready
+                await enqueueAdaptation { await self.adaptToday(now: now) }
+            }
+            return
+        }
         // Tirer pour actualiser et relectures différées peuvent se croiser (#153) : seule la plus récente compte.
         refreshGeneration += 1
         let generation = refreshGeneration
@@ -851,6 +859,8 @@ final class PlanStore {
                 }
                 updateRunLevel(now: now)
                 await refreshZoneTimes(now: now, generation: generation)
+                guard generation == refreshGeneration else { return }
+                await refreshRecovery(now: now)
                 guard generation == refreshGeneration else { return }
             }
         } else {
@@ -965,6 +975,121 @@ final class PlanStore {
             if current != before { await saveEdits(current) }
         }
         await readaptLoad(now: now)
+        await adaptToday(now: now)
+    }
+
+    // MARK: Récupération du matin (#186)
+
+    /// État de la nuit (VFC, FC de repos, sommeil comparés à la normale) ; `.unknown` sans mesures.
+    private(set) var recoveryState: RecoveryState = .unknown
+    /// Mesures de la nuit : prêtes, ou nuits encore nécessaires ; nil tant que la lecture n'est pas autorisée.
+    private(set) var recoveryReadiness: RecoveryReadiness?
+
+    static let recoveryAutoKey = "recoveryAuto"
+    private static let recoveryKeyPrefix = "recovery:"
+    private static let recoveryKeptPrefix = "recovery-kept:"
+
+    /// Réglage « Adapter à ma récupération » (activé par défaut) : la séance du jour change toute seule.
+    var recoveryAuto: Bool {
+        get { defaults.object(forKey: Self.recoveryAutoKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Self.recoveryAutoKey) }
+    }
+
+    /// Relit les mesures de la nuit, si leur lecture a été autorisée.
+    func refreshRecovery(now: Date = .now) async {
+        guard !DemoMode.isOn else { return }
+        let reader = HealthReader()
+        guard await reader.wasRecoveryReadRequested() else { recoveryReadiness = nil; recoveryState = .unknown; return }
+        let m = await reader.recoveryMeasures(ending: now)
+        recoveryReadiness = Recovery.readiness(hrv: m.hrv, now: now)
+        recoveryState = Recovery.state(hrv: m.hrv, restingHR: m.resting, sleep: m.sleep, now: now)
+    }
+
+    /// « Autoriser Santé » des réglages : demande la lecture des mesures de la nuit, puis les relit.
+    func authorizeRecovery() async {
+        try? await HealthReader().requestRecoveryAuthorization()
+        await refreshRecovery()
+        await enqueueAdaptation { await self.adaptToday(now: .now) }
+    }
+
+    private func recoveryKey(_ now: Date) -> String { Self.recoveryKeyPrefix + Day.key(Calendar.current.startOfDay(for: now)) }
+
+    /// Séance du jour pas encore faite ni commencée, celle que la récupération peut changer.
+    private func todaySession(now: Date) -> PlannedSession? {
+        let today = Calendar.current.startOfDay(for: now)
+        let running = [runInProgress()?.id, GuidedMirror.shared.live?.sessionId].compactMap { $0 }
+        return plan?.sessions.first { s in
+            s.dayStart == today && !isDone(s.id) && !running.contains(s.id) && Recovery.isEligible(s)
+        }
+    }
+
+    /// Réglage activé : la séance du jour devient plus dure ou plus facile selon la nuit, une fois par jour
+    /// (« Garder le plan prévu » est respecté). Seule exception à « jamais le jour même » (#186).
+    private func adaptToday(now: Date = .now) async {
+        guard recoveryAuto, activityChoices.byFeedback[recoveryKey(now)] == nil,
+              !defaults.bool(forKey: Self.recoveryKeptPrefix + Day.key(now)) else { return }
+        await applyRecovery(now: now)
+    }
+
+    /// Applique la version adaptée de la séance du jour (automatique, ou bouton « Alléger » / « Corser »).
+    private func applyRecovery(now: Date) async {
+        guard var current = plan, let s = todaySession(now: now),
+              let new = Recovery.todayVersion(s, state: recoveryState, sessionMinutes: progressionLimits().sessionMinutes),
+              let i = current.sessions.firstIndex(where: { $0.id == s.id }) else { return }
+        var adaptation = ActivityChoices.Adaptation()
+        adaptation.originals = [s]
+        adaptation.lightNotes[s.id] = new.coachNote
+        current.sessions[i] = new
+        var choices = activityChoices
+        choices.byFeedback[recoveryKey(now)] = adaptation
+        for k in choices.byFeedback.keys where k.hasPrefix(Self.recoveryKeyPrefix) && k < recoveryKey(now) {
+            choices.byFeedback[k] = nil
+        }
+        activityChoices = choices
+        persistActivityFile()
+        await saveEdits(current)
+    }
+
+    /// Réglage changé : activé, la séance du jour s'adapte tout de suite.
+    func recoverySettingChanged() async {
+        await enqueueAdaptation { await self.adaptToday(now: .now) }
+    }
+
+    /// Bouton « Alléger » ou « Corser » (réglage désactivé).
+    func adaptTodayToRecovery(now: Date = .now) async {
+        defaults.set(false, forKey: Self.recoveryKeptPrefix + Day.key(now))
+        await enqueueAdaptation { await self.applyRecovery(now: now) }
+    }
+
+    /// « Garder le plan prévu » : la séance du jour redevient celle du plan, et le reste aujourd'hui.
+    func keepPlannedToday(now: Date = .now) async {
+        defaults.set(true, forKey: Self.recoveryKeptPrefix + Day.key(now))
+        await enqueueAdaptation {
+            guard let before = self.plan, let existing = self.activityChoices.byFeedback[self.recoveryKey(now)] else { return }
+            let current = ReplacementPlanner.undo(existing, in: before, isDone: self.isDone)
+            var choices = self.activityChoices
+            choices.byFeedback[self.recoveryKey(now)] = nil
+            self.activityChoices = choices
+            self.persistActivityFile()
+            if current != before { await self.saveEdits(current) }
+        }
+    }
+
+    /// Ce que l'encadré de la carte du jour affiche (#186, maquette validée le 09/12) ; nil : pas d'encadré.
+    func recoveryTile(for session: PlannedSession, now: Date = .now) -> RecoveryTile? {
+        let today = Calendar.current.startOfDay(for: now)
+        guard session.dayStart == today, !isDone(session.id) else { return nil }
+        if let a = activityChoices.byFeedback[recoveryKey(now)], let original = a.originals.first(where: { $0.id == session.id }) {
+            let harder = session.coachNote == Recovery.harderNote
+            return RecoveryTile(harder: harder, detail: Recovery.changeSummary(from: original, to: session), applied: true)
+        }
+        // Réglage désactivé : l'encadré propose, sans rien changer. Plan gardé aujourd'hui : plus rien.
+        guard !recoveryAuto, !defaults.bool(forKey: Self.recoveryKeptPrefix + Day.key(now)),
+              Recovery.todayVersion(session, state: recoveryState,
+                                    sessionMinutes: progressionLimits().sessionMinutes) != nil else { return nil }
+        let harder = recoveryState.allowsPush
+        return RecoveryTile(harder: harder,
+                            detail: harder ? "Version plus dure possible" : "Version plus facile possible", applied: false)
     }
 
     // MARK: Charge de la semaine, lot C2 (#115)
@@ -1239,13 +1364,18 @@ final class PlanStore {
             let decidedKey = Self.decidedKeyPrefix + Day.key(monday)
             let decided = existing != nil || defaults.bool(forKey: decidedKey)
             defaults.set(true, forKey: decidedKey)
+            // Récupération du matin (#186) : nettement en baisse → frein ; en baisse → pas de hausse ;
+            // frais → cran double possible pour les intervalles.
             let d = LoadPlanner.decide(items: loadItems(), sessions: current.sessions, isDone: isDone,
                                        declined: declined, risk: injuryRiskLevel(now: now),
                                        progression: signals.factor, limits: progressionLimits(),
                                        firstDay: decided ? Calendar.current.date(byAdding: .day, value: 1, to: today) : today,
-                                       brake: signals.brake, intervals: intervalHistory(sessions: current.sessions, now: now),
-                                       intervalSignals: IntervalSignals(formAhead: signals.formAhead,
-                                                                        noIncrease: recentPain(now: now) || fatigueAboveCeiling(now: now)),
+                                       brake: signals.brake || recoveryState == .veryLow,
+                                       intervals: intervalHistory(sessions: current.sessions, now: now),
+                                       intervalSignals: IntervalSignals(
+                                           formAhead: signals.formAhead || recoveryState.allowsPush,
+                                           noIncrease: recentPain(now: now) || fatigueAboveCeiling(now: now)
+                                               || recoveryState.blocksIncrease),
                                        now: now)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
                 guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }

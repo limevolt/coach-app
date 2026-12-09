@@ -21,6 +21,8 @@ enum DemoMode {
     static let painZone: String? = ProcessInfo.processInfo.environment["COACH_DEMO_PAIN"]
     /// Séance qui « tourne sur la montre » (#146) : l'iPhone reçoit un faux état toutes les 5 s.
     static let watchSessionId: String? = ProcessInfo.processInfo.environment["COACH_DEMO_WATCH"]
+    /// État de récupération de la nuit (#186) : « fresh », « low », « veryLow ».
+    static let recovery: String? = ProcessInfo.processInfo.environment["COACH_DEMO_RECOVERY"]
     #else
     static let planJSON: String? = nil
     static let isOn = false
@@ -28,6 +30,7 @@ enum DemoMode {
     static let activitySpecs: [String] = []
     static let painZone: String? = nil
     static let watchSessionId: String? = nil
+    static let recovery: String? = nil
     #endif
 
     static var plan: TrainingPlan? {

@@ -302,6 +302,17 @@ struct TodayCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Ouvre la séance")
+                // Récupération du matin (#186) : séance déjà adaptée, ou proposée (réglage désactivé).
+                if let tile = store.recoveryTile(for: stored.effective) {
+                    CoachTile(text: tile.title, detail: tile.detail,
+                              symbol: tile.harder ? "arrow.up" : "arrow.down",
+                              action: CoachTile.Action(label: tile.actionLabel,
+                                                       symbol: tile.applied ? "arrow.uturn.backward" : nil) {
+                        Task {
+                            if tile.applied { await store.keepPlannedToday() } else { await store.adaptTodayToRecovery() }
+                        }
+                    })
+                }
                 // Séance en cours sur la montre : « En cours sur ta montre », qui rouvre le suivi (#146).
                 // Course lancée depuis l'iPhone (#152) : même chose, la page « Course en cours » se rouvre.
                 let state = WatchRunningState(session, store: store)

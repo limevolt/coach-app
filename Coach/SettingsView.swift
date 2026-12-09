@@ -15,6 +15,8 @@ struct SettingsView: View {
     /// Plan créé par le coach (#122, #123) : jours et intensité ouvrent les mêmes feuilles que l'écran Plan.
     @State private var changePlanner: PlanChangePlanner?
     @State private var changeSheet: PlanChangeSheetKind?
+    /// Récupération du matin (#186) : la séance du jour s'adapte toute seule (activé par défaut).
+    @AppStorage(PlanStore.recoveryAutoKey) private var recoveryAuto = true
 
     var body: some View {
         NavigationStack {
@@ -63,6 +65,28 @@ struct SettingsView: View {
                     } header: {
                         Text("Mes jours d'entraînement")
                     }
+                }
+
+                // Récupération du matin (#186, maquette validée le 09/12).
+                Section {
+                    Toggle("Adapter à ma récupération", isOn: $recoveryAuto)
+                        .toggleStyle(.coach)
+                        .onChange(of: recoveryAuto) { Task { await store.recoverySettingChanged() } }
+                    LabeledContent("Mesures de la nuit") {
+                        switch store.recoveryReadiness {
+                        case .ready:
+                            Text("Prêtes")
+                        case .nightsLeft(let n):
+                            Text(n == 1 ? "Encore 1 nuit" : "Encore \(n) nuits")
+                        case nil:
+                            Button("Autoriser Santé") { Task { await store.authorizeRecovery() } }
+                        }
+                    }
+                    .task { await store.refreshRecovery() }
+                } header: {
+                    Text("Récupération")
+                } footer: {
+                    Text(recoveryAuto ? "La séance du jour s'adapte à ta nuit." : "La carte du jour te le propose, sans rien changer.")
                 }
 
                 Section {

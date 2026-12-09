@@ -408,6 +408,23 @@ final class CoachCaptures: XCTestCase {
             shot("58-retour-grand-texte-bas")
         }
 
+        // 5b. Récupération du matin (#186) : fractionné du jour allégé (réglage activé), circuit corsé,
+        // puis la section des réglages.
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -3), recovery: "low")
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("59-recuperation-allegee", settle: 2)
+        audit("Accueil — récupération", app)
+        if tap("Garder le plan prévu", in: app) { shot("59b-recuperation-plan-garde", settle: 1.5) }
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -5), recovery: "fresh")
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("59c-recuperation-corsee", settle: 2)
+        let settings = app.buttons["onglet-Réglages"]
+        if settings.waitForExistence(timeout: 5) {
+            settings.tap()
+            if app.staticTexts["Récupération"].waitForExistence(timeout: 5) == false { app.swipeUp() }
+            shot("59d-reglages-recuperation", settle: 1)
+        }
+
         // 6. Aucun plan
         app = launchDemo(plan: nil)
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
