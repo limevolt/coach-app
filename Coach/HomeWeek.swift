@@ -309,7 +309,7 @@ struct TodayCard: View {
                               action: CoachTile.Action(label: tile.actionLabel,
                                                        symbol: tile.applied ? "arrow.uturn.backward" : nil) {
                         Task {
-                            if tile.applied { await store.keepPlannedToday() } else { await store.adaptTodayToRecovery() }
+                            if tile.applied { await store.keepPlannedToday() } else { await store.adaptTodayToRecovery(session.id) }
                         }
                     })
                 }

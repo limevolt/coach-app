@@ -410,14 +410,19 @@ final class CoachCaptures: XCTestCase {
 
         // 5b. Récupération du matin (#186) : fractionné du jour allégé (réglage activé), circuit corsé,
         // puis la section des réglages.
+        // Circuit du jour à 4 tours : un tour de plus possible quand on est bien récupéré.
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -5) { sessions in
+            for i in sessions.indices where sessions[i]["type"] as? String == "circuit" {
+                if var c = sessions[i]["circuit"] as? [String: Any] { c["rounds"] = 4; sessions[i]["circuit"] = c }
+            }
+        }, recovery: "fresh")
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("59c-recuperation-corsee", settle: 2)
         app = launchDemo(plan: DemoPlan.json(firstOffset: -3), recovery: "low")
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         shot("59-recuperation-allegee", settle: 2)
         audit("Accueil — récupération", app)
         if tap("Garder le plan prévu", in: app) { shot("59b-recuperation-plan-garde", settle: 1.5) }
-        app = launchDemo(plan: DemoPlan.json(firstOffset: -5), recovery: "fresh")
-        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
-        shot("59c-recuperation-corsee", settle: 2)
         let settings = app.buttons["onglet-Réglages"]
         if settings.waitForExistence(timeout: 5) {
             settings.tap()

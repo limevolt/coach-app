@@ -122,13 +122,76 @@ final class RecoveryTests: XCTestCase {
         XCTAssertNil(Recovery.todayVersion(changed, state: .low))
     }
 
-    func testCircuitUnTourDePlusSiFrais() {
-        let circuit = PlannedSession(id: "c", date: Day.key(now), type: .circuit, title: "Circuit",
-                                     circuit: CircuitWorkout(rounds: 3, workSec: 40, restSec: 20, exercises: []))
-        guard circuit.countsAsHard else { return }
-        let v = Recovery.todayVersion(circuit, state: .fresh)
-        XCTAssertEqual(v?.circuit?.rounds, 4)
-        XCTAssertEqual(v.map { Recovery.changeSummary(from: circuit, to: $0) }, "4 tours au lieu de 3")
+    private func circuit(rounds: Int) -> PlannedSession {
+        PlannedSession(id: "c", date: Day.key(now), type: .circuit, title: "Circuit",
+                       circuit: CircuitWorkout(rounds: rounds, workSec: 40, restSec: 20, exercises: []))
+    }
+
+    func testCircuitUnTourDePlusSiFraisAPartirDe4Tours() {
+        XCTAssertTrue(circuit(rounds: 4).countsAsHard)
+        let v = Recovery.todayVersion(circuit(rounds: 4), state: .fresh)
+        XCTAssertEqual(v?.circuit?.rounds, 5)
+        XCTAssertEqual(v.map { Recovery.changeSummary(from: circuit(rounds: 4), to: $0) }, "5 tours au lieu de 4")
+        XCTAssertNil(Recovery.todayVersion(circuit(rounds: 3), state: .fresh), "3 tours : +33 %, trop")
+    }
+
+    func testPlusDureBloqueeParLesAutresSignaux() {
+        XCTAssertNil(Recovery.todayVersion(intervals(), state: .fresh, allowHarder: false))
+        XCTAssertNotNil(Recovery.todayVersion(intervals(), state: .low, allowHarder: false), "plus facile reste possible")
+    }
+
+    func testPasDeCranDuMatinApresLeCranDouble() {
+        // Déjà montée par les intervalles (le même signal « frais » a pu donner le cran double) : pas un cran de plus.
+        var up = intervals()
+        up.coachNote = IntervalPlanner.upNote
+        XCTAssertNil(Recovery.todayVersion(up, state: .fresh))
+        XCTAssertNotNil(Recovery.todayVersion(up, state: .low), "mais elle peut redescendre")
+    }
+
+    func testNettementEnBaisseSeanceFacile() {
+        let v = Recovery.todayVersion(intervals(), state: .veryLow)
+        XCTAssertEqual(v?.coachNote, Recovery.veryLowNote)
+        XCTAssertEqual(v.map { $0.countsAsHard }, false)
+    }
+
+    func testFraisDemandeUneNuitMesuree() {
+        // Tendance haute mais aucune mesure cette nuit : pas « frais ».
+        let h = hrv(recent: 70).filter { cal.startOfDay(for: $0.date) != cal.startOfDay(for: now) }
+        XCTAssertEqual(state(hrv: h, resting: resting()), .normal)
+    }
+
+    func testFraisMaisNuitCourte() {
+        let sleep = [RecoveryMeasure(date: cal.startOfDay(for: now), value: 4.5)]
+        XCTAssertEqual(state(hrv: hrv(recent: 70), resting: resting(), sleep: sleep), .normal)
+    }
+
+    func testBaisseDeTendanceMaisBonneNuit() {
+        // Moyenne de la semaine basse, mais la nuit passée est revenue dans la plage : pas « en baisse ».
+        var h = hrv(recent: 50)
+        h[h.count - 1].value = 62
+        XCTAssertEqual(state(hrv: h, resting: resting()), .normal)
+    }
+
+    func testCoeurAuReposDuJourPasEncoreCalcule() {
+        // Pas encore de valeur aujourd'hui : hier et avant-hier comptent.
+        let r = resting(days: 40).enumerated().map { i, m -> RecoveryMeasure in
+            var m = m
+            if i >= 37 { m.value = 57 }
+            return m
+        }.dropLast()
+        XCTAssertEqual(state(hrv: hrv(), resting: Array(r)), .low)
+    }
+
+    func testSommeilParNuitFusionne() {
+        let eve = cal.date(byAdding: .hour, value: 22 - 24, to: cal.startOfDay(for: now))!   // 22 h la veille
+        let wake = cal.date(byAdding: .minute, value: 5 * 60 + 45, to: cal.startOfDay(for: now))!  // 5 h 45
+        // Deux sources qui se recouvrent, découpées en phases avant et après minuit.
+        let segments = [(start: eve, end: cal.startOfDay(for: now)), (start: cal.startOfDay(for: now), end: wake),
+                        (start: eve.addingTimeInterval(1800), end: wake.addingTimeInterval(-1800))]
+        let nights = Recovery.sleepByNight(segments, cal: cal)
+        XCTAssertEqual(nights.count, 1)
+        XCTAssertEqual(nights.first?.date, cal.startOfDay(for: now))
+        XCTAssertEqual(nights.first?.value ?? 0, 7.75, accuracy: 0.01)
     }
 
     func testTuileAppliqueeOuProposee() {

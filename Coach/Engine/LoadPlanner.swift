@@ -60,7 +60,8 @@ extension PlannedSession {
     /// Les changements dus au risque appris (#166) sont faibles aussi : douleur et fatigue passent devant.
     var hasSoftCoachChange: Bool {
         guard let note = coachNote else { return false }
-        return note == LoadPlanner.softNote || note == LoadPlanner.longestRunNote || note == LoadPlanner.heartBrakeNote
+        return note == LoadPlanner.softNote || note == LoadPlanner.longestRunNote || LoadPlanner.brakeNotes.contains(note)
+            || Recovery.notes.contains(note)
             || LoadPlanner.progressionNotes.contains(note) || LoadPlanner.riskNotes.contains(note)
             || IntervalPlanner.notes.contains(note)
     }
@@ -207,6 +208,7 @@ enum LoadPlanner {
     static func decide(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                        declined: Set<String> = [], risk: RiskLevel = .normal, progression: Double? = nil,
                        limits: ProgressionLimits = ProgressionLimits(), firstDay: Date? = nil, brake: Bool = false,
+                       brakeNote: String = LoadPlanner.heartBrakeNote,
                        intervals: [IntervalResult]? = nil, intervalSignals: IntervalSignals = IntervalSignals(),
                        now: Date = .now) -> LoadDecision {
         // Frein : pas d'allongement, mais une baisse décidée lundi (fatigue) reste.
@@ -217,7 +219,7 @@ enum LoadPlanner {
         guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return d }
         if brake, let hard = brakeTarget(sessions: sessions, changed: d.changed, isDone: isDone, declined: declined,
                                          week: week, today: cal.startOfDay(for: max(firstDay ?? now, now))) {
-            d.changed[hard.id] = hard.lightened(note: heartBrakeNote)
+            d.changed[hard.id] = hard.lightened(note: brakeNote)
         }
         // Intervalles (#168, lot 2) : contenu choisi d'après la réussite des précédentes ; pas de hausse si frein,
         // fatigue, charge inhabituelle ou semaine trop chargée (en plus des signaux de `intervalSignals`).
@@ -249,7 +251,7 @@ enum LoadPlanner {
                                     isDone: (String) -> Bool, declined: Set<String>, week: DateInterval,
                                     today: Date) -> PlannedSession? {
         let weekSessions = sessions.filter { s in s.dayStart.map { $0 >= week.start && $0 < week.end } ?? false }
-        if weekSessions.contains(where: { $0.coachNote == heartBrakeNote }) { return nil }
+        if weekSessions.contains(where: { brakeNotes.contains($0.coachNote ?? "") }) { return nil }
         func eligible(_ s: PlannedSession) -> Bool {
             guard let day = s.dayStart, day >= today, changed[s.id] == nil else { return false }
             guard !isDone(s.id), !declined.contains(s.id), s.type != .strength, s.countsAsHard else { return false }
@@ -274,6 +276,9 @@ enum LoadPlanner {
 
     static let longestRunNote = "Raccourcie par le coach (plus longue que tes sorties récentes)"
     static let heartBrakeNote = "Allégée par le coach (cœur plus haut que d'habitude)"
+    /// Frein venu de la récupération du matin (#186) : nettement en baisse.
+    static let recoveryBrakeNote = "Allégée par le coach (récupération en baisse)"
+    static let brakeNotes: Set<String> = [heartBrakeNote, recoveryBrakeNote]
     /// Reprise après plus de 30 jours sans course (décision du propriétaire du 07/12/2026, #179).
     static let restartCapMinutes = 30.0
 
@@ -306,7 +311,7 @@ enum LoadPlanner {
             guard current > cap else { continue }
             // Séance déjà allégée (frein, semaine très chargée, charge inhabituelle) : sa note reste, pour qu'une
             // seule séance soit allégée par semaine (`brakeTarget`, `alreadyLight`).
-            let kept: Set<String> = [heartBrakeNote, heavyWeekNote, riskLightNote]
+            let kept: Set<String> = brakeNotes.union([heavyWeekNote, riskLightNote])
             let note = s.coachNote.flatMap { kept.contains($0) ? $0 : nil } ?? longestRunNote
             if let simple = s.run, simple.warmup == nil, simple.cooldown == nil, simple.blocks.count == 1,
                simple.blocks[0].steps.count == 1, simple.blocks[0].steps[0].goal.type == "time" {
@@ -425,7 +430,7 @@ enum LoadPlanner {
         let thisWeek = sessions.filter { inWeek($0, week) }
         // Une autre règle a changé la semaine : la progression n'ajoute rien. Le frein n'empêche que les hausses
         // (`noIncrease`) : une baisse décidée lundi reste appliquée.
-        guard !thisWeek.contains(where: { s in s.coachNote.map { !progressionNotes.contains($0) && $0 != heartBrakeNote
+        guard !thisWeek.contains(where: { s in s.coachNote.map { !progressionNotes.contains($0) && !brakeNotes.contains($0)
             && !IntervalPlanner.notes.contains($0) } ?? false })
         else { return [:] }
         func runMinutes(_ list: [PlannedSession]) -> Double { list.filter { $0.type == .run }.reduce(0) { $0 + minutes(of: $1) } }

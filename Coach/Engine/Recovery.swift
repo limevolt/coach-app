@@ -10,9 +10,12 @@
 //   ou moins de 6 h de sommeil 2 nuits de suite.
 // - Nettement en baisse : VFC sous la plage et FC de repos haute.
 // Valeurs aberrantes ignorées (VFC hors 5–250 ms, FC de repos hors 30–120, sommeil hors 1–16 h).
+// Frais demande aussi une nuit passée mesurée dans la plage et ≥ 6 h de sommeil ; « en baisse » par la VFC
+// demande que la nuit passée, si elle est mesurée, soit basse aussi. FC de repos : les 2 derniers jours mesurés.
 // Séance du jour (réglage « Adapter à ma récupération ») : séance dure de course ou circuit, pas commencée :
-// frais → un cran d'intervalles de plus, ou un tour de circuit de plus ; en baisse → un cran de moins, sinon
-// la version allégée habituelle.
+// frais (et aucun signal qui bloque une hausse) → un cran d'intervalles de plus, ou un tour de circuit de plus
+// à partir de 4 tours ; en baisse → un cran de moins, sinon la version allégée habituelle ; nettement en
+// baisse → version facile.
 
 import Foundation
 
@@ -34,6 +37,8 @@ enum RecoveryReadiness: Equatable {
     case ready
     /// Nuits de VFC encore nécessaires.
     case nightsLeft(Int)
+    /// Lecture demandée mais aucune mesure : Santé refusé ou pas de montre la nuit.
+    case noData
 }
 
 /// Encadré de la carte du jour : version déjà appliquée, ou proposée (réglage désactivé).
@@ -60,8 +65,10 @@ enum Recovery {
     static let sleepRange = 1.0...16.0
 
     static let easierNote = "Plus facile (récupération en baisse)"
+    static let veryLowNote = "Séance facile (récupération nettement en baisse ; si tu te sens malade, préfère le repos)"
     static let harderNote = "Plus dure (bien récupéré)"
-    static let notes: Set<String> = [easierNote, harderNote]
+    static let notes: Set<String> = [easierNote, veryLowNote, harderNote]
+    static let minRoundsToAdd = 4
 
     /// Une valeur par jour (moyenne des mesures du jour), sur les `days` jours qui finissent à `now`.
     static func daily(_ m: [RecoveryMeasure], range: ClosedRange<Double>, days: Int, now: Date,
@@ -80,6 +87,7 @@ enum Recovery {
 
     static func readiness(hrv: [RecoveryMeasure], now: Date, cal: Calendar = .current) -> RecoveryReadiness {
         let d = daily(hrv, range: hrvRange, days: baselineDays, now: now, cal: cal)
+        if d.isEmpty { return .noData }
         return d.count >= minDays ? .ready : .nightsLeft(minDays - d.count)
     }
 
@@ -89,7 +97,13 @@ enum Recovery {
         func isRecent(_ d: Date) -> Bool {
             (cal.dateComponents([.day], from: d, to: today).day ?? .max) < recentDays
         }
-        // VFC : moyenne des 7 derniers jours du logarithme, comparée à la plage normale des 60 jours.
+        // Sommeil : les 2 dernières nuits sous 6 h ; la nuit passée seule sert aussi à « frais ».
+        let s = daily(sleep, range: sleepRange, days: 2, now: now, cal: cal)
+        let yesterday = cal.date(byAdding: .day, value: -1, to: today) ?? today
+        let shortSleep = (s[today].map { $0 < shortSleepHours } ?? false) && (s[yesterday].map { $0 < shortSleepHours } ?? false)
+        let lastNightShort = s[today].map { $0 < shortSleepHours } ?? false
+        // VFC : moyenne des 7 derniers jours du logarithme, comparée à la plage normale des 60 jours (tendance),
+        // confirmée par la nuit passée quand elle est mesurée (décision du jour, Kiviniemi 2007).
         var hrvLow = false, hrvHigh = false, hrvKnown = false
         let h = daily(hrv, range: hrvRange, days: baselineDays, now: now, cal: cal).mapValues { log($0) }
         let recent = h.filter { isRecent($0.key) }.map(\.value)
@@ -98,47 +112,75 @@ enum Recovery {
             let mean = all.reduce(0, +) / Double(all.count)
             let sd = (all.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(max(1, all.count - 1))).squareRoot()
             let m7 = recent.reduce(0, +) / Double(recent.count)
+            let low = mean - swcFactor * sd, high = mean + swcFactor * sd
+            let tonight = h[today]
             hrvKnown = true
-            hrvLow = m7 <= mean - swcFactor * sd
-            hrvHigh = m7 >= mean + swcFactor * sd
+            hrvLow = m7 <= low && (tonight.map { $0 <= low } ?? true)
+            // Frais : tendance haute ET nuit passée mesurée, dans la plage ou au-dessus.
+            hrvHigh = m7 >= high && (tonight.map { $0 > low } ?? false)
         }
-        // FC de repos : 2 jours de suite (aujourd'hui et hier) au-dessus de la moyenne + 5.
+        // FC de repos : les 2 derniers jours mesurés (aujourd'hui manque souvent le matin) au-dessus de la
+        // moyenne + 5.
         var restingHigh = false, restingKnown = false
         let r = daily(restingHR, range: restingRange, days: baselineDays, now: now, cal: cal)
-        if r.count >= minDays, let yesterday = cal.date(byAdding: .day, value: -1, to: today),
-           let a = r[today], let b = r[yesterday] {
+        if r.count >= minDays {
             let mean = r.values.reduce(0, +) / Double(r.count)
+            let lastDays = (0..<3).compactMap { cal.date(byAdding: .day, value: -$0, to: today) }.compactMap { r[$0] }.prefix(2)
             restingKnown = true
-            restingHigh = a >= mean + restingHRRise && b >= mean + restingHRRise
-        }
-        // Sommeil : les 2 dernières nuits sous 6 h.
-        var shortSleep = false
-        let s = daily(sleep, range: sleepRange, days: 2, now: now, cal: cal)
-        if let yesterday = cal.date(byAdding: .day, value: -1, to: today), let a = s[today], let b = s[yesterday] {
-            shortSleep = a < shortSleepHours && b < shortSleepHours
+            restingHigh = lastDays.count == 2 && lastDays.allSatisfy { $0 >= mean + restingHRRise }
         }
         if hrvLow && restingHigh { return .veryLow }
         if hrvLow || restingHigh || shortSleep { return .low }
-        if hrvHigh && !restingHigh { return .fresh }
+        if hrvHigh && !lastNightShort { return .fresh }
         return hrvKnown || restingKnown ? .normal : .unknown
+    }
+
+    /// Heures de sommeil par nuit (de midi la veille à midi, rangées au jour du réveil), tranches qui se
+    /// recouvrent (plusieurs sources, phases) fusionnées.
+    static func sleepByNight(_ segments: [(start: Date, end: Date)], cal: Calendar = .current) -> [RecoveryMeasure] {
+        func night(_ d: Date) -> Date {
+            let noon = cal.date(bySettingHour: 12, minute: 0, second: 0, of: d) ?? d
+            let day = cal.startOfDay(for: d)
+            return d >= noon ? (cal.date(byAdding: .day, value: 1, to: day) ?? day) : day
+        }
+        var byNight: [Date: [(Date, Date)]] = [:]
+        for seg in segments where seg.end > seg.start { byNight[night(seg.end), default: []].append((seg.start, seg.end)) }
+        return byNight.map { key, list in
+            var total = 0.0
+            var current: (Date, Date)?
+            for seg in list.sorted(by: { $0.0 < $1.0 }) {
+                if let c = current, seg.0 <= c.1 {
+                    current = (c.0, max(c.1, seg.1))
+                } else {
+                    if let c = current { total += c.1.timeIntervalSince(c.0) }
+                    current = seg
+                }
+            }
+            if let c = current { total += c.1.timeIntervalSince(c.0) }
+            return RecoveryMeasure(date: key, value: total / 3600)
+        }.sorted { $0.date < $1.date }
     }
 
     // MARK: Séance du jour
 
-    /// La séance peut-elle être adaptée à la récupération ? Séance dure de course ou circuit, sans autre
-    /// changement du coach que la progression des intervalles.
-    static func isEligible(_ s: PlannedSession) -> Bool {
+    /// La séance peut-elle être adaptée à la récupération ? Séance dure de course ou circuit ; plus facile :
+    /// aussi après une hausse des intervalles ; plus dure : seulement sans aucun autre changement du coach (le
+    /// même signal « frais » a pu donner déjà le cran double des intervalles).
+    static func isEligible(_ s: PlannedSession, harder: Bool = false) -> Bool {
         guard s.type == .run || s.type == .circuit, s.countsAsHard else { return false }
+        if harder { return s.coachNote == nil }
         return s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "")
     }
 
-    /// Version plus dure ou plus facile de la séance du jour ; nil si rien à proposer.
-    static func todayVersion(_ s: PlannedSession, state: RecoveryState,
+    /// Version plus dure ou plus facile de la séance du jour ; nil si rien à proposer. `allowHarder` : aucun
+    /// signal ne bloque une hausse (douleur, fatigue, risque, frein, semaine légère ou forte hausse de volume).
+    static func todayVersion(_ s: PlannedSession, state: RecoveryState, allowHarder: Bool = true,
                              sessionMinutes: Double? = nil) -> PlannedSession? {
-        guard isEligible(s) else { return nil }
-        let harder = state.allowsPush
-        guard harder || state.blocksIncrease else { return nil }
+        let harder = state.allowsPush && allowHarder
+        guard harder || state.blocksIncrease, isEligible(s, harder: harder) else { return nil }
         let note = harder ? harderNote : easierNote
+        // Nettement en baisse : version facile (zone 2), comme les études (séance facile si la VFC est basse).
+        if state == .veryLow { return s.lightened(note: veryLowNote) }
         if let f = IntervalFamily.of(s), IntervalPlanner.isFullyTimed(s), let work = IntervalPlanner.workMinutes(of: s), work > 0 {
             let current = IntervalPlanner.exactRung(f, of: s) ?? IntervalPlanner.rungIndex(f, workMinutes: work)
             let target = current + (harder ? 1 : -1)
@@ -152,7 +194,10 @@ enum Recovery {
             return IntervalPlanner.rewritten(s, family: f, rung: rung, note: note)
         }
         if harder {
-            guard s.type == .circuit, var c = s.circuit else { return nil }
+            // Circuit : un tour de plus seulement à partir de 4 tours (≤ +25 %), dans la durée des réglages.
+            guard s.type == .circuit, var c = s.circuit, c.rounds >= minRoundsToAdd else { return nil }
+            let minutes = LoadPlanner.minutes(of: s)
+            if let limit = sessionMinutes, minutes * Double(c.rounds + 1) / Double(c.rounds) > limit { return nil }
             c.rounds += 1
             var copy = s
             copy.circuit = c
@@ -171,6 +216,9 @@ enum Recovery {
             return "\(reps) × \(Durations.label(Int(r.workSec)))"
         }
         if let a = intervals(new), let b = intervals(original) { return "\(a) au lieu de \(b)" }
+        if original.countsAsHard && !new.countsAsHard {
+            return "\(Int(LoadPlanner.minutes(of: new).rounded())) min faciles au lieu de « \(original.title) »"
+        }
         if let a = new.circuit?.rounds, let b = original.circuit?.rounds, a != b {
             return "\(a) tours au lieu de \(b)"
         }
