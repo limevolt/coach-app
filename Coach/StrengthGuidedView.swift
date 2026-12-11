@@ -88,7 +88,7 @@ struct StrengthGuidedView: View {
                 clock = next
                 GuidedSound.go.play()
                 lastBeep = nil
-                if clock.finished { completed(at: now) }
+                if clock.finished { completed(at: clock.finishedAt ?? now) }
             } else if clock.end != nil {
                 let left = Int(clock.remaining(at: now).rounded(.up))
                 if (1...3).contains(left), lastBeep != left {
@@ -143,6 +143,7 @@ struct StrengthGuidedView: View {
             pausedSince = nil
         }
         clock.skip(exercises, at: .now)
+        recorder.resume()   // « Passer » relance la séance : la pause s'arrête aussi pour Santé
     }
 
     /// « Terminer » : on garde ce qui est fait. Aucune série notée : rien n'est enregistré (comme « Abandonner »).

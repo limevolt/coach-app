@@ -33,6 +33,8 @@ struct StrengthClock: Codable, Equatable {
     static let extraRest: TimeInterval = 30
 
     var finished: Bool { step == .finished }
+    /// Heure réelle de la fin quand la dernière série chronométrée s'est terminée toute seule (#189).
+    private(set) var finishedAt: Date?
     var isPaused: Bool { workPaused || (end == nil && pausedRemaining != nil) }
 
     func current(_ exercises: [Exercise]) -> Exercise? {
@@ -61,6 +63,7 @@ struct StrengthClock: Codable, Equatable {
     mutating func tick(_ exercises: [Exercise], at now: Date) -> Bool {
         var changed = false
         while let end, end <= now, !finished {
+            defer { if finished { finishedAt = end } }
             switch step {
             case .prepare: launch(exercises, at: end)
             case .timed: completeSet(exercises, record: true, at: end)

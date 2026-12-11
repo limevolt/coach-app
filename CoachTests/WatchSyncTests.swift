@@ -53,15 +53,28 @@ final class WatchSyncTests: XCTestCase {
     func testWatchPayloadFitsWatchConnectivity() throws {
         let sessions = try bigPlan()
         let full = try Coding.compactEncoder.encode(sessions)
-        let today = sessions.compactMap(\.startDate).min()!.addingTimeInterval(14 * 86_400)
+        // Un jour avec un martial cross, trois semaines après le début.
+        let first = sessions.compactMap(\.dayStart).min()!
+        let day = try XCTUnwrap(sessions.first { $0.type == .circuit && $0.dayStart! > first.addingTimeInterval(20 * 86_400) })
+        let today = try XCTUnwrap(day.startDate)
         let packed = try XCTUnwrap(PlanStore.watchSessionsPayload(sessions, today: today, keeping: nil))
         print("Plan complet : \(full.count) octets ; envoyé à la montre : \(packed.count) octets")
+        // Diagnostic de #190 : le plan complet ne passait pas dans WatchConnectivity (environ 65 Ko).
+        XCTAssertGreaterThan(full.count, 65_000, "plan complet")
         XCTAssertLessThanOrEqual(packed.count, WatchPayload.maxBytes)
         let back = try Coding.decoder.decode([PlannedSession].self, from: XCTUnwrap(WatchPayload.unpack(packed)))
-        XCTAssertFalse(back.isEmpty)
-        XCTAssertTrue(back.contains { $0.dayStart == Calendar.current.startOfDay(for: today) } ||
-                      !sessions.contains { $0.dayStart == Calendar.current.startOfDay(for: today) },
-                      "la séance du jour part toujours")
+        XCTAssertTrue(back.contains { $0.id == day.id }, "la séance du jour part toujours")
+    }
+
+    func testTooBigFallsBackToToday() throws {
+        let sessions = try bigPlan()
+        let first = sessions.compactMap(\.dayStart).min()!
+        let day = try XCTUnwrap(sessions.first { $0.dayStart! > first.addingTimeInterval(20 * 86_400) })
+        let today = try XCTUnwrap(day.startDate)
+        let packed = try XCTUnwrap(PlanStore.watchSessionsPayload(sessions, today: today, keeping: nil, maxBytes: 1))
+        let back = try Coding.decoder.decode([PlannedSession].self, from: XCTUnwrap(WatchPayload.unpack(packed)))
+        XCTAssertTrue(back.contains { $0.id == day.id })
+        XCTAssertTrue(back.allSatisfy { $0.dayStart! <= day.dayStart! }, "rien après aujourd'hui")
     }
 
     func testWindowKeepsUsefulDaysAndRequestedSession() throws {

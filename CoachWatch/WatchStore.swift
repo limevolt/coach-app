@@ -130,7 +130,17 @@ final class WatchStore {
     }
 
     /// Séance (du plan) demandée par l'iPhone, si elle est connue de la montre.
-    func session(id: String) -> PlannedSession? { sessions.first { $0.id == id } }
+    func session(id: String) -> PlannedSession? {
+        sessions.first { $0.id == id } ?? (held?.id == id ? held : nil)
+    }
+
+    /// Séance ouverte à l'écran : gardée même si le prochain envoi de l'iPhone ne la contient plus
+    /// (l'iPhone n'envoie que quelques jours, #190), pour qu'elle ne disparaisse pas en pleine séance.
+    private(set) var held: PlannedSession?
+
+    func hold(_ session: PlannedSession) {
+        if held != session { held = session }
+    }
     func template(id: String) -> IntervalTemplate? { templates.first { $0.id.uuidString == id } }
 
     private func persistPending() {

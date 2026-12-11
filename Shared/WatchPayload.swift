@@ -21,7 +21,7 @@ enum WatchPayload {
     /// Séances utiles à la montre, de `daysBefore` jours avant à `daysAfter` jours après `today`,
     /// plus la séance `keep` (celle que « Démarrer » demande), quelle que soit sa date.
     static func window(_ sessions: [PlannedSession], today: Date, keep: String? = nil,
-                       daysAfter: Int = daysAfter, calendar: Calendar = .current) -> [PlannedSession] {
+                       daysAfter: Int = Self.daysAfter, calendar: Calendar = .current) -> [PlannedSession] {
         let start = calendar.startOfDay(for: today)
         guard let from = calendar.date(byAdding: .day, value: -daysBefore, to: start),
               let to = calendar.date(byAdding: .day, value: daysAfter + 1, to: start) else { return sessions }

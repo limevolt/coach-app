@@ -110,6 +110,9 @@ struct GuidedClock: Codable, Equatable {
     private(set) var pausedRemaining: TimeInterval?
     private(set) var started = false
     private(set) var finished = false
+    /// Heure réelle de la fin quand la dernière étape s'est terminée toute seule (app en arrière-plan
+    /// pendant un appel, #189) : la séance n'est pas datée du retour dans l'app.
+    private(set) var finishedAt: Date?
 
     var isPaused: Bool { started && !finished && segmentEnd == nil }
 
@@ -146,6 +149,7 @@ struct GuidedClock: Codable, Equatable {
         var changed = false
         while let end = segmentEnd, end <= now, !finished {
             moveTo(index + 1, segments, startingAt: end)
+            if finished { finishedAt = end }
             changed = true
         }
         return changed

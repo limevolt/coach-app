@@ -36,6 +36,8 @@ final class GuidedClockTests: XCTestCase {
         XCTAssertEqual(clock.remaining(at: t0.addingTimeInterval(75)), 25, accuracy: 0.001)
         clock.tick(segments, at: t0.addingTimeInterval(10_000))
         XCTAssertTrue(clock.finished)
+        // #189 : de retour bien après la fin (appel), la séance est datée de sa vraie fin : 10 + 240 s.
+        XCTAssertEqual(clock.finishedAt, t0.addingTimeInterval(250))
     }
 
     func testPauseFreezesTheTime() {

@@ -89,7 +89,7 @@ struct GuidedSessionView: View {
                 clock = next
                 GuidedSound.go.play()
                 lastBeep = nil
-                if clock.finished { completed(at: now) }
+                if clock.finished { completed(at: clock.finishedAt ?? now) }
             } else if clock.started, !clock.isPaused, !clock.finished {
                 let left = Int(clock.remaining(at: now).rounded(.up))
                 if (1...3).contains(left), lastBeep != left {
@@ -328,7 +328,7 @@ struct GuidedSessionView: View {
         lastSkip = now
         clock.skip(segments, at: now)
         lastBeep = nil
-        if clock.finished { completed(at: now) }
+        if clock.finished { completed(at: clock.finishedAt ?? now) }
     }
 
     private func visual(for exercise: Exercise?, height: CGFloat, animated: Bool,

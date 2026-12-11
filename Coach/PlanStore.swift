@@ -583,7 +583,11 @@ final class PlanStore {
         if DemoMode.isOn || !connectsToWatch { return }
         // Variante sans matériel déjà appliquée : la montre affiche ce qu'il faut vraiment faire.
         let all = (plan?.sessions ?? []).map(\.effective)
-        guard let sessions = Self.watchSessionsPayload(all, today: now, keeping: keeping),
+        // Séance qui démarre ou tourne sur la montre : toujours envoyée, même hors des jours gardés.
+        let keep = keeping ?? PhoneConnectivity.shared.recentStartSessionId
+            ?? GuidedMirror.shared.live?.sessionId ?? GuidedMirror.shared.expectedId
+            ?? RunInProgress.shared.sessionId(at: now)
+        guard let sessions = Self.watchSessionsPayload(all, today: now, keeping: keep),
               let timers = try? Coding.compactEncoder.encode(templates) else { return }
         PhoneConnectivity.shared.sendWatchData(sessions: sessions, timers: timers,
                                                doneIds: doneIdsForWatch,
@@ -591,11 +595,12 @@ final class PlanStore {
     }
 
     /// Séances de la montre, encodées et compressées (#190). Trop gros malgré tout : le jour même seulement.
-    static func watchSessionsPayload(_ sessions: [PlannedSession], today: Date, keeping: String?) -> Data? {
+    static func watchSessionsPayload(_ sessions: [PlannedSession], today: Date, keeping: String?,
+                                     maxBytes: Int = WatchPayload.maxBytes) -> Data? {
         for daysAfter in [WatchPayload.daysAfter, 0] {
             let list = WatchPayload.window(sessions, today: today, keep: keeping, daysAfter: daysAfter)
             guard let json = try? Coding.compactEncoder.encode(list), let packed = WatchPayload.pack(json) else { return nil }
-            if packed.count <= WatchPayload.maxBytes || daysAfter == 0 { return packed }
+            if packed.count <= maxBytes || daysAfter == 0 { return packed }
         }
         return nil
     }

@@ -47,6 +47,14 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     private var pending: [String: Any]?
     /// Dernière demande « Démarrer sur la montre », gardée dans le contexte tant qu'elle est récente.
     private var startRequest: StartRequest?
+    /// Le dernier envoi du plan à la montre a échoué.
+    private(set) var lastSendFailed = false
+
+    /// Séance du plan demandée par « Démarrer » il y a peu : elle reste dans chaque envoi à la montre (#190).
+    var recentStartSessionId: String? {
+        guard let startRequest, !startRequest.isTimer, startRequest.isFresh(now: .now) else { return nil }
+        return startRequest.id
+    }
     private let healthStore = HKHealthStore()
 
     func activate() {
@@ -114,6 +122,9 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         if case .failure(let error) = opened {
             print("Ouverture de Coach sur la montre impossible : \(error)")
         }
+        if lastSendFailed {
+            return .failed("Le plan n'a pas pu être envoyé à la montre. Ouvre Coach sur la montre, puis réessaie.")
+        }
         return .failed("La montre ne répond pas. Vérifie qu'elle est au poignet, déverrouillée et près de l'iPhone, ou ouvre Coach dessus : la séance sera en haut.")
     }
 
@@ -159,7 +170,10 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         do {
             try session.updateApplicationContext(context)
             pending = nil
+            lastSendFailed = false
         } catch {
+            // Plus silencieux (#190) : « Démarrer » dit que le plan n'est pas parti.
+            lastSendFailed = true
             print("Envoi montre impossible : \(error)")
         }
     }
