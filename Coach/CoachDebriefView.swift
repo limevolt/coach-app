@@ -35,30 +35,39 @@ struct CoachTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            Label { Text("Coach") } icon: { Image(systemName: "bubble.left") }
-                .labelStyle(EyebrowLabelStyle())
-                .accessibilityAddTraits(.isHeader)
-            Group {
-                if let symbol {
-                    Label { Text(text) } icon: { Image(systemName: symbol) }
-                } else {
-                    Text(text)
-                }
-            }
-            .font(.text).foregroundStyle(Theme.text)
-            .fixedSize(horizontal: false, vertical: true)
-            Text(detail)
-                .font(.detail).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            if let action {
-                Button(action: action.run) {
-                    if let symbol = action.symbol {
-                        Label(action.label, systemImage: symbol)
+            // Lu d'un bloc par VoiceOver : « Coach. Phrase. Ligne grise. », puis le bouton à part.
+            VStack(alignment: .leading, spacing: Space.s) {
+                Label { Text("Coach") } icon: { Image(systemName: "bubble.left") }
+                    .labelStyle(EyebrowLabelStyle())
+                Group {
+                    if let symbol {
+                        Label { Text(text) } icon: { Image(systemName: symbol) }
                     } else {
-                        Text(action.label)
+                        Text(text)
                     }
                 }
+                .font(.text).foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                Text(detail)
+                    .font(.detail).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Coach. \(text). \(detail)")
+            if let action {
+                Button(action: action.run) {
+                    Group {
+                        if let symbol = action.symbol {
+                            Label(action.label, systemImage: symbol)
+                        } else {
+                            Text(action.label)
+                        }
+                    }
+                    .padding(.horizontal, Space.m)
+                }
                 .buttonStyle(.coachQuiet())
+                // Largeur ajustée au texte, alignée à gauche (maquette) : ne concurrence pas « Démarrer ».
+                .fixedSize(horizontal: true, vertical: false)
             }
         }
         .padding(Theme.tilePadding)

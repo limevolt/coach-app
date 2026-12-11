@@ -302,7 +302,15 @@ struct TodayCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Ouvre la séance")
-                // Récupération du matin (#186) : séance déjà adaptée, ou proposée (réglage désactivé).
+                // Séance en cours sur la montre : « En cours sur ta montre », qui rouvre le suivi (#146).
+                // Course lancée depuis l'iPhone (#152) : même chose, la page « Course en cours » se rouvre.
+                let state = WatchRunningState(session, store: store)
+                StartOnWatchButton(reopen: state.reopen, running: state.running, runActive: state.run) {
+                    await store.startOnWatch(session)
+                }
+                    .id(stored.id)
+                // Récupération du matin (#186) : séance déjà adaptée, ou proposée. Sous « Démarrer » : l'action
+                // principale reste visible sans défiler sur petit iPhone.
                 if let tile = store.recoveryTile(for: stored.effective) {
                     CoachTile(text: tile.title, detail: tile.detail,
                               symbol: tile.harder ? "arrow.up" : "arrow.down",
@@ -313,13 +321,6 @@ struct TodayCard: View {
                         }
                     })
                 }
-                // Séance en cours sur la montre : « En cours sur ta montre », qui rouvre le suivi (#146).
-                // Course lancée depuis l'iPhone (#152) : même chose, la page « Course en cours » se rouvre.
-                let state = WatchRunningState(session, store: store)
-                StartOnWatchButton(reopen: state.reopen, running: state.running, runActive: state.run) {
-                    await store.startOnWatch(session)
-                }
-                    .id(stored.id)
 
             case .done(let stored):
                 let session = stored.effective

@@ -1147,9 +1147,11 @@ final class PlanStore {
         updateRecoveryProposal(now: now)
     }
 
-    /// Réglage désactivé : versions proposées pour les séances du jour (calculées ici, pas à l'affichage).
+    /// Réglage désactivé, ou plan gardé : versions proposées pour les séances du jour (calculées ici, pas à
+    /// l'affichage).
     private func updateRecoveryProposal(now: Date) {
-        guard !recoveryAuto, !recoveryKept(now), activityChoices.byFeedback[recoveryKey(now)] == nil, let plan else {
+        // Réglage désactivé, ou plan gardé : l'encadré propose encore « Alléger » / « Corser ».
+        guard !recoveryAuto || recoveryKept(now), activityChoices.byFeedback[recoveryKey(now)] == nil, let plan else {
             if !recoveryProposal.isEmpty { recoveryProposal = [:] }
             return
         }

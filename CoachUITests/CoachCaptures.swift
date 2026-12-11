@@ -423,6 +423,15 @@ final class CoachCaptures: XCTestCase {
         shot("59-recuperation-allegee", settle: 2)
         audit("Accueil — récupération", app)
         if tap("Garder le plan prévu", in: app) { shot("59b-recuperation-plan-garde", settle: 1.5) }
+        // Réglage désactivé : l'encadré propose « Alléger », sans rien changer ; puis en très grand texte.
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -3), recovery: "low", arguments: ["-recoveryAuto", "NO"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("59e-recuperation-proposee", settle: 2)
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -3), recovery: "low",
+                         arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        app.swipeUp()
+        shot("59f-recuperation-grand-texte", settle: 1.5)
         let settings = app.buttons["onglet-Réglages"]
         if settings.waitForExistence(timeout: 5) {
             settings.tap()

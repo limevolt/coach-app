@@ -180,12 +180,12 @@ enum Recovery {
         guard harder || state.blocksIncrease, isEligible(s, harder: harder) else { return nil }
         let note = harder ? harderNote : easierNote
         // Nettement en baisse : version facile (zone 2), comme les études (séance facile si la VFC est basse).
-        if state == .veryLow { return s.lightened(note: veryLowNote) }
+        if state == .veryLow { return easy(s, note: veryLowNote) }
         if let f = IntervalFamily.of(s), IntervalPlanner.isFullyTimed(s), let work = IntervalPlanner.workMinutes(of: s), work > 0 {
             let current = IntervalPlanner.exactRung(f, of: s) ?? IntervalPlanner.rungIndex(f, workMinutes: work)
             let target = current + (harder ? 1 : -1)
             let ladder = IntervalPlanner.ladder(f)
-            guard ladder.indices.contains(target) else { return harder ? nil : s.lightened(note: note) }
+            guard ladder.indices.contains(target) else { return harder ? nil : easy(s, note: note) }
             let rung = ladder[target]
             if harder, let limit = sessionMinutes {
                 let overhead = [s.run?.warmup, s.run?.cooldown].compactMap { $0?.goal.seconds }.reduce(0, +) / 60
@@ -204,7 +204,14 @@ enum Recovery {
             copy.coachNote = note
             return copy
         }
-        return s.lightened(note: note)
+        return easy(s, note: note)
+    }
+
+    /// Version allégée ; une course devenue facile le dit dans son titre (« au lieu de … » garde l'ancien).
+    private static func easy(_ s: PlannedSession, note: String) -> PlannedSession {
+        var copy = s.lightened(note: note)
+        if copy.type == .run && !copy.countsAsHard { copy.title = "Footing facile" }
+        return copy
     }
 
     /// « 4 × 5 min au lieu de 4 × 4 min », « 4 tours au lieu de 3 », « 30 min au lieu de 45 min ».
