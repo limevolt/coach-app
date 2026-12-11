@@ -159,8 +159,8 @@ struct StrengthGuidedView: View {
         endedAt = date
         guard !mirrored, !clock.done.isEmpty else { return }
         store.recordGuided(session, doneFraction: Self.doneFraction(done: clock.done.count, total: totalSets),
-                           sets: clock.done)
-        recorder.save(session, start: startedAt, end: date)
+                           sets: clock.done, at: date)
+        recorder.save(session, start: clock.launchedAt ?? startedAt, end: date)
     }
 
     /// Part faite : nil si toutes les séries sont notées.

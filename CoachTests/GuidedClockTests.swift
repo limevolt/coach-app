@@ -38,6 +38,7 @@ final class GuidedClockTests: XCTestCase {
         XCTAssertTrue(clock.finished)
         // #189 : de retour bien après la fin (appel), la séance est datée de sa vraie fin : 10 + 240 s.
         XCTAssertEqual(clock.finishedAt, t0.addingTimeInterval(250))
+        XCTAssertEqual(clock.firstWorkAt, t0.addingTimeInterval(10), "Santé commence après « Prêt ? », comme la montre")
     }
 
     func testPauseFreezesTheTime() {

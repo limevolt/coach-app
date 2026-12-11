@@ -52,9 +52,12 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
 
     /// Séance du plan demandée par « Démarrer » il y a peu : elle reste dans chaque envoi à la montre (#190).
     var recentStartSessionId: String? {
+        if let startingId { return startingId }
         guard let startRequest, !startRequest.isTimer, startRequest.isFresh(now: .now) else { return nil }
         return startRequest.id
     }
+    /// Séance en cours de départ (pendant l'attente des autorisations Santé) : gardée dans les envois.
+    private var startingId: String?
     private let healthStore = HKHealthStore()
 
     func activate() {
@@ -101,6 +104,9 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         guard session.isWatchAppInstalled else {
             return .failed("Coach n'est pas installé sur la montre. Relance « Mettre a jour Coach ».")
         }
+        // Un envoi demandé par la montre pendant l'attente garde déjà la séance (#190).
+        if !request.isTimer { startingId = request.id }
+        defer { startingId = nil }
         if let problem = await ensureWorkoutSharing() { return .failed(problem) }
 
         startRequest = request

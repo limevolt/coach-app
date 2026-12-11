@@ -109,15 +109,15 @@ struct GuidedSessionView: View {
         clock.finish()
         endedAt = .now
         store.recordGuided(session, doneFraction: early && total > 0 && done < total ? Double(done) / Double(total) : nil)
-        if !mirrored, done > 0 { recorder.save(session, start: startedAt, end: .now) }
+        if !mirrored, done > 0 { recorder.save(session, start: clock.firstWorkAt ?? startedAt, end: .now) }
     }
 
     /// Séance allée jusqu'au bout : notée faite (en miroir, c'est la montre qui l'enregistre).
     private func completed(at date: Date) {
         endedAt = date
         guard !mirrored else { return }
-        store.recordGuided(session, doneFraction: nil)
-        recorder.save(session, start: startedAt, end: date)
+        store.recordGuided(session, doneFraction: nil, at: date)
+        recorder.save(session, start: clock.firstWorkAt ?? startedAt, end: date)
     }
 
     /// État reçu de la montre.

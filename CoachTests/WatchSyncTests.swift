@@ -74,7 +74,7 @@ final class WatchSyncTests: XCTestCase {
         let packed = try XCTUnwrap(PlanStore.watchSessionsPayload(sessions, today: today, keeping: nil, maxBytes: 1))
         let back = try Coding.decoder.decode([PlannedSession].self, from: XCTUnwrap(WatchPayload.unpack(packed)))
         XCTAssertTrue(back.contains { $0.id == day.id })
-        XCTAssertTrue(back.allSatisfy { $0.dayStart! <= day.dayStart! }, "rien après aujourd'hui")
+        XCTAssertTrue(back.allSatisfy { $0.dayStart == day.dayStart }, "aujourd'hui seulement")
     }
 
     func testWindowKeepsUsefulDaysAndRequestedSession() throws {

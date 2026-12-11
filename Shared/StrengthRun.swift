@@ -35,6 +35,8 @@ struct StrengthClock: Codable, Equatable {
     var finished: Bool { step == .finished }
     /// Heure réelle de la fin quand la dernière série chronométrée s'est terminée toute seule (#189).
     private(set) var finishedAt: Date?
+    /// Fin du « Prêt ? » : début de la séance enregistrée dans Santé, comme sur la montre.
+    private(set) var launchedAt: Date?
     var isPaused: Bool { workPaused || (end == nil && pausedRemaining != nil) }
 
     func current(_ exercises: [Exercise]) -> Exercise? {
@@ -166,6 +168,7 @@ struct StrengthClock: Codable, Equatable {
 
     private mutating func launch(_ exercises: [Exercise], at now: Date) {
         started = true
+        if launchedAt == nil { launchedAt = now }
         pausedRemaining = nil
         goToSet(exercises, at: now)
     }

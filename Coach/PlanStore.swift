@@ -597,8 +597,10 @@ final class PlanStore {
     /// Séances de la montre, encodées et compressées (#190). Trop gros malgré tout : le jour même seulement.
     static func watchSessionsPayload(_ sessions: [PlannedSession], today: Date, keeping: String?,
                                      maxBytes: Int = WatchPayload.maxBytes) -> Data? {
+        // D'abord J-2 à J+7 ; trop gros : aujourd'hui seulement (+ la séance gardée).
         for daysAfter in [WatchPayload.daysAfter, 0] {
-            let list = WatchPayload.window(sessions, today: today, keep: keeping, daysAfter: daysAfter)
+            let list = WatchPayload.window(sessions, today: today, keep: keeping,
+                                           daysBefore: daysAfter == 0 ? 0 : WatchPayload.daysBefore, daysAfter: daysAfter)
             guard let json = try? Coding.compactEncoder.encode(list), let packed = WatchPayload.pack(json) else { return nil }
             if packed.count <= maxBytes || daysAfter == 0 { return packed }
         }
@@ -1542,11 +1544,12 @@ final class PlanStore {
 
     /// Séance guidée faite sur l'iPhone (#130) : notée faite maintenant, avec la part faite si elle
     /// a été terminée tôt. Le ressenti s'ajoute ensuite avec `saveFeedback`.
-    func recordGuided(_ session: PlannedSession, doneFraction: Double?, sets: [SetLog]? = nil) {
+    /// `at` : vraie fin de la séance (finie pendant un appel, #189), sinon maintenant.
+    func recordGuided(_ session: PlannedSession, doneFraction: Double?, sets: [SetLog]? = nil, at date: Date = .now) {
         var log = self.log(for: session.id)
-            ?? SessionLog(id: UUID(), sessionId: session.id, completedAt: .now, rpe: nil, note: nil,
+            ?? SessionLog(id: UUID(), sessionId: session.id, completedAt: date, rpe: nil, note: nil,
                           sets: nil, title: session.title, kind: nil)
-        log.completedAt = .now
+        log.completedAt = date
         log.doneFraction = doneFraction
         if let sets { log.sets = sets }   // renfo guidé (#142) : les séries notées
         upsert(log)
