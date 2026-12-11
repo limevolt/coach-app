@@ -32,6 +32,7 @@ struct CoachTile: View {
     var symbol: String?
     var action: Action?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
@@ -67,7 +68,8 @@ struct CoachTile: View {
                 }
                 .buttonStyle(.coachQuiet())
                 // Largeur ajustée au texte, alignée à gauche (maquette) : ne concurrence pas « Démarrer ».
-                .fixedSize(horizontal: true, vertical: false)
+                // Aux tailles d'accessibilité, pleine largeur : le libellé passe à la ligne dans la tuile.
+                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
             }
         }
         .padding(Theme.tilePadding)

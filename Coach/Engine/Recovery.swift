@@ -210,7 +210,7 @@ enum Recovery {
     /// Version allégée ; une course devenue facile le dit dans son titre (« au lieu de … » garde l'ancien).
     private static func easy(_ s: PlannedSession, note: String) -> PlannedSession {
         var copy = s.lightened(note: note)
-        if copy.type == .run && !copy.countsAsHard { copy.title = "Footing facile" }
+        if copy.type == .run { copy.title = "Footing facile" }
         return copy
     }
 

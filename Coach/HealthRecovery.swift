@@ -30,19 +30,16 @@ extension HealthReader {
             let samples = (try? await query.result(for: healthStore)) ?? []
             return samples.map { RecoveryMeasure(date: $0.startDate, value: $0.quantity.doubleValue(for: unit)) }
         }
+        // VFC de la nuit seulement (minuit–8 h) : les mesures de la journée ne sont pas comparables.
         let hrv = await quantities(.heartRateVariabilitySDNN, unit: .secondUnit(with: .milli))
+            .filter { (0..<8).contains(Calendar.current.component(.hour, from: $0.date)) }
         let resting = await quantities(.restingHeartRate, unit: Self.bpm)
-        // Sommeil : durées « endormi » (toutes phases) additionnées par jour de réveil.
+        // Sommeil : durées « endormi » (toutes phases, toutes sources) fusionnées par nuit.
         let sleepQuery = HKSampleQueryDescriptor(predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: predicate)],
                                                  sortDescriptors: [SortDescriptor(\.startDate)])
         let sleepSamples = (try? await sleepQuery.result(for: healthStore)) ?? []
         let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
-        var hours: [Date: Double] = [:]
-        for s in sleepSamples where asleep.contains(s.value) {
-            let day = Calendar.current.startOfDay(for: s.endDate)
-            hours[day, default: 0] += s.endDate.timeIntervalSince(s.startDate) / 3600
-        }
-        let sleep = hours.map { RecoveryMeasure(date: $0.key, value: $0.value) }.sorted { $0.date < $1.date }
-        return (hrv, resting, sleep)
+        let segments = sleepSamples.filter { asleep.contains($0.value) }.map { (start: $0.startDate, end: $0.endDate) }
+        return (hrv, resting, Recovery.sleepByNight(segments))
     }
 }

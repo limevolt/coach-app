@@ -111,6 +111,15 @@ final class RecoveryTests: XCTestCase {
         XCTAssertNil(Recovery.todayVersion(intervals(), state: .unknown))
     }
 
+    func testSeanceDEscaliersAllegeeDevientUnFooting() {
+        var stairs = intervals()
+        stairs.title = "Escaliers"
+        stairs.run?.blocks[0].steps[0].goal = StepGoal(type: "distance", value: 200, unit: "m")
+        let v = Recovery.todayVersion(stairs, state: .low)
+        XCTAssertEqual(v?.title, "Footing facile")
+        XCTAssertEqual(v.map { $0.countsAsHard }, false)
+    }
+
     func testFootingEtSeanceDejaChangeeIntouches() {
         let footing = PlannedSession(id: "f", date: Day.key(now), type: .run, title: "Footing",
                                      run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [

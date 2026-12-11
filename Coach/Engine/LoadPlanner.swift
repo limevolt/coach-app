@@ -210,15 +210,22 @@ enum LoadPlanner {
                        limits: ProgressionLimits = ProgressionLimits(), firstDay: Date? = nil, brake: Bool = false,
                        brakeNote: String = LoadPlanner.heartBrakeNote,
                        intervals: [IntervalResult]? = nil, intervalSignals: IntervalSignals = IntervalSignals(),
-                       now: Date = .now) -> LoadDecision {
-        // Frein : pas d'allongement, mais une baisse décidée lundi (fatigue) reste.
-        let factor = brake ? progression.map { min($0, 1) } : progression
+                       noVolumeIncrease: Bool = false, now: Date = .now) -> LoadDecision {
+        // Frein (ou récupération en baisse, #186) : pas d'allongement, mais une baisse décidée lundi reste.
+        let blocked = brake || noVolumeIncrease
+        let factor = blocked ? progression.map { min($0, 1) } : progression
         var d = decideRules(items: items, sessions: sessions, isDone: isDone, declined: declined, risk: risk,
-                            progression: factor, limits: limits, firstDay: firstDay, noIncrease: brake, now: now)
+                            progression: factor, limits: limits, firstDay: firstDay, noIncrease: blocked, now: now)
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         guard let week = cal.dateInterval(of: .weekOfYear, for: now) else { return d }
+        // Frein de la récupération du matin : la séance du jour passe par l'adaptation du jour (réglage,
+        // « Garder le plan prévu ») ; le frein vise la prochaine séance dure, à partir de demain.
+        var brakeFrom = cal.startOfDay(for: max(firstDay ?? now, now))
+        if brakeNote == recoveryBrakeNote, let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) {
+            brakeFrom = max(brakeFrom, tomorrow)
+        }
         if brake, let hard = brakeTarget(sessions: sessions, changed: d.changed, isDone: isDone, declined: declined,
-                                         week: week, today: cal.startOfDay(for: max(firstDay ?? now, now))) {
+                                         week: week, today: brakeFrom) {
             d.changed[hard.id] = hard.lightened(note: brakeNote)
         }
         // Intervalles (#168, lot 2) : contenu choisi d'après la réussite des précédentes ; pas de hausse si frein,

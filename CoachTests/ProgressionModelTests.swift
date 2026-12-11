@@ -285,6 +285,22 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertTrue(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionDownNote })
     }
 
+    func testRecuperationEnBaisseAucuneHausseDeVolume() {
+        // #186 : récupération en baisse → pas d'allongement, même sous le volume de la semaine passée.
+        let short = ["a", "b", "c"].enumerated().map { easy($1, 1 + 2 * $0, minutes: 30) }
+        let d = LoadPlanner.decide(items: history(), sessions: short, isDone: { _ in false },
+                                   progression: 1.0, noVolumeIncrease: true, now: now)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionUpNote })
+    }
+
+    func testFreinDeRecuperationJamaisLeJourMeme() {
+        // Nettement en baisse : la séance du jour passe par l'adaptation du jour, le frein vise la suivante.
+        let d = LoadPlanner.decide(items: history(), sessions: three40 + [interval("q1", 1), interval("q2", 4)],
+                                   isDone: { _ in false }, brake: true, brakeNote: LoadPlanner.recoveryBrakeNote, now: now)
+        XCTAssertNil(d.changed["q1"])
+        XCTAssertEqual(d.changed["q2"]?.coachNote, LoadPlanner.recoveryBrakeNote)
+    }
+
     func testFreinIgnoreLeRenfoEtLaSortieFacile() {
         let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, brake: true, now: now)
         XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.heartBrakeNote })
