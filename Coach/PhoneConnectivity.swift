@@ -106,7 +106,7 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         }
         // Un envoi demandé par la montre pendant l'attente garde déjà la séance (#190).
         if !request.isTimer { startingId = request.id }
-        defer { startingId = nil }
+        defer { if startingId == request.id { startingId = nil } }
         if let problem = await ensureWorkoutSharing() { return .failed(problem) }
 
         startRequest = request
