@@ -309,6 +309,18 @@ struct TodayCard: View {
                     await store.startOnWatch(session)
                 }
                     .id(stored.id)
+                // Récupération du matin (#186) : séance déjà adaptée, ou proposée. Sous « Démarrer » : l'action
+                // principale reste visible sans défiler sur petit iPhone.
+                if let tile = store.recoveryTile(for: stored.effective) {
+                    CoachTile(text: tile.title, detail: tile.detail,
+                              symbol: tile.harder ? "arrow.up" : "arrow.down",
+                              action: CoachTile.Action(label: tile.actionLabel,
+                                                       symbol: tile.applied ? "arrow.uturn.backward" : nil) {
+                        Task {
+                            if tile.applied { await store.keepPlannedToday() } else { await store.adaptTodayToRecovery(session.id) }
+                        }
+                    })
+                }
 
             case .done(let stored):
                 let session = stored.effective

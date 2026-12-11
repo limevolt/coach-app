@@ -26,6 +26,16 @@ enum HealthPermissions {
         ]
     }
 
+    /// Lecture des mesures de la nuit pour la récupération du matin (#186), demandée à part (réglages) :
+    /// une installation qui a déjà répondu à la demande principale n'est pas redemandée au lancement.
+    static var recoveryRead: Set<HKObjectType> {
+        [
+            HKQuantityType(.heartRateVariabilitySDNN),
+            HKQuantityType(.restingHeartRate),
+            HKCategoryType(.sleepAnalysis)
+        ]
+    }
+
     /// Faut-il encore afficher la demande ? Faux si l'utilisateur a déjà répondu pour tous ces types,
     /// sur cet appareil ou sur l'autre.
     static func needsRequest(_ store: HKHealthStore) async -> Bool {

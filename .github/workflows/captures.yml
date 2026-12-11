@@ -20,7 +20,7 @@ jobs:
   captures:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[captures]')
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     # Au niveau du job : un push sans [captures] n'annule pas des captures en cours.
     concurrency:
       group: captures-${{ github.ref }}

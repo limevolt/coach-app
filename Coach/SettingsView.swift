@@ -65,6 +65,33 @@ struct SettingsView: View {
                     }
                 }
 
+                // Récupération du matin (#186, maquette validée le 09/12).
+                Section {
+                    Toggle("Adapter à ma récupération", isOn: Binding(
+                        get: { store.recoveryAuto },
+                        set: { on in Task { await store.setRecoveryAuto(on) } }))
+                        .toggleStyle(.coach)
+                    LabeledContent("Mesures de la nuit") {
+                        switch store.recoveryReadiness {
+                        case .ready:
+                            Text("Prêtes")
+                        case .nightsLeft(let n):
+                            Text(n == 1 ? "Encore 1 nuit" : "Encore \(n) nuits")
+                        case .noData:
+                            Text("Aucune mesure")
+                        case nil:
+                            Button("Autoriser Santé") { Task { await store.authorizeRecovery() } }
+                        }
+                    }
+                    .task { await store.refreshRecovery() }
+                } header: {
+                    Text("Récupération")
+                } footer: {
+                    Text(store.recoveryReadiness == .noData
+                         ? "Aucune mesure de la nuit : vérifie l'accès dans Santé et porte la montre la nuit."
+                         : store.recoveryAuto ? "La séance du jour s'adapte à ta nuit." : "La carte du jour te le propose, sans rien changer.")
+                }
+
                 Section {
                     if healthRequested == true {
                         Button("Gérer les autorisations Santé", systemImage: "heart.text.square") {

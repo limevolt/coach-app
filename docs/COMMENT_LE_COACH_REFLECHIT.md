@@ -120,7 +120,24 @@ et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
   ne sont jamais modifiées. Échauffement, retour au calme et consignes du plan restent, avec une phrase
   d'intensité en plus.
 
-## 7. Ce qui vient ensuite
+## 7. La récupération du matin (#186)
+
+Chaque nuit, la montre mesure la variabilité cardiaque (VFC), le cœur au repos et le sommeil. Le coach les
+compare à ta propre normale des 60 derniers jours (il lui faut au moins 3 semaines de mesures), comme dans
+les études où guider l'entraînement par la VFC a mieux fait progresser des coureurs loisirs qu'un plan fixe.
+
+- **Bien récupéré** (VFC de la semaine au-dessus de ta normale, cœur au repos normal) : la séance dure du
+  jour devient un peu plus dure (un cran d'intervalles, un tour de circuit) et les intervalles peuvent monter
+  de deux crans.
+- **Récupération en baisse** (VFC sous ta normale, ou cœur au repos +5 battements deux jours de suite, ou
+  moins de 6 h de sommeil deux nuits de suite) : la séance dure du jour devient plus facile, et rien ne monte.
+- **Nettement en baisse** (VFC basse et cœur au repos haut) : en plus, la prochaine séance dure est allégée.
+- Réglage « Adapter à ma récupération » (activé par défaut) : la séance du jour change toute seule, et
+  « Garder le plan prévu » la remet comme avant. Désactivé : la carte du jour propose « Alléger » ou
+  « Corser ». C'est la seule exception à « jamais le jour même », et jamais sur une séance commencée.
+- Les mesures restent sur l'iPhone ; sans montre ou sans accord dans Santé, rien ne change.
+
+## 8. Ce qui vient ensuite
 
 - Escaliers et séances-tests régulières ; écran « Pourquoi ? » qui affiche ces explications pour chaque
   changement (#170).
@@ -136,3 +153,4 @@ et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
 | 12/2026 | #168, #179 | Progression apprise, sécurité de la plus longue sortie |
 | 12/2026 | #168 | Frein et seconde chance entre deux lundis |
 | 12/2026 | #168 (lot 2) | Intervalles adaptés séance après séance |
+| 12/2026 | #186 | Récupération du matin : séance du jour adaptée à la nuit |

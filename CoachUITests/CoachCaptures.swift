@@ -408,6 +408,37 @@ final class CoachCaptures: XCTestCase {
             shot("58-retour-grand-texte-bas")
         }
 
+        // 5b. Récupération du matin (#186) : fractionné du jour allégé (réglage activé), circuit corsé,
+        // puis la section des réglages.
+        // Circuit du jour à 4 tours : un tour de plus possible quand on est bien récupéré.
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -5) { sessions in
+            for i in sessions.indices where sessions[i]["type"] as? String == "circuit" {
+                if var c = sessions[i]["circuit"] as? [String: Any] { c["rounds"] = 4; sessions[i]["circuit"] = c }
+            }
+        }, recovery: "fresh")
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("59c-recuperation-corsee", settle: 2)
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -3), recovery: "low")
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("59-recuperation-allegee", settle: 2)
+        audit("Accueil — récupération", app)
+        if tap("Garder le plan prévu", in: app) { shot("59b-recuperation-plan-garde", settle: 1.5) }
+        // Réglage désactivé : l'encadré propose « Alléger », sans rien changer ; puis en très grand texte.
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -3), recovery: "low", arguments: ["-recoveryAuto", "NO"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("59e-recuperation-proposee", settle: 2)
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -3), recovery: "low",
+                         arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        app.swipeUp()
+        shot("59f-recuperation-grand-texte", settle: 1.5)
+        let settings = app.buttons["onglet-Réglages"]
+        if settings.waitForExistence(timeout: 5) {
+            settings.tap()
+            if app.staticTexts["Récupération"].waitForExistence(timeout: 5) == false { app.swipeUp() }
+            shot("59d-reglages-recuperation", settle: 1)
+        }
+
         // 6. Aucun plan
         app = launchDemo(plan: nil)
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
