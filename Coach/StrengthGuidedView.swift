@@ -15,7 +15,6 @@ struct StrengthGuidedView: View {
 
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
 
     @State private var clock = StrengthClock()
     @State private var startedAt = Date()
@@ -34,6 +33,8 @@ struct StrengthGuidedView: View {
     @State private var following = false
     /// La séance a démarré (la tâche d'ouverture ne la relance pas si l'écran réapparaît).
     @State private var didStart = false
+    /// iPhone seul : la séance est enregistrée dans Santé à la fin (#190).
+    @State private var recorder = PhoneWorkoutRecorder()
     private var mirror: GuidedMirror { GuidedMirror.shared }
     private var mirrored: Bool { mode == .mirror }
 
@@ -62,10 +63,7 @@ struct StrengthGuidedView: View {
             if mirrored, let sync, sync.sessionId == session.id { follow(sync) }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        // L'app passe en arrière-plan (appel, autre app) : la séance se met en pause.
-        .onChange(of: scenePhase) { _, phase in
-            if !mirrored, phase != .active, !clock.isPaused, !clock.finished { togglePause() }
-        }
+        // Appel, mémo vocal, autre app : la séance continue (#189). Seul l'utilisateur la met en pause.
         .confirmationDialog("Quitter la séance ?", isPresented: $confirmQuit, titleVisibility: .visible) {
             Button("Terminer") { finish() }
             Button("Abandonner", role: .destructive) { dismiss() }
@@ -134,6 +132,7 @@ struct StrengthGuidedView: View {
         } else if !clock.isPaused {
             pausedSince = now
         }
+        if clock.isPaused { recorder.resume(at: now) } else { recorder.pause(at: now) }
         clock.togglePause(at: now)
     }
 
@@ -160,6 +159,7 @@ struct StrengthGuidedView: View {
         guard !mirrored, !clock.done.isEmpty else { return }
         store.recordGuided(session, doneFraction: Self.doneFraction(done: clock.done.count, total: totalSets),
                            sets: clock.done)
+        recorder.save(session, start: startedAt, end: date)
     }
 
     /// Part faite : nil si toutes les séries sont notées.

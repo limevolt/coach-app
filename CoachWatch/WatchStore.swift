@@ -229,7 +229,9 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     }
 
     private nonisolated func receive(_ context: [String: Any]) {
-        let sessions = context["sessions"] as? Data
+        // Séances compressées (#190) ; l'ancienne clé reste lue (iPhone pas encore à jour).
+        let sessions = (context[WatchPayload.sessionsKey] as? Data).flatMap(WatchPayload.unpack)
+            ?? context["sessions"] as? Data
         let timers = context["timers"] as? Data
         let done = context["done"] as? [String]
         let resetAt = (context["resetAt"] as? Double).map(Date.init(timeIntervalSince1970:))

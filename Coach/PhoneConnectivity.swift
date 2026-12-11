@@ -67,7 +67,8 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     /// (montre réinstallée, #107). La demande « Démarrer » reste tant qu'elle est récente.
     static func context(sessions: Data, timers: Data, doneIds: [String], resetAt: Date?,
                         start: StartRequest?, now: Date) -> [String: Any] {
-        var context: [String: Any] = ["sessions": sessions, "timers": timers, "done": doneIds,
+        // Séances compressées (#190) : `sessions` vient de `PlanStore.watchSessionsPayload`.
+        var context: [String: Any] = [WatchPayload.sessionsKey: sessions, "timers": timers, "done": doneIds,
                                       "sentAt": now.timeIntervalSince1970]
         if let resetAt { context["resetAt"] = resetAt.timeIntervalSince1970 }
         if let start, start.isFresh(now: now), let data = try? Coding.compactEncoder.encode(start) {
