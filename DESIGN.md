@@ -232,7 +232,7 @@ propriétaire le signale.
   « Recalculer » des réglages du plan, étiquette `OutlineTag` « Nouveau » quand le coach a changé depuis le dernier
   calcul, atténuée avec « Plan terminé » à la fin du plan. Feuille `RecalcPlanSheet` (même `PlanChangeSheet`) :
   « Ce qui change » + « N séances sur M à venir » (`.number`), 3 lignes de séance (icône et couleur du type, titre,
-  date, changement en gris) puis « N autres séances » dépliable, `InfoLine` en bas. Chargement seulement après
+  date, changement en gris) puis « N autres séances » dépliable, `InfoLine` en bas (« À partir de lundi prochain… »). Chargement seulement après
   0,4 s. Déjà à jour : « Rien à changer », « Appliquer » grisé. Après « Appliquer » : la feuille se ferme sans
   message, avec un retour haptique de réussite.
 - **Accordéon** : les options d'une ligne cochée (pastilles de variantes, jour et heure du cours) se déplient

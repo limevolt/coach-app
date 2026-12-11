@@ -335,7 +335,7 @@ struct RecalcLine {
 
 extension PlanChangePlanner {
     @MainActor func recalcLine(store: PlanStore, today: Date = .now) -> RecalcLine {
-        if effectWeek(today: today) == nil {
+        if effectWeek(today: recalcStart(today: today)) == nil {
             return RecalcLine(value: "Plan terminé", tag: nil, enabled: false,
                               accessibilityLabel: "Recalculer le plan, indisponible : plan terminé")
         }
@@ -390,7 +390,7 @@ struct RecalcPlanSheet: View {
             } else if preview?.changes.isEmpty == true {
                 InfoLine(text: "Ton plan est déjà à jour avec la dernière version du coach.")
             } else {
-                InfoLine(text: "Le passé, les séances faites et celles d'aujourd'hui ne bougent pas.")
+                InfoLine(text: "À partir de lundi prochain. Cette semaine et les séances faites ne bougent pas.")
                 if preview?.readapts == true {
                     InfoLine(text: "Les ajustements du coach (charge de la semaine, retours) sont remis ensuite.")
                 }
@@ -457,7 +457,7 @@ struct RecalcPlanSheet: View {
         let now = Date.now
         let outcome = await Task.detached(priority: .userInitiated) {
             Result<(PlanChangeResult, [SessionChange]), Error> {
-                let result = try fresh.recalculateAll(plan: plan, base: base, done: done, today: now)
+                let result = try fresh.recalculateAll(plan: plan, done: done, today: now)
                 let changes = PlanDiff.changes(from: base.sessions, to: result.plan.sessions, keptIds: result.keptIds)
                 return (result, changes)
             }

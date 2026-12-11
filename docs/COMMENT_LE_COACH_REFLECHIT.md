@@ -144,15 +144,13 @@ des exercices différents à chaque tour de martial cross). Les séances déjà 
 dans « Réglages du plan », la ligne **Recalculer** porte l'étiquette « Nouveau » quand le coach a changé depuis
 le dernier calcul de ton plan.
 
-- Le coach refait les séances à partir de demain, avec les mêmes réglages (jours, intensité, disciplines) et tout ce
-  qu'il sait de toi. Il repart du plan tel qu'il l'avait écrit, sans ses ajustements de la semaine : une baisse
-  passagère (frein, risque de blessure) ne fait donc pas baisser tout le reste du plan. Ensuite, comme après tout
-  changement du plan, il remet la charge de la semaine (progression, risque de blessure, récupération), tes
-  retours et le sport fait ailleurs.
-- Le passé, les séances faites et celles d'aujourd'hui (peut-être déjà sur la montre ou allégées) ne bougent jamais.
+- Le coach refait les semaines à partir de lundi prochain, comme à la création du plan : mêmes réglages (jours,
+  intensité, disciplines), même point de départ, et ce qu'il a retenu de toi. Une baisse passagère de cette semaine
+  (frein, risque de blessure) ne fait donc pas baisser tout le reste du plan. Ensuite, comme après tout changement
+  du plan, il remet la charge de la semaine, tes retours et le sport fait ailleurs.
+- La semaine en cours ne bouge pas (sa charge est décidée, une séance est peut-être déjà sur la montre), ni le passé,
+  ni les séances faites. Avec la même version du coach et les mêmes réglages, rien ne change.
 - Un « Ne pas changer » que tu avais choisi sur une séance refaite est oublié : la nouvelle séance n'est plus la même.
-- Une semaine changée en cours de route (jours, intensité, recalcul) : la suivante progresse depuis ce qui était
-  prévu cette semaine-là, comme dans le plan d'origine.
 - Rien ne change avant « Appliquer » : il montre d'abord combien de séances changent, et quoi
   (« Exercices différents à chaque tour », « 1 h 05 → 1 h 10 »). « Annuler » ne touche à rien.
 
@@ -173,4 +171,4 @@ le dernier calcul de ton plan.
 | 12/2026 | #168 | Frein et seconde chance entre deux lundis |
 | 12/2026 | #168 (lot 2) | Intervalles adaptés séance après séance |
 | 12/2026 | #186 | Récupération du matin : séance du jour adaptée à la nuit |
-| 12/2026 | #191 | Recalculer le plan avec la dernière version du coach ; semaine suivante après un changement en cours de semaine |
+| 12/2026 | #191 | Recalculer le plan avec la dernière version du coach, dès lundi prochain |

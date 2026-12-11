@@ -164,10 +164,8 @@ struct PlanChangePlanner {
     /// Le passé et les séances faites restent ; le reste de la semaine en cours est recomposé par le moteur
     /// (mêmes règles que pour tout le plan : enchaînements, salle, cours, épreuve) ; les semaines suivantes
     /// sont recalculées.
-    /// `base` : le plan tel que le moteur l'avait écrit, sans les changements du coach (#191) ; sert à savoir ce qui
-    /// était prévu cette semaine, pour qu'une baisse passagère (frein, risque) ne devienne pas permanente.
     func recalculate(with newSettings: PlanSettings, plan: TrainingPlan, done: Set<String>,
-                     today: Date, base: TrainingPlan? = nil) throws -> PlanChangeResult {
+                     today: Date) throws -> PlanChangeResult {
         guard let startDay = StrictDate.date(settings.startDate) else { throw PlanChangeError.invalidPlan }
         var newSettings = newSettings
         // Ancien plan : le point de départ relu dans Santé est gardé, pour que les prochains calculs soient identiques.
@@ -183,14 +181,14 @@ struct PlanChangePlanner {
         let kept = plan.sessions.filter { $0.date < todayKey || done.contains($0.id) }
         let keptIds = Set(kept.map(\.id))
         let started = weeks.contains { PlanCalendar.string($0.monday) == mondayKey }
-        let thisWeek = (base ?? plan).sessions.filter { $0.date >= mondayKey && $0.date < nextKey }
+        let thisWeek = plan.sessions.filter { $0.date >= mondayKey && $0.date < nextKey }
         let current = started ? Self.currentWeek(kept: kept.filter { $0.date >= mondayKey && $0.date < nextKey },
                                                  planned: thisWeek, monday: monday, today: today) : nil
 
         let generated: GeneratedPlan
         do {
             generated = try PlanGenerator(settings: newSettings, profile: profile, memory: memory, start: start,
-                                          boundary: started ? Self.boundary(of: (base ?? plan).sessions, before: monday) : nil,
+                                          boundary: started ? Self.boundary(of: plan.sessions, before: monday) : nil,
                                           currentWeek: current).generate(today: startDay)
         } catch PlanGeneratorError.invalidSettings(let issues) {
             throw PlanChangeError.invalidSettings(issues)

@@ -53,32 +53,33 @@ final class PlanRecalcTests: XCTestCase {
         }
     }
 
-    // Une baisse passagère de la semaine (frein, risque) ne devient pas permanente : le recalcul part du plan
-    // sans les changements du coach.
+    // Une baisse passagère de la semaine en cours (frein, risque) ne devient pas permanente.
     func testTemporaryCutDoesNotLowerLaterWeeks() throws {
         let s = settings()
         let base = try plan(s)
         var adapted = base
-        for i in adapted.sessions.indices where adapted.sessions[i].date >= "2030-02-07" && adapted.sessions[i].date < nextMonday {
+        for i in adapted.sessions.indices where adapted.sessions[i].date >= "2030-02-04" && adapted.sessions[i].date < nextMonday {
             adapted.sessions[i].title += " (allégée)"
             if var run = adapted.sessions[i].run {
                 run.blocks = Array(run.blocks.prefix(1))
                 adapted.sessions[i].run = run
             }
         }
-        let result = try planner(s).recalculateAll(plan: adapted, base: base, today: midPlan)
+        let result = try planner(s).recalculateAll(plan: adapted, today: midPlan)
         let later = PlanDiff.changes(from: base.sessions, to: result.plan.sessions, keptIds: result.keptIds)
             .filter { $0.session.date >= nextMonday }
         XCTAssertEqual(later.map(\.detail), [], "semaines suivantes comme dans le plan d'origine")
     }
 
-    // La séance du jour ne bouge pas (déjà sur la montre, allégée ou commencée).
-    func testKeepsToday() throws {
+    // La semaine en cours ne bouge pas (séance du jour sur la montre, charge de la semaine décidée).
+    func testKeepsThisWeek() throws {
         let s = settings()
         let old = try plan(s)
-        let today = old.sessions.filter { $0.date == "2030-02-06" }
         let result = try planner(s).recalculateAll(plan: old, today: midPlan)
-        for t in today { XCTAssertTrue(result.plan.sessions.contains(t), "\(t.title) gardée") }
+        for t in old.sessions where t.date < nextMonday {
+            XCTAssertTrue(result.plan.sessions.contains(t), "\(t.date) \(t.title) gardée")
+        }
+        XCTAssertEqual(planner(s).recalcStart(today: midPlan), PlanDate.date(nextMonday))
     }
 
     // Le passé et les séances faites restent, avec leur identifiant.

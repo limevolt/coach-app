@@ -14,16 +14,61 @@ enum CoachEngine {
 }
 
 extension PlanChangePlanner {
-    /// Mêmes réglages, nouvelle version du moteur, dès demain : le passé, les séances faites et celles
-    /// d'aujourd'hui (peut-être déjà sur la montre, allégées ou commencées) ne bougent pas.
-    /// `base` : le plan sans les changements du coach (`PlanStore.planBeforeAdaptations`), qui seront réappliqués.
-    func recalculateAll(plan: TrainingPlan, base: TrainingPlan? = nil, done: Set<String> = [],
-                        today: Date = .now) throws -> PlanChangeResult {
+    /// Premier jour recalculé : lundi prochain (ou le début du plan s'il n'a pas commencé). La semaine en cours ne
+    /// bouge pas : elle a sa charge, ses ajustements, et peut-être une séance déjà sur la montre.
+    func recalcStart(today: Date) -> Date {
+        let cal = PlanCalendar.calendar
+        let nextMonday = cal.date(byAdding: .day, value: 7, to: PlanCalendar.monday(of: today)) ?? today
+        guard let start = StrictDate.date(settings.startDate) else { return nextMonday }
+        return max(nextMonday, cal.startOfDay(for: start))
+    }
+
+    /// Mêmes réglages, version actuelle du moteur : les semaines à partir de lundi prochain sont refaites comme à la
+    /// création du plan. Le passé, la semaine en cours et les séances faites ne bougent pas. Avec la même version du
+    /// moteur et les mêmes réglages, rien ne change (le calcul repart du plan prévu, pas de la semaine allégée).
+    func recalculateAll(plan: TrainingPlan, done: Set<String> = [], today: Date = .now) throws -> PlanChangeResult {
         guard matches(plan) else { throw PlanChangeError.notCoachPlan }
-        guard effectWeek(today: today) != nil else { throw PlanChangeError.notAllowed(.planOver) }
-        let todayKey = PlanCalendar.string(PlanCalendar.calendar.startOfDay(for: today))
-        let keep = done.union(plan.sessions.filter { $0.date == todayKey }.map(\.id))
-        return try recalculate(with: settings, plan: plan, done: keep, today: today, base: base)
+        guard let startDay = StrictDate.date(settings.startDate) else { throw PlanChangeError.invalidPlan }
+        let cut = recalcStart(today: today)
+        guard effectWeek(today: cut) != nil else { throw PlanChangeError.notAllowed(.planOver) }
+        var newSettings = settings
+        // Ancien plan : le point de départ relu dans Santé est gardé, pour que les prochains calculs soient identiques.
+        if newSettings.startingPoint == nil && settings.startLevel == .health { newSettings.startingPoint = start }
+
+        let generated: GeneratedPlan
+        do {
+            generated = try PlanGenerator(settings: newSettings, profile: profile, memory: memory, start: start)
+                .generate(today: startDay)
+        } catch PlanGeneratorError.invalidSettings(let issues) {
+            throw PlanChangeError.invalidSettings(issues)
+        }
+
+        let cutKey = PlanCalendar.string(cut)
+        let kept = plan.sessions.filter { $0.date < cutKey || done.contains($0.id) }
+        let keptIds = Set(kept.map(\.id))
+        // Un identifiant déjà pris (séance faite en avance) est renommé.
+        var used = keptIds
+        let upcoming: [PlannedSession] = generated.plan.sessions
+            .filter { $0.date >= cutKey }
+            .map { s in
+                var s = s
+                if used.contains(s.id) {
+                    var n = 2
+                    while used.contains("\(s.id)-v\(n)") { n += 1 }
+                    s.id = "\(s.id)-v\(n)"
+                }
+                used.insert(s.id)
+                return s
+            }
+
+        var newPlan = plan
+        newPlan.version = plan.version + 1
+        newPlan.sessions = (kept + upcoming).enumerated()
+            .sorted { ($0.element.date, $0.offset) < ($1.element.date, $1.offset) }
+            .map(\.element)
+        guard newPlan.validationErrors().isEmpty,
+              Set(newPlan.sessions.map(\.id)).count == newPlan.sessions.count else { throw PlanChangeError.invalidPlan }
+        return PlanChangeResult(plan: newPlan, settings: newSettings, keptIds: keptIds)
     }
 }
 
