@@ -14,11 +14,16 @@ enum CoachEngine {
 }
 
 extension PlanChangePlanner {
-    /// Mêmes réglages, nouvelle version du moteur, dès aujourd'hui.
-    func recalculateAll(plan: TrainingPlan, done: Set<String> = [], today: Date = .now) throws -> PlanChangeResult {
+    /// Mêmes réglages, nouvelle version du moteur, dès demain : le passé, les séances faites et celles
+    /// d'aujourd'hui (peut-être déjà sur la montre, allégées ou commencées) ne bougent pas.
+    /// `base` : le plan sans les changements du coach (`PlanStore.planBeforeAdaptations`), qui seront réappliqués.
+    func recalculateAll(plan: TrainingPlan, base: TrainingPlan? = nil, done: Set<String> = [],
+                        today: Date = .now) throws -> PlanChangeResult {
         guard matches(plan) else { throw PlanChangeError.notCoachPlan }
         guard effectWeek(today: today) != nil else { throw PlanChangeError.notAllowed(.planOver) }
-        return try recalculate(with: settings, plan: plan, done: done, today: today)
+        let todayKey = PlanCalendar.string(PlanCalendar.calendar.startOfDay(for: today))
+        let keep = done.union(plan.sessions.filter { $0.date == todayKey }.map(\.id))
+        return try recalculate(with: settings, plan: plan, done: keep, today: today, base: base)
     }
 }
 
@@ -53,7 +58,10 @@ enum PlanDiff {
         var unmatched = before
         var result: [SessionChange] = []
         for s in after {
-            if let i = unmatched.firstIndex(where: { $0.date == s.date && $0.type == s.type }) {
+            // Même jour et même type d'abord ; sinon même identifiant et même type (séance déplacée).
+            let i = unmatched.firstIndex { $0.date == s.date && $0.type == s.type }
+                ?? unmatched.firstIndex { $0.id == s.id && $0.title == s.title }
+            if let i {
                 let o = unmatched.remove(at: i)
                 if !sameContent(o, s) { result.append(SessionChange(session: s, kind: .changed(describe(from: o, to: s)))) }
             } else {
@@ -71,11 +79,19 @@ enum PlanDiff {
         var a = a
         a.id = b.id
         a.coachNote = b.coachNote
+        a.originalDate = b.originalDate
         return a == b
+    }
+
+    /// Séances à venir, avant et après : le total affiché (« N séances sur M à venir »).
+    static func upcomingCount(old: [PlannedSession], new: [PlannedSession], keptIds: Set<String>,
+                              changes: [SessionChange]) -> Int {
+        new.filter { !keptIds.contains($0.id) }.count + changes.filter { $0.kind == .removed }.count
     }
 
     /// Le changement le plus parlant, en quelques mots.
     static func describe(from old: PlannedSession, to new: PlannedSession) -> String {
+        if old.date != new.date { return "Déplacée (avant : \(old.dateLabel))" }
         if let o = old.circuit, let n = new.circuit {
             let rotates: ([Exercise]) -> Bool = { list in list.contains { !($0.perRound ?? []).isEmpty } }
             if rotates(n.exercises) && !rotates(o.exercises) { return "Exercices différents à chaque tour" }

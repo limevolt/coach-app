@@ -358,12 +358,13 @@ struct RecalcPlanSheet: View {
     @State private var errorMessage: String?
     @State private var applied = 0
 
-    /// Calcul prêt à appliquer, et la version du plan sur laquelle il repose.
+    /// Calcul prêt à appliquer.
     struct Preview {
         var result: PlanChangeResult
-        var basedOn: Int
         var changes: [SessionChange]
         var upcoming: Int
+        /// Le coach a des changements en cours : ils seront remis après le recalcul.
+        var readapts: Bool
     }
 
     /// Changements visibles avant « N autres séances ».
@@ -389,10 +390,22 @@ struct RecalcPlanSheet: View {
             } else if preview?.changes.isEmpty == true {
                 InfoLine(text: "Ton plan est déjà à jour avec la dernière version du coach.")
             } else {
-                InfoLine(text: "Le passé et les séances faites ne bougent pas.")
+                InfoLine(text: "Le passé, les séances faites et celles d'aujourd'hui ne bougent pas.")
+                if preview?.readapts == true {
+                    InfoLine(text: "Les ajustements du coach (charge de la semaine, retours) sont remis ensuite.")
+                }
             }
         }
-        .task { await compute() }
+        .task {
+            switch await makePreview() {
+            case .success(let p):
+                preview = p
+                // Rien à changer : le plan est à jour, l'étiquette « Nouveau » disparaît.
+                if p.changes.isEmpty, let id = store.plan?.planId { store.markEngineVersion(planId: id) }
+            case .failure(let message):
+                errorMessage = message
+            }
+        }
         .task {
             try? await Task.sleep(for: Self.statusDelay)
             showStatus = true
@@ -431,29 +444,31 @@ struct RecalcPlanSheet: View {
         }
     }
 
-    /// Calcule en arrière-plan avec des réglages relus maintenant ; rien n'est enregistré.
-    private func compute() async {
-        errorMessage = nil
+    enum Outcome { case success(Preview), failure(String) }
+
+    /// Calcule en arrière-plan avec le plan, les réglages et les séances faites relus maintenant ; rien n'est enregistré.
+    private func makePreview() async -> Outcome {
         guard let plan = store.plan, let fresh = await store.planChangePlanner() else {
-            errorMessage = planChangeMessage(for: PlanChangeError.notCoachPlan)
-            return
+            return .failure(planChangeMessage(for: PlanChangeError.notCoachPlan))
         }
-        let baseline = store.planBeforeAdaptations() ?? plan
+        let base = store.planBeforeAdaptations() ?? plan
         let done = store.doneSessionIds
+        let readapts = store.hasAdaptations
         let now = Date.now
         let outcome = await Task.detached(priority: .userInitiated) {
             Result<(PlanChangeResult, [SessionChange]), Error> {
-                let result = try fresh.recalculateAll(plan: plan, done: done, today: now)
-                let changes = PlanDiff.changes(from: baseline.sessions, to: result.plan.sessions, keptIds: result.keptIds)
+                let result = try fresh.recalculateAll(plan: plan, base: base, done: done, today: now)
+                let changes = PlanDiff.changes(from: base.sessions, to: result.plan.sessions, keptIds: result.keptIds)
                 return (result, changes)
             }
         }.value
         switch outcome {
         case .success(let (result, changes)):
-            let upcoming = result.plan.sessions.filter { !result.keptIds.contains($0.id) }.count
-            preview = Preview(result: result, basedOn: plan.version, changes: changes, upcoming: upcoming)
+            let upcoming = PlanDiff.upcomingCount(old: base.sessions, new: result.plan.sessions,
+                                                  keptIds: result.keptIds, changes: changes)
+            return .success(Preview(result: result, changes: changes, upcoming: upcoming, readapts: readapts))
         case .failure(let error):
-            errorMessage = planChangeMessage(for: error)
+            return .failure(planChangeMessage(for: error))
         }
     }
 
@@ -462,21 +477,25 @@ struct RecalcPlanSheet: View {
         working = true
         errorMessage = nil
         Task {
-            // Le plan a changé depuis le calcul (adaptation du coach, synchro) : on recalcule au lieu d'écraser.
-            guard store.plan?.version == preview.basedOn else {
-                self.preview = nil
-                await compute()
-                errorMessage = "Le plan vient d'être mis à jour. Réessaie."
+            // Recalculé au moment d'appliquer (séance faite entre-temps, adaptation du coach) :
+            // si le résultat n'est plus celui affiché, on le montre au lieu d'écraser.
+            switch await makePreview() {
+            case .success(let fresh) where fresh.changes == preview.changes:
+                do {
+                    try await store.applyPlanChange(fresh.result)
+                    applied += 1
+                    working = false
+                    dismiss()
+                } catch {
+                    errorMessage = planChangeMessage(for: error)
+                    working = false
+                }
+            case .success(let fresh):
+                self.preview = fresh
+                errorMessage = "Le plan vient d'être mis à jour. Vérifie, puis réessaie."
                 working = false
-                return
-            }
-            do {
-                try await store.applyPlanChange(preview.result)
-                applied += 1
-                working = false
-                dismiss()
-            } catch {
-                errorMessage = planChangeMessage(for: error)
+            case .failure(let message):
+                errorMessage = message
                 working = false
             }
         }

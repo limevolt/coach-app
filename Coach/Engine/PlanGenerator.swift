@@ -319,9 +319,11 @@ struct PlanGenerator {
                     afterDeload = false
                 }
             }
-            // Semaine changée en cours de route : la suivante progresse depuis ce qui était vraiment prévu.
+            // Semaine changée en cours de route : la suivante progresse depuis ce qui était vraiment prévu cette
+            // semaine-là, comme dans le plan d'origine (#191 : avant, en semaine de montée, elle repartait de la
+            // semaine d'avant, et un recalcul sans rien changer baissait tout le reste du plan).
             if let current, !week.isDeload, week.phase != .taper, week.phase != .maintenance {
-                lastBuildRun = min(lastBuildRun ?? current.plannedRunMinutes, max(weekRun, current.plannedRunMinutes))
+                lastBuildRun = current.plannedRunMinutes
             }
             previousSunday = DayLoad((placed[7] ?? []).map(\.kind)).merged(current?.keptLoads[7])
             previousSaturday = DayLoad((placed[6] ?? []).map(\.kind)).merged(current?.keptLoads[6])

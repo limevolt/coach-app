@@ -29,13 +29,49 @@ final class PlanRecalcTests: XCTestCase {
             .generate(today: startDay).plan
     }
 
-    // Même version du moteur, mêmes réglages : les semaines suivantes ne bougent pas (pas de faux changements).
-    func testSameEngineChangesNothingInLaterWeeks() throws {
+    // Même version du moteur, mêmes réglages : rien ne change, quel que soit le jour (montée, semaine allégée,
+    // lundi, dimanche). Sinon un recalcul « pour rien » ferait bouger le plan.
+    func testSameEngineChangesNothing() throws {
         let s = settings()
         let old = try plan(s)
+        let cal = Calendar.current
+        for week in 0..<20 {
+            for offset in [0, 2, 6] {
+                let day = cal.date(byAdding: .day, value: week * 7 + offset, to: startDay)!
+                guard let result = try? planner(s).recalculateAll(plan: old, today: day) else { continue }
+                let changes = PlanDiff.changes(from: old.sessions, to: result.plan.sessions, keptIds: result.keptIds)
+                XCTAssertEqual(changes.map { "\($0.session.date) \($0.session.title) : \($0.detail)" }, [],
+                               "semaine \(week + 1), jour +\(offset)")
+            }
+        }
+    }
+
+    // Une baisse passagère de la semaine (frein, risque) ne devient pas permanente : le recalcul part du plan
+    // sans les changements du coach.
+    func testTemporaryCutDoesNotLowerLaterWeeks() throws {
+        let s = settings()
+        let base = try plan(s)
+        var adapted = base
+        for i in adapted.sessions.indices where adapted.sessions[i].date >= "2030-02-07" && adapted.sessions[i].date < nextMonday {
+            adapted.sessions[i].title += " (allégée)"
+            if var run = adapted.sessions[i].run {
+                run.blocks = Array(run.blocks.prefix(1))
+                adapted.sessions[i].run = run
+            }
+        }
+        let result = try planner(s).recalculateAll(plan: adapted, base: base, today: midPlan)
+        let later = PlanDiff.changes(from: base.sessions, to: result.plan.sessions, keptIds: result.keptIds)
+            .filter { $0.session.date >= nextMonday }
+        XCTAssertEqual(later.map(\.detail), [], "semaines suivantes comme dans le plan d'origine")
+    }
+
+    // La séance du jour ne bouge pas (déjà sur la montre, allégée ou commencée).
+    func testKeepsToday() throws {
+        let s = settings()
+        let old = try plan(s)
+        let today = old.sessions.filter { $0.date == "2030-02-06" }
         let result = try planner(s).recalculateAll(plan: old, today: midPlan)
-        let changes = PlanDiff.changes(from: old.sessions, to: result.plan.sessions, keptIds: result.keptIds)
-        XCTAssertEqual(changes.filter { $0.session.date >= nextMonday }, [], "semaines suivantes identiques")
+        for t in today { XCTAssertTrue(result.plan.sessions.contains(t), "\(t.title) gardée") }
     }
 
     // Le passé et les séances faites restent, avec leur identifiant.
@@ -55,7 +91,9 @@ final class PlanRecalcTests: XCTestCase {
     func testOldSessionIsReported() throws {
         let s = settings()
         var old = try plan(s)
-        let i = try XCTUnwrap(old.sessions.firstIndex { $0.date >= nextMonday && $0.circuit?.exercises.contains { !($0.perRound ?? []).isEmpty } == true })
+        let i = try XCTUnwrap(old.sessions.firstIndex {
+            $0.date >= nextMonday && $0.circuit?.exercises.contains { !($0.perRound ?? []).isEmpty } == true
+        })
         for e in old.sessions[i].circuit!.exercises.indices { old.sessions[i].circuit!.exercises[e].perRound = nil }
         let result = try planner(s).recalculateAll(plan: old, today: midPlan)
         let changes = PlanDiff.changes(from: old.sessions, to: result.plan.sessions, keptIds: result.keptIds)
