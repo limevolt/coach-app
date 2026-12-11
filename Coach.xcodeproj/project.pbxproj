@@ -55,6 +55,7 @@
 		409A0307919FCEEA9C15A517 /* WatchButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFB32011DD22151450EEEB28 /* WatchButtons.swift */; };
 		411B948974297B5F628405D6 /* CoachStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E56D00CF919BDFFFD3935AD2 /* CoachStorage.swift */; };
 		43F18FB2DCD8D19787D3F09F /* CoachMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B3EB494C46C4402E73C0E32 /* CoachMemory.swift */; };
+		45B083FFD5F8E87FB6F5D2CE /* PlanRecalc.swift in Sources */ = {isa = PBXBuildFile; fileRef = C74C1E98985D02967B6A5F03 /* PlanRecalc.swift */; };
 		45D2EA33D7B1FA5088557310 /* LegacySettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC3901BC32E255487A17210E /* LegacySettingsTests.swift */; };
 		48CB0B3922F84D7454E7B3CF /* SessionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBAAFE8345EE6AA42B016057 /* SessionListView.swift */; };
 		4A115F236F411E3699373BA2 /* TrainingDays.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDB438F4240531354BF3015C /* TrainingDays.swift */; };
@@ -171,6 +172,7 @@
 		E40098F7E50B53627A343BEE /* ExerciseAnimation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD7181E658FD44CEBD338B0 /* ExerciseAnimation.swift */; };
 		E41992555F3D17F143761864 /* FeedbackPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CCD9F7E305075A4B543DCC4 /* FeedbackPlannerTests.swift */; };
 		E4965B90754878E6A95DB204 /* WatchPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D918AB6B1BDD554C77ACA4B /* WatchPayload.swift */; };
+		E574C4E7B971A0D3C90EDB50 /* PlanRecalcTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA49967068E737A5E6662AEB /* PlanRecalcTests.swift */; };
 		E915F27540B42C0C3B7AE1AC /* PlanChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E865AC8599C975036BBB8C42 /* PlanChangeTests.swift */; };
 		EAB38D0088BB53BA8F2F5CCD /* RisqueBlessure5.mlmodel in Sources */ = {isa = PBXBuildFile; fileRef = 5882F6E03FC13D45929EC377 /* RisqueBlessure5.mlmodel */; };
 		EBB1A3D5F4A480FF807A67FF /* HealthActivities.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC05BD771777D8DD2D41A190 /* HealthActivities.swift */; };
@@ -344,6 +346,7 @@
 		A5D9DF1F858DC7BA1C579113 /* PlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanView.swift; sourceTree = "<group>"; };
 		A6535819649A52831F59E1B7 /* LegacySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacySettings.swift; sourceTree = "<group>"; };
 		A7E2BDDF89704716BC45D9B3 /* StartOnWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartOnWatch.swift; sourceTree = "<group>"; };
+		AA49967068E737A5E6662AEB /* PlanRecalcTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanRecalcTests.swift; sourceTree = "<group>"; };
 		ACC3CEE72BA6146F08B81DC2 /* RisqueBlessure1.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = RisqueBlessure1.mlmodel; sourceTree = "<group>"; };
 		AE446A4EDFE26F62C24A7DEF /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
 		AED266CE1CDFB0249DAA6BB1 /* PlanSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanSettings.swift; sourceTree = "<group>"; };
@@ -356,6 +359,7 @@
 		C4C696570245BF16A3413FEB /* exemple-plan.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "exemple-plan.json"; sourceTree = "<group>"; };
 		C5CF7AC31F6D6F52356127F2 /* HealthPermissions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthPermissions.swift; sourceTree = "<group>"; };
 		C67EFF86ED685B3EBC6559ED /* SessionRunningBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRunningBanner.swift; sourceTree = "<group>"; };
+		C74C1E98985D02967B6A5F03 /* PlanRecalc.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanRecalc.swift; sourceTree = "<group>"; };
 		C80D13C51B6EC94C7878F23F /* CoachDebriefTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachDebriefTests.swift; sourceTree = "<group>"; };
 		C8267B20E1E74B1EB1864AF5 /* WatchCaptures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCaptures.swift; sourceTree = "<group>"; };
 		C97289243940E2B96242B26A /* ExtraActivityPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtraActivityPlannerTests.swift; sourceTree = "<group>"; };
@@ -474,6 +478,7 @@
 				9945A4A769C10E083F4822CB /* PlanDraftTests.swift */,
 				91216996909C0C840A8EA989 /* PlanGeneratorTests.swift */,
 				1C2AF906766BFC74E40B5658 /* PlanIntensityTests.swift */,
+				AA49967068E737A5E6662AEB /* PlanRecalcTests.swift */,
 				73F64AF60B5707465F757F75 /* PlanSettingsTests.swift */,
 				D635AFBCA10DAE6CF587EE59 /* ProgressionModelTests.swift */,
 				7CBA8F6FC1FAEFCDDB3D7E04 /* RateActivityTests.swift */,
@@ -611,6 +616,7 @@
 				177391D6477F2272A627C052 /* PlanChange.swift */,
 				62A1A0756297FC10211EEB95 /* PlanGenerator.swift */,
 				D2FFC5675FEFBC94118CE135 /* PlanIntensity.swift */,
+				C74C1E98985D02967B6A5F03 /* PlanRecalc.swift */,
 				AED266CE1CDFB0249DAA6BB1 /* PlanSettings.swift */,
 				7B2721746462ACEF50A0DF65 /* ProgressionModel.swift */,
 				43FD26E8565A6D7919FE85CB /* Recovery.swift */,
@@ -940,6 +946,7 @@
 				1446A63A9BBC4E9DA57186A7 /* PlanGenerator.swift in Sources */,
 				4E4412D35E996BE39AA5F4BB /* PlanIntensity.swift in Sources */,
 				3BBEDC71D00F1CD8C1951D6D /* PlanModels.swift in Sources */,
+				45B083FFD5F8E87FB6F5D2CE /* PlanRecalc.swift in Sources */,
 				B8C62810B0B39EB6184F3502 /* PlanSettings.swift in Sources */,
 				62AB6368CBD9755740382A47 /* PlanStore.swift in Sources */,
 				323273B63571A108DFB0959B /* PlanTools.swift in Sources */,
@@ -1051,6 +1058,7 @@
 				3F6CC9E499FC5CAF6599E731 /* PlanDraftTests.swift in Sources */,
 				BC5EF199242F3CD6B4BC4119 /* PlanGeneratorTests.swift in Sources */,
 				8FC240EDCFC733F308904E55 /* PlanIntensityTests.swift in Sources */,
+				E574C4E7B971A0D3C90EDB50 /* PlanRecalcTests.swift in Sources */,
 				4F7F79FEF1450AA7D96D4FBD /* PlanSettingsTests.swift in Sources */,
 				0A19D81E6B9F0509D91791C6 /* ProgressionModelTests.swift in Sources */,
 				C86948CD510D86551AF7424F /* RateActivityTests.swift in Sources */,
