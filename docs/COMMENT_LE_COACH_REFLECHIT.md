@@ -137,7 +137,21 @@ les études où guider l'entraînement par la VFC a mieux fait progresser des co
   « Corser ». C'est la seule exception à « jamais le jour même », et jamais sur une séance commencée.
 - Les mesures restent sur l'iPhone ; sans montre ou sans accord dans Santé, rien ne change.
 
-## 8. Ce qui vient ensuite
+## 8. Recalculer le plan (#191)
+
+Quand l'app est mise à jour, le coach peut savoir faire mieux qu'au moment où ton plan a été créé (par exemple,
+des exercices différents à chaque tour de martial cross). Les séances déjà écrites ne changent pas toutes seules :
+dans « Réglages du plan », la ligne **Recalculer** porte l'étiquette « Nouveau » quand le coach a changé depuis
+le dernier calcul de ton plan.
+
+- Le coach refait les séances qui restent avec les mêmes réglages (jours, intensité, disciplines) et tout ce qu'il
+  sait de toi. Ensuite, comme après tout changement du plan, il réapplique la charge de la semaine (progression,
+  risque de blessure, récupération), tes retours et le sport fait ailleurs.
+- Le passé et les séances faites ne bougent jamais.
+- Rien ne change avant « Appliquer » : il montre d'abord combien de séances changent, et quoi
+  (« Exercices différents à chaque tour », « 1 h 05 → 1 h 10 »). « Annuler » ne touche à rien.
+
+## 9. Ce qui vient ensuite
 
 - Escaliers et séances-tests régulières ; écran « Pourquoi ? » qui affiche ces explications pour chaque
   changement (#170).
@@ -154,3 +168,4 @@ les études où guider l'entraînement par la VFC a mieux fait progresser des co
 | 12/2026 | #168 | Frein et seconde chance entre deux lundis |
 | 12/2026 | #168 (lot 2) | Intervalles adaptés séance après séance |
 | 12/2026 | #186 | Récupération du matin : séance du jour adaptée à la nuit |
+| 12/2026 | #191 | Recalculer le plan avec la dernière version du coach |

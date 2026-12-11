@@ -215,12 +215,19 @@ struct RadioRow: View {
     private var titleLine: some View {
         HStack(spacing: Space.s) {
             Text(title).font(.coach(.body, weight: .semibold)).foregroundStyle(Theme.text)
-            if let tag {
-                Text(tag).font(.label).foregroundStyle(Theme.text)
-                    .padding(.horizontal, Space.s).padding(.vertical, Space.hairline)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.tagRadius).strokeBorder(Theme.line, lineWidth: Theme.quietStroke))
-            }
+            if let tag { OutlineTag(text: tag) }
         }
+    }
+}
+
+/// Étiquette discrète au contour gris (« Conseillé », « Actuel », « Nouveau »).
+struct OutlineTag: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.label).foregroundStyle(Theme.text)
+            .padding(.horizontal, Space.s).padding(.vertical, Space.hairline)
+            .overlay(RoundedRectangle(cornerRadius: Theme.tagRadius).strokeBorder(Theme.line, lineWidth: Theme.quietStroke))
     }
 }
 

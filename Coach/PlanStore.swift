@@ -47,6 +47,7 @@ final class PlanStore {
         self.directory = directory
         self.defaults = defaults
         self.connectsToWatch = connectsToWatch
+        engineVersions = defaults.dictionary(forKey: Self.engineVersionsKey) as? [String: Int] ?? [:]
         if !connectsToWatch {
             // Tests : jamais WorkoutKit, même si un test oublie de remplacer ces deux fonctions.
             runSync = { _ in "" }
@@ -1908,5 +1909,34 @@ extension PlanStore {
         try CoachStorage.save(settings: result.settings)
         if !DemoMode.isOn { TrainingDays.adopt(result.settings) }
         try await applyUpcoming(result.plan, keeping: result.keptIds)
+        // Les séances qui restent viennent maintenant de cette version du moteur (#191).
+        markEngineVersion(planId: result.plan.planId)
+    }
+
+    // MARK: Recalculer le plan (#191)
+
+    private static let engineVersionsKey = "engineVersions"
+    /// Version du moteur qui a calculé chaque plan (par identifiant de plan).
+    private(set) var engineVersions: [String: Int] = [:]
+
+    /// Une mise à jour de l'app a changé le coach depuis le dernier calcul de ce plan : « Nouveau ».
+    func coachHasNews(planId: String) -> Bool {
+        (engineVersions[planId] ?? 1) < CoachEngine.version
+    }
+
+    /// Le plan vient d'être calculé par la version actuelle du moteur (création ou recalcul).
+    func markEngineVersion(planId: String) {
+        engineVersions[planId] = CoachEngine.version
+        defaults.set(engineVersions, forKey: Self.engineVersionsKey)
+    }
+
+    /// Le plan tel que le moteur l'avait écrit : sans les changements du coach (retours, charge de la
+    /// semaine, sports en plus), qui seront réappliqués après le recalcul. C'est la base de « ce qui change ».
+    func planBeforeAdaptations() -> TrainingPlan? {
+        guard var current = plan else { return nil }
+        for key in activityChoices.byFeedback.keys.sorted() {
+            if let a = activityChoices.byFeedback[key] { current = ReplacementPlanner.undo(a, in: current, isDone: isDone) }
+        }
+        return current
     }
 }

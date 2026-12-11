@@ -533,6 +533,18 @@ final class CoachCaptures: XCTestCase {
                         if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
                     }
                 }
+                // Recalculer le plan (#191) : plan tout juste calculé, donc « Rien à changer » attendu.
+                let recalcRow = app.buttons["reglage-recalculer"].firstMatch
+                if recalcRow.waitForExistence(timeout: 3) {
+                    recalcRow.tap()
+                    Thread.sleep(forTimeInterval: 2)
+                    shot("29g2-recalculer")
+                    audit("Recalculer le plan", app)
+                    _ = tap("Annuler", in: app)
+                    Thread.sleep(forTimeInterval: 0.6)
+                } else {
+                    note("Ligne « Recalculer » introuvable")
+                }
                 app.swipeUp()
                 app.swipeUp()
                 Thread.sleep(forTimeInterval: 0.6)

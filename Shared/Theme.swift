@@ -87,6 +87,8 @@ enum Theme {
     static let minTap: CGFloat = 44
     /// Hauteur d'une ligne de liste simple (titre + valeur + chevron).
     static let rowHeight: CGFloat = 52
+    /// Colonne de l'icône d'une ligne de séance.
+    static let rowIconWidth: CGFloat = 24
     /// Contour d'un choix (assistant de création, #45) : gris fin, ou citron vert un peu plus épais quand choisi.
     static let selectionStroke: CGFloat = 1.5
     static let quietStroke: CGFloat = 1

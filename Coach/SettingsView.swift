@@ -28,6 +28,15 @@ struct SettingsView: View {
                                     .accessibilityIdentifier("reglage-jours")
                                 Button { changeSheet = .intensity } label: { settingRow("Intensité", changePlanner.intensityValue) }
                                     .accessibilityIdentifier("reglage-intensite")
+                                // Recalculer avec la dernière version du coach (#191).
+                                let recalc = changePlanner.recalcLine(store: store)
+                                Button { changeSheet = .recalc } label: {
+                                    settingRow("Recalculer", recalc.value, tag: recalc.tag)
+                                        .opacity(recalc.enabled ? 1 : Theme.unavailableOpacity)
+                                }
+                                .disabled(!recalc.enabled)
+                                .accessibilityLabel(recalc.accessibilityLabel)
+                                .accessibilityIdentifier("reglage-recalculer")
                             } else {
                                 ProgressView().frame(maxWidth: .infinity)
                             }
@@ -161,11 +170,11 @@ struct SettingsView: View {
     }
 
     /// « Jours      Lu Ma Je Sa › »
-    private func settingRow(_ title: String, _ value: String) -> some View {
+    private func settingRow(_ title: String, _ value: String, tag: String? = nil) -> some View {
         HStack(spacing: Space.m) {
             Text(title).font(.text).foregroundStyle(Theme.text)
             Spacer(minLength: Space.s)
-            Text(value).font(.detail).foregroundStyle(Theme.muted)
+            if let tag { OutlineTag(text: tag) } else { Text(value).font(.detail).foregroundStyle(Theme.muted) }
             RowChevron()
         }
         .contentShape(Rectangle())

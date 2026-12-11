@@ -51,6 +51,8 @@ chacune avec ses propres réglages et son propre plan.
 - Chaque lot qui ajoute ou change une règle met à jour `docs/COMMENT_LE_COACH_REFLECHIT.md` (explication simple,
   base de la future FAQ) et son historique.
 - Avant la pull request d'un lot qui touche le moteur : agent `coach-reviewer` en plus du `code-reviewer`.
+- Un lot qui change la façon dont les séances sont générées augmente `CoachEngine.version`
+  (`Coach/Engine/PlanRecalc.swift`) : les plans calculés avant affichent « Nouveau » sur « Recalculer » (#191).
 
 ## Compilations GitHub Actions (gratuites en public, mais longues)
 
