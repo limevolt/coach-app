@@ -14,18 +14,25 @@ final class PlanRecalcTests: XCTestCase {
         var s = PlanSettings(id: "demo", name: "Plan de démo", objective: .event(name: "Course fictive", date: "2030-06-16"),
                              modules: [ModuleChoice(module: .run), ModuleChoice(module: .strength),
                                        ModuleChoice(module: .martialCross)],
-                             principal: .run, trainingDays: [1, 2, 4, 6, 7], sessionMinutes: 60, gymDays: [],
+                             principal: .run, trainingDays: [1, 2, 4, 6, 7], sessionMinutes: 60, gymDays: [2, 4],
                              startLevel: .health, intensity: .moderate, startDate: "2030-01-07")
         s.startingPoint = StartingPoint(runMinutesPerWeek: 200, sessionsPerWeek: 5)
         return s
     }
 
+    /// Sportif fictif avec une salle complète (le martial cross en a besoin).
+    private var profile: AthleteProfile {
+        var p = AthleteProfile()
+        p.gymEquipment = Equipment.fullGym
+        return p
+    }
+
     private func planner(_ s: PlanSettings) -> PlanChangePlanner {
-        PlanChangePlanner(settings: s, profile: AthleteProfile(), start: s.startingPoint ?? .unknown)
+        PlanChangePlanner(settings: s, profile: profile, start: s.startingPoint ?? .unknown)
     }
 
     private func plan(_ s: PlanSettings) throws -> TrainingPlan {
-        try PlanGenerator(settings: s, profile: AthleteProfile(), start: s.startingPoint ?? .unknown)
+        try PlanGenerator(settings: s, profile: profile, start: s.startingPoint ?? .unknown)
             .generate(today: startDay).plan
     }
 
