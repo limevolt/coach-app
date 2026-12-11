@@ -53,6 +53,7 @@ struct SessionListView: View {
             .navigationDestination(for: SessionRoute.self) { route in
                 if let session = store.session(id: route.sessionId) {
                     destination(session, autoStart: route.autoStart)
+                        .onAppear { store.hold(session) }
                 } else {
                     Text("Séance introuvable. Ouvre Coach sur l'iPhone pour synchroniser.")
                         .font(.coach(.footnote))

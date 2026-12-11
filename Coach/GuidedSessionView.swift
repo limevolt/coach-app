@@ -19,7 +19,6 @@ struct GuidedSessionView: View {
 
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
 
     @State private var config: IntervalRunConfig?
     @State private var clock = GuidedClock()
@@ -35,6 +34,8 @@ struct GuidedSessionView: View {
     @State private var guide: Exercise?
     /// Miroir : la montre n'a pas le même plan (déroulé différent), l'iPhone ne suit pas.
     @State private var mismatch = false
+    /// iPhone seul : la séance est enregistrée dans Santé à la fin (#190).
+    @State private var recorder = PhoneWorkoutRecorder()
     private var mirror: GuidedMirror { GuidedMirror.shared }
     private var mirrored: Bool { mode == .mirror }
 
@@ -62,10 +63,8 @@ struct GuidedSessionView: View {
             if mirrored, let sync, sync.sessionId == session.id { follow(sync) }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        // L'app passe en arrière-plan (appel, autre app) : la séance se met en pause.
-        .onChange(of: scenePhase) { _, phase in
-            if !mirrored, phase != .active, !clock.isPaused, !clock.finished { togglePause() }
-        }
+        // Appel, mémo vocal, autre app : la séance continue (#189). Seul l'utilisateur la met en pause ;
+        // au retour, l'horloge rattrape les étapes passées.
         .confirmationDialog("Quitter la séance ?", isPresented: $confirmQuit, titleVisibility: .visible) {
             Button("Terminer") { finish(early: true) }
             Button("Abandonner", role: .destructive) { dismiss() }
@@ -90,7 +89,7 @@ struct GuidedSessionView: View {
                 clock = next
                 GuidedSound.go.play()
                 lastBeep = nil
-                if clock.finished { completed(at: now) }
+                if clock.finished { completed(at: clock.finishedAt ?? now) }
             } else if clock.started, !clock.isPaused, !clock.finished {
                 let left = Int(clock.remaining(at: now).rounded(.up))
                 if (1...3).contains(left), lastBeep != left {
@@ -110,12 +109,15 @@ struct GuidedSessionView: View {
         clock.finish()
         endedAt = .now
         store.recordGuided(session, doneFraction: early && total > 0 && done < total ? Double(done) / Double(total) : nil)
+        if !mirrored, done > 0 { recorder.save(session, start: clock.firstWorkAt ?? startedAt, end: .now) }
     }
 
     /// Séance allée jusqu'au bout : notée faite (en miroir, c'est la montre qui l'enregistre).
     private func completed(at date: Date) {
         endedAt = date
-        if !mirrored { store.recordGuided(session, doneFraction: nil) }
+        guard !mirrored else { return }
+        store.recordGuided(session, doneFraction: nil, at: date)
+        recorder.save(session, start: clock.firstWorkAt ?? startedAt, end: date)
     }
 
     /// État reçu de la montre.
@@ -142,6 +144,7 @@ struct GuidedSessionView: View {
         } else if !clock.isPaused {
             pausedSince = now
         }
+        if clock.isPaused { recorder.resume(at: now) } else { recorder.pause(at: now) }
         clock.togglePause(at: now)
     }
 
@@ -325,7 +328,7 @@ struct GuidedSessionView: View {
         lastSkip = now
         clock.skip(segments, at: now)
         lastBeep = nil
-        if clock.finished { completed(at: now) }
+        if clock.finished { completed(at: clock.finishedAt ?? now) }
     }
 
     private func visual(for exercise: Exercise?, height: CGFloat, animated: Bool,

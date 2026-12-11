@@ -47,6 +47,17 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     private var pending: [String: Any]?
     /// Dernière demande « Démarrer sur la montre », gardée dans le contexte tant qu'elle est récente.
     private var startRequest: StartRequest?
+    /// Le dernier envoi du plan à la montre a échoué.
+    private(set) var lastSendFailed = false
+
+    /// Séance du plan demandée par « Démarrer » il y a peu : elle reste dans chaque envoi à la montre (#190).
+    var recentStartSessionId: String? {
+        if let startingId { return startingId }
+        guard let startRequest, !startRequest.isTimer, startRequest.isFresh(now: .now) else { return nil }
+        return startRequest.id
+    }
+    /// Séance en cours de départ (pendant l'attente des autorisations Santé) : gardée dans les envois.
+    private var startingId: String?
     private let healthStore = HKHealthStore()
 
     func activate() {
@@ -67,7 +78,8 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     /// (montre réinstallée, #107). La demande « Démarrer » reste tant qu'elle est récente.
     static func context(sessions: Data, timers: Data, doneIds: [String], resetAt: Date?,
                         start: StartRequest?, now: Date) -> [String: Any] {
-        var context: [String: Any] = ["sessions": sessions, "timers": timers, "done": doneIds,
+        // Séances compressées (#190) : `sessions` vient de `PlanStore.watchSessionsPayload`.
+        var context: [String: Any] = [WatchPayload.sessionsKey: sessions, "timers": timers, "done": doneIds,
                                       "sentAt": now.timeIntervalSince1970]
         if let resetAt { context["resetAt"] = resetAt.timeIntervalSince1970 }
         if let start, start.isFresh(now: now), let data = try? Coding.compactEncoder.encode(start) {
@@ -92,6 +104,9 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         guard session.isWatchAppInstalled else {
             return .failed("Coach n'est pas installé sur la montre. Relance « Mettre a jour Coach ».")
         }
+        // Un envoi demandé par la montre pendant l'attente garde déjà la séance (#190).
+        if !request.isTimer { startingId = request.id }
+        defer { if startingId == request.id { startingId = nil } }
         if let problem = await ensureWorkoutSharing() { return .failed(problem) }
 
         startRequest = request
@@ -112,6 +127,9 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         if await ack.value { return .sent }
         if case .failure(let error) = opened {
             print("Ouverture de Coach sur la montre impossible : \(error)")
+        }
+        if lastSendFailed {
+            return .failed("Le plan n'a pas pu être envoyé à la montre. Ouvre Coach sur la montre, puis réessaie.")
         }
         return .failed("La montre ne répond pas. Vérifie qu'elle est au poignet, déverrouillée et près de l'iPhone, ou ouvre Coach dessus : la séance sera en haut.")
     }
@@ -158,7 +176,10 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         do {
             try session.updateApplicationContext(context)
             pending = nil
+            lastSendFailed = false
         } catch {
+            // Plus silencieux (#190) : « Démarrer » dit que le plan n'est pas parti.
+            lastSendFailed = true
             print("Envoi montre impossible : \(error)")
         }
     }
