@@ -45,7 +45,12 @@ final class PlanRecalcTests: XCTestCase {
         for week in 0..<20 {
             for offset in [0, 2, 6] {
                 let day = cal.date(byAdding: .day, value: week * 7 + offset, to: startDay)!
-                guard let result = try? planner(s).recalculateAll(plan: old, today: day) else { continue }
+                let result: PlanChangeResult
+                do {
+                    result = try planner(s).recalculateAll(plan: old, today: day)
+                } catch PlanChangeError.notAllowed(.planOver) {
+                    continue  // dernière semaine : plus rien à recalculer (attendu)
+                }
                 let changes = PlanDiff.changes(from: old.sessions, to: result.plan.sessions, keptIds: result.keptIds)
                 XCTAssertEqual(changes.map { "\($0.session.date) \($0.session.title) : \($0.detail)" }, [],
                                "semaine \(week + 1), jour +\(offset)")
@@ -93,6 +98,7 @@ final class PlanRecalcTests: XCTestCase {
         }
         XCTAssertTrue(result.plan.sessions.contains(later), "séance faite gardée")
         XCTAssertTrue(result.keptIds.contains(later.id))
+        XCTAssertFalse(result.plan.sessions.contains { $0.id.hasPrefix(later.id + "-v") }, "pas recréée en double")
     }
 
     // Une séance écrite par une ancienne version (tours identiques) est signalée, avec ce qui change.

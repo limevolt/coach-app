@@ -365,6 +365,8 @@ struct RecalcPlanSheet: View {
         var upcoming: Int
         /// Le coach a des changements en cours : ils seront remis après le recalcul.
         var readapts: Bool
+        /// Séances faites prises en compte par le calcul.
+        var done: Set<String>
     }
 
     /// Changements visibles avant « N autres séances ».
@@ -466,7 +468,7 @@ struct RecalcPlanSheet: View {
         case .success(let (result, changes)):
             let upcoming = PlanDiff.upcomingCount(old: base.sessions, new: result.plan.sessions,
                                                   keptIds: result.keptIds, changes: changes)
-            return .success(Preview(result: result, changes: changes, upcoming: upcoming, readapts: readapts))
+            return .success(Preview(result: result, changes: changes, upcoming: upcoming, readapts: readapts, done: done))
         case .failure(let error):
             return .failure(planChangeMessage(for: error))
         }
@@ -480,7 +482,8 @@ struct RecalcPlanSheet: View {
             // Recalculé au moment d'appliquer (séance faite entre-temps, adaptation du coach) :
             // si le résultat n'est plus celui affiché, on le montre au lieu d'écraser.
             switch await makePreview() {
-            case .success(let fresh) where fresh.changes == preview.changes:
+            // Une séance faite arrivée pendant le calcul : on recalcule plutôt que d'écrire.
+            case .success(let fresh) where fresh.changes == preview.changes && fresh.done == store.doneSessionIds:
                 do {
                     try await store.applyPlanChange(fresh.result)
                     applied += 1

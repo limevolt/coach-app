@@ -37,7 +37,9 @@ extension PlanChangePlanner {
 
         let generated: GeneratedPlan
         do {
-            generated = try PlanGenerator(settings: newSettings, profile: profile, memory: memory, start: start)
+            // Le week-end gardé (séances déplacées comprises) compte pour les enchaînements du lundi.
+            generated = try PlanGenerator(settings: newSettings, profile: profile, memory: memory, start: start,
+                                          boundary: Self.boundary(of: plan.sessions, before: cut))
                 .generate(today: startDay)
         } catch PlanGeneratorError.invalidSettings(let issues) {
             throw PlanChangeError.invalidSettings(issues)
@@ -50,6 +52,8 @@ extension PlanChangePlanner {
         var used = keptIds
         let upcoming: [PlannedSession] = generated.plan.sessions
             .filter { $0.date >= cutKey }
+            // Séance faite en avance : gardée telle quelle, pas recréée sous un autre identifiant.
+            .filter { s in !kept.contains { $0.id == s.id && $0.date == s.date } }
             .map { s in
                 var s = s
                 if used.contains(s.id) {
