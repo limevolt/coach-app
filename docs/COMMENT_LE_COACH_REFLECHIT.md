@@ -158,7 +158,7 @@ cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorit
 - Le premier palier de durée est la première semaine complète : un changement fait un dimanche ne saute pas de palier.
 - Le coach se souvient de la montée en cours : un second changement (jours, matériel…) ou « Recalculer » repart du
   palier atteint, sans sauter d'un coup à la durée visée.
-- Course décochée puis recochée dans la même semaine : pas de course avant lundi (prudence), puis reprise normale.
+- Une longue pause se mesure depuis la dernière course du plan, même plus de 8 semaines avant.
 - Discipline ajoutée : sa première semaine est une semaine de mise en route (contenu de la phase de base).
 
 ## 9. Recalculer le plan (#191)

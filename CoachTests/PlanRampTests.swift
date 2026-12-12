@@ -195,4 +195,18 @@ final class PlanRampTests: XCTestCase {
         let recalc = try planner(changed.settings).recalculateAll(plan: changed.plan, today: midPlan)
         XCTAssertEqual(PlanDiff.changes(from: changed.plan.sessions, to: recalc.plan.sessions, keptIds: recalc.keptIds), [])
     }
+
+    // B : deux changements le même lundi : le palier de la semaine n'est pas refait une seconde fois.
+    func testSameDaySecondChangeDoesNotStepAgain() throws {
+        let s = settings()
+        let generated = try generate(s)
+        let monday = Calendar.current.date(from: DateComponents(year: 2030, month: 2, day: 4, hour: 7))!
+        var longer = planner(s).settingsWith(sessionMinutes: 90, longRunMinutes: 90)
+        longer.gymDays = s.gymDays
+        let first = try planner(s).change(to: longer, plan: generated.plan, today: monday)
+        let second = try planner(first.settings).change(days: [1, 2, 4, 6], plan: first.plan, today: monday)
+        let ramp = try XCTUnwrap(second.settings.ramp)
+        XCTAssertEqual(ramp.sessionMinutes(on: "2030-02-04", target: 90), 55)
+        XCTAssertEqual(ramp.sessionMinutes(on: "2030-02-11", target: 90), 65)
+    }
 }

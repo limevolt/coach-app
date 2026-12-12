@@ -61,6 +61,18 @@ extension PlanChangePlanner {
         settings.choice(for: .strength)?.variants.contains(.gym) == true || settings.choice(for: .martialCross)?.hasSolo == true
     }
 
+    /// Le premier palier de durée attend-il lundi prochain ? Oui si un jour d'entraînement (cours compris)
+    /// est déjà passé cette semaine, ou si la montée en cours a déjà monté d'un palier cette semaine.
+    func firstStepDeferred(newSettings: PlanSettings, today: Date) -> Bool {
+        let thisMonday = PlanCalendar.string(PlanCalendar.monday(of: today))
+        if let r = settings.ramp, let k = r.step(on: thisMonday), k >= 0 {
+            let target = settings.sessionMinutes
+            let previous = k == 0 ? min(target, r.sessionMinutesBefore) : r.sessionMinutes(week: k - 1, target: target)
+            if r.sessionMinutes(week: k, target: target) > previous { return true }
+        }
+        return (newSettings.effectiveTrainingDays.min() ?? 1) < TrainingDays.isoWeekday(today)
+    }
+
     /// Montée progressive (#196) : d'où repartir, d'après l'ancien plan (semaine en cours et 8 précédentes).
     func ramp(from plan: TrainingPlan, newSettings: PlanSettings, today: Date) -> PlanRamp {
         let cal = PlanCalendar.calendar
@@ -71,9 +83,8 @@ extension PlanChangePlanner {
         }
         // Durée vraiment prévue cette semaine : celle du palier en cours si une montée était déjà en route.
         let before = settings.ramp?.sessionMinutes(on: weeks[0], target: settings.sessionMinutes) ?? settings.sessionMinutes
-        // Premier palier : cette semaine si aucun jour d'entraînement n'est passé, sinon lundi prochain.
-        let todayIso = TrainingDays.isoWeekday(today)
-        let fullWeek = (newSettings.trainingDays.min() ?? 1) >= todayIso
+        let fullWeek = !firstStepDeferred(newSettings: newSettings, today: today)
+        let todayKey = PlanCalendar.string(today)
         let nextKey = PlanCalendar.string(nextMonday)
         var runByWeek: [String: Int] = [:]
         var longestByWeek: [String: Int] = [:]
@@ -81,7 +92,8 @@ extension PlanChangePlanner {
         for s in plan.sessions where s.date < nextKey {
             guard let day = s.dayStart else { continue }
             let w = PlanCalendar.string(PlanCalendar.monday(of: day))
-            typesByWeek[w, default: []].insert(s.type)
+            // D : seules les séances déjà passées comptent (une séance de mise en route à venir ne suffit pas).
+            if s.date < todayKey { typesByWeek[w, default: []].insert(s.type) }
             if s.type == .run, let m = s.plannedMinutes {
                 runByWeek[w, default: 0] += m
                 longestByWeek[w] = max(longestByWeek[w] ?? 0, m)
@@ -89,8 +101,12 @@ extension PlanChangePlanner {
         }
         var ramp = PlanRamp(monday: weeks[0], firstStepMonday: fullWeek ? nil : nextKey, sessionMinutesBefore: before)
         if newSettings.choice(for: .run) != nil {
-            // Semaines avec de la course, de la plus récente à la plus ancienne (0 = semaine en cours).
-            let runWeeks = weeks.enumerated().filter { (runByWeek[$0.element] ?? 0) > 0 }
+            // Semaines avec de la course dans tout le plan gardé, de la plus récente à la plus ancienne,
+            // avec leur écart en semaines (0 = semaine en cours) : une longue pause repart de la dernière course.
+            let runWeeks: [(offset: Int, element: String)] = runByWeek.filter { $0.value > 0 }.keys.sorted(by: >).compactMap { key in
+                guard let d = StrictDate.date(key) else { return nil }
+                return ((cal.dateComponents([.day], from: d, to: monday).day ?? 0) / 7, key)
+            }
             if let last = runWeeks.first {
                 // Pause = semaines sans course jusqu'à aujourd'hui. On repart du plus haut des 2 dernières semaines
                 // avec de la course (une semaine allégée ne fait pas baisser tout le reste).

@@ -164,10 +164,15 @@ struct PlanRamp: Codable, Equatable {
 
     /// Durée d'une séance la semaine du lundi `mondayKey` : avant le premier palier, l'ancienne durée.
     func sessionMinutes(on mondayKey: String, target: Int) -> Int {
-        guard let first = StrictDate.date(firstStepMonday ?? monday), let day = StrictDate.date(mondayKey) else { return target }
-        let days = PlanCalendar.calendar.dateComponents([.day], from: first, to: day).day ?? 0
-        let k = Int((Double(days) / 7).rounded(.down))
+        guard let k = step(on: mondayKey) else { return target }
         return k < 0 ? min(target, sessionMinutesBefore) : sessionMinutes(week: k, target: target)
+    }
+
+    /// Numéro du palier la semaine du lundi `mondayKey` (négatif avant le premier palier).
+    func step(on mondayKey: String) -> Int? {
+        guard let first = StrictDate.date(firstStepMonday ?? monday), let day = StrictDate.date(mondayKey) else { return nil }
+        let days = PlanCalendar.calendar.dateComponents([.day], from: first, to: day).day ?? 0
+        return Int((Double(days) / 7).rounded(.down))
     }
 
     /// Semaines pour atteindre `target` (1 si tout de suite).
