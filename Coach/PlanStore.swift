@@ -23,7 +23,8 @@ final class PlanStore {
     /// Séances adaptées dans l'app : leur version d'origine (pour pouvoir y revenir).
     private(set) var originals: [String: SessionOriginal] = [:]
     /// Séance telle qu'elle était avant le choix d'une durée (#1) : une nouvelle durée repart toujours d'elle.
-    private(set) var durationBases: [String: PlannedSession] = [:]
+    /// Avec la version adaptée enregistrée : si le coach change la séance ensuite, la version de départ est oubliée.
+    private(set) var durationBases: [String: DurationBase] = [:]
 
     private var planURL: URL { directory.appending(path: "plan.json") }
     private var logsURL: URL { directory.appending(path: "logs.json") }
@@ -271,12 +272,12 @@ final class PlanStore {
                 remember(slot)
                 newPlan.sessions[i].equipment = equipment
                 // Séance raccourcie ou allongée (#1) : la version de départ suit le choix du matériel.
-                durationBases[slotId]?.equipment = equipment
+                durationBases[slotId]?.setEquipment(equipment)
             } else if swap, let j = newPlan.sessions.firstIndex(where: { $0.id == source.id }) {
                 remember(slot, linked: source.id)
                 remember(newPlan.sessions[j], linked: slot.id)
                 // Le contenu change de jour : la durée choisie part avec chaque séance (#1).
-                durationBases[source.id]?.equipment = equipment
+                durationBases[source.id]?.setEquipment(equipment)
                 Self.swapDates(&newPlan, i, j)
                 newPlan.sessions[j].equipment = equipment
                 shown = source.id
@@ -308,8 +309,10 @@ final class PlanStore {
     // MARK: Durée de la séance (#1)
 
     /// Version de départ pour choisir une durée : celle d'avant la première durée choisie.
+    /// Oubliée si la séance a changé depuis (le coach l'a allégée, recalculée…) : on repart de la séance actuelle.
     func durationBase(for slot: PlannedSession) -> PlannedSession {
-        guard var base = durationBases[slot.id] else { return slot }
+        guard let saved = durationBases[slot.id], saved.matches(slot) else { return slot }
+        var base = saved.base
         // La séance a pu changer de jour depuis (déplacée, échangée) : la version de départ la suit.
         base.date = slot.date
         base.time = slot.time
@@ -320,9 +323,42 @@ final class PlanStore {
     /// Genou à ménager (profil du coach) : versions courtes sans sprint ni saut.
     var kneeSpared: Bool { CoachStorage.loadProfile().sparedZones.contains(.knee) }
 
+    /// Ce que le coach sait du jour pour choisir l'intensité d'une séance raccourcie (#1) : douleur récente,
+    /// fatigue au plafond, risque de blessure, frein demandé, et semaine plus légère du plan. La charge de la semaine
+    /// n'entre pas en compte : une séance raccourcie ne l'augmente pas.
+    func durationContext(for slot: PlannedSession, now: Date = .now) -> DurationContext {
+        var context = DurationContext(kneeSpared: kneeSpared)
+        let monday = PlanWeeks.start(of: now)
+        if recentPain(now: now) {
+            context.calmReason = "Douleur notée ces derniers jours : la séance reste calme (45 min au plus)."
+        } else if fatigueAboveCeiling(now: now) || injuryRiskLevel(now: now) != .normal
+                    || defaults.bool(forKey: Self.brakeKeyPrefix + Day.key(monday)) {
+            context.calmReason = "Fatigue ou risque de blessure en hausse : la séance reste calme (45 min au plus)."
+        }
+        context.lighterWeek = plannedLighterWeek(for: slot, now: slot.dayStart ?? now)
+        return context
+    }
+
+    /// Semaine voulue plus légère par le plan, comptée sur les séances telles que prévues : une séance que
+    /// l'utilisateur a raccourcie (#1) compte pour sa durée de départ, sinon raccourcir rendrait la semaine « légère ».
+    private func plannedLighterWeek(for slot: PlannedSession, now: Date) -> Bool {
+        let monday = PlanWeeks.start(of: now)
+        guard let sessions = plan?.sessions.map(durationBase(for:)),
+              let previous = Calendar.current.date(byAdding: .day, value: -7, to: monday) else { return false }
+        let type = durationBase(for: slot).type
+        func minutes(from start: Date) -> Double {
+            let end = start.addingTimeInterval(7 * 86_400)
+            return sessions.filter { s in s.type == type && (s.dayStart.map { $0 >= start && $0 < end } ?? false) }
+                .reduce(0) { $0 + LoadPlanner.minutes(of: $1) }
+        }
+        let before = minutes(from: previous)
+        return before > 0 && minutes(from: monday) < before * 0.9
+    }
+
     /// Aperçu de la séance adaptée à `minutes`, sans rien enregistrer.
     func durationPreview(for slot: PlannedSession, minutes: Int) -> DurationAdaptation? {
-        SessionDuration.adapt(durationBase(for: slot), to: minutes, kneeSpared: kneeSpared)
+        let base = durationBase(for: slot)
+        return SessionDuration.adapt(base, to: minutes, context: durationContext(for: base))
     }
 
     /// Raccourcit ou allonge la séance pour tenir en `minutes` (15, 30, 45 ou 60), intensité adaptée.
@@ -330,9 +366,9 @@ final class PlanStore {
         guard var newPlan = plan, let i = newPlan.sessions.firstIndex(where: { $0.id == slotId }) else { return }
         let slot = newPlan.sessions[i]
         let base = durationBase(for: slot)
-        guard let adapted = SessionDuration.adapt(base, to: minutes, kneeSpared: kneeSpared) else { return }
+        guard let adapted = SessionDuration.adapt(base, to: minutes, context: durationContext(for: base)) else { return }
         remember(slot)
-        durationBases[slotId] = base
+        durationBases[slotId] = DurationBase(base: base, applied: adapted.session)
         newPlan.sessions[i] = adapted.session
         persistOriginals()
         await saveEdits(newPlan)

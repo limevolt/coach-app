@@ -305,6 +305,14 @@ final class CoachCaptures: XCTestCase {
                 Thread.sleep(forTimeInterval: 0.6)
                 shot("60-adapter-course")
                 audit("Adapter", app)
+                // Durée de la séance (#1) : 15 min explosif, 1 h volume.
+                if tap("15 min", in: app) {
+                    shot("60a-adapter-duree-15")
+                }
+                if tap("1 h", in: app) {
+                    shot("60b-adapter-duree-60")
+                }
+                app.swipeDown()
                 if tap("Escaliers", in: app) {
                     shot("61-adapter-escaliers")
                 }
@@ -324,6 +332,9 @@ final class CoachCaptures: XCTestCase {
         if openSession("Fractionné", in: app), tap("Adapter", in: app) {
             Thread.sleep(forTimeInterval: 0.6)
             shot("64-adapter-grand-texte")
+            if tap("15 min", in: app) {
+                shot("64a-adapter-duree-grand-texte")
+            }
             app.swipeUp()
             shot("65-adapter-grand-texte-suite")
             audit("Adapter — grand texte", app)

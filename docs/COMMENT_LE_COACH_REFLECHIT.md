@@ -198,7 +198,26 @@ avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
   prévue sur les 30 jours d'avant.
 - Une séance générée en version facile n'est pas allégée une deuxième fois par la récupération du matin.
 
-## 11. Ce qui vient ensuite
+## 11. Pas le temps : choisir la durée de la séance (#1)
+
+Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance pour qu'elle tienne dans ce temps :
+
+- **Plus court = plus dur que prévu** : une séance raccourcie doit rester utile. À 15 min, format
+  **explosif** (8 × 30 s vite, montées rapides, tabata 20 s / 10 s) ; à 30 min, **intense** (2 min en zone 4,
+  circuit 40 s / 20 s). Un jour facile (footing, sortie longue) ou une semaine plus légère du plan, 15 et 30 min
+  restent **intenses**, sans aller jusqu'à l'explosif.
+- **Format court** : ni charge lourde, et un seul exercice explosif (celui de la séance, sinon des burpees).
+- **45 min** : la séance prévue, avec des répétitions en moins s'il le faut ; **1 h** : plus de volume en
+  endurance (zone 2), jamais plus de temps en zone haute que prévu ; renfo : une série de plus au plus.
+- Martial cross à 30 min : le circuit prévu avec des tours en moins. Escaliers : les montées changent par
+  répétitions, jamais en temps.
+- **Garde-fous** : genou à ménager = ni saut ni sprint. Séance allégée par le coach, douleur notée ces
+  14 derniers jours, fatigue au plafond, risque de blessure en hausse ou frein demandé = version **calme**
+  seulement, 45 min au plus. L'écran dit toujours pourquoi.
+- Une nouvelle durée repart toujours de la séance prévue (15 puis 60 min = 60 min directement), sauf si le
+  coach a changé la séance entre-temps.
+
+## 12. Ce qui vient ensuite
 
 - Escaliers et séances-tests régulières ; écran « Pourquoi ? » qui affiche ces explications pour chaque
   changement (#170).
@@ -219,3 +238,4 @@ avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
 | 12/2026 | #46 | Modifier le plan : disciplines, matériel, durée, jours de salle |
 | 12/2026 | #196 | Montée progressive après un changement ; semaines allégées et affûtage plafonnés |
 | 12/2026 | #159 | Générer une séance un jour libre, avec l'avis du coach (repos, facile ou feu vert) |
+| 12/2026 | #1 | Choisir la durée d'une séance : plus court = plus dur, garde-fous de sécurité |

@@ -10,11 +10,15 @@ struct SegmentedChoice<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
     let options: [(value: Value, label: String)]
+    /// Petite ligne grise sous une option (« Prévue », #1). Dite aussi à VoiceOver.
+    let details: [Value: String]
 
-    init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)]) {
+    init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)],
+         details: [Value: String] = [:]) {
         self.title = title
         self._selection = selection
         self.options = options
+        self.details = details
     }
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -30,11 +34,19 @@ struct SegmentedChoice<Value: Hashable>: View {
                 Button {
                     selection = option.value
                 } label: {
-                    Text(option.label)
-                        .font(.coach(.subheadline, weight: on ? .semibold : .medium))
-                        .foregroundStyle(on ? Theme.text : Theme.muted)
+                    VStack(spacing: Space.hairline) {
+                        Text(option.label)
+                            .font(.coach(.subheadline, weight: on ? .semibold : .medium))
+                            .foregroundStyle(on ? Theme.text : Theme.muted)
+                        if let detail = details[option.value] {
+                            Text(detail)
+                                .font(.label)
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.8)
+                        .padding(.vertical, details.isEmpty ? 0 : Space.xs)
                         .frame(maxWidth: .infinity, minHeight: Theme.minTap)
                         .background(on ? Theme.card2 : Color.clear,
                                     in: RoundedRectangle(cornerRadius: Theme.segmentRadius, style: .continuous))
@@ -47,6 +59,7 @@ struct SegmentedChoice<Value: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(details[option.value].map { "\(option.label), \($0)" } ?? option.label)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
