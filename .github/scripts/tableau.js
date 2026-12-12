@@ -5,6 +5,7 @@
 //   pull request ouverte          → À fusionner (brouillon → En cours)
 //   pull request fermée/fusionnée → Fait
 //   issue fermée ou `obsolète`    → Fait
+//   `attend ta réponse`           → À toi (une question attend le propriétaire)
 //   `à retester`                  → À tester par moi
 //   `en cours` ou PR ouverte liée → En cours
 //   sinon                         → À faire
@@ -12,6 +13,7 @@
 const TITRE = 'Coach App';
 const COL = {
   todo: 'À faire',
+  answer: 'À toi',
   doing: 'En cours',
   test: 'À tester par moi',
   merge: 'À fusionner',
@@ -40,6 +42,7 @@ function colonne(n) {
     return n.isDraft ? 'doing' : 'merge';
   }
   if (n.state === 'CLOSED' || labels.includes('obsolète')) return 'done';
+  if (labels.includes('attend ta réponse')) return 'answer';
   if (labels.includes('à retester')) return 'test';
   if (labels.includes('en cours')) return 'doing';
   if (n.closedByPullRequestsReferences.nodes.some((p) => p.state === 'OPEN')) return 'doing';
@@ -68,9 +71,12 @@ module.exports = async ({ github, context, core }) => {
   const opt = {};
   for (const [k, nom] of Object.entries(COL)) {
     const o = status.options.find((x) => x.name === nom);
+    // « À toi » est récente : tant qu'elle n'existe pas sur le tableau, ses cartes restent dans « À faire ».
+    if (!o && k === 'answer') { core.warning(`Colonne « ${nom} » absente : ajoute-la au tableau.`); continue; }
     if (!o) return core.setFailed(`Colonne « ${nom} » introuvable sur le tableau.`);
     opt[k] = o.id;
   }
+  if (!opt.answer) opt.answer = opt.todo;
 
   // 2. Placer une issue ou une PR dans la bonne colonne
   async function ranger(n) {

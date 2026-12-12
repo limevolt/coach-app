@@ -3,6 +3,10 @@
 **Méthode de travail : lire `WORKFLOW.md` au début de chaque conversation** (issues comme seule
 source, retour après chaque séance, cycle de développement, relectures, vérification avant le sport).
 
+**Première chose dite au propriétaire dans chaque conversation : les questions qui l'attendent** (issues ouvertes
+`attend ta réponse`, avec un lien par question). Toute question qu'on lui pose va aussi dans l'issue, avec cette
+étiquette (WORKFLOW.md, « Questions au propriétaire »).
+
 ## Vie privée : rien de personnel sur le dépôt (priorité absolue)
 
 Le dépôt est **public** (depuis le 18/11/2026). Tout ce qui y est poussé — fichiers, historique, messages de
