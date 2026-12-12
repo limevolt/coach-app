@@ -167,6 +167,10 @@ enum Theme {
     static let pageDotCurrent: CGFloat = 18
     /// Tuile d'activité de « Générer une séance » (#159).
     static let activityTileHeight: CGFloat = 88
+    /// Tuile d'activité sur un petit écran (feuille « Nouvelle séance », #159) : icône et nom sur une ligne.
+    static let activityTileCompactHeight: CGFloat = 56
+    /// En dessous de cette hauteur de feuille, les tuiles d'activité passent en version compacte.
+    static let compactSheetHeight: CGFloat = 680
     /// Tuile d'un jour libre dans « Adapter » (#73) et point « jour d'entraînement » dessous.
     static let dayTileWidth: CGFloat = 54
     static let dayTileHeight: CGFloat = 68

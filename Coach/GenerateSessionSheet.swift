@@ -65,7 +65,14 @@ struct GenerateSessionSheet: View {
 
     private var chooser: some View {
         let advice = generator.advice(on: date)
-        return ScrollView {
+        // Petit iPhone : tuiles compactes, pour que la durée reste visible au-dessus de « Proposer une séance ».
+        return GeometryReader { proxy in
+            chooserContent(advice: advice, compact: proxy.size.height < Theme.compactSheetHeight)
+        }
+    }
+
+    private func chooserContent(advice: DayAdvice, compact: Bool) -> some View {
+        ScrollView {
             VStack(alignment: .leading, spacing: Theme.blockSpacing) {
                 Text(dayLabel.prefix(1).uppercased() + dayLabel.dropFirst())
                     .font(.detail)
@@ -77,7 +84,7 @@ struct GenerateSessionSheet: View {
                     Eyebrow(text: "Activité").accessibilityAddTraits(.isHeader)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.m), GridItem(.flexible())], spacing: Space.m) {
                         ForEach(Self.choices) { c in
-                            ActivityTile(choice: c, isOn: choice == c) { choice = c }
+                            ActivityTile(choice: c, isOn: choice == c, compact: compact) { choice = c }
                         }
                     }
                 }
@@ -206,6 +213,8 @@ struct GenerateSessionSheet: View {
 struct ActivityTile: View {
     let choice: ActivityChoice
     let isOn: Bool
+    /// Petit écran : icône et nom sur une seule ligne, tuile moins haute.
+    var compact = false
     let action: () -> Void
 
     private var type: SessionType {
@@ -220,6 +229,37 @@ struct ActivityTile: View {
 
     var body: some View {
         Button(action: action) {
+            if compact { compactLabel } else { label }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier("activite-\(choice.rawValue)")
+    }
+
+    private var compactLabel: some View {
+        HStack(spacing: Space.s) {
+            Image(systemName: symbol)
+                .font(Theme.iconFont)
+                .foregroundStyle(Theme.color(for: type))
+                .accessibilityHidden(true)
+            Text(choice.label)
+                .font(.text)
+                .foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if isOn {
+                Image(systemName: "checkmark")
+                    .font(Theme.chevronFont)
+                    .foregroundStyle(Theme.accent)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(Theme.tilePadding)
+        .frame(maxWidth: .infinity, minHeight: Theme.activityTileCompactHeight, alignment: .leading)
+        .selectableStyle(isOn: isOn)
+    }
+
+    private var label: some View {
             VStack(alignment: .leading, spacing: Space.s) {
                 HStack {
                     Image(systemName: symbol)
@@ -242,9 +282,5 @@ struct ActivityTile: View {
             .padding(Theme.tilePadding)
             .frame(maxWidth: .infinity, minHeight: Theme.activityTileHeight, alignment: .leading)
             .selectableStyle(isOn: isOn)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityIdentifier("activite-\(choice.rawValue)")
     }
 }
