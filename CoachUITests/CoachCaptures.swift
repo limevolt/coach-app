@@ -720,6 +720,13 @@ final class CoachCaptures: XCTestCase {
     /// Touche le jour (pastille) puis la ligne de la séance dans la carte du jour.
     @MainActor
     private func openVisible(_ text: String, in app: XCUIApplication) -> Bool {
+        // D'abord une ligne qui commence par le nom (« À venir », carte du jour) : elle ouvre la séance.
+        let direct = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", text))
+        for i in 0..<min(direct.count, 4) where direct.element(boundBy: i).isHittable {
+            direct.element(boundBy: i).tap()
+            return true
+        }
+        // Sinon la pastille du jour, puis la ligne de sa carte.
         guard tap(text, in: app) else { return false }
         let matches = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", text))
         guard matches.count > 1 else { return true }
