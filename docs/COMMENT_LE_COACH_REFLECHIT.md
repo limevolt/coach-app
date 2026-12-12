@@ -152,8 +152,10 @@ cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorit
 - Sortie longue : elle repart de la plus longue course prévue avant le changement, puis +10 % (ou +5 min) par semaine.
 - Semaines allégées, affûtage et entretien : jamais au-dessus du dernier volume vraiment prévu (×0,65 pour une semaine
   allégée). Un changement fait pendant une semaine allégée ne fait pas bondir la suivante.
-- Discipline recochée après une pause : moins de 2 semaines, on reprend au même niveau ; 2 à 4 semaines, à 85 % ;
-  plus, à 70 %. Course ajoutée en cours de plan : départ prudent, comme à la création.
+- Course recochée après une pause : moins de 2 semaines, on reprend au même niveau ; 2 à 4 semaines, à 85 % ;
+  plus, à 70 % ; et la première semaine complète de reprise reste à ce niveau, sans hausse. Course ajoutée en cours
+  de plan : le niveau d'avant le plan compte comme une reprise depuis le début du plan.
+- Le premier palier de durée est la première semaine complète : un changement fait un dimanche ne saute pas de palier.
 - Discipline ajoutée : sa première semaine est une semaine de mise en route (contenu de la phase de base).
 
 ## 9. Recalculer le plan (#191)

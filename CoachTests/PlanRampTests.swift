@@ -86,7 +86,7 @@ final class PlanRampTests: XCTestCase {
         XCTAssertLessThanOrEqual(nextWeek.longest, max(prevLongest + 5, Int(Double(prevLongest) * 1.1) + 5),
                                  "sortie longue +10 % ou +5 min au plus")
         let prevTotal = [before["2030-01-28"]?.total ?? 0, before["2030-02-04"]?.total ?? 0].max()!
-        XCTAssertLessThanOrEqual(Double(nextWeek.total), Double(prevTotal) * 1.2 + 10, "pas de bond du volume")
+        XCTAssertLessThanOrEqual(Double(nextWeek.total), Double(prevTotal) * 1.1 + 5, "volume : +10 % au plus")
         // Martial cross de la semaine suivante : pas encore 90 min.
         let circuit = result.plan.sessions.first { $0.date >= "2030-02-11" && $0.date < "2030-02-18" && $0.type == .circuit }
         if let m = circuit?.plannedMinutes { XCTAssertLessThan(m, 85, "martial cross monté par paliers") }
@@ -107,7 +107,7 @@ final class PlanRampTests: XCTestCase {
         let result = try planner(s).change(to: s, plan: plan, today: midPlan)
         let next = try XCTUnwrap(runWeeks(result.plan)["2030-02-11"])
         XCTAssertGreaterThan(next.total, Int(Double(reference) * 0.5), "on ne repart pas de zéro")
-        XCTAssertLessThanOrEqual(Double(next.total), Double(reference) * 0.85 * 1.1 + 10)
+        XCTAssertLessThanOrEqual(Double(next.total), Double(reference) * 0.85 + 5, "pas de hausse la 1re semaine de reprise")
     }
 
     // D : une discipline absente des dernières semaines est repérée comme ajoutée.
@@ -117,5 +117,32 @@ final class PlanRampTests: XCTestCase {
         let p = planner(s)
         let new = p.settingsWith(modules: [ModuleChoice(module: .run), ModuleChoice(module: .martialCross)])
         XCTAssertEqual(p.ramp(from: old, newSettings: new, today: midPlan).newModules, [.martialCross])
+    }
+
+    // B : changement un dimanche, il ne reste rien cette semaine : lundi, premier palier seulement (55 min).
+    func testSundayChangeTakesOneStep() throws {
+        let s = settings()
+        let generated = try generate(s)
+        let sunday = Calendar.current.date(from: DateComponents(year: 2030, month: 2, day: 10, hour: 12))!
+        let p = planner(s)
+        var new = p.settingsWith(sessionMinutes: 90, longRunMinutes: 60)
+        new.gymDays = s.gymDays
+        let result = try p.change(to: new, plan: generated.plan, today: sunday)
+        let circuit = result.plan.sessions.first { $0.date >= "2030-02-11" && $0.date < "2030-02-18" && $0.type == .circuit }
+        let old = generated.plan.sessions.first { $0.date >= "2030-02-11" && $0.date < "2030-02-18" && $0.type == .circuit }
+        if let m = circuit?.plannedMinutes, let o = old?.plannedMinutes {
+            XCTAssertLessThanOrEqual(m, o + 15, "un seul palier (+10 min) par rapport aux 45 min")
+        }
+    }
+
+    // C : course ajoutée en cours de plan : pas de départ au niveau Santé d'avant le plan.
+    func testAddedRunStartsBelowOldHealthLevel() throws {
+        let s = settings(modules: [ModuleChoice(module: .martialCross)])
+        let old = try generate(s).plan
+        let p = planner(s)
+        let new = p.settingsWith(modules: [ModuleChoice(module: .run), ModuleChoice(module: .martialCross)])
+        let ramp = p.ramp(from: old, newSettings: new, today: midPlan)
+        XCTAssertTrue(ramp.runResumes)
+        XCTAssertEqual(ramp.runMinutesBefore, Int(200 * 0.85), "4 semaines depuis le début du plan : 85 %")
     }
 }

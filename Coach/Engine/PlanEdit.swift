@@ -96,8 +96,14 @@ extension PlanChangePlanner {
                     .map { Int(Double($0) * factor) }
                 ramp.runResumes = (runByWeek[weeks[0]] ?? 0) == 0
             } else {
-                // Course ajoutée : départ prudent, comme à la création sans historique.
-                ramp.runMinutesBefore = Int(start.plausibleRunMinutes ?? PlanGenerator.unknownStartMinutes)
+                // Course ajoutée : le niveau Santé date de la création du plan. On le traite comme une reprise
+                // après une pause depuis ce jour-là (C), plafonné au départ prudent sans historique.
+                let since = StrictDate.date(settings.startDate).map {
+                    max(0, cal.dateComponents([.day], from: PlanCalendar.monday(of: $0), to: monday).day ?? 0) / 7
+                } ?? 0
+                let known = start.plausibleRunMinutes.map { $0 * PlanRamp.resumeFactor(pauseWeeks: since) }
+                let prudent = min(PlanGenerator.unknownStartMinutes, Double(newSettings.sessionMinutes * 2))
+                ramp.runMinutesBefore = Int(known ?? prudent)
                 ramp.longBefore = newSettings.sessionMinutes
                 ramp.runResumes = true
             }

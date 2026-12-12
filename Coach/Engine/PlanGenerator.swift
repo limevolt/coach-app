@@ -249,6 +249,7 @@ struct PlanGenerator {
         var taperSeen = 0
         // Montée progressive (#196) : rang de la semaine depuis le changement, et mise en route faite ou non.
         var rampWeek = -1
+        var rampStartedMidWeek = false
         var settledIn = false
         let classDay = settings.choice(for: .martialCross).flatMap { $0.hasClass ? $0.classDay : nil }
 
@@ -267,13 +268,23 @@ struct PlanGenerator {
             let current = currentWeek.flatMap { $0.monday == PlanCalendar.string(week.monday) ? $0 : nil }
             if let ramp, PlanCalendar.string(week.monday) >= ramp.monday { rampWeek += 1 }
             // B : durée des séances atteinte par paliers ; la semaine se compose avec la durée du palier.
+            // Le premier palier est la première semaine complète : le reste de la semaine du changement garde
+            // l'ancienne durée (sinon un changement le dimanche ferait deux paliers d'un coup).
             var gen = self
             if let ramp, rampWeek >= 0 {
-                gen.settings.sessionMinutes = ramp.sessionMinutes(week: rampWeek, target: settings.sessionMinutes)
+                if rampWeek == 0 && current != nil { rampStartedMidWeek = true }
+                let step = rampWeek - (rampStartedMidWeek ? 1 : 0)
+                gen.settings.sessionMinutes = step < 0
+                    ? min(settings.sessionMinutes, ramp.sessionMinutesBefore)
+                    : ramp.sessionMinutes(week: step, target: settings.sessionMinutes)
                 if rampWeek == 0 {
                     // C et sortie longue : on repart de ce qui était vraiment prévu avant le changement.
                     if let long = ramp.longBefore { lastBuildLong = long }
-                    if let run = ramp.runMinutesBefore, ramp.runResumes { lastBuildRun = run }
+                    if let run = ramp.runMinutesBefore, ramp.runResumes {
+                        lastBuildRun = run
+                        // Reprise : la première semaine complète reste au niveau décidé, sans hausse.
+                        afterDeload = true
+                    }
                 }
             }
             var runVolume = volumes[i]
@@ -407,6 +418,8 @@ struct PlanGenerator {
             if let ramp, rampWeek == 0, !ramp.runResumes, let run = ramp.runMinutesBefore {
                 lastBuildRun = min(lastBuildRun ?? run, run)
             }
+            // Reprise commencée en milieu de semaine : la semaine complète suivante est encore sans hausse.
+            if let ramp, rampWeek == 0, ramp.runResumes, isPartial { afterDeload = true }
             if rampWeek >= 0 && !isPartial { settledIn = true }
             previousSunday = DayLoad((placed[7] ?? []).map(\.kind)).merged(current?.keptLoads[7])
             previousSaturday = DayLoad((placed[6] ?? []).map(\.kind)).merged(current?.keptLoads[6])
