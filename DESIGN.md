@@ -228,6 +228,13 @@ propriétaire le signale.
   aujourd'hui… ») ou, en orange, ce qui bloque. Effet dès aujourd'hui : pas d'état « prévu ». Niveau impossible :
   `RadioRow(enabled: false)`, rond, titre et barres atténués (`Theme.unavailableOpacity`), la raison à la place de la
   description. `DayGrid` : espace de 4 entre les pastilles (44 pt de large sur petit iPhone).
+- **Recalculer le plan (#191, maquette « Coach — recalculer le plan (#191) », validée le 11/12/2026)** : 3e ligne
+  « Recalculer » des réglages du plan, étiquette `OutlineTag` « Nouveau » quand le coach a changé depuis le dernier
+  calcul, atténuée avec « Plan terminé » à la fin du plan. Feuille `RecalcPlanSheet` (même `PlanChangeSheet`) :
+  « Ce qui change » + « N séances sur M à venir » (`.number`), 3 lignes de séance (icône et couleur du type, titre,
+  date, changement en gris) puis « N autres séances » dépliable, `InfoLine` en bas (« À partir de lundi prochain… »). Chargement seulement après
+  0,4 s. Déjà à jour : « Rien à changer », « Appliquer » grisé. Après « Appliquer » : la feuille se ferme sans
+  message, avec un retour haptique de réussite.
 - **Accordéon** : les options d'une ligne cochée (pastilles de variantes, jour et heure du cours) se déplient
   sous la ligne (fondu + glissement vers le bas) et se replient quand on décoche ; simple fondu si
   « Réduire les animations » est activé.

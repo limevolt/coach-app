@@ -522,6 +522,8 @@ final class CoachCaptures: XCTestCase {
                     }
                 }
                 let intensityRow = app.buttons["reglage-intensite"].firstMatch
+                // La feuille précédente peut encore être ouverte (calcul en cours) : on attend, puis on la ferme.
+                waitUntilHittable(intensityRow, app: app)
                 if intensityRow.waitForExistence(timeout: 3) {
                     intensityRow.tap()
                     Thread.sleep(forTimeInterval: 0.6)
@@ -532,6 +534,19 @@ final class CoachCaptures: XCTestCase {
                         shot("29g-intensite-choix")
                         if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
                     }
+                }
+                // Recalculer le plan (#191) : plan tout juste calculé, donc « Rien à changer » attendu.
+                let recalcRow = app.buttons["reglage-recalculer"].firstMatch
+                waitUntilHittable(recalcRow, app: app)
+                if recalcRow.waitForExistence(timeout: 3) {
+                    recalcRow.tap()
+                    Thread.sleep(forTimeInterval: 2)
+                    shot("29g2-recalculer")
+                    audit("Recalculer le plan", app)
+                    _ = tap("Annuler", in: app)
+                    Thread.sleep(forTimeInterval: 0.6)
+                } else {
+                    note("Ligne « Recalculer » introuvable")
                 }
                 app.swipeUp()
                 app.swipeUp()
@@ -553,6 +568,19 @@ final class CoachCaptures: XCTestCase {
     }
 
     // MARK: Outils
+
+    /// Attend qu'un réglage du plan soit touchable (feuille précédente fermée, 10 s au plus) ;
+    /// sinon ferme la feuille restée ouverte avec « Annuler ».
+    @MainActor
+    private func waitUntilHittable(_ element: XCUIElement, app: XCUIApplication) {
+        let deadline = Date.now.addingTimeInterval(10)
+        while !(element.exists && element.isHittable) && Date.now < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        if !(element.exists && element.isHittable) {
+            note("Feuille restée ouverte avant « \(element.identifier) » : fermée avec « Annuler »")
+            let cancel = app.buttons["Annuler"].firstMatch
+            if cancel.exists { cancel.tap(); Thread.sleep(forTimeInterval: 1) }
+        }
+    }
 
     /// Assistant : « Continuer » en bas de l'écran.
     @MainActor

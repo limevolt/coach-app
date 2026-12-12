@@ -275,6 +275,7 @@ extension PlanChangePlanner {
 struct PlanSettingsRows: View {
     let planner: PlanChangePlanner
     @Binding var sheet: PlanChangeSheetKind?
+    @Environment(PlanStore.self) private var store
 
     var body: some View {
         VStack(spacing: 0) {
@@ -284,16 +285,26 @@ struct PlanSettingsRows: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("reglage-jours")
             Button { sheet = .intensity } label: {
-                PlanLine(title: "Intensité", trailing: planner.intensityValue, showsSeparator: false)
+                PlanLine(title: "Intensité", trailing: planner.intensityValue)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("reglage-intensite")
+            // Recalculer avec la dernière version du coach (#191).
+            let recalc = planner.recalcLine(store: store)
+            Button { sheet = .recalc } label: {
+                PlanLine(title: "Recalculer", trailing: recalc.value, showsSeparator: false,
+                         tag: recalc.tag, enabled: recalc.enabled)
+            }
+            .buttonStyle(.plain)
+            .disabled(!recalc.enabled)
+            .accessibilityLabel(recalc.accessibilityLabel)
+            .accessibilityIdentifier("reglage-recalculer")
         }
     }
 }
 
 enum PlanChangeSheetKind: String, Identifiable {
-    case days, intensity
+    case days, intensity, recalc
     var id: String { rawValue }
 }
 
@@ -305,8 +316,229 @@ extension View {
                 switch kind {
                 case .days: TrainingDaysSheet(planner: planner).environment(store)
                 case .intensity: IntensitySheet(planner: planner).environment(store)
+                case .recalc: RecalcPlanSheet(planner: planner).environment(store)
                 }
             }
         }
+    }
+}
+
+// MARK: - Recalculer le plan (#191)
+
+/// Ligne « Recalculer » : étiquette « Nouveau » si le coach a changé depuis le dernier calcul, grisée quand le plan est fini.
+struct RecalcLine {
+    var value: String
+    var tag: String?
+    var enabled: Bool
+    var accessibilityLabel: String
+}
+
+extension PlanChangePlanner {
+    @MainActor func recalcLine(store: PlanStore, today: Date = .now) -> RecalcLine {
+        if effectWeek(today: recalcStart(today: today)) == nil {
+            return RecalcLine(value: "Plan terminé", tag: nil, enabled: false,
+                              accessibilityLabel: "Recalculer le plan, indisponible : plan terminé")
+        }
+        let news = store.coachHasNews(planId: settings.id)
+        return RecalcLine(value: "", tag: news ? "Nouveau" : nil, enabled: true,
+                          accessibilityLabel: news ? "Recalculer le plan, nouveautés du coach disponibles"
+                                                   : "Recalculer le plan")
+    }
+}
+
+/// Feuille « Recalculer le plan » (maquette validée le 11/12/2026) : le coach calcule, montre ce qui changerait,
+/// et rien ne change avant « Appliquer ». « Annuler » ferme sans rien toucher.
+struct RecalcPlanSheet: View {
+    let planner: PlanChangePlanner
+    @Environment(PlanStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var preview: Preview?
+    @State private var showStatus = false
+    @State private var working = false
+    @State private var errorMessage: String?
+    @State private var applied = 0
+
+    /// Calcul prêt à appliquer.
+    struct Preview {
+        var result: PlanChangeResult
+        var changes: [SessionChange]
+        var upcoming: Int
+        /// Le coach a des changements en cours : ils seront remis après le recalcul.
+        var readapts: Bool
+        /// Séances faites prises en compte par le calcul.
+        var done: Set<String>
+    }
+
+    /// Changements visibles avant « N autres séances ».
+    private static let firstChanges = 3
+    /// Le chargement ne s'affiche que si le calcul dure : pas de clignotement.
+    private static let statusDelay: Duration = .milliseconds(400)
+
+    var body: some View {
+        PlanChangeSheet(title: "Recalculer le plan", canApply: !(preview?.changes.isEmpty ?? true),
+                        working: working, errorMessage: nil, apply: apply) {
+            if let preview {
+                summary(preview)
+            } else if showStatus {
+                HStack(spacing: Space.m) {
+                    ProgressView().tint(Theme.accent)
+                    Text("Calcul en cours…").font(.text).foregroundStyle(Theme.muted)
+                }
+                .frame(minHeight: Theme.rowHeight)
+                .accessibilityElement(children: .combine)
+            }
+            if let errorMessage {
+                InfoLine(text: errorMessage, isAlert: true)
+            } else if preview?.changes.isEmpty == true {
+                InfoLine(text: "Ton plan est déjà à jour avec la dernière version du coach.")
+            } else {
+                InfoLine(text: "À partir de lundi prochain. Cette semaine et les séances faites ne bougent pas.")
+                if preview?.readapts == true {
+                    InfoLine(text: "Les ajustements du coach (charge de la semaine, retours) sont remis ensuite.")
+                }
+            }
+        }
+        .task {
+            switch await makePreview() {
+            case .success(let p):
+                preview = p
+                // Rien à changer : le plan est à jour, l'étiquette « Nouveau » disparaît.
+                if p.changes.isEmpty, let id = store.plan?.planId { store.markEngineVersion(planId: id) }
+            case .failure(let message):
+                errorMessage = message
+            }
+        }
+        .task {
+            try? await Task.sleep(for: Self.statusDelay)
+            showStatus = true
+        }
+        .sensoryFeedback(.success, trigger: applied)
+    }
+
+    @ViewBuilder private func summary(_ preview: Preview) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Eyebrow(text: "Ce qui change").accessibilityAddTraits(.isHeader)
+            Text(preview.changes.isEmpty ? "Rien à changer"
+                 : "\(preview.changes.count) séance\(preview.changes.count > 1 ? "s" : "") sur \(preview.upcoming) à venir")
+                .font(.number)
+                .foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if !preview.changes.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(preview.changes.prefix(Self.firstChanges).enumerated()), id: \.offset) { _, change in
+                    SessionChangeRow(change: change)
+                }
+                let rest = Array(preview.changes.dropFirst(Self.firstChanges))
+                if !rest.isEmpty {
+                    DisclosureGroup {
+                        VStack(spacing: 0) {
+                            ForEach(Array(rest.enumerated()), id: \.offset) { _, change in SessionChangeRow(change: change) }
+                        }
+                    } label: {
+                        Text(rest.count > 1 ? "\(rest.count) autres séances" : "1 autre séance")
+                            .font(.text).foregroundStyle(Theme.text)
+                    }
+                    .disclosureGroupStyle(RowDisclosureStyle())
+                }
+            }
+            .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: 1) }
+        }
+    }
+
+    enum Outcome { case success(Preview), failure(String) }
+
+    /// Calcule en arrière-plan avec le plan, les réglages et les séances faites relus maintenant ; rien n'est enregistré.
+    private func makePreview() async -> Outcome {
+        guard let plan = store.plan, let fresh = await store.planChangePlanner() else {
+            return .failure(planChangeMessage(for: PlanChangeError.notCoachPlan))
+        }
+        let base = store.planBeforeAdaptations() ?? plan
+        let done = store.doneSessionIds
+        let readapts = store.hasAdaptations
+        let now = Date.now
+        let outcome = await Task.detached(priority: .userInitiated) {
+            Result<(PlanChangeResult, [SessionChange]), Error> {
+                let result = try fresh.recalculateAll(plan: plan, done: done, today: now)
+                let changes = PlanDiff.changes(from: base.sessions, to: result.plan.sessions, keptIds: result.keptIds)
+                return (result, changes)
+            }
+        }.value
+        switch outcome {
+        case .success(let (result, changes)):
+            let upcoming = PlanDiff.upcomingCount(old: base.sessions, new: result.plan.sessions,
+                                                  keptIds: result.keptIds, changes: changes)
+            return .success(Preview(result: result, changes: changes, upcoming: upcoming, readapts: readapts, done: done))
+        case .failure(let error):
+            return .failure(planChangeMessage(for: error))
+        }
+    }
+
+    private func apply() {
+        guard !working, let preview else { return }
+        working = true
+        errorMessage = nil
+        Task {
+            // Recalculé au moment d'appliquer (séance faite entre-temps, adaptation du coach) :
+            // si le résultat n'est plus celui affiché, on le montre au lieu d'écraser.
+            switch await makePreview() {
+            // Une séance faite arrivée pendant le calcul : on recalcule plutôt que d'écrire.
+            case .success(let fresh) where fresh.changes == preview.changes && fresh.done == store.doneSessionIds:
+                do {
+                    try await store.applyPlanChange(fresh.result)
+                    applied += 1
+                    working = false
+                    dismiss()
+                } catch {
+                    errorMessage = planChangeMessage(for: error)
+                    working = false
+                }
+            case .success(let fresh):
+                self.preview = fresh
+                errorMessage = "Le plan vient d'être mis à jour. Vérifie, puis réessaie."
+                working = false
+            case .failure(let message):
+                errorMessage = message
+                working = false
+            }
+        }
+    }
+}
+
+/// Une séance qui change : icône et couleur du type, titre, date, et le changement en gris.
+private struct SessionChangeRow: View {
+    let change: SessionChange
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+            Image(systemName: Theme.icon(for: change.session.type))
+                .font(Theme.smallIconFont)
+                .foregroundStyle(Theme.color(for: change.session.type))
+                .frame(width: Theme.rowIconWidth)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.hairline) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s) { title; Spacer(minLength: Space.xs); date }
+                    VStack(alignment: .leading, spacing: Space.hairline) { title; date }
+                }
+                Text(change.detail)
+                    .font(.detail)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, Space.m)
+        .frame(minHeight: Theme.rowHeight)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: some View {
+        Text(change.session.title).font(.text).foregroundStyle(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var date: some View {
+        Text(change.session.upcomingLabel()).font(.detail).foregroundStyle(Theme.muted)
     }
 }

@@ -218,6 +218,7 @@ private struct WizardStepView: View {
                 if waited < Self.minimumWaiting { try? await Task.sleep(for: Self.minimumWaiting - waited) }
                 // La montre est mise à jour en arrière-plan : on n'attend pas sa réponse ici.
                 try await store.apply(generated.plan)
+                store.markEngineVersion(planId: generated.plan.planId)
                 creationState = .ready
                 try? await Task.sleep(for: Self.readyPause)
                 finish()

@@ -516,16 +516,22 @@ struct PlanLine: View {
     let title: String
     let trailing: String
     var showsSeparator = true
+    /// Étiquette à la place de la valeur (« Nouveau », #191).
+    var tag: String? = nil
+    /// Réglage impossible pour l'instant (« Plan terminé ») : ligne atténuée.
+    var enabled = true
 
     init(session: PlannedSession, trailing: String, showsSeparator: Bool = true) {
         self.init(title: session.title, trailing: trailing, showsSeparator: showsSeparator)
     }
 
     /// Ligne de réglage (« Intensité   Modéré › », #46) : même rendu qu'une séance.
-    init(title: String, trailing: String, showsSeparator: Bool = true) {
+    init(title: String, trailing: String, showsSeparator: Bool = true, tag: String? = nil, enabled: Bool = true) {
         self.title = title
         self.trailing = trailing
         self.showsSeparator = showsSeparator
+        self.tag = tag
+        self.enabled = enabled
     }
 
     var body: some View {
@@ -535,11 +541,16 @@ struct PlanLine: View {
                 .foregroundStyle(Theme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .multilineTextAlignment(.leading)
-            Text(trailing)
-                .font(.coach(.subheadline))
-                .foregroundStyle(Theme.muted)
+            if let tag {
+                OutlineTag(text: tag)
+            } else {
+                Text(trailing)
+                    .font(.coach(.subheadline))
+                    .foregroundStyle(Theme.muted)
+            }
             RowChevron()
         }
+        .opacity(enabled ? 1 : Theme.unavailableOpacity)
         .padding(.vertical, Space.s)
         .frame(minHeight: Theme.rowHeight)
         .overlay(alignment: .bottom) {

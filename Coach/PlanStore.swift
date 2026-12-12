@@ -38,6 +38,8 @@ final class PlanStore {
     /// Dossier des fichiers (plan, journaux…) et réglages : ceux de l'app, ou temporaires dans les tests (#80).
     private let directory: URL
     private let defaults: UserDefaults
+    /// Version du moteur qui a calculé chaque plan, par identifiant de plan (#191).
+    private(set) var engineVersions: [String: Int] = [:]
     /// Faux dans les tests (#80) : ni montre, ni WorkoutKit, ni Santé, ni profil du coach.
     private let connectsToWatch: Bool
 
@@ -47,6 +49,7 @@ final class PlanStore {
         self.directory = directory
         self.defaults = defaults
         self.connectsToWatch = connectsToWatch
+        engineVersions = defaults.dictionary(forKey: Self.engineVersionsKey) as? [String: Int] ?? [:]
         if !connectsToWatch {
             // Tests : jamais WorkoutKit, même si un test oublie de remplacer ces deux fonctions.
             runSync = { _ in "" }
@@ -168,6 +171,16 @@ final class PlanStore {
         plan = newPlan
         originals = originals.filter { keptIds.contains($0.key) }
         persistOriginals()
+        // Les séances refaites peuvent réutiliser un identifiant pour une autre séance (#191) :
+        // un « ne pas changer » enregistré sur l'ancienne ne doit pas passer sur la nouvelle.
+        let declined = activityChoices.feedbackDeclined.filter { pair in
+            guard let id = pair.split(separator: "|", maxSplits: 1).last.map(String.init) else { return true }
+            return keptIds.contains(id) || !current.sessions.contains { $0.id == id }
+        }
+        if declined != activityChoices.feedbackDeclined {
+            activityChoices.feedbackDeclined = declined
+            persistActivityFile()
+        }
         status = nil
         cancelScheduledRunSync()
         // Ce que le coach a changé après un retour (douleur, trop dur, #44) ou un sport en plus (#115) vaut
@@ -1908,5 +1921,43 @@ extension PlanStore {
         try CoachStorage.save(settings: result.settings)
         if !DemoMode.isOn { TrainingDays.adopt(result.settings) }
         try await applyUpcoming(result.plan, keeping: result.keptIds)
+        // Les séances qui restent viennent maintenant de cette version du moteur (#191).
+        markEngineVersion(planId: result.plan.planId)
+    }
+
+    // MARK: Recalculer le plan (#191)
+
+    private static let engineVersionsKey = "engineVersions"
+
+    /// Une mise à jour de l'app a changé le coach depuis le dernier calcul de ce plan : « Nouveau ».
+    func coachHasNews(planId: String) -> Bool {
+        (engineVersions[planId] ?? 1) < CoachEngine.version
+    }
+
+    /// Le plan vient d'être calculé par la version actuelle du moteur (création ou recalcul).
+    func markEngineVersion(planId: String) {
+        engineVersions[planId] = CoachEngine.version
+        defaults.set(engineVersions, forKey: Self.engineVersionsKey)
+    }
+
+    /// Le plan tel que le moteur l'avait écrit : sans les changements du coach (retours, charge de la
+    /// semaine, sports en plus), qui seront réappliqués après le recalcul. C'est la base de « ce qui change ».
+    func planBeforeAdaptations() -> TrainingPlan? {
+        guard var current = plan else { return nil }
+        let all = activityChoices.byFeedback.sorted { $0.key < $1.key }.map(\.value)
+            + activityChoices.adaptations.sorted { $0.key < $1.key }.map(\.value)
+        // Deux changements sur la même séance : chacun ne se défait que si sa note est encore là.
+        // On repasse jusqu'à ce que plus rien ne bouge (quelques passes au plus).
+        for _ in 0..<4 {
+            let before = current
+            for a in all { current = ReplacementPlanner.undo(a, in: current, isDone: isDone) }
+            if current == before { break }
+        }
+        return current
+    }
+
+    /// Le coach a-t-il des changements en cours (retours, charge, sport en plus) ? Ils seront remis après un recalcul.
+    var hasAdaptations: Bool {
+        !activityChoices.byFeedback.isEmpty || !activityChoices.adaptations.isEmpty
     }
 }
