@@ -262,13 +262,17 @@ struct SessionGenerator {
         let sessionId = id ?? Self.idPrefix + key + "-" + String(UUID().uuidString.prefix(6)).lowercased()
         let length = self.minutes(for: choice, chosen: chosen, level: level, on: date)
         let zones = profile.sparedZones.union(painZones)
+        // Zone douloureuse : ménagée comme une zone du profil, aussi dans le choix des exercices (SessionBuilder).
+        var effectiveProfile = profile
+        effectiveProfile.sparedZones = zones
         // Escaliers et martial cross : d'habitude durs, version sans intensité quand l'avis n'est pas au vert.
         let calm = gentle && (choice == .stairs || choice == .martial)
 
         var session: PlannedSession
         var intensity: SessionIntensity
         let list = kinds(for: choice, level: level)
-        if choice == .strength && level == .rest {
+        // Renfo : gainage si « repos » ; plan importé (pas de moteur) : gainage aussi dès que l'avis n'est pas au vert.
+        if choice == .strength && (level == .rest || (settings == nil && gentle)) {
             session = Self.gentleStrength(id: sessionId, date: key)
             intensity = .easy
         } else if let settings {
@@ -279,7 +283,7 @@ struct SessionGenerator {
             var planWeek = self.week(of: date)
             // Autre circuit : ateliers tirés d'un autre départ (rotation par semaine du moteur).
             if kind.module == .martialCross { planWeek.index += variant }
-            let builder = SessionBuilder(settings: settings, profile: profile, week: planWeek)
+            let builder = SessionBuilder(settings: settings, profile: effectiveProfile, week: planWeek)
             session = builder.build(ComposedSession(kind: kind, minutes: length), id: sessionId, date: key)
             if kind == .martialCrossSolo && !profile.homeEquipment.contains(.punchingBag)
                 && !settings.gymDays.contains(TrainingDays.isoWeekday(date)) {
@@ -299,6 +303,11 @@ struct SessionGenerator {
             session = session.lightened(factor: 1, note: "Version facile : \(advice.reason ?? "séance dure à côté")")
             session.title = original + " (facile)"
             intensity = .easy
+            // Escaliers : une seule étape en zone 2, à la durée voulue (une étape « libre » n'en a pas).
+            if var run = session.run, !run.blocks.isEmpty, !run.blocks[0].steps.isEmpty {
+                run.blocks[0].steps[0].goal = StepGoal(type: "time", value: Double(length), unit: "min")
+                session.run = run
+            }
             // Circuit calme : repos plus longs, donc des tours en moins pour tenir dans la durée.
             while var circuit = session.circuit, circuit.rounds > 1,
                   (session.plannedMinutes ?? 0) > Self.gentleCapMinutes {

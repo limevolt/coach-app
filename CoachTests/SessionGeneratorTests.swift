@@ -273,4 +273,15 @@ final class SessionGeneratorTests: XCTestCase {
         XCTAssertEqual(a.level, .go)
         XCTAssertEqual(a.detail, "Bien récupéré cette nuit, rien de dur autour.")
     }
+
+    func testImportedPlanStrengthIsEasyWhenAdviceIsNotGreen() {
+        let p = generator([quality("q", 7)], coach: false).propose(.strength, on: at(6))
+        XCTAssertEqual(p.session.title, "Gainage et mobilité")
+        XCTAssertEqual(p.intensityLabel, "facile")
+    }
+
+    func testEasyStairsKeepTheChosenLength() {
+        let p = generator([quality("q", 7)]).propose(.stairs, on: at(6), minutes: 30)
+        XCTAssertEqual(p.session.plannedMinutes, 30)
+    }
 }

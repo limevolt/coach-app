@@ -214,7 +214,7 @@ final class CoachCaptures: XCTestCase {
         if tap("Générer une séance", in: app) {
             shot("10g-generer-choix", settle: 1)
             // Par identifiant : « Renfo » se trouve aussi sur l'accueil, derrière la feuille.
-            let renfo = app.buttons["activite-strength"]
+            let renfo = app.descendants(matching: .any)["activite-strength"].firstMatch
             if renfo.waitForExistence(timeout: 5) { renfo.tap() } else { note("Tuile « Renfo » introuvable") }
             shot("10h-generer-renfo-choisi", settle: 0.5)
             audit("Générer — choix", app)
@@ -507,9 +507,7 @@ final class CoachCaptures: XCTestCase {
             next(app)
             shot("21-assistant-disciplines-vide")
             _ = tap("Course à pied", in: app)
-            // Par identifiant : « Renfo » se trouve aussi sur l'accueil, derrière la feuille.
-            let renfo = app.buttons["activite-strength"]
-            if renfo.waitForExistence(timeout: 5) { renfo.tap() } else { note("Tuile « Renfo » introuvable") }
+            _ = tap("Renfo", in: app)
             shot("22-assistant-disciplines")
             audit("Assistant — disciplines", app)
             // Martial cross seul + en cours : pastilles, jour et heure du cours dépliés (accordéon).

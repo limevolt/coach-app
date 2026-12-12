@@ -331,6 +331,9 @@ struct PlanView: View {
                         weekPage(pages[i], index: i)
                             .padding(.horizontal, Theme.screenMargin)
                             .containerRelativeFrame(.horizontal)
+                            // VoiceOver ne lit que la semaine affichée (pas les pastilles hors écran) ;
+                            // on change de semaine avec les actions « Semaine suivante / précédente ».
+                            .accessibilityHidden(i != current)
                             .id(i)
                     }
                 }
