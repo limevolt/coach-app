@@ -68,10 +68,13 @@ final class SessionDurationTests: XCTestCase {
     }
 
     private func highZoneSeconds(_ s: PlannedSession) -> Double {
-        (s.run?.blocks ?? []).reduce(0) { sum, b in
-            sum + b.steps.filter { ($0.alert?.zone ?? 0) >= 3 }.reduce(0) { $0 + SessionDuration.stepSeconds($1) }
-                * Double(max(1, b.iterations))
+        var total = 0.0
+        for b in s.run?.blocks ?? [] {
+            for step in b.steps where (step.alert?.zone ?? 0) >= 3 {
+                total += SessionDuration.stepSeconds(step) * Double(max(1, b.iterations))
+            }
         }
+        return total
     }
 
     // MARK: Règles

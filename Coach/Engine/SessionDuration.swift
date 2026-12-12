@@ -285,8 +285,11 @@ enum SessionDuration {
         // Toujours trop long (une seule répétition partout) : les étapes au temps raccourcies d'autant.
         let long = total(blocks)
         if long > mainSec * (1 + tolerance) {
-            let fixed = blocks.reduce(0.0) { sum, b in
-                sum + b.steps.filter { $0.goal.seconds == nil }.reduce(0) { $0 + stepSeconds($1) } * Double(max(1, b.iterations))
+            var fixed = 0.0
+            for b in blocks {
+                for step in b.steps where step.goal.seconds == nil {
+                    fixed += stepSeconds(step) * Double(max(1, b.iterations))
+                }
             }
             let timed = long - fixed
             if timed > 0 {
@@ -385,19 +388,30 @@ enum SessionDuration {
     /// Genou à ménager : rien qui charge le genou (ni saut, ni fente, ni coup de genou ou de pied).
     private static func explosivePicks(_ exercises: [Exercise], knee: Bool, martial: Bool) -> [Exercise] {
         var seen = Set<String>()
-        let all = exercises.flatMap { [$0] + ($0.perRound ?? []) }
-            .filter { seen.insert($0.name).inserted }
-            .filter { $0.weightKg == nil }
-            .filter { !knee || !SessionBuilder.isKneeLoading($0.name) }
-        let explosive = all.first { SessionBuilder.isExplosive($0.name) }
-            ?? (knee ? nil : Exercise(name: burpeesName))
-        let calm = all.filter { !SessionBuilder.isExplosive($0.name) }
-        var picks: [Exercise]
+        var all: [Exercise] = []
+        for e in exercises {
+            for candidate in [e] + (e.perRound ?? []) where seen.insert(candidate.name).inserted {
+                if candidate.weightKg != nil { continue }
+                if knee && SessionBuilder.isKneeLoading(candidate.name) { continue }
+                all.append(candidate)
+            }
+        }
+        var explosive: Exercise? = all.first { SessionBuilder.isExplosive($0.name) }
+        if explosive == nil && !knee { explosive = Exercise(name: burpeesName) }
+        let calm: [Exercise] = all.filter { !SessionBuilder.isExplosive($0.name) }
+        var ordered: [Exercise] = []
         if martial {
-            let bag = calm.filter(Bodyweight.isBagExercise)
-            picks = Array((bag + [explosive].compactMap { $0 } + calm).prefix(2))
+            ordered += calm.filter { Bodyweight.isBagExercise($0) }
+            if let explosive { ordered.append(explosive) }
+            ordered += calm
         } else {
-            picks = Array(([calm.first, explosive].compactMap { $0 } + calm.dropFirst()).prefix(2))
+            if let first = calm.first { ordered.append(first) }
+            if let explosive { ordered.append(explosive) }
+            ordered += calm.dropFirst()
+        }
+        var picks: [Exercise] = []
+        for e in ordered where picks.count < 2 && !picks.contains(where: { $0.name == e.name }) {
+            picks.append(e)
         }
         var names = Set(picks.map(\.name))
         for e in noImpactMoves(martial: martial) where picks.count < 2 && names.insert(e.name).inserted {
