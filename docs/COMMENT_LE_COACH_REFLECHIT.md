@@ -154,7 +154,27 @@ le dernier calcul de ton plan.
 - Rien ne change avant « Appliquer » : il montre d'abord combien de séances changent, et quoi
   (« Exercices différents à chaque tour », « 1 h 05 → 1 h 10 »). « Annuler » ne touche à rien.
 
-## 9. Ce qui vient ensuite
+## 9. Un jour sans séance : en ajouter une (#159)
+
+Sur un jour de repos ou un jour libre, « Générer une séance » propose une séance de l'activité choisie
+(course, escaliers, renfo, martial cross), adaptée à la phase du plan. Avant de choisir, le coach donne son
+avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
+
+- **« Mieux vaut te reposer »** : récupération de cette nuit nettement en baisse (seulement pour aujourd'hui).
+  Si tu t'entraînes quand même : footing de récupération ou gainage, 30 min au plus.
+- **« Plutôt une séance facile »** : récupération en baisse, douleur signalée deux fois au même endroit (avec
+  le conseil de consulter), séance dure la veille ou le lendemain, séance clé le lendemain (sortie longue
+  comprise), 3 jours ou moins avant l'épreuve, semaine allégée ou affûtage. Un footing tranquille reste
+  normal (un footing facile à côté d'une séance dure, c'est la règle « dur / facile ») ; le renfo passe au
+  haut du corps ; escaliers et martial cross perdent leur intensité (zone 2, circuit calme sans sauts ni
+  sprints, 30 min au plus).
+- **« C'est bon, tu peux t'entraîner »** sinon : la séance suit le plan, à la durée habituelle.
+- Une séance passée que tu n'as pas faite ne compte pas. Les zones à ménager sont respectées comme ailleurs
+  (pas d'escaliers avec un genou à ménager), et une course ne dépasse jamais +10 % de la plus longue course
+  prévue sur les 30 jours d'avant.
+- Une séance générée en version facile n'est pas allégée une deuxième fois par la récupération du matin.
+
+## 10. Ce qui vient ensuite
 
 - Escaliers et séances-tests régulières ; écran « Pourquoi ? » qui affiche ces explications pour chaque
   changement (#170).
@@ -172,3 +192,4 @@ le dernier calcul de ton plan.
 | 12/2026 | #168 (lot 2) | Intervalles adaptés séance après séance |
 | 12/2026 | #186 | Récupération du matin : séance du jour adaptée à la nuit |
 | 12/2026 | #191 | Recalculer le plan avec la dernière version du coach, dès lundi prochain |
+| 12/2026 | #159 | Générer une séance un jour libre, avec l'avis du coach (repos, facile ou feu vert) |
