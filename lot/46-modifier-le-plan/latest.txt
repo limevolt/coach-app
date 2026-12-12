@@ -1,74 +1,74 @@
-commit: 2a130fd3004159e2c72d865dbc4f108f7c907eb4
+commit: 0a13b2db41f0bc69594d2dabcb2fd8c7703fe4ca
 branche: lot/46-modifier-le-plan
 ios: success
 watch: success
-tests: success
+tests: failure
 
 ===== ERREURS / AVERTISSEMENTS iOS =====
 
 ===== ERREURS / AVERTISSEMENTS MONTRE =====
 
 ===== TESTS UNITAIRES =====
-Test Case '-[CoachTests.StrengthClockTests testDoneFraction]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testDoneFraction]' passed (0.002 seconds).
 Test Case '-[CoachTests.StrengthClockTests testFinishKeepsWhatWasDone]' passed (0.001 seconds).
 Test Case '-[CoachTests.StrengthClockTests testGetReadyThenFirstSetWaitsForSetDone]' passed (0.001 seconds).
 Test Case '-[CoachTests.StrengthClockTests testPauseDuringSetAndDuringRest]' passed (0.001 seconds).
-Test Case '-[CoachTests.StrengthClockTests testPreviousGoesBackToTheLastSetOfThePreviousExercise]' passed (0.006 seconds).
-Test Case '-[CoachTests.StrengthClockTests testPreviousNeverGoesBeforeTheFirstSetNorBackToGetReady]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testPreviousGoesBackToTheLastSetOfThePreviousExercise]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testPreviousNeverGoesBeforeTheFirstSetNorBackToGetReady]' passed (0.000 seconds).
 Test Case '-[CoachTests.StrengthClockTests testPreviousUndoesAMistakenSetDone]' passed (0.000 seconds).
-Test Case '-[CoachTests.StrengthClockTests testRenfoCanBeGuidedOnTheIPhone]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testRenfoCanBeGuidedOnTheIPhone]' passed (0.004 seconds).
 Test Case '-[CoachTests.StrengthClockTests testRepsOfTheSetJustDoneCanBeCorrectedDuringTheRest]' passed (0.001 seconds).
 Test Case '-[CoachTests.StrengthClockTests testSetDoneRecordsTheSetAndStartsTheRest]' passed (0.001 seconds).
-Test Case '-[CoachTests.StrengthClockTests testSetSummary]' passed (0.003 seconds).
-Test Case '-[CoachTests.StrengthClockTests testSkippedSetIsNotRecorded]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testSetSummary]' passed (0.002 seconds).
+Test Case '-[CoachTests.StrengthClockTests testSkippedSetIsNotRecorded]' passed (0.045 seconds).
 Test Case '-[CoachTests.StrengthClockTests testSkipWhilePausedResumes]' passed (0.001 seconds).
 Test Case '-[CoachTests.StrengthClockTests testSyncSentToThePhoneRoundTrips]' passed (0.002 seconds).
-Test Case '-[CoachTests.StrengthClockTests testTimedExerciseRunsByItselfAndSessionEnds]' passed (0.001 seconds).
-Test Case '-[CoachTests.StrengthClockTests testZeroRestGoesStraightToTheNextSet]' passed (0.000 seconds).
-	 Executed 18 tests, with 0 failures (0 unexpected) in 0.024 (0.119) seconds
-Test Case '-[CoachTests.SwapFollowDayTests testAfterACopyTheSameSessionStays]' passed (0.008 seconds).
-Test Case '-[CoachTests.SwapFollowDayTests testAfterASwapTheSheetShowsTheClassicRun]' passed (0.007 seconds).
-Test Case '-[CoachTests.SwapFollowDayTests testHillsOnlyTitleIsNotAClassicRun]' passed (0.007 seconds).
-Test Case '-[CoachTests.SwapFollowDayTests testRevertAfterAMoveKeepsTheSameSession]' passed (0.010 seconds).
-Test Case '-[CoachTests.SwapFollowDayTests testRevertAfterASwapShowsTheSessionBackOnThatDay]' passed (0.012 seconds).
-	 Executed 5 tests, with 0 failures (0 unexpected) in 0.045 (0.075) seconds
-Test Case '-[CoachTests.TrainingDaysTests testClassDayCounts]' passed (0.005 seconds).
+Test Case '-[CoachTests.StrengthClockTests testTimedExerciseRunsByItselfAndSessionEnds]' passed (0.002 seconds).
+Test Case '-[CoachTests.StrengthClockTests testZeroRestGoesStraightToTheNextSet]' passed (0.002 seconds).
+	 Executed 18 tests, with 0 failures (0 unexpected) in 0.153 (0.212) seconds
+Test Case '-[CoachTests.SwapFollowDayTests testAfterACopyTheSameSessionStays]' passed (0.011 seconds).
+Test Case '-[CoachTests.SwapFollowDayTests testAfterASwapTheSheetShowsTheClassicRun]' passed (0.112 seconds).
+Test Case '-[CoachTests.SwapFollowDayTests testHillsOnlyTitleIsNotAClassicRun]' passed (0.021 seconds).
+Test Case '-[CoachTests.SwapFollowDayTests testRevertAfterAMoveKeepsTheSameSession]' passed (0.008 seconds).
+Test Case '-[CoachTests.SwapFollowDayTests testRevertAfterASwapShowsTheSessionBackOnThatDay]' passed (0.024 seconds).
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.176 (0.179) seconds
+Test Case '-[CoachTests.TrainingDaysTests testClassDayCounts]' passed (0.007 seconds).
 Test Case '-[CoachTests.TrainingDaysTests testLaunchFillsOnlyWhenEmpty]' passed (0.004 seconds).
-Test Case '-[CoachTests.TrainingDaysTests testPlanCreationFillsTrainingDays]' passed (0.003 seconds).
+Test Case '-[CoachTests.TrainingDaysTests testPlanCreationFillsTrainingDays]' passed (0.002 seconds).
 Test Case '-[CoachTests.TrainingDaysTests testSettingsChangeKeepsTheClassDayApart]' passed (0.001 seconds).
-	 Executed 4 tests, with 0 failures (0 unexpected) in 0.013 (0.049) seconds
-Test Case '-[CoachTests.WatchSyncQueueTests testBackgroundUpdateKeepsTheScreenUsable]' passed (0.317 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testCloseChangesAreGrouped]' passed (1.067 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testEditKeepsTheDailySyncDueUntilDone]' passed (1.037 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testMovingASessionDoesNotWaitForTheWatch]' passed (0.009 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testResetWaitsForTheRunningUpdateThenRemoves]' passed (0.322 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testUpdatesNeverOverlap]' passed (0.630 seconds).
-	 Executed 6 tests, with 0 failures (0 unexpected) in 3.381 (3.385) seconds
-Test Case '-[CoachTests.WatchSyncTests testCloseRequestsAreAnsweredOnce]' passed (0.003 seconds).
-Test Case '-[CoachTests.WatchSyncTests testEachSendIsNew]' passed (0.002 seconds).
-Test Case '-[CoachTests.WatchSyncTests testRecentStartRequestIsKept]' passed (0.005 seconds).
-Test Case '-[CoachTests.WatchSyncTests testTooBigFallsBackToToday]' passed (0.292 seconds).
-Test Case '-[CoachTests.WatchSyncTests testWatchPayloadFitsWatchConnectivity]' passed (0.225 seconds).
-Test Case '-[CoachTests.WatchSyncTests testWindowKeepsUsefulDaysAndRequestedSession]' passed (0.232 seconds).
-	 Executed 6 tests, with 0 failures (0 unexpected) in 0.761 (0.765) seconds
-Test Case '-[CoachTests.WeekOverviewTests testDoneLabelNamesTheDay]' passed (0.002 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testFutureDoneDayHasNoDoneCard]' passed (0.003 seconds).
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.014 (0.054) seconds
+Test Case '-[CoachTests.WatchSyncQueueTests testBackgroundUpdateKeepsTheScreenUsable]' passed (0.314 seconds).
+Test Case '-[CoachTests.WatchSyncQueueTests testCloseChangesAreGrouped]' passed (1.061 seconds).
+Test Case '-[CoachTests.WatchSyncQueueTests testEditKeepsTheDailySyncDueUntilDone]' passed (1.053 seconds).
+Test Case '-[CoachTests.WatchSyncQueueTests testMovingASessionDoesNotWaitForTheWatch]' passed (0.018 seconds).
+Test Case '-[CoachTests.WatchSyncQueueTests testResetWaitsForTheRunningUpdateThenRemoves]' passed (0.313 seconds).
+Test Case '-[CoachTests.WatchSyncQueueTests testUpdatesNeverOverlap]' passed (0.636 seconds).
+	 Executed 6 tests, with 0 failures (0 unexpected) in 3.396 (3.439) seconds
+Test Case '-[CoachTests.WatchSyncTests testCloseRequestsAreAnsweredOnce]' passed (0.001 seconds).
+Test Case '-[CoachTests.WatchSyncTests testEachSendIsNew]' passed (0.001 seconds).
+Test Case '-[CoachTests.WatchSyncTests testRecentStartRequestIsKept]' passed (0.003 seconds).
+Test Case '-[CoachTests.WatchSyncTests testTooBigFallsBackToToday]' passed (0.308 seconds).
+Test Case '-[CoachTests.WatchSyncTests testWatchPayloadFitsWatchConnectivity]' passed (0.374 seconds).
+Test Case '-[CoachTests.WatchSyncTests testWindowKeepsUsefulDaysAndRequestedSession]' passed (0.350 seconds).
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.037 (1.040) seconds
+Test Case '-[CoachTests.WeekOverviewTests testDoneLabelNamesTheDay]' passed (0.004 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testFutureDoneDayHasNoDoneCard]' passed (0.002 seconds).
 Test Case '-[CoachTests.WeekOverviewTests testPastDoneDayKeepsItsCard]' passed (0.002 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testPlanEnded]' passed (0.003 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testPlanEnded]' passed (0.002 seconds).
 Test Case '-[CoachTests.WeekOverviewTests testPlannedMinutes]' passed (0.002 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testPlannedMinutesUnits]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testRestDayShowsNextSessionAndUpcoming]' passed (0.003 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testSeveralSessionsSameDay]' passed (0.004 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testTodayToDoThenDone]' passed (0.003 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testUpcomingSkipsDoneSessions]' passed (0.013 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testPlannedMinutesUnits]' passed (0.002 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testRestDayShowsNextSessionAndUpcoming]' passed (0.004 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testSeveralSessionsSameDay]' passed (0.001 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testTodayToDoThenDone]' passed (0.057 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testUpcomingSkipsDoneSessions]' passed (0.004 seconds).
 Test Case '-[CoachTests.WeekOverviewTests testWeekBeforePlanStarts]' passed (0.003 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testWeekHasSevenDaysWithStatuses]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testWeekLineAcrossMonths]' passed (0.006 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testWeekOutsidePlanHasNoNumber]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testWeekStartsOnMondayWhateverTheRegion]' passed (0.007 seconds).
-	 Executed 15 tests, with 0 failures (0 unexpected) in 0.056 (0.066) seconds
-	 Executed 640 tests, with 0 failures (0 unexpected) in 42.684 (76.432) seconds
-	 Executed 640 tests, with 0 failures (0 unexpected) in 42.684 (76.435) seconds
+Test Case '-[CoachTests.WeekOverviewTests testWeekHasSevenDaysWithStatuses]' passed (0.002 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testWeekLineAcrossMonths]' passed (0.003 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testWeekOutsidePlanHasNoNumber]' passed (0.246 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testWeekStartsOnMondayWhateverTheRegion]' passed (0.001 seconds).
+	 Executed 15 tests, with 0 failures (0 unexpected) in 0.336 (0.349) seconds
+	 Executed 642 tests, with 1 failure (1 unexpected) in 22.610 (26.743) seconds
+	 Executed 642 tests, with 1 failure (1 unexpected) in 22.610 (26.745) seconds
 
 ===== DESIGN SYSTÈME (valeurs en dur) =====
 Design : 143 valeur(s) en dur dans les vues (utiliser les jetons du thème).
