@@ -180,4 +180,19 @@ final class PlanRampTests: XCTestCase {
         XCTAssertEqual(firstStep.compactMap(\.plannedMinutes), before.compactMap(\.plannedMinutes),
                        "pas de saut à 90 min après Recalculer")
     }
+
+    // C et D : changement un mercredi (renfo ajouté, course reprise après 3 semaines), puis « Recalculer » :
+    // rien ne bouge, la semaine suivante garde sa reprise douce et sa mise en route.
+    func testRecalculateAfterMidWeekChangeChangesNothing() throws {
+        let s = settings()
+        var plan = try generate(s).plan
+        plan.sessions.removeAll { $0.type == .run && $0.date >= "2030-01-14" && $0.date < "2030-02-11" }
+        let p = planner(s)
+        var new = p.settingsWith(modules: s.modules + [ModuleChoice(module: .strength)])
+        new.gymDays = s.gymDays
+        let changed = try p.change(to: new, plan: plan, today: midPlan)
+        XCTAssertNotNil(changed.settings.ramp?.firstStepMonday)
+        let recalc = try planner(changed.settings).recalculateAll(plan: changed.plan, today: midPlan)
+        XCTAssertEqual(PlanDiff.changes(from: changed.plan.sessions, to: recalc.plan.sessions, keptIds: recalc.keptIds), [])
+    }
 }

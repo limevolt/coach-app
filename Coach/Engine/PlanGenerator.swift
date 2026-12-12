@@ -405,11 +405,14 @@ struct PlanGenerator {
             let weekRun = weekSessions.filter { $0.kind.module == .run }.reduce(0) { $0 + $1.minutes }
                 + (current?.keptRunMinutes ?? 0)
             generated.append(GeneratedWeek(week: week, runMinutes: weekRun, sessions: weekSessions, isPartial: isPartial))
+            // La semaine d'un changement fait en milieu de semaine compte comme entamée, même refaite en entier
+            // par « Recalculer » : la semaine suivante garde sa reprise douce et sa mise en route (#196).
+            let rampPartial = isPartial || (rampWeek == 0 && ramp?.firstStepMonday != nil)
             if week.phase != .taper && week.phase != .maintenance {
                 if week.isDeload {
                     afterDeload = true
                 } else {
-                    if !isPartial {
+                    if !rampPartial {
                         lastBuildRun = weekRun
                         lastBuildLong = weekSessions.filter { $0.kind == .longRunEasy || $0.kind == .longRunProgressive }
                             .map(\.minutes).max() ?? lastBuildLong
@@ -427,8 +430,8 @@ struct PlanGenerator {
                 lastBuildRun = min(lastBuildRun ?? run, run)
             }
             // Reprise commencée en milieu de semaine : la semaine complète suivante est encore sans hausse.
-            if let ramp, rampWeek == 0, ramp.runResumes, isPartial { afterDeload = true }
-            if rampWeek >= 0 && !isPartial { settledIn = true }
+            if let ramp, rampWeek == 0, ramp.runResumes, rampPartial { afterDeload = true }
+            if rampWeek >= 0 && !rampPartial { settledIn = true }
             previousSunday = DayLoad((placed[7] ?? []).map(\.kind)).merged(current?.keptLoads[7])
             previousSaturday = DayLoad((placed[6] ?? []).map(\.kind)).merged(current?.keptLoads[6])
         }
