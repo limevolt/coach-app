@@ -1041,7 +1041,7 @@ final class PlanStore {
 
     /// État de la nuit d'aujourd'hui : celui lu dans Santé, sinon celui enregistré plus tôt dans la journée
     /// (au lancement, avant que Santé soit relu).
-    private func currentRecovery(now: Date) -> RecoveryState {
+    func currentRecovery(now: Date) -> RecoveryState {
         if recoveryState != .unknown, recoveryStateDay == Calendar.current.startOfDay(for: now) { return recoveryState }
         return (defaults.string(forKey: Self.recoveryStatePrefix + Day.key(now))).flatMap(RecoveryState.init(rawValue:)) ?? .unknown
     }
@@ -1140,7 +1140,9 @@ final class PlanStore {
         let today = Calendar.current.startOfDay(for: now)
         let running = runningIds
         return plan?.sessions.first { s in
+            // Séance générée en version douce (#159) : déjà allégée, jamais une 2e fois.
             (id == nil || s.id == id) && s.dayStart == today && !isDone(s.id) && !running.contains(s.id)
+                && !(s.isGenerated && s.coachNote != nil)
         }
     }
 
@@ -1240,7 +1242,8 @@ final class PlanStore {
     /// Ce que l'encadré de la carte du jour affiche (#186, maquette validée le 09/12) ; nil : pas d'encadré.
     func recoveryTile(for session: PlannedSession, now: Date = .now) -> RecoveryTile? {
         let today = Calendar.current.startOfDay(for: now)
-        guard session.dayStart == today, !isDone(session.id), !runningIds.contains(session.id) else { return nil }
+        guard session.dayStart == today, !isDone(session.id), !runningIds.contains(session.id),
+              !(session.isGenerated && session.coachNote != nil) else { return nil }
         if let a = activityChoices.byFeedback[recoveryKey(now)], let original = a.originals.first(where: { $0.id == session.id }),
            session.coachNote == a.lightNotes[session.id] {
             return RecoveryTile(harder: session.coachNote == Recovery.harderNote,
@@ -1908,6 +1911,39 @@ extension PlanStore {
         }
         return PlanChangePlanner(settings: settings, profile: CoachStorage.loadProfile(),
                                  memory: CoachStorage.loadMemory(), start: start)
+    }
+
+    // MARK: Générer une séance (#159)
+
+    /// Le générateur de séances du plan affiché : contenu du moteur pour un plan du coach, séances par défaut sinon.
+    func sessionGenerator() -> SessionGenerator {
+        // Magasins de test : jamais les réglages ni le profil du coach de l'appareil.
+        let settings = connectsToWatch ? CoachStorage.loadSettings().flatMap { $0.id == plan?.planId ? $0 : nil } : nil
+        return SessionGenerator(settings: settings,
+                                profile: connectsToWatch ? CoachStorage.loadProfile() : AthleteProfile(),
+                                sessions: plan?.sessions ?? [],
+                                recovery: connectsToWatch ? currentRecovery(now: .now) : .unknown,
+                                doneIds: doneSessionIds,
+                                painZones: connectsToWatch ? Set(BodyZone.allCases.filter(CoachStorage.loadMemory().hasRepeatedMarkedPain)) : [])
+    }
+
+    /// Ajoute une séance générée au plan (même version du plan), puis met la montre à jour.
+    func addGenerated(_ session: PlannedSession) async {
+        guard var newPlan = plan, !newPlan.sessions.contains(where: { $0.id == session.id }) else { return }
+        newPlan.sessions.append(session)
+        // Mode démo (captures) : plan fictif en mémoire, jamais écrit dans plan.json.
+        if DemoMode.isOn { plan = newPlan } else { await saveEdits(newPlan) }
+    }
+
+    /// Une séance générée se retire tant qu'elle n'est ni faite ni en cours (#159).
+    func canRemoveGenerated(_ id: String) -> Bool { id.hasPrefix(SessionGenerator.idPrefix) && !isDone(id) && !runningIds.contains(id) }
+
+    /// Retire une séance générée pas encore faite ni en cours (#159).
+    func removeGenerated(_ id: String) async {
+        guard var newPlan = plan, canRemoveGenerated(id),
+              let i = newPlan.sessions.firstIndex(where: { $0.id == id && $0.isGenerated }) else { return }
+        newPlan.sessions.remove(at: i)
+        if DemoMode.isOn { plan = newPlan } else { await saveEdits(newPlan) }
     }
 
     /// Séances déjà faites : elles restent quand le plan est recalculé.

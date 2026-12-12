@@ -187,4 +187,25 @@ final class WeekOverviewTests: XCTestCase {
         odd.blocks[0].steps[0].goal = StepGoal(type: "time", value: 3, unit: "jours")
         XCTAssertNil(session("x", "2030-01-09", run: odd).plannedMinutes, "unité inconnue : pas de durée")
     }
+
+    // MARK: Semaines suivantes (#164)
+
+    func testNextWeekPageKeepsTodayFromNow() {
+        let next = Calendar.current.date(byAdding: .day, value: 7, to: now)!
+        let week = WeekOverview.make(plan: demoPlan(), isDone: { _ in false }, now: now, weekOf: next)
+        XCTAssertEqual(week.days.first?.date, Calendar.current.date(from: DateComponents(year: 2030, month: 1, day: 14)))
+        XCTAssertEqual(week.plannedCount, 1)
+        XCTAssertEqual(week.weekNumber, 2)
+        XCTAssertFalse(week.days.contains { $0.isToday }, "aujourd'hui n'est pas dans la semaine suivante")
+        XCTAssertEqual(week.days[0].status, .planned, "séance à venir, pas manquée")
+    }
+
+    func testUpcomingPageTitleAndLine() {
+        let next = Calendar.current.date(byAdding: .day, value: 7, to: now)!
+        let week = WeekOverview.make(plan: demoPlan(), isDone: { _ in false }, now: now, weekOf: next)
+        XCTAssertEqual(PlanView.pageTitle(week), "Semaine 2 sur 2")
+        XCTAssertTrue(PlanView.upcomingLine(week, index: 1).hasPrefix("Semaine prochaine · "))
+        XCTAssertTrue(PlanView.upcomingLine(week, index: 2).hasPrefix("Dans 2 semaines · "))
+        XCTAssertEqual(PlanView.pageAnnouncement(week, index: 1), "Semaine 2 sur 2, 1 séance prévue")
+    }
 }

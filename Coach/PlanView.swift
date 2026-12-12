@@ -23,6 +23,10 @@ struct PlanView: View {
     @State private var now = Date.now
     /// Jour touché dans la semaine (#54) ; nil = aujourd'hui.
     @State private var selectedDay: Date?
+    /// Semaine affichée dans le carrousel (#164) : 0 = cette semaine, puis les suivantes.
+    @State private var page: Int? = 0
+    /// Jour pour lequel on génère une séance (#159).
+    @State private var generateFor: GenerateTarget?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     /// Ré-appui sur l'onglet Plan (#64) : retour à l'accueil, puis en haut de la page.
@@ -83,7 +87,8 @@ struct PlanView: View {
             }
             .task(id: store.plan?.key) { changePlanner = await store.planChangePlanner() }
             // Nouveau jour ou autre semaine : la carte revient à aujourd'hui.
-            .onChange(of: Calendar.current.startOfDay(for: now)) { selectedDay = nil }
+            .onChange(of: Calendar.current.startOfDay(for: now)) { selectedDay = nil; page = 0 }
+            .sheet(item: $generateFor) { GenerateSessionSheet(date: $0.date) }
             .toolbar(.hidden, for: .navigationBar)
             // Titre invisible ici : c'est le libellé du retour (« ‹ Plan ») sur les écrans ouverts depuis l'accueil.
             .navigationTitle("Plan")
@@ -134,25 +139,39 @@ struct PlanView: View {
 
     // MARK: Contenu
 
+    /// Semaines du carrousel (#164) : cette semaine et les 2 suivantes, sans dépasser la fin du plan.
+    static let pageCount = 3
+
+    private func pages(_ plan: TrainingPlan, links: HealthLinks) -> [WeekOverview] {
+        let cal = PlanWeeks.calendar()
+        let last = plan.sessions.compactMap(\.dayStart).max().map { PlanWeeks.start(of: $0, calendar: cal) }
+        return (0..<Self.pageCount).compactMap { offset -> WeekOverview? in
+            guard let day = cal.date(byAdding: .weekOfYear, value: offset, to: now) else { return nil }
+            if offset > 0, let last, PlanWeeks.start(of: day, calendar: cal) > last { return nil }
+            if offset > 0, last == nil { return nil }
+            return WeekOverview.make(plan: plan, isDone: { store.isDone($0) }, now: now,
+                                     weekOf: offset == 0 ? nil : day)
+                .decorated(with: links, now: now)
+        }
+    }
+
     private func content(_ plan: TrainingPlan) -> some View {
         let links = store.healthLinks
-        let week = WeekOverview.make(plan: plan, isDone: { store.isDone($0) }, now: now)
-            .decorated(with: links, now: now)
-        let others = weeks(plan).filter { $0.start != week.start }
-        let later = others.filter { $0.start > week.start }
-        let earlier = others.filter { $0.start < week.start }.reversed()
+        let pages = pages(plan, links: links)
+        let current = min(page ?? 0, pages.count - 1)
+        let week = pages[0]
+        let shown = pages[current]
         return VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-            header(week)
+            carousel(pages)
 
-            if week.plannedCount > 0 {
-                WeekHero(done: week.doneCount, planned: week.plannedCount)
-            }
-
-            WeekDots(days: week.days, selected: Binding(
-                get: { selectedDay ?? now },
-                set: { selectedDay = Calendar.current.isDate($0, inSameDayAs: now) ? nil : $0 })) { sessionMenu($0) }
-
-            if let selectedDay, let day = week.days.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }) {
+            if current > 0 {
+                // Semaine à venir : la carte du jour choisi (premier jour avec une séance au départ).
+                if let day = shown.days.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay ?? shown.start) }) {
+                    SelectedDayCard(day: day, generate: { generateFor = GenerateTarget(date: day.date) })
+                        .id(day.date)
+                        .transition(.opacity)
+                }
+            } else if let selectedDay, let day = week.days.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay) }) {
                 if let done = day.doneCard {
                     // Jour fait : la même carte que ce jour-là (#125).
                     TodayCard(today: .done(done), openTimers: openTimers, date: day.date,
@@ -160,12 +179,13 @@ struct PlanView: View {
                         .id(day.date)
                         .transition(.opacity)
                 } else {
-                    SelectedDayCard(day: day)
+                    SelectedDayCard(day: day, generate: { generateFor = GenerateTarget(date: day.date) })
                         .transition(.opacity)
                 }
             } else {
                 TodayCard(today: week.today, planEnded: week.planEnded,
                           openTimers: openTimers, newPlan: { showWizard = true },
+                          generate: { generateFor = GenerateTarget(date: now) },
                           onRated: { debriefToken += 1 })
                     .transition(.opacity)
             }
@@ -181,7 +201,7 @@ struct PlanView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if !week.upcoming.isEmpty {
+            if current == 0, !week.upcoming.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Eyebrow(text: "À venir")
                         .accessibilityAddTraits(.isHeader)
@@ -198,7 +218,7 @@ struct PlanView: View {
             }
 
             // Séances Santé hors plan (#54), en gris.
-            if !week.extras.isEmpty {
+            if current == 0, !week.extras.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Eyebrow(text: "En plus cette semaine")
                         .accessibilityAddTraits(.isHeader)
@@ -210,6 +230,21 @@ struct PlanView: View {
                         .buttonStyle(.plain)
                     }
                 }
+            }
+
+            // Semaines passées, repliées (relecture du lot #164) : marquer non faite ou reprogrammer une séance
+            // d'une semaine finie reste possible. Les semaines suivantes, elles, se voient en glissant.
+            let earlier = weeks(plan).filter { $0.start < week.start }.reversed()
+            if current == 0, !earlier.isEmpty {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(earlier), id: \.start) { weekSection($0) }
+                    }
+                } label: {
+                    Eyebrow(text: "Semaines passées")
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .disclosureGroupStyle(RowDisclosureStyle())
             }
 
             // Objectifs et consignes, repliés
@@ -271,19 +306,6 @@ struct PlanView: View {
                 .accessibilityIdentifier("modifier-le-plan")
             }
 
-            // Tout le plan : semaines suivantes, puis passées (repliées)
-            if !others.isEmpty {
-                DisclosureGroup {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(later, id: \.start) { weekSection($0) }
-                        ForEach(Array(earlier), id: \.start) { weekSection($0) }
-                    }
-                } label: {
-                    Eyebrow(text: "Tout le plan")
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .disclosureGroupStyle(RowDisclosureStyle())
-            }
         }
         .padding(.horizontal, Theme.screenMargin)
         .padding(.top, Space.s)
@@ -298,33 +320,135 @@ struct PlanView: View {
         [15, 45, 120].map { start + .seconds($0) }
     }
 
-    /// « Semaine 3 sur 20 · 17–23 nov. », « Cette semaine » et le bouton ••• .
-    private func header(_ week: WeekOverview) -> some View {
+    // MARK: Carrousel des semaines (#164)
+
+    /// En-tête, héros et pastilles de chaque semaine, à faire glisser. Une page par semaine.
+    @ViewBuilder private func carousel(_ pages: [WeekOverview]) -> some View {
+        let current = min(page ?? 0, pages.count - 1)
+        VStack(spacing: Space.m) {
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(pages.indices, id: \.self) { i in
+                        weekPage(pages[i], index: i)
+                            .padding(.horizontal, Theme.screenMargin)
+                            .containerRelativeFrame(.horizontal)
+                            // VoiceOver ne lit que la semaine affichée (pas les pastilles hors écran) ;
+                            // on change de semaine avec les actions « Semaine suivante / précédente ».
+                            .accessibilityHidden(i != current)
+                            .id(i)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $page)
+            .scrollIndicators(.hidden)
+            .scrollDisabled(pages.count < 2)
+            .padding(.horizontal, -Theme.screenMargin)
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(named: "Semaine suivante") { go(to: current + 1, pages) }
+            .accessibilityAction(named: "Semaine précédente") { go(to: current - 1, pages) }
+
+            if pages.count > 1 {
+                PageDots(count: pages.count, current: current)
+            }
+        }
+        .onChange(of: page) { _, new in
+            let i = min(new ?? 0, pages.count - 1)
+            // Autre semaine : la carte montre son premier jour avec une séance (aujourd'hui pour cette semaine).
+            selectedDay = i == 0 ? nil : (pages[i].days.first { !$0.sessions.isEmpty } ?? pages[i].days.first)?.date
+            AccessibilityNotification.Announcement(Self.pageAnnouncement(pages[i], index: i)).post()
+        }
+    }
+
+    private func go(to index: Int, _ pages: [WeekOverview]) {
+        guard pages.indices.contains(index) else { return }
+        withAnimation(reduceMotion ? nil : .default) { page = index }
+    }
+
+    /// « Semaine 3 sur 22, 4 séances prévues »
+    static func pageAnnouncement(_ week: WeekOverview, index: Int) -> String {
+        let title = index == 0 ? "Cette semaine" : pageTitle(week)
+        let n = week.plannedCount
+        let count = index == 0 ? "\(week.doneCount) sur \(n) séances faites"
+            : "\(n) séance\(n > 1 ? "s" : "") prévue\(n > 1 ? "s" : "")"
+        return "\(title), \(count)"
+    }
+
+    private func weekPage(_ week: WeekOverview, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: Theme.blockSpacing) {
+            header(week, index: index)
+
+            if week.plannedCount > 0 {
+                WeekHero(done: week.doneCount, planned: week.plannedCount, upcoming: index > 0)
+            }
+
+            WeekDots(days: week.days, selected: Binding(
+                get: { selectedDay ?? (index == 0 ? now : week.start) },
+                set: { selectedDay = index == 0 && Calendar.current.isDate($0, inSameDayAs: now) ? nil : $0 })) { sessionMenu($0) }
+        }
+    }
+
+    /// Cette semaine : « Semaine 3 sur 20 · 17–23 nov. », « Cette semaine » et le bouton •••.
+    /// Semaine à venir (#164, maquette validée) : « Semaine prochaine · 24–30 nov. », « Semaine 4 sur 20 » et
+    /// « Aujourd'hui » en texte, pour revenir.
+    private func header(_ week: WeekOverview, index: Int) -> some View {
         HStack(alignment: .bottom, spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text(Self.weekLine(week))
+                Text(index == 0 ? Self.weekLine(week) : Self.upcomingLine(week, index: index))
                     .font(.detail)
                     .foregroundStyle(Theme.muted)
-                Text("Cette semaine")
+                Text(index == 0 ? "Cette semaine" : Self.pageTitle(week))
                     .font(.screenTitle)
                     .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: 0)
-            planMenu
+            if index == 0 {
+                planMenu
+            } else {
+                Button {
+                    withAnimation(reduceMotion ? nil : .default) { page = 0 }
+                } label: {
+                    Text("Aujourd'hui").font(.text).foregroundStyle(Theme.text)
+                        .frame(minHeight: Theme.minTap)
+                }
+                .accessibilityHint("Revient à cette semaine")
+            }
         }
+    }
+
+    /// « Semaine 4 sur 20 », ou « Semaine du 24 nov. » hors du plan.
+    static func pageTitle(_ week: WeekOverview) -> String {
+        guard let number = week.weekNumber else {
+            return "Semaine du \(week.start.formatted(.dateTime.day().month(.abbreviated)))"
+        }
+        return "Semaine \(number) sur \(week.totalWeeks)"
+    }
+
+    /// « Semaine prochaine · 24–30 nov. », « Dans 2 semaines · 1er–7 déc. »
+    static func upcomingLine(_ week: WeekOverview, index: Int, calendar: Calendar = .current) -> String {
+        let when = index == 1 ? "Semaine prochaine" : "Dans \(index) semaines"
+        return "\(when) · \(dateRange(week, calendar: calendar))"
     }
 
     /// « Semaine 3 sur 20 · 17–23 nov. » ; « 29 déc.–4 janv. » quand le mois change.
     static func weekLine(_ week: WeekOverview, calendar: Calendar = .current) -> String {
+        let range = dateRange(week, calendar: calendar)
+        guard let number = week.weekNumber else { return range }
+        return "Semaine \(number) sur \(week.totalWeeks) · \(range)"
+    }
+
+    /// « 17–23 nov. » ; « 29 déc.–4 janv. » quand le mois change. Insécable : en très grand texte, la plage
+    /// passe entière à la ligne.
+    static func dateRange(_ week: WeekOverview, calendar: Calendar = .current) -> String {
         let sameMonth = calendar.isDate(week.start, equalTo: week.end, toGranularity: .month)
         let first = sameMonth ? week.start.formatted(.dateTime.day())
                               : week.start.formatted(.dateTime.day().month(.abbreviated))
-        // Plage insécable : en très grand texte, elle passe entière à la ligne (« 16–22 nov. »).
-        let range = (first + "\u{2060}–\u{2060}" + week.end.formatted(.dateTime.day().month(.abbreviated)))
+        return (first + "\u{2060}–\u{2060}" + week.end.formatted(.dateTime.day().month(.abbreviated)))
             .replacingOccurrences(of: " ", with: "\u{00A0}")
-        guard let number = week.weekNumber else { return range }
-        return "Semaine \(number) sur \(week.totalWeeks) · \(range)"
     }
 
     /// Actions du plan, dans un menu ••• (cible de 44 pt).
@@ -351,6 +475,12 @@ struct PlanView: View {
 
     /// Appui long sur une séance : marquer non faite, reprogrammer (#13).
     @ViewBuilder private func sessionMenu(_ session: PlannedSession) -> some View {
+        if store.canRemoveGenerated(session.id) {
+            // Séance ajoutée avec « Générer » (#159) : on peut la retirer.
+            DestructiveButton("Retirer du plan", systemImage: "minus.circle") {
+                perform { await store.removeGenerated(session.id) }
+            }
+        }
         if store.isDone(session.id) {
             DestructiveButton("Marquer comme non faite", systemImage: "arrow.uturn.backward") {
                 notDone = session
@@ -364,6 +494,27 @@ struct PlanView: View {
                 let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
                 perform { await store.move(session.id, to: Day.key(tomorrow)) }
             }
+        }
+    }
+
+    // MARK: Semaines passées
+
+    private struct Week {
+        let start: Date
+        let title: String
+        let sessions: [PlannedSession]
+    }
+
+    private func weeks(_ plan: TrainingPlan) -> [Week] {
+        let cal = PlanWeeks.calendar()
+        let sorted = plan.sessions.sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
+        let groups = Dictionary(grouping: sorted) { s in
+            PlanWeeks.start(of: s.startDate ?? .distantPast, calendar: cal)
+        }
+        return groups.keys.sorted().map { start in
+            Week(start: start,
+                 title: "Semaine du \(start.formatted(.dateTime.day().month(.wide)))",
+                 sessions: groups[start] ?? [])
         }
     }
 
@@ -466,27 +617,6 @@ struct PlanView: View {
         Task {
             do { try await operation() } catch { showImportError(error) }
             busy = false
-        }
-    }
-
-    // MARK: Semaines
-
-    private struct Week {
-        let start: Date
-        let title: String
-        let sessions: [PlannedSession]
-    }
-
-    private func weeks(_ plan: TrainingPlan) -> [Week] {
-        let cal = PlanWeeks.calendar()
-        let sorted = plan.sessions.sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
-        let groups = Dictionary(grouping: sorted) { s in
-            PlanWeeks.start(of: s.startDate ?? .distantPast, calendar: cal)
-        }
-        return groups.keys.sorted().map { start in
-            Week(start: start,
-                 title: "Semaine du \(start.formatted(.dateTime.day().month(.wide)))",
-                 sessions: groups[start] ?? [])
         }
     }
 }

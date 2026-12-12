@@ -47,7 +47,8 @@ extension PlanChangePlanner {
         }
 
         let cutKey = PlanCalendar.string(cut)
-        let kept = plan.sessions.filter { $0.date < cutKey || done.contains($0.id) }
+        // Une séance ajoutée avec « Générer une séance » (#159) est un choix de l'utilisateur : elle reste.
+        let kept = plan.sessions.filter { $0.date < cutKey || done.contains($0.id) || $0.isGenerated }
         let keptIds = Set(kept.map(\.id))
         // Un identifiant déjà pris (séance faite en avance) est renommé.
         var used = keptIds

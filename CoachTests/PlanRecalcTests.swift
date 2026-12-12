@@ -101,6 +101,18 @@ final class PlanRecalcTests: XCTestCase {
         XCTAssertFalse(result.plan.sessions.contains { $0.id.hasPrefix(later.id + "-v") }, "pas recréée en double")
     }
 
+    // Une séance générée un jour libre (#159) reste, même après lundi prochain.
+    func testKeepsGeneratedSessions() throws {
+        let s = settings()
+        var old = try plan(s)
+        var generated = try XCTUnwrap(old.sessions.first { $0.date > "2030-02-20" })
+        generated.id = SessionGenerator.idPrefix + generated.date + "-abc123"
+        old.sessions.append(generated)
+        let result = try planner(s).recalculateAll(plan: old, today: midPlan)
+        XCTAssertTrue(result.plan.sessions.contains(generated))
+        XCTAssertTrue(result.keptIds.contains(generated.id))
+    }
+
     // Une séance écrite par une ancienne version (tours identiques) est signalée, avec ce qui change.
     func testOldSessionIsReported() throws {
         let s = settings()
