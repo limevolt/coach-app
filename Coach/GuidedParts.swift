@@ -38,7 +38,8 @@ struct GuidedExerciseVisual: View {
                 .padding(Space.xl)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
-                Image(systemName: Theme.exerciseFallbackSymbol).font(Theme.tileSymbolFont).foregroundStyle(Theme.muted)
+                // Ni animation ni consignes (#206) : rien plutôt qu'une icône trompeuse.
+                Color.clear
             }
         }
         .frame(minHeight: shrinks ? Theme.guidedMinVisualHeight : height, maxHeight: height)

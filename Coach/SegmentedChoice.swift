@@ -34,7 +34,11 @@ struct SegmentedChoice<Value: Hashable>: View {
                 Button {
                     selection = option.value
                 } label: {
-                    VStack(spacing: Space.hairline) {
+                    // Très grand texte (options empilées) : « Prévue » à côté du libellé, pour garder la même taille.
+                    let stack = typeSize.isAccessibilitySize
+                        ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.s))
+                        : AnyLayout(VStackLayout(spacing: Space.hairline))
+                    stack {
                         Text(option.label)
                             .font(.coach(.subheadline, weight: on ? .semibold : .medium))
                             .foregroundStyle(on ? Theme.text : Theme.muted)
@@ -46,7 +50,7 @@ struct SegmentedChoice<Value: Hashable>: View {
                     }
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.8)
-                        .padding(.vertical, details.isEmpty ? 0 : Space.xs)
+                        .padding(.vertical, details.isEmpty || typeSize.isAccessibilitySize ? 0 : Space.xs)
                         .frame(maxWidth: .infinity, minHeight: Theme.minTap)
                         .background(on ? Theme.card2 : Color.clear,
                                     in: RoundedRectangle(cornerRadius: Theme.segmentRadius, style: .continuous))
