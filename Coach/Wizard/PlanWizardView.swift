@@ -531,7 +531,6 @@ struct SessionDurationFields: View {
 /// Étape « Ton matériel », reprise par la feuille Matériel de « Modifier le plan » (#46).
 struct EquipmentStep: View {
     @Bindable var draft: PlanDraft
-    @State private var addingStairs = false
 
     static let home: [Equipment] = [.dumbbells, .kettlebell, .bands, .pullUpBar, .bench, .mat, .punchingBag, .rower]
     static let gym: [Equipment] = [.punchingBag, .rower, .treadmill, .barbell, .machines]
@@ -552,36 +551,7 @@ struct EquipmentStep: View {
                 }
             }
             if draft.usesStairs {
-                WizardSection(title: "Mes escaliers") {
-                    VStack(spacing: 0) {
-                        ForEach(draft.profile.staircases) { stairs in
-                            HStack {
-                                Text(stairs.name).font(.text).foregroundStyle(Theme.text)
-                                Spacer()
-                                Text(Self.describe(stairs)).font(.detail).foregroundStyle(Theme.muted)
-                                Button(role: .destructive) {
-                                    draft.profile.staircases.removeAll { $0.id == stairs.id }
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(Theme.smallIconFont)
-                                        .foregroundStyle(Theme.danger)
-                                        .frame(width: Theme.minTap, height: Theme.minTap)
-                                }
-                                .accessibilityLabel("Supprimer \(stairs.name)")
-                            }
-                            .frame(minHeight: Theme.rowHeight)
-                            Divider().overlay(Theme.separator)
-                        }
-                        Button { addingStairs = true } label: {
-                            Label("Ajouter un escalier", systemImage: "plus")
-                                .font(.text)
-                                .foregroundStyle(Theme.accent)
-                                .frame(maxWidth: .infinity, minHeight: Theme.rowHeight, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                StaircasesSection(draft: draft)
             }
             WizardSection(title: "À ménager (facultatif)") {
                 ChipFlow {
@@ -593,9 +563,6 @@ struct EquipmentStep: View {
                     }
                 }
             }
-        }
-        .sheet(isPresented: $addingStairs) {
-            StaircaseEditor { draft.profile.staircases.append($0) }
         }
     }
 
@@ -611,6 +578,51 @@ struct EquipmentStep: View {
         if let steps = s.steps { return "\(steps) marches" }
         return ""
     }
+}
+
+
+/// « Mes escaliers » : assistant (étape Matériel) et feuilles Disciplines / Matériel de « Modifier le plan » (#46).
+struct StaircasesSection: View {
+    @Bindable var draft: PlanDraft
+    @State private var addingStairs = false
+
+    var body: some View {
+        WizardSection(title: "Mes escaliers") {
+            VStack(spacing: 0) {
+                ForEach(draft.profile.staircases) { stairs in
+                    HStack {
+                        Text(stairs.name).font(.text).foregroundStyle(Theme.text)
+                        Spacer()
+                        Text(Self.describe(stairs)).font(.detail).foregroundStyle(Theme.muted)
+                        Button(role: .destructive) {
+                            draft.profile.staircases.removeAll { $0.id == stairs.id }
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(Theme.smallIconFont)
+                                .foregroundStyle(Theme.danger)
+                                .frame(width: Theme.minTap, height: Theme.minTap)
+                        }
+                        .accessibilityLabel("Supprimer \(stairs.name)")
+                    }
+                    .frame(minHeight: Theme.rowHeight)
+                    Divider().overlay(Theme.separator)
+                }
+                Button { addingStairs = true } label: {
+                    Label("Ajouter un escalier", systemImage: "plus")
+                        .font(.text)
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: Theme.rowHeight, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .sheet(isPresented: $addingStairs) {
+            StaircaseEditor { draft.profile.staircases.append($0) }
+        }
+    }
+
+    static func describe(_ s: Staircase) -> String { EquipmentStep.describe(s) }
 }
 
 /// Feuille « Nouvel escalier » : Annuler / Ajouter en haut (le clavier ne cache rien).

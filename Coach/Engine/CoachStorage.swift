@@ -19,8 +19,11 @@ enum CoachStorage {
         return load(PlanSettings.self, from: settingsURL)
     }
 
+    /// Mode démo : profil en mémoire, pour voir un changement de matériel (#46).
+    nonisolated(unsafe) private static var demoProfile = AthleteProfile()
+
     static func loadProfile() -> AthleteProfile {
-        guard !DemoMode.isOn else { return AthleteProfile() }
+        guard !DemoMode.isOn else { return demoProfile }
         return load(AthleteProfile.self, from: profileURL) ?? AthleteProfile()
     }
 
@@ -30,7 +33,7 @@ enum CoachStorage {
     }
 
     static func save(settings: PlanSettings, profile: AthleteProfile) throws {
-        guard !DemoMode.isOn else { demoSettings = settings; return }
+        guard !DemoMode.isOn else { demoSettings = settings; demoProfile = profile; return }
         try write(settings, to: settingsURL)
         try write(profile, to: profileURL)
     }
@@ -50,7 +53,7 @@ enum CoachStorage {
 
     /// Profil seul (« Ménager le genou », #44). Présent mais illisible : on n'écrase pas.
     static func save(profile: AthleteProfile) throws {
-        guard !DemoMode.isOn else { return }
+        guard !DemoMode.isOn else { demoProfile = profile; return }
         if FileManager.default.fileExists(atPath: profileURL.path), load(AthleteProfile.self, from: profileURL) == nil {
             throw CocoaError(.fileReadNoPermission)
         }

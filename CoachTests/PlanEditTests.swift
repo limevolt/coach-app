@@ -94,7 +94,26 @@ final class PlanEditTests: XCTestCase {
         let p = planner(settings())
         XCTAssertEqual(p.settingsWith(gymDays: [2, 3, 4]).gymDays, [2, 4], "le mercredi n'est pas un jour d'entraînement")
         XCTAssertEqual(p.gymDaysValue, "Ma")
-        XCTAssertTrue(p.needsGymDays == false || p.settings.choice(for: .strength) != nil)
+    }
+
+    // #194 : un jour retiré des jours d'entraînement n'est plus un jour de salle, et ne revient pas tout seul.
+    func testRemovedTrainingDayLeavesTheGymDays() {
+        let s = settings()
+        let without = s.choosingTrainingDays([1, 4, 6, 7])
+        XCTAssertEqual(without.gymDays, [])
+        XCTAssertEqual(without.choosingTrainingDays([1, 2, 4, 6, 7]).gymDays, [], "le mardi revenu n'est pas un jour de salle")
+    }
+
+    // Escaliers cochés sans escalier enregistré : bloqué, puis possible une fois un escalier ajouté dans la feuille.
+    func testStairsNeedAStaircase() {
+        let p = planner(settings())
+        var run = ModuleChoice(module: .run)
+        run.variants.insert(.stairs)
+        let s = p.settingsWith(modules: [run, ModuleChoice(module: .strength)])
+        XCTAssertTrue(p.issues(for: s).contains(.stairsWithoutStaircase))
+        var withStairs = profile
+        withStairs.staircases = [Staircase(id: "demo", name: "Escalier fictif", steps: 120)]
+        XCTAssertFalse(p.issues(for: s, profile: withStairs).contains(.stairsWithoutStaircase))
     }
 
     func testObjectiveSummary() {

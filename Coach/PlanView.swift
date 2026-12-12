@@ -267,7 +267,7 @@ struct PlanView: View {
                              subtitle: changePlanner.objectiveSummary())
                 }
                 .buttonStyle(.plain)
-                .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: 1) }
+                .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
                 .accessibilityIdentifier("modifier-le-plan")
             }
 

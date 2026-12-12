@@ -229,7 +229,7 @@ struct TrainingDaysSheet: View {
             .subtracting(planner.settingsWith(days: days).effectiveTrainingDays).sorted()
         let gym = lostGym.isEmpty ? "" : (lostGym.count == 1
             ? " Le \(TrainingDays.names[lostGym[0] - 1]) n'est plus un jour de salle."
-            : " " + lostGym.map { TrainingDays.names[$0 - 1] }.joined(separator: " et ").capitalizedFirstLetter
+            : " " + lostGym.map { TrainingDays.names[$0 - 1] }.joined(separator: " et ").capitalizedFirst
                 + " ne sont plus des jours de salle.")
         return planner.hasStarted(today: .now)
             ? "\(count), dès aujourd'hui. Les séances faites ne bougent pas.\(rest)\(gym)"
@@ -521,8 +521,4 @@ private struct SessionChangeRow: View {
     private var date: some View {
         Text(change.session.upcomingLabel()).font(.detail).foregroundStyle(Theme.muted)
     }
-}
-
-private extension String {
-    var capitalizedFirstLetter: String { prefix(1).uppercased() + dropFirst() }
 }

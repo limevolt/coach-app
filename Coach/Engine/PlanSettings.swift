@@ -70,6 +70,8 @@ struct PlanSettings: Codable, Equatable {
         var copy = self
         let classOnly = effectiveTrainingDays.subtracting(trainingDays)
         copy.trainingDays = days.filter { (1...7).contains($0) }.subtracting(classOnly)
+        // Un jour retiré n'est plus un jour de salle (#194) : il ne revient pas tout seul si on le remet.
+        copy.gymDays = gymDays.intersection(copy.effectiveTrainingDays)
         return copy
     }
 

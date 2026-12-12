@@ -64,7 +64,7 @@ struct PlanEditView: View {
                 .accessibilityIdentifier(l.id)
             }
         }
-        .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
     }
 
     private struct Line {
@@ -134,6 +134,7 @@ extension PlanChangePlanner {
 
 /// Les feuilles reprennent les étapes de l'assistant (`DisciplinesStep`, `EquipmentStep`, `SessionDurationFields`,
 /// `DayGrid`) sur un brouillon rempli avec le plan en cours ; « Appliquer » recalcule dès aujourd'hui.
+/// Seul ce que la feuille change est appliqué, sur les réglages et le profil relus au moment d'appliquer.
 struct DraftPlanSheet: View {
     enum Kind { case disciplines, equipment, duration, gymDays }
 
@@ -144,6 +145,9 @@ struct DraftPlanSheet: View {
     @State private var draft: PlanDraft
     @State private var working = false
     @State private var errorMessage: String?
+    /// Grille des jours de salle ou escaliers apparus dans la feuille Disciplines : ils restent visibles.
+    @State private var showsGymDays = false
+    @State private var showsStairs = false
 
     init(kind: Kind, planner: PlanChangePlanner) {
         self.kind = kind
@@ -160,26 +164,67 @@ struct DraftPlanSheet: View {
         }
     }
 
-    private var newSettings: PlanSettings {
-        let gym = draft.gymDays
-        switch kind {
-        case .disciplines:
-            var s = planner.settingsWith(modules: draft.settings().modules)
-            s.gymDays = gym.intersection(s.effectiveTrainingDays)
+    /// Ce que la feuille change, à reporter sur des réglages et un profil relus.
+    private struct Edit {
+        var modules: [ModuleChoice]?
+        var gymDays: Set<Int>?
+        var sessionMinutes: Int?
+        var longRunMinutes: Int??
+        var home: Set<Equipment>?
+        var gym: Set<Equipment>?
+        var staircases: [Staircase]?
+        var spared: Set<BodyZone>?
+
+        func settings(_ p: PlanChangePlanner) -> PlanSettings {
+            var s = modules.map { p.settingsWith(modules: $0) } ?? p.settings
+            if let sessionMinutes { s.sessionMinutes = sessionMinutes }
+            if let longRunMinutes {
+                s.longRunMinutes = s.choice(for: .run) == nil ? nil : longRunMinutes.map { max($0, s.sessionMinutes) }
+            }
+            if let gymDays { s.gymDays = gymDays }
+            s.gymDays = s.gymDays.intersection(s.effectiveTrainingDays)
             return s
-        case .equipment, .gymDays:
-            return planner.settingsWith(gymDays: gym)
-        case .duration:
-            return planner.settingsWith(sessionMinutes: draft.sessionMinutes, longRunMinutes: draft.longRunMinutes)
+        }
+
+        func profile(_ p: PlanChangePlanner) -> AthleteProfile? {
+            guard home != nil || gym != nil || staircases != nil || spared != nil else { return nil }
+            var profile = p.profile
+            if let home { profile.homeEquipment = home }
+            if let gym { profile.gymEquipment = gym }
+            if let staircases { profile.staircases = staircases }
+            if let spared { profile.sparedZones = spared }
+            return profile
         }
     }
 
-    private var newProfile: AthleteProfile? { kind == .equipment ? draft.profile : nil }
-    private var changed: Bool { newSettings != planner.settings || (newProfile.map { $0 != planner.profile } ?? false) }
-    private var issue: PlanSettingsIssue? { planner.issues(for: newSettings, profile: newProfile).first }
-    private var isOver: Bool { planner.effectWeek(today: .now) == nil }
+    private var edit: Edit {
+        let original = planner.profile
+        var e = Edit()
+        let p = draft.profile
+        if p.homeEquipment != original.homeEquipment { e.home = p.homeEquipment }
+        if p.gymEquipment != original.gymEquipment { e.gym = p.gymEquipment }
+        if p.staircases != original.staircases { e.staircases = p.staircases }
+        if p.sparedZones != original.sparedZones { e.spared = p.sparedZones }
+        switch kind {
+        case .disciplines:
+            e.modules = draft.settings().modules
+            if draft.gymDays != planner.settings.gymDays { e.gymDays = draft.gymDays }
+        case .equipment, .gymDays:
+            if draft.gymDays != planner.settings.gymDays { e.gymDays = draft.gymDays }
+        case .duration:
+            e.sessionMinutes = draft.sessionMinutes
+            e.longRunMinutes = .some(draft.longRunMinutes)
+        }
+        return e
+    }
 
     var body: some View {
+        let e = edit
+        let settings = e.settings(planner)
+        let profile = e.profile(planner)
+        let changed = settings != planner.settings || profile != nil
+        let issue = planner.issues(for: settings, profile: profile).first
+        let isOver = planner.effectWeek(today: .now) == nil
         PlanChangeSheet(title: title, canApply: changed && issue == nil && !isOver, working: working,
                         errorMessage: errorMessage, apply: apply) {
             content.disabled(working)
@@ -188,8 +233,12 @@ struct DraftPlanSheet: View {
             } else if let issue {
                 InfoLine(text: issue.message, isAlert: true)
             } else {
-                InfoLine(text: effectText)
+                InfoLine(text: effectText(settings))
             }
+        }
+        .onChange(of: draft.missingGymDay, initial: true) { _, missing in if missing { showsGymDays = true } }
+        .onChange(of: draft.usesStairs, initial: true) { _, stairs in
+            if stairs && !draft.profile.staircases.contains(where: \.isValid) { showsStairs = true }
         }
     }
 
@@ -197,12 +246,13 @@ struct DraftPlanSheet: View {
         switch kind {
         case .disciplines:
             DisciplinesStep(draft: draft, showsPrincipal: false)
-            // Une discipline qui demande la salle sans jour de salle : on le choisit ici, sans changer de feuille.
-            if draft.missingGymDay && !draft.trainingDays.isEmpty {
+            // Ce qu'une discipline ajoutée demande, sans changer de feuille : jours de salle, escaliers.
+            if showsGymDays && draft.needsGymDays && !draft.trainingDays.isEmpty {
                 WizardSection(title: "Jours à la salle") {
                     DayGrid(selection: $draft.gymDays, days: draft.trainingDays.sorted())
                 }
             }
+            if showsStairs && draft.usesStairs { StaircasesSection(draft: draft) }
         case .equipment:
             EquipmentStep(draft: draft)
         case .duration:
@@ -214,26 +264,27 @@ struct DraftPlanSheet: View {
     }
 
     /// Ce que le changement fait, en une phrase.
-    private var effectText: String {
+    private func effectText(_ s: PlanSettings) -> String {
         let start = planner.effectStart()
         switch kind {
         case .disciplines:
-            let parts = planner.sessionsPerModule(newSettings).map { "\($0.module.label.lowercased()) \($0.count)" }
+            let parts = planner.sessionsPerModule(s).map { "\($0.module.label.lowercased()) \($0.count)" }
             return "Par semaine : \(parts.joined(separator: ", ")). " + start.capitalizedFirst + " pour les séances qui restent."
         case .equipment:
             return "Le coach ne propose que des exercices faisables avec ce matériel, \(start)."
         case .duration:
-            let s = newSettings
             var text = "Séances d'environ \(PlanDiff.minutesText(s.sessionMinutes))"
             if s.choice(for: .run) != nil {
                 text += ", sortie longue jusqu'à \(PlanDiff.minutesText(s.defaultLongRunMinutes))"
             }
             return text + ", \(start). Les séances faites ne bougent pas."
         case .gymDays:
-            let s = newSettings
-            guard !s.gymDays.isEmpty else { return "Pas de salle : le renfo se fait à la maison, \(start)." }
             let martial = s.choice(for: .martialCross)?.hasSolo == true
             let gymStrength = s.choice(for: .strength)?.variants.contains(.gym) == true
+            guard !s.gymDays.isEmpty else {
+                return martial ? "Pas de salle : martial cross et renfo à la maison, \(start)."
+                               : "Pas de salle : le renfo se fait à la maison, \(start)."
+            }
             let what = martial && gymStrength ? "Martial cross et renfo en salle" : (martial ? "Martial cross" : "Renfo en salle")
             return "\(what) ces jours-là, \(start). Les séances faites ne bougent pas."
         }
@@ -243,11 +294,10 @@ struct DraftPlanSheet: View {
         guard !working else { return }
         working = true
         errorMessage = nil
-        let settings = newSettings
-        let profile = newProfile
+        let e = edit
         Task {
             errorMessage = await applyChange(store: store) { planner, plan, done, now in
-                try planner.change(to: settings, profile: profile, plan: plan, done: done, today: now)
+                try planner.change(to: e.settings(planner), profile: e.profile(planner), plan: plan, done: done, today: now)
             }
             working = false
             if errorMessage == nil { dismiss() }
@@ -255,7 +305,7 @@ struct DraftPlanSheet: View {
     }
 }
 
-private extension String {
+extension String {
     /// « dès aujourd'hui » → « Dès aujourd'hui ».
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

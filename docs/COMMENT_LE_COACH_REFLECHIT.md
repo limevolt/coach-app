@@ -142,8 +142,9 @@ les études où guider l'entraînement par la VFC a mieux fait progresser des co
 Dans « Modifier le plan », tu changes tes disciplines, ton intensité, ton matériel, tes jours, tes jours de salle ou la
 durée des séances. Le coach recompose les séances qui restent, dès aujourd'hui ; le passé et les séances faites ne
 bougent pas. Avant d'appliquer, il te dit l'effet (« Par semaine : course 3, renfo 1 ») ou ce qui bloque (aucune
-discipline, martial cross sans salle ni sac de frappe). Il n'y a plus de discipline principale à choisir : c'est
-ton objectif qui fixe les priorités.
+discipline, martial cross sans salle ni sac de frappe). Dans cette page, on ne choisit plus de discipline
+principale : celle du plan reste tant qu'elle est cochée, sinon c'est la première dans l'ordre course, renfo, martial
+cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorités.
 
 ## 9. Recalculer le plan (#191)
 

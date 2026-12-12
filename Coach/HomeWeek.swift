@@ -524,6 +524,9 @@ struct PlanLine: View {
     var types: [SessionType] = []
     /// Ligne grise sous le titre (« Modifier le plan » : l'objectif, #46).
     var subtitle: String? = nil
+    /// Très grand texte : la valeur passe sous le titre (maquette #46).
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var valueBelow: Bool { typeSize.isAccessibilitySize && !trailing.isEmpty }
 
     init(session: PlannedSession, trailing: String, showsSeparator: Bool = true) {
         self.init(title: session.title, trailing: trailing, showsSeparator: showsSeparator)
@@ -551,6 +554,9 @@ struct PlanLine: View {
                 if let subtitle {
                     Text(subtitle).font(.detail).foregroundStyle(Theme.muted)
                 }
+                if valueBelow && tag == nil && types.isEmpty {
+                    Text(trailing).font(.detail).foregroundStyle(Theme.muted)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let tag {
@@ -564,7 +570,7 @@ struct PlanLine: View {
                     }
                 }
                 .accessibilityHidden(true)
-            } else {
+            } else if !trailing.isEmpty && !valueBelow {
                 Text(trailing)
                     .font(.coach(.subheadline))
                     .foregroundStyle(Theme.muted)
