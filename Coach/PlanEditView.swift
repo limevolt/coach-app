@@ -282,7 +282,11 @@ struct DraftPlanSheet: View {
             let before = planner.settings.ramp?.sessionMinutes(on: thisMonday, target: planner.settings.sessionMinutes)
                 ?? planner.settings.sessionMinutes
             let weeks = PlanRamp(monday: thisMonday, sessionMinutesBefore: before).weeksToReach(s.sessionMinutes)
-            let deferred = s.sessionMinutes > before && planner.firstStepDeferred(newSettings: s, today: .now)
+            // Plan pas encore commencé : la durée visée vaut dès sa première semaine, sans paliers.
+            guard PlanCalendar.string(.now) >= planner.settings.startDate else {
+                return text + ", dès la première semaine du plan."
+            }
+            let deferred = s.sessionMinutes > before && planner.firstStepDeferred(newSettings: s, plan: store.plan, today: .now)
             if weeks > 1 {
                 let from = deferred ? "à partir de lundi" : "dès cette semaine"
                 return text + ", atteint en \(weeks) semaines \(from) : le coach monte progressivement."

@@ -63,8 +63,11 @@ extension PlanChangePlanner {
 
     /// Le premier palier de durée attend-il lundi prochain ? Oui si un jour d'entraînement (cours compris)
     /// est déjà passé cette semaine, ou si la montée en cours a déjà monté d'un palier cette semaine.
-    func firstStepDeferred(newSettings: PlanSettings, today: Date) -> Bool {
+    func firstStepDeferred(newSettings: PlanSettings, plan: TrainingPlan?, today: Date) -> Bool {
         let thisMonday = PlanCalendar.string(PlanCalendar.monday(of: today))
+        // Une séance de l'ancien plan déjà passée cette semaine (un jour retiré depuis, par exemple) l'entame aussi.
+        let todayKey = PlanCalendar.string(today)
+        if plan?.sessions.contains(where: { $0.date >= thisMonday && $0.date < todayKey }) == true { return true }
         if let r = settings.ramp, let k = r.step(on: thisMonday), k >= 0 {
             let target = settings.sessionMinutes
             let previous = k == 0 ? min(target, r.sessionMinutesBefore) : r.sessionMinutes(week: k - 1, target: target)
@@ -83,7 +86,7 @@ extension PlanChangePlanner {
         }
         // Durée vraiment prévue cette semaine : celle du palier en cours si une montée était déjà en route.
         let before = settings.ramp?.sessionMinutes(on: weeks[0], target: settings.sessionMinutes) ?? settings.sessionMinutes
-        let fullWeek = !firstStepDeferred(newSettings: newSettings, today: today)
+        let fullWeek = !firstStepDeferred(newSettings: newSettings, plan: plan, today: today)
         let todayKey = PlanCalendar.string(today)
         let nextKey = PlanCalendar.string(nextMonday)
         var runByWeek: [String: Int] = [:]

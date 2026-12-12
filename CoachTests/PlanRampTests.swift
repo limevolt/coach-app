@@ -209,4 +209,16 @@ final class PlanRampTests: XCTestCase {
         XCTAssertEqual(ramp.sessionMinutes(on: "2030-02-04", target: 90), 55)
         XCTAssertEqual(ramp.sessionMinutes(on: "2030-02-11", target: 90), 65)
     }
+
+    // B : séance de l'ancien plan déjà passée cette semaine (jour retiré depuis) : le palier attend lundi.
+    func testPastOldSessionDefersFirstStep() throws {
+        let s = settings()
+        let plan = try generate(s).plan
+        let tuesday = Calendar.current.date(from: DateComponents(year: 2030, month: 2, day: 5, hour: 12))!
+        var new = planner(s).settingsWith(sessionMinutes: 90, longRunMinutes: 90)
+        new.trainingDays = [4, 6, 7]
+        new.gymDays = [4]
+        XCTAssertTrue(planner(s).firstStepDeferred(newSettings: new, plan: plan, today: tuesday))
+        XCTAssertFalse(planner(s).firstStepDeferred(newSettings: new, plan: nil, today: tuesday))
+    }
 }

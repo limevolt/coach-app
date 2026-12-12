@@ -413,6 +413,8 @@ struct PlanGenerator {
             // La semaine d'un changement fait en milieu de semaine compte comme entamée, même refaite en entier
             // par « Recalculer » : la semaine suivante garde sa reprise douce et sa mise en route (#196).
             let rampPartial = isPartial || (rampWeek == 0 && ramp?.firstStepMonday != nil)
+                // Course reprise sans course possible cette semaine : la reprise commence la semaine suivante.
+                || (rampWeek == 0 && ramp?.runResumes == true && weekRun == 0)
             if week.phase != .taper && week.phase != .maintenance {
                 if week.isDeload {
                     afterDeload = true
