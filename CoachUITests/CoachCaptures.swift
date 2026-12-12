@@ -439,8 +439,14 @@ final class CoachCaptures: XCTestCase {
             shot("59d-reglages-recuperation", settle: 1)
         }
 
+    }
+
+    /// Création d'un plan puis « Modifier le plan » : un test à part, pour que ces écrans soient capturés
+    /// même si une étape plus haut bloque (les captures ne s'arrêtent alors pas au premier écran en échec).
+    @MainActor
+    func testCapturesCreerEtModifierLePlan() {
         // 6. Aucun plan
-        app = launchDemo(plan: nil)
+        let app = launchDemo(plan: nil)
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         shot("13-accueil-vide")
         audit("Accueil vide", app)
