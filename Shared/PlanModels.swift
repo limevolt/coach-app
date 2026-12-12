@@ -49,6 +49,8 @@ struct PlannedSession: Codable, Identifiable, Hashable {
     var replaces: String?
     /// Rempli par le coach adaptatif (#44) : pourquoi la séance a changé (« Allégée par le coach (squash la veille) »).
     var coachNote: String?
+    /// Rempli par l'app : durée choisie dans « Adapter » (15, 30, 45 ou 60 min, #1).
+    var targetMinutes: Int?
 }
 
 // MARK: Course

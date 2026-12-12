@@ -327,7 +327,7 @@ Le code reste la référence.
 | | `primaryActionStyle()` / `quietActionStyle()` | seulement l'étiquette d'un `Menu` (qui n'accepte pas de style de bouton) |
 | | `BusyButton`, `StartOnWatchButton`, `BarIcon`, `DestructiveButton` | chargement, lancer sur la montre, bouton du haut, action destructive |
 | Boutons montre | `.coachPrimary`, `.coachQuiet`, `.coachDestructive`, `.coachDashed` | mêmes rôles que sur l'iPhone, tailles de la montre |
-| Choix | `SegmentedChoice` | 2 ou 3 options exclusives en onglets |
+| Choix | `SegmentedChoice` | 2 ou 3 options exclusives en onglets (exception : 4 durées dans « Adapter », #1, avec `details` pour « Prévue ») |
 | | `RadioRow` | choix unique avec explication (rond) |
 | | `CoachCheckbox` | plusieurs choix possibles (carré) |
 | | `SelectChip` | pastille à choisir dans un groupe |

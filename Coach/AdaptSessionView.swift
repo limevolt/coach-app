@@ -1,4 +1,5 @@
-// AdaptSessionView.swift — « Adapter » : faire autre chose à la place, sans matériel, ou changer de jour
+// AdaptSessionView.swift — « Adapter » : choisir la durée (#1), faire autre chose à la place, sans matériel,
+// ou changer de jour
 
 import SwiftUI
 
@@ -14,6 +15,10 @@ struct AdaptSessionView: View {
     @State private var swapDates = true
     @State private var working = false
     @State private var ready = false
+    /// Durée choisie dans la section « Durée » (#1) ; nil = celle de la séance.
+    @State private var durationChoice: Int?
+    /// Ce que le coach sait du jour (douleur, fatigue…), lu une fois à l'ouverture (#1).
+    @State private var durationContext: DurationContext?
 
     private var slot: PlannedSession? { store.plan?.sessions.first { $0.id == sessionId } }
 
@@ -54,6 +59,7 @@ struct AdaptSessionView: View {
                             }
                         }
                     }
+                    durationSection(slot)
                     activitySection(slot)
                     moveSection(slot)
                     swapSection(slot)
@@ -79,6 +85,7 @@ struct AdaptSessionView: View {
                 guard !ready, let slot else { return }
                 choice = slot.activity
                 noEquipment = slot.withoutEquipment
+                durationContext = store.durationContext(for: store.durationBase(for: slot))
                 ready = true
             }
         }
@@ -131,7 +138,7 @@ struct AdaptSessionView: View {
                     }
                 }
 
-                Button {
+                let replace = Button {
                     run {
                         await store.adapt(slotId: slot.id, to: choice, withoutEquipment: noEquipment,
                                           swap: canSwap && swapDates)
@@ -141,8 +148,13 @@ struct AdaptSessionView: View {
                                            noEquipment: noEquipment && equipmentChoice),
                           systemImage: unchanged ? "equal.circle" : "checkmark")
                 }
-                .buttonStyle(.coachPrimary(enabled: !unchanged))
                 .disabled(unchanged)
+                // Une seule action principale par écran : celle de « Durée » quand elle est là (#1).
+                if showsDuration(slot) {
+                    replace.buttonStyle(.coachQuiet(color: unchanged ? Theme.muted : Theme.text))
+                } else {
+                    replace.buttonStyle(.coachPrimary(enabled: !unchanged))
+                }
             }
             .listRowSeparator(.hidden)   // un seul bloc, comme la maquette
             .coachRow()
@@ -196,6 +208,134 @@ struct AdaptSessionView: View {
         if unchanged { return "C'est déjà la séance prévue" }
         guard isSame, choice.hasEquipmentChoice else { return "Remplacer" }
         return noEquipment ? "Faire sans matériel" : "Faire avec matériel"
+    }
+
+    // MARK: Durée (#1)
+
+    /// La section « Durée » a un sens pour cette séance (pas un cours collectif, pas une séance vide).
+    private func showsDuration(_ slot: PlannedSession) -> Bool {
+        SessionDuration.canAdapt(store.durationBase(for: slot))
+    }
+
+    @ViewBuilder private func durationSection(_ slot: PlannedSession) -> some View {
+        let base = store.durationBase(for: slot)
+        if SessionDuration.canAdapt(base) {
+            let planned = SessionDuration.nearestChoice(Int(SessionDuration.baseMinutes(base).rounded()))
+            let current = slot.targetMinutes.map(SessionDuration.nearestChoice) ?? planned
+            let minutes = durationChoice ?? current
+            let preview = store.durationPreview(for: slot, minutes: minutes, context: durationContext)
+            let unchanged = minutes == current
+            Section {
+                    VStack(alignment: .leading, spacing: Space.l) {
+                        SegmentedChoice("Durée de la séance",
+                                        selection: Binding(get: { minutes }, set: { durationChoice = $0 }),
+                                        options: SessionDuration.choices.map { (value: $0, label: Self.minutesLabel($0)) },
+                                        details: [planned: "Prévue"])
+                        if let preview {
+                            levelHeader(preview)
+                            if let note = preview.guardNote {
+                                InfoLine(text: note, isAlert: preview.level == .calm || preview.noImpact)
+                            }
+                            structure(preview)
+                        }
+                        Button {
+                            run {
+                                await store.adaptDuration(slotId: slot.id, minutes: minutes)
+                                return nil
+                            }
+                        } label: {
+                            Text(Self.durationButtonTitle(minutes: minutes, unchanged: unchanged,
+                                                          adapted: slot.targetMinutes != nil))
+                        }
+                        .buttonStyle(.coachPrimary(enabled: !unchanged && preview != nil))
+                        .disabled(unchanged || preview == nil)
+                    }
+                .listRowSeparator(.hidden)
+                .coachRow()
+            } header: {
+                Text("Durée")
+            }
+        }
+    }
+
+    /// Niveau (Explosif, Intense…) et durée estimée, en grand.
+    private func levelHeader(_ preview: DurationAdaptation) -> some View {
+        HStack(spacing: Space.m) {
+            Image(systemName: Self.levelSymbol(preview.level))
+                .font(Theme.tintedIconFont)
+                .foregroundStyle(preview.level == .calm ? Theme.muted : Theme.onTint)
+                .frame(width: Theme.dayDot - 4, height: Theme.dayDot - 4)
+                .background(preview.level == .calm ? Theme.card2 : Theme.warm, in: Circle())
+                .accessibilityHidden(true)
+            Text(preview.level.label)
+                .font(.number)
+                .foregroundStyle(Theme.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("≈ \(preview.estimatedMinutes) min")
+                .font(.text)
+                .monospacedDigit()
+                .foregroundStyle(Theme.text)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(preview.level.label), environ \(preview.estimatedMinutes) minutes")
+    }
+
+    /// Échauffement · bloc principal · retour au calme.
+    private func structure(_ preview: DurationAdaptation) -> some View {
+        let main = max(0, preview.estimatedMinutes - preview.warmupMinutes - preview.cooldownMinutes)
+        return VStack(alignment: .leading, spacing: Space.m) {
+            structureRow("Échauffement", value: "\(preview.warmupMinutes) min")
+            structureRow("Bloc principal", value: preview.mainSummary, detail: "≈ \(main) min")
+            structureRow("Retour au calme", value: "\(preview.cooldownMinutes) min")
+        }
+    }
+
+    private func structureRow(_ title: String, value: String, detail: String? = nil) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                Text(title).font(.detail).foregroundStyle(Theme.muted).fixedSize()
+                Spacer(minLength: 0)
+                structureValue(value, detail: detail, alignment: .trailing)
+            }
+            VStack(alignment: .leading, spacing: Space.hairline) {
+                Text(title).font(.detail).foregroundStyle(Theme.muted)
+                structureValue(value, detail: detail, alignment: .leading)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func structureValue(_ value: String, detail: String?, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: Space.hairline) {
+            Text(value)
+                .font(.detail.weight(detail == nil ? .regular : .semibold))
+                .foregroundStyle(Theme.text)
+                .multilineTextAlignment(alignment == .trailing ? .trailing : .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail {
+                Text(detail).font(.detail).monospacedDigit().foregroundStyle(Theme.muted)
+            }
+        }
+    }
+
+    nonisolated static func minutesLabel(_ minutes: Int) -> String {
+        minutes == 60 ? "1 h" : "\(minutes) min"
+    }
+
+    /// Bouton de « Durée » : inactif quand la durée choisie est déjà celle de la séance.
+    nonisolated static func durationButtonTitle(minutes: Int, unchanged: Bool, adapted: Bool) -> String {
+        if unchanged { return adapted ? "C'est déjà la durée choisie" : "C'est déjà la séance prévue" }
+        return "Adapter à \(minutesLabel(minutes))"
+    }
+
+    nonisolated static func levelSymbol(_ level: DurationLevel) -> String {
+        switch level {
+        case .explosive: return "bolt.fill"
+        case .intense: return "flame.fill"
+        case .normal: return "figure.run"
+        case .volume: return "infinity"
+        case .calm: return "leaf.fill"
+        }
     }
 
     // MARK: Échanger avec un autre jour

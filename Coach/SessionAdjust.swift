@@ -490,6 +490,34 @@ struct SessionOriginal: Codable, Hashable {
 struct OriginalsFile: Codable {
     var planKey: String
     var items: [String: SessionOriginal]
+    /// Séances avant le choix d'une durée (#1). Absent dans les anciens fichiers.
+    var durationBases: [String: DurationBase]? = nil
+}
+
+/// Séance avant le choix d'une durée (#1), et la version adaptée enregistrée par l'app.
+struct DurationBase: Codable, Hashable {
+    var base: PlannedSession
+    var applied: PlannedSession
+
+    /// La séance du plan est encore celle que l'app a adaptée (au jour et au matériel près) ?
+    /// Sinon le coach l'a changée depuis, et la version de départ ne vaut plus.
+    func matches(_ slot: PlannedSession) -> Bool {
+        func normalized(_ s: PlannedSession) -> PlannedSession {
+            var s = s
+            s.date = ""
+            s.time = nil
+            s.originalDate = nil
+            s.equipment = nil
+            return s
+        }
+        return normalized(slot) == normalized(applied)
+    }
+
+    /// Le matériel choisi suit la séance : version de départ et version adaptée.
+    mutating func setEquipment(_ equipment: String?) {
+        base.equipment = equipment
+        applied.equipment = equipment
+    }
 }
 
 extension TrainingPlan {
