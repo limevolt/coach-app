@@ -299,6 +299,12 @@ struct SessionGenerator {
             session = session.lightened(factor: 1, note: "Version facile : \(advice.reason ?? "séance dure à côté")")
             session.title = original + " (facile)"
             intensity = .easy
+            // Circuit calme : repos plus longs, donc des tours en moins pour tenir dans la durée.
+            while var circuit = session.circuit, circuit.rounds > 1,
+                  (session.plannedMinutes ?? 0) > Self.gentleCapMinutes {
+                circuit.rounds -= 1
+                session.circuit = circuit
+            }
         }
         return SessionProposal(session: session, isGentle: gentle, reason: gentle ? advice.reason : nil,
                                intensityLabel: Self.label(intensity))
