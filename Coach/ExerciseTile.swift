@@ -45,9 +45,10 @@ struct ExerciseTile: View {
                             .padding(Space.s)
                             .accessibilityHidden(true)
                     } else {
-                        // Pas encore d'illustration : icône du type, la fiche donne les consignes écrites.
-                        Image(systemName: Theme.exerciseFallbackSymbol)
-                            .font(Theme.tileSymbolFont)
+                        // Pas encore d'animation (#206) : pas d'icône (elle faisait croire à un autre exercice),
+                        // juste une mention discrète ; la fiche donne les consignes écrites.
+                        Text("Pas d'animation")
+                            .font(.label)
                             .foregroundStyle(Theme.muted)
                             .accessibilityHidden(true)
                     }
