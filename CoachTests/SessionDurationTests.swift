@@ -141,12 +141,10 @@ final class SessionDurationTests: XCTestCase {
         XCTAssertEqual(block.iterations, 5, "avec 18 min d'échauffement et de retour au calme, 5 × 5 min tiennent")
         let short = try XCTUnwrap(try adapt(intervals, 30).session.run?.blocks.first)
         XCTAssertLessThan(short.iterations * 210, 6 * 300)
-        // Trop long pour 45 min : une répétition de moins jusqu'à tenir.
+        // Séance prévue bien plus longue (63 min) : 45 min, c'est raccourcir, donc intense (décision du 12/12).
         var long = intervals
         long.run?.blocks[0].iterations = 9
-        let fitted = try XCTUnwrap(try adapt(long, 45).session.run?.blocks.first)
-        XCTAssertLessThan(fitted.iterations, 9)
-        XCTAssertEqual(fitted.steps.map { $0.goal.seconds }, [180, 120])
+        XCTAssertEqual(try adapt(long, 45).level, .intense)
     }
 
     // Règle : 60 min = plus de volume, jamais plus de temps en zone haute que la séance prévue (endurance zone 2).
