@@ -69,6 +69,11 @@ extension PlanChangePlanner {
         guard let nextMonday = cal.date(byAdding: .day, value: 7, to: monday) else {
             return PlanRamp(monday: weeks[0], sessionMinutesBefore: settings.sessionMinutes)
         }
+        // Durée vraiment prévue cette semaine : celle du palier en cours si une montée était déjà en route.
+        let before = settings.ramp?.sessionMinutes(on: weeks[0], target: settings.sessionMinutes) ?? settings.sessionMinutes
+        // Premier palier : cette semaine si aucun jour d'entraînement n'est passé, sinon lundi prochain.
+        let todayIso = TrainingDays.isoWeekday(today)
+        let fullWeek = (newSettings.trainingDays.min() ?? 1) >= todayIso
         let nextKey = PlanCalendar.string(nextMonday)
         var runByWeek: [String: Int] = [:]
         var longestByWeek: [String: Int] = [:]
@@ -82,7 +87,7 @@ extension PlanChangePlanner {
                 longestByWeek[w] = max(longestByWeek[w] ?? 0, m)
             }
         }
-        var ramp = PlanRamp(monday: weeks[0], sessionMinutesBefore: settings.sessionMinutes)
+        var ramp = PlanRamp(monday: weeks[0], firstStepMonday: fullWeek ? nil : nextKey, sessionMinutesBefore: before)
         if newSettings.choice(for: .run) != nil {
             // Semaines avec de la course, de la plus récente à la plus ancienne (0 = semaine en cours).
             let runWeeks = weeks.enumerated().filter { (runByWeek[$0.element] ?? 0) > 0 }
@@ -97,7 +102,7 @@ extension PlanChangePlanner {
                 ramp.runResumes = (runByWeek[weeks[0]] ?? 0) == 0
             } else {
                 // Course ajoutée : le niveau Santé date de la création du plan. On le traite comme une reprise
-                // après une pause depuis ce jour-là (C), plafonné au départ prudent sans historique.
+                // après une pause depuis ce jour-là (C) ; sans niveau Santé, départ prudent comme à la création.
                 let since = StrictDate.date(settings.startDate).map {
                     max(0, cal.dateComponents([.day], from: PlanCalendar.monday(of: $0), to: monday).day ?? 0) / 7
                 } ?? 0

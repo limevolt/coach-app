@@ -156,6 +156,9 @@ cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorit
   plus, à 70 % ; et la première semaine complète de reprise reste à ce niveau, sans hausse. Course ajoutée en cours
   de plan : le niveau d'avant le plan compte comme une reprise depuis le début du plan.
 - Le premier palier de durée est la première semaine complète : un changement fait un dimanche ne saute pas de palier.
+- Le coach se souvient de la montée en cours : un second changement (jours, matériel…) ou « Recalculer » repart du
+  palier atteint, sans sauter d'un coup à la durée visée.
+- Course décochée puis recochée dans la même semaine : pas de course avant lundi (prudence), puis reprise normale.
 - Discipline ajoutée : sa première semaine est une semaine de mise en route (contenu de la phase de base).
 
 ## 9. Recalculer le plan (#191)

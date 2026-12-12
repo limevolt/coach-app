@@ -187,12 +187,13 @@ struct PlanChangePlanner {
         let current = started ? Self.currentWeek(kept: kept.filter { $0.date >= mondayKey && $0.date < nextKey },
                                                  planned: thisWeek, monday: monday, today: today) : nil
 
+        // La montée est enregistrée avec les réglages : un changement suivant et « Recalculer » repartent de là.
+        newSettings.ramp = started ? ramp(from: plan, newSettings: newSettings, today: today) : nil
         let generated: GeneratedPlan
         do {
             generated = try PlanGenerator(settings: newSettings, profile: profile, memory: memory, start: start,
                                           boundary: started ? Self.boundary(of: plan.sessions, before: monday) : nil,
-                                          currentWeek: current,
-                                          ramp: started ? ramp(from: plan, newSettings: newSettings, today: today) : nil)
+                                          currentWeek: current)
                 .generate(today: startDay)
         } catch PlanGeneratorError.invalidSettings(let issues) {
             throw PlanChangeError.invalidSettings(issues)

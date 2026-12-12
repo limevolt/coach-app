@@ -132,9 +132,12 @@ extension SessionKind {
 
 /// Montée progressive après un changement de réglages en cours de plan (#196, valeurs décidées le 12/12/2026).
 /// Calculée depuis l'ancien plan (`PlanChangePlanner.ramp`) ; sans elle, le plan se génère comme à sa création.
-struct PlanRamp: Equatable {
+struct PlanRamp: Codable, Equatable {
     /// Lundi de la première semaine recalculée ("AAAA-MM-JJ").
     var monday: String
+    /// Lundi du premier palier de durée : la première semaine complète (nil = `monday`). Le reste d'une semaine
+    /// entamée garde l'ancienne durée, sinon un changement le dimanche ferait deux paliers d'un coup.
+    var firstStepMonday: String? = nil
     /// Durée d'une séance avant le changement : une durée plus longue est atteinte par paliers.
     var sessionMinutesBefore: Int
     /// Volume de course d'où repartir (dernière semaine de progression prévue, × reprise après une pause), nil sans course.
@@ -157,6 +160,14 @@ struct PlanRamp: Equatable {
         let steps = Double(k + 1)
         let ramped = max(before * pow(1 + Self.sessionIncrease, steps), before + Self.sessionStepMinutes * steps)
         return min(target, Int((ramped / 5).rounded(.down)) * 5)
+    }
+
+    /// Durée d'une séance la semaine du lundi `mondayKey` : avant le premier palier, l'ancienne durée.
+    func sessionMinutes(on mondayKey: String, target: Int) -> Int {
+        guard let first = StrictDate.date(firstStepMonday ?? monday), let day = StrictDate.date(mondayKey) else { return target }
+        let days = PlanCalendar.calendar.dateComponents([.day], from: first, to: day).day ?? 0
+        let k = Int((Double(days) / 7).rounded(.down))
+        return k < 0 ? min(target, sessionMinutesBefore) : sessionMinutes(week: k, target: target)
     }
 
     /// Semaines pour atteindre `target` (1 si tout de suite).
@@ -248,8 +259,9 @@ struct PlanGenerator {
         let taperWeeks = weeks.filter { $0.phase == .taper }.count
         var taperSeen = 0
         // Montée progressive (#196) : rang de la semaine depuis le changement, et mise en route faite ou non.
+        // La montée enregistrée dans les réglages vaut aussi pour « Recalculer » (#196).
+        let ramp = self.ramp ?? settings.ramp
         var rampWeek = -1
-        var rampStartedMidWeek = false
         var settledIn = false
         let classDay = settings.choice(for: .martialCross).flatMap { $0.hasClass ? $0.classDay : nil }
 
@@ -267,16 +279,12 @@ struct PlanGenerator {
             if week.isDeload || week.phase == .taper { intensity = min(intensity, .moderate) }
             let current = currentWeek.flatMap { $0.monday == PlanCalendar.string(week.monday) ? $0 : nil }
             if let ramp, PlanCalendar.string(week.monday) >= ramp.monday { rampWeek += 1 }
-            // B : durée des séances atteinte par paliers ; la semaine se compose avec la durée du palier.
-            // Le premier palier est la première semaine complète : le reste de la semaine du changement garde
-            // l'ancienne durée (sinon un changement le dimanche ferait deux paliers d'un coup).
+            // B : durée des séances atteinte par paliers (le premier à la première semaine complète) ;
+            // la semaine se compose avec la durée du palier.
             var gen = self
             if let ramp, rampWeek >= 0 {
-                if rampWeek == 0 && current != nil { rampStartedMidWeek = true }
-                let step = rampWeek - (rampStartedMidWeek ? 1 : 0)
-                gen.settings.sessionMinutes = step < 0
-                    ? min(settings.sessionMinutes, ramp.sessionMinutesBefore)
-                    : ramp.sessionMinutes(week: step, target: settings.sessionMinutes)
+                gen.settings.sessionMinutes = ramp.sessionMinutes(on: PlanCalendar.string(week.monday),
+                                                                  target: settings.sessionMinutes)
                 if rampWeek == 0 {
                     // C et sortie longue : on repart de ce qui était vraiment prévu avant le changement.
                     if let long = ramp.longBefore { lastBuildLong = long }

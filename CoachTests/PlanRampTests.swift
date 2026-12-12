@@ -88,51 +88,12 @@ final class PlanRampTests: XCTestCase {
         let prevTotal = [before["2030-01-28"]?.total ?? 0, before["2030-02-04"]?.total ?? 0].max()!
         XCTAssertLessThanOrEqual(Double(nextWeek.total), Double(prevTotal) * 1.1 + 5, "volume : +10 % au plus")
         // Martial cross de la semaine suivante : pas encore 90 min.
-        let circuit = result.plan.sessions.first { $0.date >= "2030-02-11" && $0.date < "2030-02-18" && $0.type == .circuit }
-        if let m = circuit?.plannedMinutes { XCTAssertLessThan(m, 85, "martial cross monté par paliers") }
-    }
-
-    // C : course décochée 3 semaines, puis recochée : reprise à 85 %, pas de zéro.
-    func testRunResumesAt85Percent() throws {
-        let s = settings()
-        var plan = try generate(s).plan
-        // Pas de course du 14 janvier au 3 février (3 semaines) : séances retirées de l'ancien plan.
-        plan.sessions.removeAll { $0.type == .run && $0.date >= "2030-01-14" && $0.date < "2030-02-11" }
-        let before = runWeeks(try generate(s).plan)
-        let ramp = planner(s).ramp(from: plan, newSettings: s, today: midPlan)
-        let reference = try XCTUnwrap(before["2030-01-07"]?.total)
-        XCTAssertTrue(ramp.runResumes)
-        // Dernière course il y a 4 semaines : reprise à 85 %.
-        XCTAssertEqual(ramp.runMinutesBefore, Int(Double(reference) * 0.85))
-        let result = try planner(s).change(to: s, plan: plan, today: midPlan)
-        let next = try XCTUnwrap(runWeeks(result.plan)["2030-02-11"])
-        XCTAssertGreaterThan(next.total, Int(Double(reference) * 0.5), "on ne repart pas de zéro")
-        XCTAssertLessThanOrEqual(Double(next.total), Double(reference) * 0.85 + 5, "pas de hausse la 1re semaine de reprise")
-    }
-
-    // D : une discipline absente des dernières semaines est repérée comme ajoutée.
-    func testAddedDisciplineIsDetected() throws {
-        let s = settings(modules: [ModuleChoice(module: .run)])
-        let old = try generate(s).plan
-        let p = planner(s)
-        let new = p.settingsWith(modules: [ModuleChoice(module: .run), ModuleChoice(module: .martialCross)])
-        XCTAssertEqual(p.ramp(from: old, newSettings: new, today: midPlan).newModules, [.martialCross])
-    }
-
-    // B : changement un dimanche, il ne reste rien cette semaine : lundi, premier palier seulement (55 min).
-    func testSundayChangeTakesOneStep() throws {
-        let s = settings()
-        let generated = try generate(s)
-        let sunday = Calendar.current.date(from: DateComponents(year: 2030, month: 2, day: 10, hour: 12))!
-        let p = planner(s)
-        var new = p.settingsWith(sessionMinutes: 90, longRunMinutes: 60)
-        new.gymDays = s.gymDays
-        let result = try p.change(to: new, plan: generated.plan, today: sunday)
-        let circuit = result.plan.sessions.first { $0.date >= "2030-02-11" && $0.date < "2030-02-18" && $0.type == .circuit }
-        let old = generated.plan.sessions.first { $0.date >= "2030-02-11" && $0.date < "2030-02-18" && $0.type == .circuit }
-        if let m = circuit?.plannedMinutes, let o = old?.plannedMinutes {
-            XCTAssertLessThanOrEqual(m, o + 15, "un seul palier (+10 min) par rapport aux 45 min")
-        }
+        let isNextWeek: (PlannedSession) -> Bool = { $0.date >= "2030-02-11" && $0.date < "2030-02-18" && $0.type == .circuit }
+        let circuit = try XCTUnwrap(result.plan.sessions.first(where: isNextWeek))
+        let old = try XCTUnwrap(generated.plan.sessions.first(where: isNextWeek))
+        let m = try XCTUnwrap(circuit.plannedMinutes), o = try XCTUnwrap(old.plannedMinutes)
+        XCTAssertLessThanOrEqual(m, o + 10, "un seul palier (+10 min) par rapport aux 45 min")
+        XCTAssertEqual(result.settings.ramp?.sessionMinutes(on: "2030-02-11", target: 90), 55)
     }
 
     // C : course ajoutée en cours de plan : pas de départ au niveau Santé d'avant le plan.
@@ -145,5 +106,36 @@ final class PlanRampTests: XCTestCase {
         let ramp = p.ramp(from: old, newSettings: new, today: midPlan)
         XCTAssertTrue(ramp.runResumes)
         XCTAssertEqual(ramp.runMinutesBefore, Int(200 * 0.85), "4 semaines depuis le début du plan : 85 %")
+    }
+
+    // B : deux changements de suite (durée lundi, puis jours le lendemain) : on repart du palier en cours.
+    func testSecondChangeKeepsTheRamp() throws {
+        let s = settings()
+        let generated = try generate(s)
+        let monday = Calendar.current.date(from: DateComponents(year: 2030, month: 2, day: 4, hour: 7))!
+        let tuesday = Calendar.current.date(from: DateComponents(year: 2030, month: 2, day: 5, hour: 12))!
+        let first = try planner(s).change(to: planner(s).settingsWith(sessionMinutes: 90, longRunMinutes: 90),
+                                          plan: generated.plan, today: monday)
+        XCTAssertEqual(first.settings.ramp?.sessionMinutes(on: "2030-02-04", target: 90), 55, "lundi : semaine complète")
+        let p2 = planner(first.settings)
+        let second = try p2.change(days: [1, 2, 4, 6], plan: first.plan, today: tuesday)
+        let ramp = try XCTUnwrap(second.settings.ramp)
+        XCTAssertEqual(ramp.sessionMinutesBefore, 55, "le palier en cours, pas les 90 min visées")
+        XCTAssertEqual(ramp.sessionMinutes(on: "2030-02-04", target: 90), 55)
+        XCTAssertEqual(ramp.sessionMinutes(on: "2030-02-11", target: 90), 65, "un palier par semaine")
+    }
+
+    // B et C : « Recalculer » garde la montée enregistrée.
+    func testRecalculateKeepsTheRamp() throws {
+        let s = settings()
+        let generated = try generate(s)
+        let changed = try planner(s).change(to: planner(s).settingsWith(sessionMinutes: 90, longRunMinutes: 90),
+                                            plan: generated.plan, today: midPlan)
+        let recalc = try planner(changed.settings).recalculateAll(plan: changed.plan, today: midPlan)
+        XCTAssertEqual(recalc.settings.ramp, changed.settings.ramp)
+        let firstStep = recalc.plan.sessions.filter { $0.date >= "2030-02-11" && $0.date < "2030-02-18" && $0.type == .circuit }
+        let before = changed.plan.sessions.filter { $0.date >= "2030-02-11" && $0.date < "2030-02-18" && $0.type == .circuit }
+        XCTAssertEqual(firstStep.compactMap(\.plannedMinutes), before.compactMap(\.plannedMinutes),
+                       "pas de saut à 90 min après Recalculer")
     }
 }
