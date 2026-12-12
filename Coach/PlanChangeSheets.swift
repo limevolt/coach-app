@@ -61,6 +61,8 @@ struct PlanChangeSheet<Content: View>: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        // Toute la feuille sur le fond de carte, sans bande grise système sur les côtés (conformité #191).
+        .presentationBackground(Theme.card)
     }
 }
 
