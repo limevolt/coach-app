@@ -20,9 +20,27 @@
 
 - Tout bug, toute idée et toute décision vit dans une issue, pas dans un document à part.
 - Avant de créer une issue, chercher si elle existe déjà. Si oui, ajouter un commentaire avec ce qui est nouveau.
-- Étiquettes : `bug` ou `enhancement`, plus `iPhone`, `Montre` ou `Design`. Ajouter `priorité haute` quand un problème empêche de faire une séance, `en cours` quand le travail a commencé, et `à retester` quand un bug est peut-être déjà corrigé.
+- Étiquettes : `bug` ou `enhancement`, plus `iPhone`, `Montre` ou `Design`. Ajouter `priorité haute` quand un problème empêche de faire une séance, `en cours` quand le travail a commencé, `à retester` quand un bug est peut-être déjà corrigé, et `attend ta réponse` quand une question attend le propriétaire (voir plus bas).
 - `obsolète` : issue déjà corrigée, remplacée par une autre ou en double. Claude ajoute l'étiquette et un commentaire court (pourquoi, avec le lien vers la PR ou l'issue qui la remplace), sans fermer l'issue : c'est le propriétaire qui la ferme.
 - Une issue de bug dit toujours : ce qui s'est passé, ce qui était attendu, et comment le reproduire. Sans données personnelles (voir `CLAUDE.md`).
+
+## Questions au propriétaire : jamais seulement dans un chat [générique]
+
+Décidé le 12/12/2026 : une question laissée au fond d'une conversation se perd (#1 est resté une semaine
+bloqué sur trois questions). Les questions vivent donc dans les issues, comme tout le reste.
+
+- **Poser** : dès qu'une conversation attend une réponse ou une validation du propriétaire (décision,
+  maquette, essai), elle écrit la question en commentaire dans l'issue concernée (titre « **Question pour
+  le propriétaire** », questions numérotées, avec sa recommandation), puis ajoute l'étiquette
+  `attend ta réponse`. La carte passe dans la colonne **À toi** du tableau. Sans accès au dépôt (vocal),
+  elle le met dans le texte à coller.
+- **Au début de chaque conversation** (écrite ou vocale avec accès au dépôt) : lister les issues ouvertes
+  `attend ta réponse` et commencer par « N questions t'attendent », avec pour chacune une ligne : le sujet,
+  la question en une phrase et le lien direct vers le commentaire de l'issue. Le propriétaire peut répondre
+  dans cette conversation ou n'importe quelle autre : la réponse part en commentaire dans l'issue.
+- **Répondre** : la conversation qui reçoit la réponse la note en commentaire (« Décisions du propriétaire »),
+  retire `attend ta réponse` et reprend le travail (ou ajoute `en cours`).
+- Les questions ne vivent qu'une fois : pas de copie dans un autre document.
 
 ## Tableau de bord [générique]
 
@@ -30,13 +48,14 @@ Deux endroits, chacun mis à jour sans effort manuel.
 
 ### Tickets : le tableau GitHub « Coach App »
 
-- Tableau GitHub Projects (privé) relié au dépôt. Colonnes : **À faire**, **En cours**, **À tester par moi**, **À fusionner**, **Fait**.
+- Tableau GitHub Projects (privé) relié au dépôt. Colonnes : **À faire**, **À toi**, **En cours**, **À tester par moi**, **À fusionner**, **Fait**.
 - Les cartes se rangent toutes seules grâce à l'action `.github/workflows/tableau.yml` (script `.github/scripts/tableau.js`, jeton `PROJECT_TOKEN` dans les secrets du dépôt), d'après l'état et les étiquettes, la première règle qui s'applique gagnant :
   1. pull request ouverte → À fusionner (brouillon → En cours) ; fermée ou fusionnée → Fait ;
   2. issue fermée ou `obsolète` → Fait (le propriétaire ferme les `obsolète`) ;
-  3. `à retester` → À tester par moi ;
-  4. `en cours`, ou une PR ouverte qui la ferme → En cours ;
-  5. sinon → À faire.
+  3. `attend ta réponse` → À toi ;
+  4. `à retester` → À tester par moi ;
+  5. `en cours`, ou une PR ouverte qui la ferme → En cours ;
+  6. sinon → À faire.
 - Les conversations Claude n'ont pas accès au tableau lui-même (permission séparée du dépôt) : pour déplacer une carte, Claude change l'étiquette. Une carte déplacée à la main peut revenir à sa place au prochain changement de son issue.
 - Lancement manuel (onglet Actions → « Tableau GitHub » → Run workflow) : range tout le tableau d'un coup.
 - Automatismes intégrés du tableau (menu Workflows) : garder « Auto-add to project », « Item closed », « Item reopened », « Pull request linked to issue », « Pull request merged » ; éteindre « Item added to project » et « Auto-close issue ».
@@ -109,10 +128,17 @@ Deux endroits, chacun mis à jour sans effort manuel.
 
 ## Début et fin de conversation [générique]
 
-- **Au début** : relire `WORKFLOW.md`, `CLAUDE.md` et `DESIGN.md`, regarder les issues ouvertes `priorité haute` et l'onglet Conversations, et rappeler en une phrase où on en est.
-- **À la fin** : mettre à jour les issues touchées et leurs étiquettes (le tableau GitHub suit), puis la ligne de cette conversation dans l'onglet Conversations, et noter ici toute nouvelle décision sur la façon de travailler.
+- **Au début** : relire `WORKFLOW.md`, `CLAUDE.md` et `DESIGN.md` ; **d'abord les questions en attente**
+  (`gh api "repos/limevolt/coach-app/issues?labels=attend%20ta%20r%C3%A9ponse&state=open"` : « N questions
+  t'attendent », une ligne et un lien par question) ; puis les issues ouvertes `priorité haute`, et rappeler en
+  une phrase où on en est.
+- **À la fin** : mettre à jour les issues touchées et leurs étiquettes (le tableau GitHub suit). Une conversation
+  qui se termine sur une question n'est jamais finie sans l'étiquette `attend ta réponse` sur l'issue. Noter ici
+  toute nouvelle décision sur la façon de travailler.
 
 ## En attente [générique]
 
+- Colonne **À toi** : à ajouter au tableau GitHub par le propriétaire (Status → nouvelle option « À toi »).
+  En attendant, les cartes `attend ta réponse` restent dans « À faire ».
 - Tableau GitHub : action fusionnée (#103) et étiquette `en cours` créée. Reste au propriétaire : vérifier le secret `PROJECT_TOKEN`, lancer le premier rangement (onglet Actions → « Tableau GitHub » → Run workflow), puis retirer l'onglet Tickets de la page.
 - Exporter ce workflow en modèle réutilisable (dépôt modèle + skill « nouvelle app »), une fois la méthode stable.
