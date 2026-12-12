@@ -1041,7 +1041,7 @@ final class PlanStore {
 
     /// État de la nuit d'aujourd'hui : celui lu dans Santé, sinon celui enregistré plus tôt dans la journée
     /// (au lancement, avant que Santé soit relu).
-    private func currentRecovery(now: Date) -> RecoveryState {
+    func currentRecovery(now: Date) -> RecoveryState {
         if recoveryState != .unknown, recoveryStateDay == Calendar.current.startOfDay(for: now) { return recoveryState }
         return (defaults.string(forKey: Self.recoveryStatePrefix + Day.key(now))).flatMap(RecoveryState.init(rawValue:)) ?? .unknown
     }
@@ -1918,7 +1918,8 @@ extension PlanStore {
         let settings = connectsToWatch ? CoachStorage.loadSettings().flatMap { $0.id == plan?.planId ? $0 : nil } : nil
         return SessionGenerator(settings: settings,
                                 profile: connectsToWatch ? CoachStorage.loadProfile() : AthleteProfile(),
-                                sessions: plan?.sessions ?? [])
+                                sessions: plan?.sessions ?? [],
+                                recovery: connectsToWatch ? currentRecovery(now: .now) : .unknown)
     }
 
     /// Ajoute une séance générée au plan (même version du plan), puis met la montre à jour.

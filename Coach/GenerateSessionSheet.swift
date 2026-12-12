@@ -59,14 +59,15 @@ struct GenerateSessionSheet: View {
     // MARK: Choix
 
     private var chooser: some View {
-        let generator = store.sessionGenerator()
-        let neighbours = generator.hardNeighbours(of: date)
-        let reason = SessionGenerator.reason(before: neighbours.before, after: neighbours.after)
+        let advice = store.sessionGenerator().advice(on: date)
         return ScrollView {
             VStack(alignment: .leading, spacing: Theme.blockSpacing) {
                 Text(dayLabel.prefix(1).uppercased() + dayLabel.dropFirst())
                     .font(.detail)
                     .foregroundStyle(Theme.muted)
+                // Avis du coach (retour du 12/12/2026) : il informe, « Proposer une séance » reste toujours possible.
+                CoachTile(text: advice.title, detail: advice.detail, symbol: advice.symbol)
+                    .accessibilityIdentifier("generate.advice")
                 VStack(alignment: .leading, spacing: Space.m) {
                     Eyebrow(text: "Activité").accessibilityAddTraits(.isHeader)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.m), GridItem(.flexible())], spacing: Space.m) {
@@ -79,9 +80,6 @@ struct GenerateSessionSheet: View {
                     Eyebrow(text: "Durée").accessibilityAddTraits(.isHeader)
                     SegmentedChoice("Durée", selection: $minutes,
                                     options: SessionGenerator.durationChoices.map { (value: $0, label: $0.map { "\($0) min" } ?? "Auto") })
-                }
-                if let reason {
-                    InfoLine(text: "\(reason) : séance douce")
                 }
             }
             .padding(.horizontal, Theme.screenMargin)

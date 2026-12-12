@@ -150,4 +150,60 @@ final class SessionGeneratorTests: XCTestCase {
         }
         XCTAssertEqual(plan.validationErrors(), [])
     }
+
+    // MARK: Avis du coach (retour du 12/12/2026)
+
+    private func generator(_ sessions: [PlannedSession], recovery: RecoveryState, today: Int = 6) -> SessionGenerator {
+        SessionGenerator(settings: settings(), profile: AthleteProfile(), sessions: sessions,
+                         recovery: recovery, today: at(today))
+    }
+
+    func testNothingAroundSaysYouCanTrain() {
+        let a = generator([easy("e", 4)]).advice(on: at(6))
+        XCTAssertFalse(a.restIsBetter)
+        XCTAssertEqual(a.title, "C'est bon, tu peux t'entraîner")
+        XCTAssertFalse(generator([easy("e", 4)]).propose(.run, on: at(6)).isGentle)
+    }
+
+    func testHardSessionNextDaySuggestsRestWithoutBlocking() {
+        let g = generator([quality("q", 7)])
+        let a = g.advice(on: at(6))
+        XCTAssertTrue(a.restIsBetter)
+        XCTAssertEqual(a.detail, "Fractionné demain. Si tu t'entraînes, la séance sera douce.")
+        // Ne bloque jamais : une séance est toujours proposée, en version douce.
+        XCTAssertTrue(g.propose(.run, on: at(6)).isGentle)
+    }
+
+    func testThirdDayInARowSuggestsRestAndGentleSession() {
+        let g = generator([easy("a", 4), easy("b", 5)])
+        XCTAssertEqual(g.restReason(on: at(6)), "Déjà 2 jours d'entraînement d'affilée")
+        XCTAssertTrue(g.advice(on: at(6)).restIsBetter)
+        let p = g.propose(.run, on: at(6))
+        XCTAssertTrue(p.isGentle)
+        XCTAssertEqual(p.session.title, SessionKind.recoveryRun.label)
+    }
+
+    func testOnlyOneDayBeforeIsNotThreeInARow() {
+        XCTAssertNil(generator([easy("b", 5)]).restReason(on: at(6)))
+    }
+
+    func testLowRecoveryTodaySuggestsRest() {
+        let g = generator([], recovery: .low)
+        XCTAssertEqual(g.restReason(on: at(6)), "Récupération en baisse cette nuit")
+        XCTAssertTrue(g.propose(.run, on: at(6)).isGentle)
+        XCTAssertEqual(generator([], recovery: .veryLow).restReason(on: at(6)),
+                       "Récupération nettement en baisse cette nuit")
+    }
+
+    func testRecoveryOnlyCountsForToday() {
+        // Récupération de cette nuit : elle ne dit rien du jeudi ni de la semaine suivante.
+        XCTAssertNil(generator([], recovery: .veryLow, today: 6).restReason(on: at(7)))
+        XCTAssertFalse(generator([], recovery: .low, today: 6).advice(on: at(13)).restIsBetter)
+    }
+
+    func testFreshRecoveryTodaySaysSo() {
+        let a = generator([], recovery: .fresh).advice(on: at(6))
+        XCTAssertFalse(a.restIsBetter)
+        XCTAssertEqual(a.detail, "Bien récupéré cette nuit, rien de dur la veille ni le lendemain.")
+    }
 }
