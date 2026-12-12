@@ -245,5 +245,6 @@ struct ActivityTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier("activite-\(choice.rawValue)")
     }
 }

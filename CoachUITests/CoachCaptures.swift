@@ -213,7 +213,9 @@ final class CoachCaptures: XCTestCase {
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         if tap("Générer une séance", in: app) {
             shot("10g-generer-choix", settle: 1)
-            _ = tap("Renfo", in: app)
+            // Par identifiant : « Renfo » se trouve aussi sur l'accueil, derrière la feuille.
+            let renfo = app.buttons["activite-strength"]
+            if renfo.waitForExistence(timeout: 5) { renfo.tap() } else { note("Tuile « Renfo » introuvable") }
             shot("10h-generer-renfo-choisi", settle: 0.5)
             audit("Générer — choix", app)
             if tap("Proposer une séance", in: app) {
@@ -505,7 +507,9 @@ final class CoachCaptures: XCTestCase {
             next(app)
             shot("21-assistant-disciplines-vide")
             _ = tap("Course à pied", in: app)
-            _ = tap("Renfo", in: app)
+            // Par identifiant : « Renfo » se trouve aussi sur l'accueil, derrière la feuille.
+            let renfo = app.buttons["activite-strength"]
+            if renfo.waitForExistence(timeout: 5) { renfo.tap() } else { note("Tuile « Renfo » introuvable") }
             shot("22-assistant-disciplines")
             audit("Assistant — disciplines", app)
             // Martial cross seul + en cours : pastilles, jour et heure du cours dépliés (accordéon).
@@ -697,14 +701,27 @@ final class CoachCaptures: XCTestCase {
     /// Ouvre une séance depuis l'accueil (#54) : la pastille affiche le jour, puis la ligne de la carte ouvre la séance.
     @MainActor
     func openSession(_ text: String, in app: XCUIApplication) -> Bool {
-        // Séance de la semaine suivante : on fait glisser la semaine (#164).
-        if !button(text, in: app).waitForExistence(timeout: 5) {
-            let title = app.staticTexts["Cette semaine"].firstMatch
-            guard title.exists else { return false }
-            title.swipeLeft()
+        if button(text, in: app).waitForExistence(timeout: 5) { return openVisible(text, in: app) }
+        // Séance passée (capture lancée un lundi) : « Semaines passées », repliée sous l'accueil.
+        if button("Semaines passées", in: app).exists, tap("Semaines passées", in: app) {
             Thread.sleep(forTimeInterval: 0.6)
-            return tap(text, in: app)
+            if button(text, in: app).waitForExistence(timeout: 2) { return tap(text, in: app) }
         }
+        // Séance d'une semaine suivante : on fait glisser la rangée des jours (#164), deux semaines au plus.
+        for _ in 0..<2 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.3))
+            from.press(forDuration: 0.05, thenDragTo: to)
+            Thread.sleep(forTimeInterval: 0.8)
+            if button(text, in: app).waitForExistence(timeout: 2) { return openVisible(text, in: app) }
+        }
+        note("Séance introuvable : « \(text) »")
+        return false
+    }
+
+    /// Touche le jour (pastille) puis la ligne de la séance dans la carte du jour.
+    @MainActor
+    private func openVisible(_ text: String, in app: XCUIApplication) -> Bool {
         guard tap(text, in: app) else { return false }
         let matches = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", text))
         guard matches.count > 1 else { return true }
