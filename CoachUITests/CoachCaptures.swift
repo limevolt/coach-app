@@ -508,50 +508,63 @@ final class CoachCaptures: XCTestCase {
                 if waiting.exists { note("Création du plan : toujours en attente après 20 s") }
                 Thread.sleep(forTimeInterval: 1.5)
                 shot("29c-plan-cree")
-                // Plan en cours (#122, #123) : Réglages du plan › Jours, puis › Intensité ; effet dès aujourd'hui.
-                let daysRow = app.buttons["reglage-jours"].firstMatch
-                if daysRow.waitForExistence(timeout: 3) {
-                    daysRow.tap()
-                    Thread.sleep(forTimeInterval: 0.6)
-                    shot("29d-jours")
-                    audit("Jours d'entraînement", app)
-                    if tap("Dimanche", in: app) {
-                        Thread.sleep(forTimeInterval: 0.4)
-                        shot("29e-jours-choix")
-                        if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
+                // Plan en cours (#46) : écran Plan › « Modifier le plan », puis chaque réglage ; effet dès aujourd'hui.
+                let editRow = app.buttons["modifier-le-plan"].firstMatch
+                for _ in 0..<4 where !(editRow.exists && editRow.isHittable) { app.swipeUp() }
+                Thread.sleep(forTimeInterval: 0.6)
+                shot("29h-plan-modifier-le-plan")
+                if editRow.waitForExistence(timeout: 3) {
+                    editRow.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                    shot("29c2-modifier-le-plan")
+                    audit("Modifier le plan", app)
+                    let daysRow = app.buttons["reglage-jours"].firstMatch
+                    if daysRow.waitForExistence(timeout: 3) {
+                        daysRow.tap()
+                        Thread.sleep(forTimeInterval: 0.6)
+                        shot("29d-jours")
+                        audit("Jours d'entraînement", app)
+                        if tap("Dimanche", in: app) {
+                            Thread.sleep(forTimeInterval: 0.4)
+                            shot("29e-jours-choix")
+                            if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
+                        }
                     }
-                }
-                let intensityRow = app.buttons["reglage-intensite"].firstMatch
-                // La feuille précédente peut encore être ouverte (calcul en cours) : on attend, puis on la ferme.
-                waitUntilHittable(intensityRow, app: app)
-                if intensityRow.waitForExistence(timeout: 3) {
-                    intensityRow.tap()
-                    Thread.sleep(forTimeInterval: 0.6)
-                    shot("29f-intensite")
-                    audit("Intensité du plan", app)
-                    if tap("Modéré", in: app) {
-                        Thread.sleep(forTimeInterval: 0.4)
-                        shot("29g-intensite-choix")
-                        if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
+                    let intensityRow = app.buttons["reglage-intensite"].firstMatch
+                    // La feuille précédente peut encore être ouverte (calcul en cours) : on attend, puis on la ferme.
+                    waitUntilHittable(intensityRow, app: app)
+                    if intensityRow.waitForExistence(timeout: 3) {
+                        intensityRow.tap()
+                        Thread.sleep(forTimeInterval: 0.6)
+                        shot("29f-intensite")
+                        audit("Intensité du plan", app)
+                        if tap("Modéré", in: app) {
+                            Thread.sleep(forTimeInterval: 0.4)
+                            shot("29g-intensite-choix")
+                            if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
+                        }
                     }
-                }
-                // Recalculer le plan (#191) : plan tout juste calculé, donc « Rien à changer » attendu.
-                let recalcRow = app.buttons["reglage-recalculer"].firstMatch
-                waitUntilHittable(recalcRow, app: app)
-                if recalcRow.waitForExistence(timeout: 3) {
-                    recalcRow.tap()
-                    Thread.sleep(forTimeInterval: 2)
-                    shot("29g2-recalculer")
-                    audit("Recalculer le plan", app)
-                    _ = tap("Annuler", in: app)
+                    // Feuilles ouvertes puis fermées sans rien changer : Disciplines, Matériel, Durée, Jours de salle,
+                    // Recalculer (plan tout juste calculé : « Rien à changer » attendu).
+                    for (id, name) in [("reglage-disciplines", "29j-disciplines"), ("reglage-materiel", "29k-materiel"),
+                                       ("reglage-duree", "29l-duree"), ("reglage-salle", "29m-jours-de-salle"),
+                                       ("reglage-recalculer", "29g2-recalculer")] {
+                        let row = app.buttons[id].firstMatch
+                        waitUntilHittable(row, app: app)
+                        guard row.exists else { note("Ligne « \(id) » absente"); continue }
+                        if !row.isHittable { app.swipeUp() }
+                        row.tap()
+                        Thread.sleep(forTimeInterval: id == "reglage-recalculer" ? 2 : 0.8)
+                        shot(name)
+                        audit(name, app)
+                        _ = tap("Annuler", in: app)
+                        Thread.sleep(forTimeInterval: 0.6)
+                    }
+                    app.navigationBars.buttons.firstMatch.tap()
                     Thread.sleep(forTimeInterval: 0.6)
                 } else {
-                    note("Ligne « Recalculer » introuvable")
+                    note("Ligne « Modifier le plan » introuvable")
                 }
-                app.swipeUp()
-                app.swipeUp()
-                Thread.sleep(forTimeInterval: 0.6)
-                shot("29h-plan-reglages-du-plan")
                 if app.buttons["onglet-Réglages"].exists {
                     app.buttons["onglet-Réglages"].tap()
                     Thread.sleep(forTimeInterval: 0.8)

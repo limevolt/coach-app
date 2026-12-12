@@ -1918,7 +1918,11 @@ extension PlanStore {
     /// Enregistre le changement (réglages d'abord, comme à la création), puis le plan recalculé.
     /// Les jours de l'app (Réglages, « Déplacer à un jour libre ») suivent les réglages du plan (#106).
     func applyPlanChange(_ result: PlanChangeResult) async throws {
-        try CoachStorage.save(settings: result.settings)
+        if let profile = result.profile {
+            try CoachStorage.save(settings: result.settings, profile: profile)
+        } else {
+            try CoachStorage.save(settings: result.settings)
+        }
         if !DemoMode.isOn { TrainingDays.adopt(result.settings) }
         try await applyUpcoming(result.plan, keeping: result.keptIds)
         // Les séances qui restent viennent maintenant de cette version du moteur (#191).

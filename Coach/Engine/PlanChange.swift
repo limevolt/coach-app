@@ -50,6 +50,8 @@ struct PlanChangeResult {
     var settings: PlanSettings
     /// Séances gardées telles quelles (passé, séances faites) : leurs adaptations restent valables.
     var keptIds: Set<String>
+    /// Matériel changé (#46) : enregistré avec les réglages.
+    var profile: AthleteProfile? = nil
 }
 
 enum PlanChangeError: Error, Equatable {

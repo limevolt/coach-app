@@ -12,9 +12,8 @@ struct SettingsView: View {
     @State private var exporting = false
     @State private var exportFile: SharedFile?
     @Environment(\.openURL) private var openURL
-    /// Plan créé par le coach (#122, #123) : jours et intensité ouvrent les mêmes feuilles que l'écran Plan.
+    /// Plan créé par le coach : « Modifier le plan » ouvre la page de ses réglages (#46).
     @State private var changePlanner: PlanChangePlanner?
-    @State private var changeSheet: PlanChangeSheetKind?
 
     var body: some View {
         NavigationStack {
@@ -24,19 +23,16 @@ struct SettingsView: View {
                     Section {
                         if isCoachPlan {
                             if let changePlanner {
-                                Button { changeSheet = .days } label: { settingRow("Jours", changePlanner.daysValue) }
-                                    .accessibilityIdentifier("reglage-jours")
-                                Button { changeSheet = .intensity } label: { settingRow("Intensité", changePlanner.intensityValue) }
-                                    .accessibilityIdentifier("reglage-intensite")
-                                // Recalculer avec la dernière version du coach (#191).
-                                let recalc = changePlanner.recalcLine(store: store)
-                                Button { changeSheet = .recalc } label: {
-                                    settingRow("Recalculer", recalc.value, tag: recalc.tag)
-                                        .opacity(recalc.enabled ? 1 : Theme.unavailableOpacity)
+                                // Tous les réglages du plan sur une page (#46, maquette validée le 12/12/2026).
+                                NavigationLink {
+                                    PlanEditView(planner: changePlanner).tabBarSpace()
+                                } label: {
+                                    VStack(alignment: .leading, spacing: Space.hairline) {
+                                        Text("Modifier le plan").font(.text).foregroundStyle(Theme.text)
+                                        Text(changePlanner.objectiveSummary()).font(.detail).foregroundStyle(Theme.muted)
+                                    }
                                 }
-                                .disabled(!recalc.enabled)
-                                .accessibilityLabel(recalc.accessibilityLabel)
-                                .accessibilityIdentifier("reglage-recalculer")
+                                .accessibilityIdentifier("modifier-le-plan-reglages")
                             } else {
                                 ProgressView().frame(maxWidth: .infinity)
                             }
@@ -44,8 +40,10 @@ struct SettingsView: View {
                             // Plan importé : les jours servent seulement à ranger ses séances.
                             TrainingDaysPicker()
                         }
-                        LabeledContent("Titre", value: plan.title)
-                        LabeledContent("Séances", value: "\(plan.sessions.count)")
+                        if !isCoachPlan {
+                            LabeledContent("Titre", value: plan.title)
+                            LabeledContent("Séances", value: "\(plan.sessions.count)")
+                        }
                         BusyButton("Exporter le plan", systemImage: "square.and.arrow.up",
                                    busyTitle: "Préparation du fichier…", isRunning: $exporting) {
                             do {
@@ -60,9 +58,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Mon plan")
                     } footer: {
-                        if isCoachPlan {
-                            Text("Jours et intensité : mêmes réglages que sur l'écran Plan.")
-                        } else {
+                        if !isCoachPlan {
                             Text("Jours : sur l'écran Plan, l'app propose de ranger les séances qui tombent un autre jour.")
                         }
                     }
@@ -159,7 +155,6 @@ struct SettingsView: View {
                 if tabVisible { healthRequested = await HealthReader().wasAuthorizationRequested() }
             }
             .task(id: store.plan?.key) { changePlanner = await store.planChangePlanner() }
-            .planChangeSheet($changeSheet, planner: changePlanner, store: store)
         }
     }
 
@@ -167,17 +162,6 @@ struct SettingsView: View {
     private var isCoachPlan: Bool {
         guard let plan = store.plan else { return false }
         return CoachStorage.loadSettings()?.id == plan.planId
-    }
-
-    /// « Jours      Lu Ma Je Sa › »
-    private func settingRow(_ title: String, _ value: String, tag: String? = nil) -> some View {
-        HStack(spacing: Space.m) {
-            Text(title).font(.text).foregroundStyle(Theme.text)
-            Spacer(minLength: Space.s)
-            if let tag { OutlineTag(text: tag) } else { Text(value).font(.detail).foregroundStyle(Theme.muted) }
-            RowChevron()
-        }
-        .contentShape(Rectangle())
     }
 
     /// App Santé (où l'on règle ce que Coach peut lire) ; à défaut, la page de Coach dans Réglages.

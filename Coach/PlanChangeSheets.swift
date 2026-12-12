@@ -82,7 +82,7 @@ struct InfoLine: View {
 
 /// Calcule le changement en arrière-plan avec des réglages relus maintenant, puis l'enregistre.
 @MainActor
-private func applyChange(store: PlanStore,
+func applyChange(store: PlanStore,
                          _ make: @escaping @Sendable (PlanChangePlanner, TrainingPlan, Set<String>, Date) throws -> PlanChangeResult)
     async -> String? {
     // Réglages, profil et mémoire relus maintenant (ils ont pu changer depuis l'ouverture de l'écran).
@@ -224,9 +224,16 @@ struct TrainingDaysSheet: View {
         let n = planner.sessionsPerWeek(days: days)
         let count = n == 1 ? "1 séance par semaine" : "\(n) séances par semaine"
         let rest = days.count == 7 ? " Un jour de repos complet est gardé." : ""
+        // Un jour de salle retiré des jours d'entraînement n'est plus un jour de salle (#194).
+        let lostGym = planner.settings.gymDays.intersection(planner.settings.effectiveTrainingDays)
+            .subtracting(planner.settingsWith(days: days).effectiveTrainingDays).sorted()
+        let gym = lostGym.isEmpty ? "" : (lostGym.count == 1
+            ? " Le \(TrainingDays.names[lostGym[0] - 1]) n'est plus un jour de salle."
+            : " " + lostGym.map { TrainingDays.names[$0 - 1] }.joined(separator: " et ").capitalizedFirstLetter
+                + " ne sont plus des jours de salle.")
         return planner.hasStarted(today: .now)
-            ? "\(count), dès aujourd'hui. Les séances faites ne bougent pas.\(rest)"
-            : "\(count), dès le début du plan.\(rest)"
+            ? "\(count), dès aujourd'hui. Les séances faites ne bougent pas.\(rest)\(gym)"
+            : "\(count), dès le début du plan.\(rest)\(gym)"
     }
 
     private func apply() {
@@ -271,45 +278,14 @@ extension PlanChangePlanner {
     }
 }
 
-/// Section « Réglages du plan » : une ligne par réglage qui recalcule le plan. Sur l'écran Plan et dans Réglages.
-struct PlanSettingsRows: View {
-    let planner: PlanChangePlanner
-    @Binding var sheet: PlanChangeSheetKind?
-    @Environment(PlanStore.self) private var store
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Button { sheet = .days } label: {
-                PlanLine(title: "Jours", trailing: planner.daysValue)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("reglage-jours")
-            Button { sheet = .intensity } label: {
-                PlanLine(title: "Intensité", trailing: planner.intensityValue)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("reglage-intensite")
-            // Recalculer avec la dernière version du coach (#191).
-            let recalc = planner.recalcLine(store: store)
-            Button { sheet = .recalc } label: {
-                PlanLine(title: "Recalculer", trailing: recalc.value, showsSeparator: false,
-                         tag: recalc.tag, enabled: recalc.enabled)
-            }
-            .buttonStyle(.plain)
-            .disabled(!recalc.enabled)
-            .accessibilityLabel(recalc.accessibilityLabel)
-            .accessibilityIdentifier("reglage-recalculer")
-        }
-    }
-}
-
+/// Feuilles de « Modifier le plan » (#46).
 enum PlanChangeSheetKind: String, Identifiable {
-    case days, intensity, recalc
+    case days, intensity, recalc, disciplines, equipment, duration, gymDays
     var id: String { rawValue }
 }
 
 extension View {
-    /// Ouvre la feuille choisie dans `PlanSettingsRows`.
+    /// Ouvre la feuille choisie sur la page « Modifier le plan » (#46).
     func planChangeSheet(_ kind: Binding<PlanChangeSheetKind?>, planner: PlanChangePlanner?, store: PlanStore) -> some View {
         sheet(item: kind) { kind in
             if let planner {
@@ -317,6 +293,10 @@ extension View {
                 case .days: TrainingDaysSheet(planner: planner).environment(store)
                 case .intensity: IntensitySheet(planner: planner).environment(store)
                 case .recalc: RecalcPlanSheet(planner: planner).environment(store)
+                case .disciplines: DraftPlanSheet(kind: .disciplines, planner: planner).environment(store)
+                case .equipment: DraftPlanSheet(kind: .equipment, planner: planner).environment(store)
+                case .duration: DraftPlanSheet(kind: .duration, planner: planner).environment(store)
+                case .gymDays: DraftPlanSheet(kind: .gymDays, planner: planner).environment(store)
                 }
             }
         }
@@ -541,4 +521,8 @@ private struct SessionChangeRow: View {
     private var date: some View {
         Text(change.session.upcomingLabel()).font(.detail).foregroundStyle(Theme.muted)
     }
+}
+
+private extension String {
+    var capitalizedFirstLetter: String { prefix(1).uppercased() + dropFirst() }
 }

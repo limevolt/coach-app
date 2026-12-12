@@ -30,7 +30,6 @@ struct PlanView: View {
     @State private var path = NavigationPath()
     /// Réglages du plan créé par le coach (#46) : nil pour un plan importé.
     @State private var changePlanner: PlanChangePlanner?
-    @State private var changeSheet: PlanChangeSheetKind?
     /// Ressenti noté sur la carte du jour : défiler jusqu'au mot du coach (#154).
     @State private var debriefToken = 0
 
@@ -83,7 +82,6 @@ struct PlanView: View {
                 }
             }
             .task(id: store.plan?.key) { changePlanner = await store.planChangePlanner() }
-            .planChangeSheet($changeSheet, planner: changePlanner, store: store)
             // Nouveau jour ou autre semaine : la carte revient à aujourd'hui.
             .onChange(of: Calendar.current.startOfDay(for: now)) { selectedDay = nil }
             .toolbar(.hidden, for: .navigationBar)
@@ -260,14 +258,17 @@ struct PlanView: View {
                 }
             }
 
-            // Réglages du plan (#46, #122, #123, maquettes validées) : jours et intensité, recalcul dès aujourd'hui.
+            // Modifier le plan (#46, maquette validée le 12/12/2026) : une seule ligne vers la page des réglages.
             if let changePlanner {
-                VStack(alignment: .leading, spacing: 0) {
-                    Eyebrow(text: "Réglages du plan")
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.bottom, Space.xs)
-                    PlanSettingsRows(planner: changePlanner, sheet: $changeSheet)
+                NavigationLink {
+                    PlanEditView(planner: changePlanner).tabBarSpace()
+                } label: {
+                    PlanLine(title: "Modifier le plan", trailing: "", showsSeparator: false,
+                             subtitle: changePlanner.objectiveSummary())
                 }
+                .buttonStyle(.plain)
+                .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: 1) }
+                .accessibilityIdentifier("modifier-le-plan")
             }
 
             // Tout le plan : semaines suivantes, puis passées (repliées)

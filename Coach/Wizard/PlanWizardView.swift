@@ -318,8 +318,11 @@ private struct ObjectiveStep: View {
 
 // MARK: - Étape 2 : disciplines
 
-private struct DisciplinesStep: View {
+/// Étape « Tes disciplines », reprise par la feuille Disciplines de « Modifier le plan » (#46).
+struct DisciplinesStep: View {
     @Bindable var draft: PlanDraft
+    /// « Ta discipline principale » : seulement dans l'assistant (#46 : l'objectif fixe les priorités).
+    var showsPrincipal = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -330,7 +333,7 @@ private struct DisciplinesStep: View {
                     if module != CoachModuleID.allCases.last { Divider().overlay(Theme.separator) }
                 }
             }
-            if draft.activeModules.count > 1 {
+            if showsPrincipal && draft.activeModules.count > 1 {
                 WizardSection(title: "Ta discipline principale", footer: "Les autres servent de complément.") {
                     ChipFlow {
                         ForEach(draft.activeModules, id: \.self) { module in
@@ -445,35 +448,7 @@ private struct AvailabilityStep: View {
             WizardSection(title: "Jours possibles", footer: daysFooter) {
                 DayGrid(selection: $draft.trainingDays)
             }
-            WizardSection(title: "Durée") {
-                SegmentedChoice("Durée par séance", selection: $draft.sessionMinutes,
-                                options: PlanSettings.sessionMinuteChoices.map { (value: $0, label: Self.label($0)) })
-                if draft.isActive(.run) {
-                    Menu {
-                        Picker("Sortie longue jusqu'à", selection: longRun) {
-                            Text("Automatique (\(Self.label(draft.settings().defaultLongRunMinutes)))").tag(0)
-                            ForEach(PlanSettings.longRunMinuteChoices.filter { $0 >= draft.sessionMinutes }, id: \.self) {
-                                Text(Self.label($0)).tag($0)
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: Space.s) {
-                            Text("Sortie longue jusqu'à").font(.text).foregroundStyle(Theme.text)
-                            Spacer(minLength: Space.s)
-                            Text(Self.label(draft.longRunMinutes ?? draft.settings().defaultLongRunMinutes))
-                                .font(.text).foregroundStyle(Theme.muted)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(Theme.chevronFont).foregroundStyle(Theme.chevron)
-                                .accessibilityHidden(true)
-                        }
-                        .frame(minHeight: Theme.rowHeight)
-                        .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
-                        .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            WizardSection(title: "Durée") { SessionDurationFields(draft: draft) }
             if draft.needsGymDays && !draft.trainingDays.isEmpty {
                 WizardSection(title: "Jours à la salle",
                               footer: "Renfo en salle et martial cross (sac de frappe) ces jours-là.") {
@@ -491,13 +466,6 @@ private struct AvailabilityStep: View {
                 .toggleStyle(.coach)
             }
         }
-        .onChange(of: draft.sessionMinutes) { _, minutes in
-            if let long = draft.longRunMinutes, long < minutes { draft.longRunMinutes = PlanSettings.longRunMinuteChoices.first { $0 >= minutes } }
-        }
-    }
-
-    private var longRun: Binding<Int> {
-        Binding(get: { draft.longRunMinutes ?? 0 }, set: { draft.longRunMinutes = $0 == 0 ? nil : $0 })
     }
 
     private var daysFooter: String? {
@@ -511,9 +479,57 @@ private struct AvailabilityStep: View {
     }
 }
 
+
+/// Durée par séance et plafond de la sortie longue : assistant et feuille « Durée des séances » (#46).
+struct SessionDurationFields: View {
+    @Bindable var draft: PlanDraft
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SegmentedChoice("Durée par séance", selection: $draft.sessionMinutes,
+                            options: PlanSettings.sessionMinuteChoices.map { (value: $0, label: Self.label($0)) })
+            if draft.isActive(.run) {
+                Menu {
+                    Picker("Sortie longue jusqu'à", selection: longRun) {
+                        Text("Automatique (\(Self.label(draft.settings().defaultLongRunMinutes)))").tag(0)
+                        ForEach(PlanSettings.longRunMinuteChoices.filter { $0 >= draft.sessionMinutes }, id: \.self) {
+                            Text(Self.label($0)).tag($0)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: Space.s) {
+                        Text("Sortie longue jusqu'à").font(.text).foregroundStyle(Theme.text)
+                        Spacer(minLength: Space.s)
+                        Text(Self.label(draft.longRunMinutes ?? draft.settings().defaultLongRunMinutes))
+                            .font(.text).foregroundStyle(Theme.muted)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(Theme.chevronFont).foregroundStyle(Theme.chevron)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: Theme.rowHeight)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
+                    .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .onChange(of: draft.sessionMinutes) { _, minutes in
+            if let long = draft.longRunMinutes, long < minutes { draft.longRunMinutes = PlanSettings.longRunMinuteChoices.first { $0 >= minutes } }
+        }
+    }
+
+    private var longRun: Binding<Int> {
+        Binding(get: { draft.longRunMinutes ?? 0 }, set: { draft.longRunMinutes = $0 == 0 ? nil : $0 })
+    }
+
+    static func label(_ minutes: Int) -> String { AvailabilityStep.label(minutes) }
+}
+
 // MARK: - Étape 4 : matériel
 
-private struct EquipmentStep: View {
+/// Étape « Ton matériel », reprise par la feuille Matériel de « Modifier le plan » (#46).
+struct EquipmentStep: View {
     @Bindable var draft: PlanDraft
     @State private var addingStairs = false
 

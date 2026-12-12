@@ -137,7 +137,15 @@ les études où guider l'entraînement par la VFC a mieux fait progresser des co
   « Corser ». C'est la seule exception à « jamais le jour même », et jamais sur une séance commencée.
 - Les mesures restent sur l'iPhone ; sans montre ou sans accord dans Santé, rien ne change.
 
-## 8. Recalculer le plan (#191)
+## 8. Modifier le plan en cours (#46, #122, #123, #194)
+
+Dans « Modifier le plan », tu changes tes disciplines, ton intensité, ton matériel, tes jours, tes jours de salle ou la
+durée des séances. Le coach recompose les séances qui restent, dès aujourd'hui ; le passé et les séances faites ne
+bougent pas. Avant d'appliquer, il te dit l'effet (« Par semaine : course 3, renfo 1 ») ou ce qui bloque (aucune
+discipline, martial cross sans salle ni sac de frappe). Il n'y a plus de discipline principale à choisir : c'est
+ton objectif qui fixe les priorités.
+
+## 9. Recalculer le plan (#191)
 
 Quand l'app est mise à jour, le coach peut savoir faire mieux qu'au moment où ton plan a été créé (par exemple,
 des exercices différents à chaque tour de martial cross). Les séances déjà écrites ne changent pas toutes seules :
@@ -154,7 +162,7 @@ le dernier calcul de ton plan.
 - Rien ne change avant « Appliquer » : il montre d'abord combien de séances changent, et quoi
   (« Exercices différents à chaque tour », « 1 h 05 → 1 h 10 »). « Annuler » ne touche à rien.
 
-## 9. Ce qui vient ensuite
+## 10. Ce qui vient ensuite
 
 - Escaliers et séances-tests régulières ; écran « Pourquoi ? » qui affiche ces explications pour chaque
   changement (#170).
@@ -172,3 +180,4 @@ le dernier calcul de ton plan.
 | 12/2026 | #168 (lot 2) | Intervalles adaptés séance après séance |
 | 12/2026 | #186 | Récupération du matin : séance du jour adaptée à la nuit |
 | 12/2026 | #191 | Recalculer le plan avec la dernière version du coach, dès lundi prochain |
+| 12/2026 | #46 | Modifier le plan : disciplines, matériel, durée, jours de salle |
