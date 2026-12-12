@@ -38,8 +38,9 @@ bloqué sur trois questions). Les questions vivent donc dans les issues, comme t
   `attend ta réponse` et commencer par « N questions t'attendent », avec pour chacune une ligne : le sujet,
   la question en une phrase et le lien direct vers le commentaire de l'issue. Le propriétaire peut répondre
   dans cette conversation ou n'importe quelle autre : la réponse part en commentaire dans l'issue.
-- **Répondre** : la conversation qui reçoit la réponse la note en commentaire (« Décisions du propriétaire »),
-  retire `attend ta réponse` et reprend le travail (ou ajoute `en cours`).
+- **Répondre** : la conversation qui reçoit la réponse la note en commentaire (« Décisions du propriétaire »).
+  Elle ne retire `attend ta réponse` que quand **toutes** les questions de l'issue ont leur réponse (sinon elle
+  redit celles qui restent), puis reprend le travail (ou ajoute `en cours`).
 - Les questions ne vivent qu'une fois : pas de copie dans un autre document.
 
 ## Tableau de bord [générique]
@@ -129,7 +130,7 @@ Deux endroits, chacun mis à jour sans effort manuel.
 ## Début et fin de conversation [générique]
 
 - **Au début** : relire `WORKFLOW.md`, `CLAUDE.md` et `DESIGN.md` ; **d'abord les questions en attente**
-  (`gh api "repos/limevolt/coach-app/issues?labels=attend%20ta%20r%C3%A9ponse&state=open"` : « N questions
+  (`gh api --paginate "repos/limevolt/coach-app/issues?labels=attend%20ta%20r%C3%A9ponse&state=open&per_page=100"` : « N questions
   t'attendent », une ligne et un lien par question) ; puis les issues ouvertes `priorité haute`, et rappeler en
   une phrase où on en est.
 - **À la fin** : mettre à jour les issues touchées et leurs étiquettes (le tableau GitHub suit). Une conversation
