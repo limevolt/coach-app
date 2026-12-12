@@ -10,7 +10,6 @@ final class CoachCaptures: XCTestCase {
         continueAfterFailure = true
     }
 
-    @MainActor
     /// « AAAA-MM-JJ » des dates du plan de démo.
     static let dayFormat: DateFormatter = {
         let f = DateFormatter()
@@ -20,6 +19,7 @@ final class CoachCaptures: XCTestCase {
         return f
     }()
 
+    @MainActor
     func testCaptures() {
         // 1. Accueil, séance du jour
         var app = launchDemo(plan: DemoPlan.json())

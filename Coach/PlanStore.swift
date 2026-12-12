@@ -1140,7 +1140,9 @@ final class PlanStore {
         let today = Calendar.current.startOfDay(for: now)
         let running = runningIds
         return plan?.sessions.first { s in
+            // Séance générée (#159) : déjà adaptée à la nuit par « Générer une séance », jamais une 2e fois.
             (id == nil || s.id == id) && s.dayStart == today && !isDone(s.id) && !running.contains(s.id)
+                && !s.isGenerated
         }
     }
 
@@ -1240,7 +1242,8 @@ final class PlanStore {
     /// Ce que l'encadré de la carte du jour affiche (#186, maquette validée le 09/12) ; nil : pas d'encadré.
     func recoveryTile(for session: PlannedSession, now: Date = .now) -> RecoveryTile? {
         let today = Calendar.current.startOfDay(for: now)
-        guard session.dayStart == today, !isDone(session.id), !runningIds.contains(session.id) else { return nil }
+        guard session.dayStart == today, !isDone(session.id), !runningIds.contains(session.id),
+              !session.isGenerated else { return nil }
         if let a = activityChoices.byFeedback[recoveryKey(now)], let original = a.originals.first(where: { $0.id == session.id }),
            session.coachNote == a.lightNotes[session.id] {
             return RecoveryTile(harder: session.coachNote == Recovery.harderNote,
@@ -1919,7 +1922,9 @@ extension PlanStore {
         return SessionGenerator(settings: settings,
                                 profile: connectsToWatch ? CoachStorage.loadProfile() : AthleteProfile(),
                                 sessions: plan?.sessions ?? [],
-                                recovery: connectsToWatch ? currentRecovery(now: .now) : .unknown)
+                                recovery: connectsToWatch ? currentRecovery(now: .now) : .unknown,
+                                doneIds: doneSessionIds,
+                                painZones: connectsToWatch ? Set(BodyZone.allCases.filter(CoachStorage.loadMemory().hasRepeatedMarkedPain)) : [])
     }
 
     /// Ajoute une séance générée au plan (même version du plan), puis met la montre à jour.
@@ -1929,9 +1934,12 @@ extension PlanStore {
         await saveEdits(newPlan)
     }
 
-    /// Retire une séance générée pas encore faite (#159).
+    /// Une séance générée se retire tant qu'elle n'est ni faite ni en cours (#159).
+    func canRemoveGenerated(_ id: String) -> Bool { id.hasPrefix(SessionGenerator.idPrefix) && !isDone(id) && !runningIds.contains(id) }
+
+    /// Retire une séance générée pas encore faite ni en cours (#159).
     func removeGenerated(_ id: String) async {
-        guard var newPlan = plan, !isDone(id),
+        guard var newPlan = plan, canRemoveGenerated(id),
               let i = newPlan.sessions.firstIndex(where: { $0.id == id && $0.isGenerated }) else { return }
         newPlan.sessions.remove(at: i)
         await saveEdits(newPlan)

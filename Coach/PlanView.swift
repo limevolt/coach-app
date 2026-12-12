@@ -234,6 +234,21 @@ struct PlanView: View {
                 }
             }
 
+            // Semaines passées, repliées (relecture du lot #164) : marquer non faite ou reprogrammer une séance
+            // d'une semaine finie reste possible. Les semaines suivantes, elles, se voient en glissant.
+            let earlier = weeks(plan).filter { $0.start < week.start }.reversed()
+            if current == 0, !earlier.isEmpty {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(earlier), id: \.start) { weekSection($0) }
+                    }
+                } label: {
+                    Eyebrow(text: "Semaines passées")
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .disclosureGroupStyle(RowDisclosureStyle())
+            }
+
             // Objectifs et consignes, repliés
             if let goals = plan.goals, !goals.isEmpty {
                 CollapsibleCard(
@@ -456,7 +471,7 @@ struct PlanView: View {
 
     /// Appui long sur une séance : marquer non faite, reprogrammer (#13).
     @ViewBuilder private func sessionMenu(_ session: PlannedSession) -> some View {
-        if session.isGenerated && !store.isDone(session.id) {
+        if store.canRemoveGenerated(session.id) {
             // Séance ajoutée avec « Générer » (#159) : on peut la retirer.
             DestructiveButton("Retirer du plan", systemImage: "minus.circle") {
                 perform { await store.removeGenerated(session.id) }
@@ -475,6 +490,42 @@ struct PlanView: View {
                 let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
                 perform { await store.move(session.id, to: Day.key(tomorrow)) }
             }
+        }
+    }
+
+    // MARK: Semaines passées
+
+    private struct Week {
+        let start: Date
+        let title: String
+        let sessions: [PlannedSession]
+    }
+
+    private func weeks(_ plan: TrainingPlan) -> [Week] {
+        let cal = PlanWeeks.calendar()
+        let sorted = plan.sessions.sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
+        let groups = Dictionary(grouping: sorted) { s in
+            PlanWeeks.start(of: s.startDate ?? .distantPast, calendar: cal)
+        }
+        return groups.keys.sorted().map { start in
+            Week(start: start,
+                 title: "Semaine du \(start.formatted(.dateTime.day().month(.wide)))",
+                 sessions: groups[start] ?? [])
+        }
+    }
+
+    @ViewBuilder private func weekSection(_ week: Week) -> some View {
+        Text(week.title)
+            .font(.detail)
+            .foregroundStyle(Theme.muted)
+            .padding(.top, Space.l)
+            .padding(.bottom, Space.xs)
+        ForEach(week.sessions) { session in
+            NavigationLink(value: session) {
+                SessionRow(session: session, done: store.isDone(session.id))
+            }
+            .buttonStyle(.plain)
+            .contextMenu { sessionMenu(session) }
         }
     }
 

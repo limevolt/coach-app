@@ -1,40 +1,76 @@
 // SessionGenerator.swift — coach local (#159) : générer une séance un jour sans séance, pour l'activité choisie.
-// Fonctions pures, une règle = un test (SessionGeneratorTests). Règles de départ notées dans #159 :
+// Fonctions pures, une règle = un test (SessionGeneratorTests). Règles notées dans #159 :
 //
-// - Séance dure (ou modérée, comme dans le moteur) la veille ou le lendemain : version douce.
-//   Course → footing de récupération ; renfo → gainage et mobilité (sans charge pour les jambes) ;
-//   escaliers et martial cross restent durs par nature : version courte (−30 %, 30 min au plus).
-// - Sinon : course → endurance fondamentale ; escaliers → « Côtes ou escaliers » (« Escaliers en continu »
-//   en autre proposition si la variante est cochée) ; renfo → renfo complet ; martial cross → circuit.
-// - Durée « Auto » : celle des séances du même genre dans le plan (moyenne), sinon une valeur de départ.
-//   Une durée choisie est respectée (renfo : séries puis exercices retirés pour tenir dedans).
-// - Plan du coach : contenu du moteur (`SessionBuilder`, phase de la semaine). Plan importé : séances par défaut.
-// - « Autre proposition » : séance type suivante de la liste (renfo, course), ou ateliers différents (circuit).
-//
-// Avis du coach (retour du 12/12/2026) : une phrase en haut de la feuille, qui informe sans jamais bloquer.
-// « Mieux vaut te reposer » quand, dans cet ordre :
-//   1. le jour est aujourd'hui et la récupération du matin (#186) est en baisse ou nettement en baisse ;
-//   2. une séance dure la veille ou le lendemain ;
-//   3. une séance prévue chacun des 2 jours d'avant (ce serait le 3e jour d'affilée).
-//   Dans ces cas, la séance proposée est la version douce (mêmes règles que ci-dessus).
-// Sinon « C'est bon, tu peux t'entraîner ».
+// Avis du coach (retour du 12/12/2026, relu par coach-reviewer) : une phrase en haut de la feuille, qui informe
+// sans jamais bloquer. Trois niveaux, la première raison qui s'applique gagne :
+//   - « Mieux vaut te reposer » : récupération de la nuit nettement en baisse (#186, aujourd'hui seulement).
+//   - « Plutôt une séance facile » : récupération en baisse (aujourd'hui), douleur marquée deux fois au même
+//     endroit (#44), séance dure la veille ou le lendemain, séance clé le lendemain (sortie longue comprise,
+//     comme DayPlacer : rien pour les jambes la veille), 3 jours ou moins avant l'épreuve, semaine allégée
+//     ou affûtage. Une séance passée non faite ne compte pas.
+//   - « C'est bon, tu peux t'entraîner » sinon.
+// Séance proposée selon le niveau :
+//   - Course : footing d'endurance fondamentale (un footing facile à côté d'une séance dure reste la norme) ;
+//     footing de récupération si « repos ».
+//   - Renfo : haut du corps si « facile » ; gainage et mobilité si « repos ».
+//   - Escaliers et martial cross : version sans intensité (`lightened` : course en zone 2, circuit calme sans
+//     sauts ni sprints), 30 min au plus, intensité « facile ».
+//   - Zones à ménager (profil) et zone douloureuse deux fois : `WeekComposer.spared`, comme le moteur.
+// Durée : « Auto » = moyenne des séances du même genre dans le plan, sinon une valeur de départ. Une durée
+// choisie est respectée, sauf en version douce (30 min au plus) et pour la course : jamais plus de +10 % de la
+// plus longue course du plan sur les 30 jours d'avant (#179). Renfo : séries puis exercices retirés pour tenir.
+// Plan du coach : contenu du moteur (`SessionBuilder`, phase de la semaine). Plan importé : séances par défaut.
+// « Autre proposition » : séance type suivante de la liste (renfo, course), ou ateliers différents (circuit).
 
 import Foundation
 
+/// Niveau de l'avis du coach.
+enum AdviceLevel: Equatable {
+    case go, easyOnly, rest
+}
+
 /// Avis du coach dans « Générer une séance » : il informe, il ne bloque jamais.
 struct DayAdvice: Equatable {
-    var restIsBetter: Bool
-    /// Ligne grise : pourquoi (« Fractionné demain. Si tu t'entraînes, la séance sera douce. »).
-    var detail: String
+    var level: AdviceLevel
+    /// Pourquoi (« Fractionné demain »), nil pour le feu vert sans remarque.
+    var reason: String?
+    /// Récupération de la nuit bonne (feu vert seulement).
+    var fresh = false
 
-    var title: String { restIsBetter ? "Mieux vaut te reposer" : "C'est bon, tu peux t'entraîner" }
-    var symbol: String { restIsBetter ? "bed.double" : "checkmark" }
+    var restIsBetter: Bool { level == .rest }
+
+    var title: String {
+        switch level {
+        case .go: return "C'est bon, tu peux t'entraîner"
+        case .easyOnly: return "Plutôt une séance facile"
+        case .rest: return "Mieux vaut te reposer"
+        }
+    }
+
+    var detail: String {
+        switch level {
+        case .go:
+            return fresh ? "Bien récupéré cette nuit, rien de dur autour." : "Rien de dur la veille ni le lendemain."
+        case .easyOnly:
+            return "\(reason ?? "Séance dure à côté"). La séance proposée reste facile."
+        case .rest:
+            return "\(reason ?? "Récupération en baisse"). Si tu t'entraînes quand même, la séance sera très douce."
+        }
+    }
+
+    var symbol: String {
+        switch level {
+        case .go: return "checkmark"
+        case .easyOnly: return "tortoise"
+        case .rest: return "bed.double"
+        }
+    }
 }
 
 /// Ce que l'app propose, avant que l'utilisateur ne l'ajoute au plan.
 struct SessionProposal: Equatable {
     var session: PlannedSession
-    /// Version douce ou courte : séance dure à côté, récupération en baisse ou 3e jour d'affilée.
+    /// Version douce ou facile (avis « facile » ou « repos »).
     var isGentle: Bool
     /// Ligne grise : pourquoi la version douce (« Martial cross demain »).
     var reason: String?
@@ -51,15 +87,22 @@ struct SessionGenerator {
     /// Récupération de la nuit (#186), valable seulement pour `today`.
     var recovery: RecoveryState = .unknown
     var today: Date = .now
+    /// Séances faites : une séance passée non faite ne compte pas comme voisine.
+    var doneIds: Set<String> = []
+    /// Zones avec une douleur marquée deux fois de suite (#44).
+    var painZones: Set<BodyZone> = []
 
     static let idPrefix = "gen-"
     /// Durées de départ (min) quand le plan n'en donne pas.
     static let defaultRunMinutes = 40
     static let defaultStairsMinutes = 45
     static let defaultMartialMinutes = 45
-    /// Version douce ou courte : 30 min au plus, −30 % pour les séances dures.
+    /// Version douce : 30 min au plus, −30 % pour les séances d'habitude dures.
     static let gentleCapMinutes = 30
     static let gentleFactor = 0.7
+    /// Course : pas plus de +10 % de la plus longue course des 30 jours d'avant (#179).
+    static let runCapFactor = 1.1
+    static let runCapDays = 30
     /// Durées proposées dans la feuille (nil = Auto).
     static let durationChoices: [Int?] = [nil, 30, 45]
 
@@ -67,16 +110,21 @@ struct SessionGenerator {
 
     private var calendar: Calendar { PlanCalendar.calendar }
 
+    /// Une séance compte : à venir ou aujourd'hui, ou passée et faite.
+    private func counts(_ s: PlannedSession) -> Bool {
+        guard let day = s.dayStart else { return false }
+        return day >= calendar.startOfDay(for: today) || doneIds.contains(s.id)
+    }
+
+    private func onDay(_ date: Date, offset: Int) -> [PlannedSession] {
+        guard let d = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: date)) else { return [] }
+        let key = PlanCalendar.string(d)
+        return sessions.filter { $0.date == key && counts($0) }
+    }
+
     /// Séances dures la veille et le lendemain de `date`.
     func hardNeighbours(of date: Date) -> (before: PlannedSession?, after: PlannedSession?) {
-        let cal = calendar
-        let day = cal.startOfDay(for: date)
-        func hard(_ offset: Int) -> PlannedSession? {
-            guard let d = cal.date(byAdding: .day, value: offset, to: day) else { return nil }
-            let key = PlanCalendar.string(d)
-            return sessions.first { $0.date == key && $0.countsAsHard }
-        }
-        return (hard(-1), hard(1))
+        (onDay(date, offset: -1).first { $0.countsAsHard }, onDay(date, offset: 1).first { $0.countsAsHard })
     }
 
     /// « Martial cross demain », « Renfo complet hier ».
@@ -88,57 +136,62 @@ struct SessionGenerator {
 
     // MARK: Avis du coach
 
-    /// Pourquoi mieux vaut se reposer ce jour-là (nil : rien ne s'y oppose). Voir l'ordre en tête du fichier.
-    func restReason(on date: Date) -> String? {
+    /// L'avis affiché en haut de « Générer une séance ». Voir l'ordre en tête du fichier.
+    func advice(on date: Date) -> DayAdvice {
         let cal = calendar
-        let day = cal.startOfDay(for: date)
-        if cal.isDate(day, inSameDayAs: today) {
-            switch recovery {
-            case .veryLow: return "Récupération nettement en baisse cette nuit"
-            case .low: return "Récupération en baisse cette nuit"
-            default: break
-            }
+        let isToday = cal.isDate(date, inSameDayAs: today)
+        if isToday && recovery == .veryLow {
+            return DayAdvice(level: .rest, reason: "Récupération nettement en baisse cette nuit")
+        }
+        if isToday && recovery == .low {
+            return DayAdvice(level: .easyOnly, reason: "Récupération en baisse cette nuit")
+        }
+        if let zone = painZones.sorted(by: { $0.rawValue < $1.rawValue }).first {
+            return DayAdvice(level: .easyOnly,
+                             reason: "Douleur (\(zone.label.localizedLowercase)) signalée deux fois, consulte si ça persiste")
         }
         let (before, after) = hardNeighbours(of: date)
-        if let reason = Self.reason(before: before, after: after) { return reason }
-        let busy = [-1, -2].allSatisfy { offset in
-            guard let d = cal.date(byAdding: .day, value: offset, to: day) else { return false }
-            let key = PlanCalendar.string(d)
-            return sessions.contains { $0.date == key }
+        if let reason = Self.reason(before: before, after: after) { return DayAdvice(level: .easyOnly, reason: reason) }
+        if let key = onDay(date, offset: 1).first(where: \.isKey) {
+            return DayAdvice(level: .easyOnly, reason: "\(key.title) demain")
         }
-        return busy ? "Déjà 2 jours d'entraînement d'affilée" : nil
-    }
-
-    /// L'avis affiché en haut de « Générer une séance ».
-    func advice(on date: Date) -> DayAdvice {
-        if let reason = restReason(on: date) {
-            return DayAdvice(restIsBetter: true, detail: "\(reason). Si tu t'entraînes, la séance sera douce.")
+        if let event = settings?.objective.eventDate,
+           let left = cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: event)).day,
+           (0...PlanGenerator.easyDaysBeforeEvent).contains(left) {
+            return DayAdvice(level: .easyOnly, reason: left == 0 ? "Jour de l'épreuve" : "Épreuve dans \(left) j")
         }
-        let fresh = recovery == .fresh && calendar.isDate(date, inSameDayAs: today)
-        return DayAdvice(restIsBetter: false,
-                         detail: fresh ? "Bien récupéré cette nuit, rien de dur la veille ni le lendemain."
-                                       : "Rien de dur la veille ni le lendemain.")
+        if settings != nil {
+            let w = week(of: date)
+            if w.phase == .taper { return DayAdvice(level: .easyOnly, reason: "Affûtage : garde des forces") }
+            if w.isDeload { return DayAdvice(level: .easyOnly, reason: "Semaine allégée : garde des forces") }
+        }
+        return DayAdvice(level: .go, reason: nil, fresh: isToday && recovery == .fresh)
     }
 
     // MARK: Proposition
 
     /// Séances types possibles, dans l'ordre des propositions.
-    func kinds(for choice: ActivityChoice, gentle: Bool) -> [SessionKind] {
+    func kinds(for choice: ActivityChoice, level: AdviceLevel) -> [SessionKind] {
         switch choice {
-        case .run: return gentle ? [.recoveryRun] : [.easyRun, .recoveryRun]
+        case .run: return level == .rest ? [.recoveryRun] : [.easyRun, .recoveryRun]
         case .stairs:
             let stairs = settings?.choice(for: .run)?.variants.contains(.stairs) == true
-            return stairs ? [.hillsOrStairs, .stairsEndurance] : [.hillsOrStairs]
-        case .strength: return gentle ? [] : [.strengthFull, .strengthUpper, .strengthLower, .runnerCore]
+            return stairs && level == .go ? [.hillsOrStairs, .stairsEndurance] : [.hillsOrStairs]
+        case .strength:
+            switch level {
+            case .go: return [.strengthFull, .strengthUpper, .strengthLower, .runnerCore]
+            case .easyOnly: return [.strengthUpper]
+            case .rest: return []
+            }
         case .martial: return [.martialCrossSolo]
         }
     }
 
     /// « Autre proposition » change quelque chose : plan du coach, et plusieurs séances types (ou un circuit,
     /// dont les ateliers changent).
-    func hasAlternatives(_ choice: ActivityChoice, gentle: Bool) -> Bool {
-        guard settings != nil, !(choice == .strength && gentle) else { return false }
-        return choice == .martial || kinds(for: choice, gentle: gentle).count > 1
+    func hasAlternatives(_ choice: ActivityChoice, level: AdviceLevel) -> Bool {
+        guard settings != nil else { return false }
+        return choice == .martial || kinds(for: choice, level: level).count > 1
     }
 
     /// Durée « Auto » : moyenne des séances du même genre dans le plan, sinon la valeur de départ.
@@ -158,15 +211,35 @@ struct SessionGenerator {
 
     static func rounded5(_ m: Double) -> Int { max(5, Int((m / 5).rounded()) * 5) }
 
-    /// Durée de la séance : celle choisie, sinon Auto (raccourcie en version douce).
-    func minutes(for choice: ActivityChoice, chosen: Int?, gentle: Bool) -> Int {
-        if let chosen { return chosen }
+    /// Plafond d'une course (#179) : +10 % de la plus longue course du plan dans les 30 jours d'avant, arrondi
+    /// aux 5 min en dessous (nil : aucune course).
+    func runCap(on date: Date) -> Int? {
+        let day = calendar.startOfDay(for: date)
+        guard let from = calendar.date(byAdding: .day, value: -Self.runCapDays, to: day) else { return nil }
+        let longest = sessions.filter { s in
+            guard s.type == .run, !s.isStairs, let d = s.dayStart else { return false }
+            return d >= from && d < day
+        }.compactMap(\.plannedMinutes).max()
+        return longest.map { max(15, Int(Double($0) * Self.runCapFactor) / 5 * 5) }
+    }
+
+    /// Durée de la séance : celle choisie, sinon Auto ; plafonnée en version douce et pour la course.
+    func minutes(for choice: ActivityChoice, chosen: Int?, level: AdviceLevel, on date: Date? = nil) -> Int {
         let auto = autoMinutes(for: choice)
-        guard gentle else { return auto }
-        switch choice {
-        case .run: return min(auto, Self.gentleCapMinutes)
-        default: return min(Self.rounded5(Double(auto) * Self.gentleFactor), Self.gentleCapMinutes)
+        var length = chosen ?? auto
+        if level != .go {
+            switch choice {
+            case .run:
+                if level == .rest { length = min(length, Self.gentleCapMinutes) }
+            case .strength:
+                break
+            case .stairs, .martial:
+                if chosen == nil { length = Self.rounded5(Double(auto) * Self.gentleFactor) }
+                length = min(length, Self.gentleCapMinutes)
+            }
         }
+        if choice == .run, let date, let cap = runCap(on: date) { length = min(length, cap) }
+        return length
     }
 
     /// Semaine du plan du coach qui contient `date` (phase, semaine allégée).
@@ -182,20 +255,27 @@ struct SessionGenerator {
     /// La séance proposée pour `choice` le jour `date`. `variant` : n-ième « Autre proposition ».
     func propose(_ choice: ActivityChoice, on date: Date, minutes chosen: Int? = nil, variant: Int = 0,
                  id: String? = nil) -> SessionProposal {
-        let reason = restReason(on: date)
-        let gentle = reason != nil
+        let advice = self.advice(on: date)
+        let level = advice.level
+        let gentle = level != .go
         let key = PlanCalendar.string(date)
         let sessionId = id ?? Self.idPrefix + key + "-" + String(UUID().uuidString.prefix(6)).lowercased()
-        let length = self.minutes(for: choice, chosen: chosen, gentle: gentle)
+        let length = self.minutes(for: choice, chosen: chosen, level: level, on: date)
+        let zones = profile.sparedZones.union(painZones)
+        // Escaliers et martial cross : d'habitude durs, version sans intensité quand l'avis n'est pas au vert.
+        let calm = gentle && (choice == .stairs || choice == .martial)
 
         var session: PlannedSession
         var intensity: SessionIntensity
-        let list = kinds(for: choice, gentle: gentle)
-        if choice == .strength && gentle {
+        let list = kinds(for: choice, level: level)
+        if choice == .strength && level == .rest {
             session = Self.gentleStrength(id: sessionId, date: key)
             intensity = .easy
         } else if let settings {
-            let kind = list[variant % list.count]
+            var kind = list[variant % list.count]
+            // Zones à ménager et zone douloureuse : même remplacement que le moteur (#47, #44).
+            kind = WeekComposer.spared(kind, zones: zones).kind
+            if !painZones.isEmpty && kind.countsAsHard && kind.module == .run { kind = .easyRun }
             var planWeek = self.week(of: date)
             // Autre circuit : ateliers tirés d'un autre départ (rotation par semaine du moteur).
             if kind.module == .martialCross { planWeek.index += variant }
@@ -214,11 +294,14 @@ struct SessionGenerator {
         if session.type == .strength, let chosen, let strength = session.strength {
             session.strength = Self.fitted(strength, minutes: chosen)
         }
-        if gentle && choice != .strength && choice != .run {
-            session.title += " (courte)"
+        if calm {
+            let original = session.title
+            session = session.lightened(factor: 1, note: "Version facile : \(advice.reason ?? "séance dure à côté")")
+            session.title = original + " (facile)"
+            intensity = .easy
         }
-        return SessionProposal(session: session, isGentle: gentle, reason: reason,
-                               intensityLabel: Self.label(gentle && choice == .strength ? .easy : intensity))
+        return SessionProposal(session: session, isGentle: gentle, reason: gentle ? advice.reason : nil,
+                               intensityLabel: Self.label(intensity))
     }
 
     static func label(_ intensity: SessionIntensity) -> String {

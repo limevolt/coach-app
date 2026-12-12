@@ -44,20 +44,30 @@ final class SessionGeneratorTests: XCTestCase {
         SessionGenerator(settings: coach ? settings() : nil, profile: AthleteProfile(), sessions: sessions)
     }
 
-    // MARK: Version douce
+    // MARK: Version facile (avis « Plutôt une séance facile »)
 
-    func testHardSessionTomorrowMakesRunGentle() {
+    func testHardSessionTomorrowKeepsEasyRun() {
+        // Un footing facile à côté d'une séance dure reste la norme (principe dur / facile du moteur).
         let p = generator([quality("q", 7)]).propose(.run, on: at(6))
         XCTAssertTrue(p.isGentle)
-        XCTAssertEqual(p.session.title, SessionKind.recoveryRun.label)
+        XCTAssertEqual(p.session.title, SessionKind.easyRun.label)
         XCTAssertEqual(p.reason, "Fractionné demain")
         XCTAssertEqual(p.intensityLabel, "facile")
     }
 
-    func testHardSessionYesterdayMakesRunGentle() {
+    func testHardSessionYesterdayIsSeen() {
         let p = generator([quality("q", 5)]).propose(.run, on: at(6))
         XCTAssertTrue(p.isGentle)
         XCTAssertEqual(p.reason, "Fractionné hier")
+    }
+
+    func testSkippedHardSessionYesterdayDoesNotCount() {
+        // Fractionné d'hier pas fait : on est reposé.
+        var g = generator([quality("q", 5)])
+        g.today = at(6)
+        XCTAssertEqual(g.advice(on: at(6)).level, .go)
+        g.doneIds = ["q"]
+        XCTAssertEqual(g.advice(on: at(6)).level, .easyOnly)
     }
 
     func testEasyNeighboursKeepNormalRun() {
@@ -67,24 +77,77 @@ final class SessionGeneratorTests: XCTestCase {
         XCTAssertEqual(p.session.title, SessionKind.easyRun.label)
     }
 
-    func testGentleRunCappedAt30Minutes() {
-        let p = generator([quality("q", 7), easy("e", 2, minutes: 50)]).propose(.run, on: at(6))
-        XCTAssertEqual(p.session.plannedMinutes, 30)
+    func testLongRunTomorrowMeansNoLegs() {
+        // Sortie longue = séance clé : rien pour les jambes la veille (règle de DayPlacer).
+        let long = PlannedSession(id: "l", date: key(7), type: .run, title: "Sortie longue",
+                                  run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [step(90, zone: 2)])]))
+        XCTAssertTrue(long.isKey)
+        let g = generator([long])
+        XCTAssertEqual(g.advice(on: at(6)).level, .easyOnly)
+        XCTAssertFalse(g.propose(.strength, on: at(6)).session.loadsLegs)
+        XCTAssertEqual(g.propose(.stairs, on: at(6)).intensityLabel, "facile")
     }
 
-    func testGentleStrengthDoesNotLoadLegs() {
+    func testEasyStrengthIsUpperBody() {
         let p = generator([quality("q", 7)]).propose(.strength, on: at(6))
         XCTAssertTrue(p.isGentle)
         XCTAssertEqual(p.session.type, .strength)
         XCTAssertFalse(p.session.loadsLegs, "rien de lourd pour les jambes à côté d'une séance dure")
-        XCTAssertEqual(p.intensityLabel, "facile")
+        XCTAssertFalse(generator([quality("q", 7)]).hasAlternatives(.strength, level: .easyOnly))
     }
 
-    func testGentleMartialIsShortened() {
+    func testStairsNextToHardSessionHaveNoIntensity() {
+        let p = generator([quality("q", 7)]).propose(.stairs, on: at(6))
+        XCTAssertEqual(p.intensityLabel, "facile")
+        XCTAssertTrue(p.session.title.hasSuffix("(facile)"))
+        let zones = p.session.run?.blocks.flatMap(\.steps).compactMap(\.alert?.zone) ?? []
+        XCTAssertTrue(zones.allSatisfy { $0 <= 2 }, "zone 2 au plus")
+        XCTAssertLessThanOrEqual(p.session.plannedMinutes ?? 99, SessionGenerator.gentleCapMinutes)
+    }
+
+    func testMartialNextToHardSessionIsCalm() {
         let p = generator([quality("q", 7)]).propose(.martial, on: at(6))
         XCTAssertTrue(p.isGentle)
+        XCTAssertEqual(p.intensityLabel, "facile")
+        XCTAssertTrue(p.session.title.hasSuffix("(facile)"))
         XCTAssertLessThanOrEqual(p.session.plannedMinutes ?? 99, SessionGenerator.gentleCapMinutes + 5)
-        XCTAssertTrue(p.session.title.hasSuffix("(courte)"))
+    }
+
+    func testChosenMinutesCappedWhenGentle() {
+        let p = generator([quality("q", 7)]).propose(.stairs, on: at(6), minutes: 45)
+        XCTAssertLessThanOrEqual(p.session.plannedMinutes ?? 99, SessionGenerator.gentleCapMinutes)
+    }
+
+    func testDaysBeforeEventAreEasy() {
+        var s = settings()
+        s.objective = .event(name: "Course fictive", date: "2030-03-08")
+        let g = SessionGenerator(settings: s, profile: AthleteProfile(), sessions: [])
+        XCTAssertEqual(g.advice(on: at(6)).level, .easyOnly)
+        XCTAssertEqual(g.advice(on: at(6)).reason, "Épreuve dans 2 j")
+        XCTAssertEqual(g.propose(.stairs, on: at(6)).intensityLabel, "facile")
+    }
+
+    func testSparedKneeGetsNoStairs() {
+        var profile = AthleteProfile()
+        profile.sparedZones = [.knee]
+        let g = SessionGenerator(settings: settings(), profile: profile, sessions: [])
+        XCTAssertNotEqual(g.propose(.stairs, on: at(6)).session.activity, .stairs)
+    }
+
+    func testRepeatedPainMeansEasyAndNoStairs() {
+        var g = generator([])
+        g.painZones = [.knee]
+        let a = g.advice(on: at(6))
+        XCTAssertEqual(a.level, .easyOnly)
+        XCTAssertTrue(a.reason?.contains("consulte") == true)
+        XCTAssertNotEqual(g.propose(.stairs, on: at(6)).session.activity, .stairs)
+    }
+
+    func testRunCappedAtTenPercentOverLongestRecentRun() {
+        // Footings de 20 min dans le plan : 45 min choisies → 20 min (+10 % arrondi aux 5 min en dessous).
+        let g = generator([easy("a", 2, minutes: 20), easy("b", 4, minutes: 20)])
+        XCTAssertEqual(g.runCap(on: at(6)), 20)
+        XCTAssertEqual(g.propose(.run, on: at(6), minutes: 45).session.plannedMinutes, 20)
     }
 
     // MARK: Durée
@@ -139,8 +202,8 @@ final class SessionGeneratorTests: XCTestCase {
         let first = g.propose(.strength, on: at(6), variant: 0).session.title
         let second = g.propose(.strength, on: at(6), variant: 1).session.title
         XCTAssertNotEqual(first, second)
-        XCTAssertTrue(g.hasAlternatives(.strength, gentle: false))
-        XCTAssertFalse(generator([], coach: false).hasAlternatives(.strength, gentle: false))
+        XCTAssertTrue(g.hasAlternatives(.strength, level: .go))
+        XCTAssertFalse(generator([], coach: false).hasAlternatives(.strength, level: .go))
     }
 
     func testGeneratedPlanStaysValid() {
@@ -160,50 +223,54 @@ final class SessionGeneratorTests: XCTestCase {
 
     func testNothingAroundSaysYouCanTrain() {
         let a = generator([easy("e", 4)]).advice(on: at(6))
-        XCTAssertFalse(a.restIsBetter)
+        XCTAssertEqual(a.level, .go)
         XCTAssertEqual(a.title, "C'est bon, tu peux t'entraîner")
         XCTAssertFalse(generator([easy("e", 4)]).propose(.run, on: at(6)).isGentle)
     }
 
-    func testHardSessionNextDaySuggestsRestWithoutBlocking() {
+    func testHardSessionNextDayAdvisesEasyWithoutBlocking() {
         let g = generator([quality("q", 7)])
         let a = g.advice(on: at(6))
+        XCTAssertEqual(a.level, .easyOnly)
+        XCTAssertEqual(a.title, "Plutôt une séance facile")
+        XCTAssertEqual(a.detail, "Fractionné demain. La séance proposée reste facile.")
+        // Ne bloque jamais : une séance est toujours proposée, pour chaque activité.
+        for choice in ActivityChoice.allCases {
+            XCTAssertEqual(g.propose(choice, on: at(6)).session.date, key(6))
+        }
+    }
+
+    func testEasyDaysInARowAreFine() {
+        // Séances faciles mardi et jeudi : le mercredi reste au vert (3 jours faciles d'affilée, c'est courant).
+        XCTAssertEqual(generator([easy("a", 4), easy("b", 5), easy("c", 7)]).advice(on: at(6)).level, .go)
+    }
+
+    func testVeryLowRecoveryTodaySuggestsRest() {
+        let g = generator([], recovery: .veryLow)
+        let a = g.advice(on: at(6))
         XCTAssertTrue(a.restIsBetter)
-        XCTAssertEqual(a.detail, "Fractionné demain. Si tu t'entraînes, la séance sera douce.")
-        // Ne bloque jamais : une séance est toujours proposée, en version douce.
-        XCTAssertTrue(g.propose(.run, on: at(6)).isGentle)
+        XCTAssertEqual(a.title, "Mieux vaut te reposer")
+        let run = g.propose(.run, on: at(6), minutes: 45)
+        XCTAssertEqual(run.session.title, SessionKind.recoveryRun.label)
+        XCTAssertLessThanOrEqual(run.session.plannedMinutes ?? 99, SessionGenerator.gentleCapMinutes)
+        XCTAssertEqual(g.propose(.strength, on: at(6)).session.title, "Gainage et mobilité")
     }
 
-    func testThirdDayInARowSuggestsRestAndGentleSession() {
-        let g = generator([easy("a", 4), easy("b", 5)])
-        XCTAssertEqual(g.restReason(on: at(6)), "Déjà 2 jours d'entraînement d'affilée")
-        XCTAssertTrue(g.advice(on: at(6)).restIsBetter)
-        let p = g.propose(.run, on: at(6))
-        XCTAssertTrue(p.isGentle)
-        XCTAssertEqual(p.session.title, SessionKind.recoveryRun.label)
-    }
-
-    func testOnlyOneDayBeforeIsNotThreeInARow() {
-        XCTAssertNil(generator([easy("b", 5)]).restReason(on: at(6)))
-    }
-
-    func testLowRecoveryTodaySuggestsRest() {
-        let g = generator([], recovery: .low)
-        XCTAssertEqual(g.restReason(on: at(6)), "Récupération en baisse cette nuit")
-        XCTAssertTrue(g.propose(.run, on: at(6)).isGentle)
-        XCTAssertEqual(generator([], recovery: .veryLow).restReason(on: at(6)),
-                       "Récupération nettement en baisse cette nuit")
+    func testLowRecoveryTodayAdvisesEasy() {
+        let a = generator([], recovery: .low).advice(on: at(6))
+        XCTAssertEqual(a.level, .easyOnly)
+        XCTAssertEqual(a.reason, "Récupération en baisse cette nuit")
     }
 
     func testRecoveryOnlyCountsForToday() {
         // Récupération de cette nuit : elle ne dit rien du jeudi ni de la semaine suivante.
-        XCTAssertNil(generator([], recovery: .veryLow, today: 6).restReason(on: at(7)))
-        XCTAssertFalse(generator([], recovery: .low, today: 6).advice(on: at(13)).restIsBetter)
+        XCTAssertEqual(generator([], recovery: .veryLow, today: 6).advice(on: at(7)).level, .go)
+        XCTAssertEqual(generator([], recovery: .low, today: 6).advice(on: at(13)).level, .go)
     }
 
     func testFreshRecoveryTodaySaysSo() {
         let a = generator([], recovery: .fresh).advice(on: at(6))
-        XCTAssertFalse(a.restIsBetter)
-        XCTAssertEqual(a.detail, "Bien récupéré cette nuit, rien de dur la veille ni le lendemain.")
+        XCTAssertEqual(a.level, .go)
+        XCTAssertEqual(a.detail, "Bien récupéré cette nuit, rien de dur autour.")
     }
 }

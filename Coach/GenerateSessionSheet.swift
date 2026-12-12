@@ -21,6 +21,10 @@ struct GenerateSessionSheet: View {
     @State private var variant = 0
     @State private var adding = false
     @State private var guide: Exercise?
+    /// Coach local lu une fois à l'ouverture (réglages, profil, mémoire sur le disque).
+    @State private var cached: SessionGenerator?
+
+    private var generator: SessionGenerator { cached ?? store.sessionGenerator() }
 
     /// Ordre des tuiles : course, escaliers, renfo, martial cross.
     static let choices: [ActivityChoice] = [.run, .stairs, .strength, .martial]
@@ -47,6 +51,7 @@ struct GenerateSessionSheet: View {
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(adding)
         .sheet(item: $guide) { ExerciseGuideView(exercise: $0) }
+        .onAppear { if cached == nil { cached = store.sessionGenerator() } }
     }
 
     private var cancelButton: some View {
@@ -59,7 +64,7 @@ struct GenerateSessionSheet: View {
     // MARK: Choix
 
     private var chooser: some View {
-        let advice = store.sessionGenerator().advice(on: date)
+        let advice = generator.advice(on: date)
         return ScrollView {
             VStack(alignment: .leading, spacing: Theme.blockSpacing) {
                 Text(dayLabel.prefix(1).uppercased() + dayLabel.dropFirst())
@@ -104,7 +109,7 @@ struct GenerateSessionSheet: View {
 
     private func propose() {
         guard let choice else { return }
-        proposal = store.sessionGenerator().propose(choice, on: date, minutes: minutes, variant: variant)
+        proposal = generator.propose(choice, on: date, minutes: minutes, variant: variant)
     }
 
     // MARK: Proposition
@@ -157,7 +162,7 @@ struct GenerateSessionSheet: View {
                     }
                     .buttonStyle(.coachPrimary(enabled: !adding))
                     .disabled(adding)
-                    if store.sessionGenerator().hasAlternatives(choice, gentle: proposal.isGentle) {
+                    if generator.hasAlternatives(choice, level: generator.advice(on: date).level) {
                         Button {
                             variant += 1
                             propose()

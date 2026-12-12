@@ -203,10 +203,13 @@ propriétaire le signale.
   suivante / précédente » et annonce de la semaine. La section repliée des autres semaines est retirée.
 - **Générer une séance (#159, même maquette)** : tout jour sans séance, aujourd'hui ou à venir, propose
   « Générer » (« Séance libre » seulement aujourd'hui). Feuille « Nouvelle séance » : en haut, l'avis du
-  coach dans une `CoachTile` (« Mieux vaut te reposer » / « C'est bon, tu peux t'entraîner » + pourquoi),
+  coach dans une `CoachTile` (« Mieux vaut te reposer », « Plutôt une séance facile » ou « C'est bon, tu peux
+  t'entraîner » + pourquoi),
   qui n'est jamais bloquant (retour du 12/12/2026) ; puis 4 tuiles d'activité
   (`ActivityTile`), durée Auto / 30 / 45 (`SegmentedChoice`), puis la séance proposée avec « Ajouter au
-  <jour> » et « Autre proposition ». Une séance générée se retire par appui long › « Retirer du plan ».
+  <jour> » et « Autre proposition ». Une séance générée se retire par appui long › « Retirer du plan »
+  (pas pendant qu'elle est en cours). Sous l'accueil, « Semaines passées » repliée garde l'accès aux semaines
+  finies (marquer non faite, reprogrammer).
 - **Titres d'écran courts, sur une seule ligne** même sur un iPhone de 375 pt (« Ton objectif »,
   pas « Quel est ton objectif ? ») : la question va dans le texte gris dessous (retour du propriétaire, #45).
 - **Choix en onglets : composant `SegmentedChoice`**, jamais le `Picker` segmenté natif (style par défaut
