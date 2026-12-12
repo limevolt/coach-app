@@ -105,8 +105,8 @@ final class PlanRecalcTests: XCTestCase {
     func testKeepsGeneratedSessions() throws {
         let s = settings()
         var old = try plan(s)
-        let generated = PlannedSession(id: SessionGenerator.idPrefix + "2030-02-23-abc123", date: "2030-02-23",
-                                       type: .strength, title: "Gainage et mobilité")
+        var generated = try XCTUnwrap(old.sessions.first { $0.date > "2030-02-20" })
+        generated.id = SessionGenerator.idPrefix + generated.date + "-abc123"
         old.sessions.append(generated)
         let result = try planner(s).recalculateAll(plan: old, today: midPlan)
         XCTAssertTrue(result.plan.sessions.contains(generated))
