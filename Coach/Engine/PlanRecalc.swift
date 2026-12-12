@@ -9,8 +9,9 @@ import Foundation
 /// Version du moteur qui écrit les séances. À augmenter dans chaque lot qui change la façon dont les
 /// séances sont générées : un plan calculé par une version plus ancienne affiche « Nouveau » sur la ligne
 /// « Recalculer ». Un plan sans version enregistrée (créé avant #191) compte comme la version 1.
+/// Historique : 2 = tours de martial cross (#157) ; 3 = semaines allégées et affûtage plafonnés (#196).
 enum CoachEngine {
-    static let version = 2
+    static let version = 3
 }
 
 extension PlanChangePlanner {

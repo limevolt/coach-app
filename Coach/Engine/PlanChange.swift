@@ -191,7 +191,9 @@ struct PlanChangePlanner {
         do {
             generated = try PlanGenerator(settings: newSettings, profile: profile, memory: memory, start: start,
                                           boundary: started ? Self.boundary(of: plan.sessions, before: monday) : nil,
-                                          currentWeek: current).generate(today: startDay)
+                                          currentWeek: current,
+                                          ramp: started ? ramp(from: plan, newSettings: newSettings, today: today) : nil)
+                .generate(today: startDay)
         } catch PlanGeneratorError.invalidSettings(let issues) {
             throw PlanChangeError.invalidSettings(issues)
         }

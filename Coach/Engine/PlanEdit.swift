@@ -60,4 +60,51 @@ extension PlanChangePlanner {
     var needsGymDays: Bool {
         settings.choice(for: .strength)?.variants.contains(.gym) == true || settings.choice(for: .martialCross)?.hasSolo == true
     }
+
+    /// Montée progressive (#196) : d'où repartir, d'après l'ancien plan (semaine en cours et 8 précédentes).
+    func ramp(from plan: TrainingPlan, newSettings: PlanSettings, today: Date) -> PlanRamp {
+        let cal = PlanCalendar.calendar
+        let monday = PlanCalendar.monday(of: today)
+        let weeks: [String] = (0...8).compactMap { cal.date(byAdding: .day, value: -7 * $0, to: monday) }.map(PlanCalendar.string)
+        guard let nextMonday = cal.date(byAdding: .day, value: 7, to: monday) else {
+            return PlanRamp(monday: weeks[0], sessionMinutesBefore: settings.sessionMinutes)
+        }
+        let nextKey = PlanCalendar.string(nextMonday)
+        var runByWeek: [String: Int] = [:]
+        var longestByWeek: [String: Int] = [:]
+        var typesByWeek: [String: Set<SessionType>] = [:]
+        for s in plan.sessions where s.date < nextKey {
+            guard let day = s.dayStart else { continue }
+            let w = PlanCalendar.string(PlanCalendar.monday(of: day))
+            typesByWeek[w, default: []].insert(s.type)
+            if s.type == .run, let m = s.plannedMinutes {
+                runByWeek[w, default: 0] += m
+                longestByWeek[w] = max(longestByWeek[w] ?? 0, m)
+            }
+        }
+        var ramp = PlanRamp(monday: weeks[0], sessionMinutesBefore: settings.sessionMinutes)
+        if newSettings.choice(for: .run) != nil {
+            // Semaines avec de la course, de la plus récente à la plus ancienne (0 = semaine en cours).
+            let runWeeks = weeks.enumerated().filter { (runByWeek[$0.element] ?? 0) > 0 }
+            if let last = runWeeks.first {
+                // Pause = semaines sans course jusqu'à aujourd'hui. On repart du plus haut des 2 dernières semaines
+                // avec de la course (une semaine allégée ne fait pas baisser tout le reste).
+                let factor = PlanRamp.resumeFactor(pauseWeeks: last.offset)
+                let base = runWeeks.prefix(2).compactMap { runByWeek[$0.element] }.max() ?? 0
+                ramp.runMinutesBefore = Int(Double(base) * factor)
+                ramp.longBefore = runWeeks.prefix(4).compactMap { longestByWeek[$0.element] }.max()
+                    .map { Int(Double($0) * factor) }
+                ramp.runResumes = (runByWeek[weeks[0]] ?? 0) == 0
+            } else {
+                // Course ajoutée : départ prudent, comme à la création sans historique.
+                ramp.runMinutesBefore = Int(start.plausibleRunMinutes ?? PlanGenerator.unknownStartMinutes)
+                ramp.longBefore = newSettings.sessionMinutes
+                ramp.runResumes = true
+            }
+        }
+        // D : disciplines absentes des 4 dernières semaines.
+        let recent = weeks.prefix(4).reduce(into: Set<SessionType>()) { $0.formUnion(typesByWeek[$1] ?? []) }
+        ramp.newModules = Set(newSettings.activeModules.filter { !recent.contains($0.sessionType) })
+        return ramp
+    }
 }

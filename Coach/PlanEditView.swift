@@ -277,6 +277,10 @@ struct DraftPlanSheet: View {
             if s.choice(for: .run) != nil {
                 text += ", sortie longue jusqu'à \(PlanDiff.minutesText(s.defaultLongRunMinutes))"
             }
+            // Plus long : atteint par paliers (#196).
+            let weeks = PlanRamp(monday: "", sessionMinutesBefore: planner.settings.sessionMinutes)
+                .weeksToReach(s.sessionMinutes)
+            if weeks > 1 { return text + ", atteint en \(weeks) semaines : le coach monte progressivement." }
             return text + ", \(start). Les séances faites ne bougent pas."
         case .gymDays:
             let martial = s.choice(for: .martialCross)?.hasSolo == true

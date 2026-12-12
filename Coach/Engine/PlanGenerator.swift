@@ -130,6 +130,48 @@ extension SessionKind {
     }
 }
 
+/// Montée progressive après un changement de réglages en cours de plan (#196, valeurs décidées le 12/12/2026).
+/// Calculée depuis l'ancien plan (`PlanChangePlanner.ramp`) ; sans elle, le plan se génère comme à sa création.
+struct PlanRamp: Equatable {
+    /// Lundi de la première semaine recalculée ("AAAA-MM-JJ").
+    var monday: String
+    /// Durée d'une séance avant le changement : une durée plus longue est atteinte par paliers.
+    var sessionMinutesBefore: Int
+    /// Volume de course d'où repartir (dernière semaine de progression prévue, × reprise après une pause), nil sans course.
+    var runMinutesBefore: Int?
+    /// Plus longue course prévue avant le changement (× reprise) : la sortie longue repart de là (+10 % ou +5 min).
+    var longBefore: Int?
+    /// La course reprend après une pause : on repart de `runMinutesBefore`, pas de la semaine en cours (vide).
+    var runResumes = false
+    /// Disciplines ajoutées (absentes des 4 dernières semaines) : 1re semaine en phase de base (mise en route).
+    var newModules: Set<CoachModuleID> = []
+
+    /// B. Hausse d'une durée de séance : +15 % par semaine, ou +10 min, le plus grand.
+    static let sessionIncrease = 0.15
+    static let sessionStepMinutes = 10.0
+
+    /// Durée d'une séance la semaine `k` (0 = semaine du changement). Une baisse vaut tout de suite.
+    func sessionMinutes(week k: Int, target: Int) -> Int {
+        guard target > sessionMinutesBefore, k >= 0 else { return target }
+        let before = Double(sessionMinutesBefore)
+        let steps = Double(k + 1)
+        let ramped = max(before * pow(1 + Self.sessionIncrease, steps), before + Self.sessionStepMinutes * steps)
+        return min(target, Int((ramped / 5).rounded(.down)) * 5)
+    }
+
+    /// Semaines pour atteindre `target` (1 si tout de suite).
+    func weeksToReach(_ target: Int) -> Int {
+        var k = 0
+        while sessionMinutes(week: k, target: target) < target && k < 52 { k += 1 }
+        return k + 1
+    }
+
+    /// C. Reprise d'une discipline après une pause : moins de 2 semaines → 100 %, 2 à 4 → 85 %, plus → 70 %.
+    static func resumeFactor(pauseWeeks: Int) -> Double {
+        pauseWeeks < 2 ? 1 : (pauseWeeks <= 4 ? 0.85 : 0.70)
+    }
+}
+
 struct PlanGenerator {
     var settings: PlanSettings
     var profile: AthleteProfile
@@ -137,6 +179,7 @@ struct PlanGenerator {
     var start: StartingPoint = .unknown
     var boundary: WeekBoundary? = nil
     var currentWeek: CurrentWeek? = nil
+    var ramp: PlanRamp? = nil
 
     /// Niveau inconnu : départ prudent, au plus 90 min de course la première semaine (et pas plus d'une séance
     /// par course), sortie longue de la durée d'une séance ; ensuite +10 % au plus.
@@ -201,6 +244,12 @@ struct PlanGenerator {
         var lastBuildRun: Int?
         var lastBuildLong: Int?
         var afterDeload = false
+        // A (#196) : semaines allégées, affûtage et entretien jamais au-dessus du dernier volume vraiment prévu.
+        let taperWeeks = weeks.filter { $0.phase == .taper }.count
+        var taperSeen = 0
+        // Montée progressive (#196) : rang de la semaine depuis le changement, et mise en route faite ou non.
+        var rampWeek = -1
+        var settledIn = false
         let classDay = settings.choice(for: .martialCross).flatMap { $0.hasClass ? $0.classDay : nil }
 
         for (i, week) in weeks.enumerated() {
@@ -216,6 +265,30 @@ struct PlanGenerator {
             var intensity = PlanIntensity.effective(chosen: target, ceiling: ceiling, weekIndex: i)
             if week.isDeload || week.phase == .taper { intensity = min(intensity, .moderate) }
             let current = currentWeek.flatMap { $0.monday == PlanCalendar.string(week.monday) ? $0 : nil }
+            if let ramp, PlanCalendar.string(week.monday) >= ramp.monday { rampWeek += 1 }
+            // B : durée des séances atteinte par paliers ; la semaine se compose avec la durée du palier.
+            var gen = self
+            if let ramp, rampWeek >= 0 {
+                gen.settings.sessionMinutes = ramp.sessionMinutes(week: rampWeek, target: settings.sessionMinutes)
+                if rampWeek == 0 {
+                    // C et sortie longue : on repart de ce qui était vraiment prévu avant le changement.
+                    if let long = ramp.longBefore { lastBuildLong = long }
+                    if let run = ramp.runMinutesBefore, ramp.runResumes { lastBuildRun = run }
+                }
+            }
+            var runVolume = volumes[i]
+            if let lastBuildRun {
+                if week.phase == .taper {
+                    taperSeen += 1
+                    let factor = (taperWeeks >= 2 && taperSeen == 1) ? PlanCalendar.taperFactors.beforeLast
+                                                                     : PlanCalendar.taperFactors.last
+                    runVolume = min(runVolume, Double(lastBuildRun) * factor)
+                } else if week.phase == .maintenance {
+                    runVolume = min(runVolume, Double(lastBuildRun))
+                } else if week.isDeload {
+                    runVolume = min(runVolume, Double(lastBuildRun) * PlanCalendar.deloadFactor)
+                }
+            }
             let weekDays = days.filter { iso in
                 let date = PlanCalendar.day(iso, of: week.monday)
                 if date < firstDayStart { return false }
@@ -239,12 +312,12 @@ struct PlanGenerator {
             } else if known == nil {
                 maxLong = min(maxLong, settings.sessionMinutes)
             }
-            var composed = compose(week: week, counts: counts, runVolume: volumes[i], withTest: testPending,
+            var composed = gen.compose(week: week, counts: counts, runVolume: runVolume, withTest: testPending,
                                    isEventWeek: isEventWeek, maxLong: maxLong, intensity: intensity)
             // Cours collectif dont le jour n'existe pas cette semaine (début ou fin du plan) : retiré.
             composed.removeAll { $0.fixedDay.map { !weekDays.contains($0) } ?? false }
             composed = capIntensity(composed, intensity: intensity)
-            if let current { composed = rest(of: composed, current: current, intensity: intensity, runVolume: volumes[i]) }
+            if let current { composed = gen.rest(of: composed, current: current, intensity: intensity, runVolume: runVolume) }
             composed = trim(composed, toDays: weekDays.count)
             // Hausse réelle : comparée à la dernière semaine complète de progression, ou au point de départ.
             if !week.isDeload && week.phase != .taper && !isPartial {
@@ -285,13 +358,19 @@ struct PlanGenerator {
             if placed.isEmpty && !weekDays.isEmpty { weekNote("aucune séance possible avec ces jours.") }
 
             var weekSessions: [GeneratedSession] = []
-            let builder = SessionBuilder(settings: settings, profile: profile, week: week)
+            let builder = SessionBuilder(settings: gen.settings, profile: profile, week: week)
+            // D : une discipline ajoutée commence par une semaine de phase de base (mise en route).
+            var baseWeek = week
+            baseWeek.phase = .base
+            let starter = SessionBuilder(settings: gen.settings, profile: profile, week: baseWeek)
+            let settling = !settledIn && rampWeek >= 0 && !(ramp?.newModules.isEmpty ?? true)
             var n = 0
             for iso in placed.keys.sorted() {
                 for s in placed[iso] ?? [] {
                     n += 1
                     let date = PlanCalendar.day(iso, of: week.monday)
-                    var planned = builder.build(s, id: String(format: "w%02d-%d", week.index + 1, n),
+                    let b = settling && (ramp?.newModules.contains(s.kind.module) ?? false) ? starter : builder
+                    var planned = b.build(s, id: String(format: "w%02d-%d", week.index + 1, n),
                                                 date: PlanCalendar.string(date))
                     if s.isTest {
                         planned = testSession(planned, minutes: s.minutes)
@@ -320,9 +399,15 @@ struct PlanGenerator {
                 }
             }
             // Semaine changée en cours de route : la suivante progresse depuis ce qui était vraiment prévu.
-            if let current, !week.isDeload, week.phase != .taper, week.phase != .maintenance {
+            if let current, !week.isDeload, week.phase != .taper, week.phase != .maintenance, !(ramp?.runResumes ?? false) {
                 lastBuildRun = min(lastBuildRun ?? current.plannedRunMinutes, max(weekRun, current.plannedRunMinutes))
             }
+            // Changement fait pendant une semaine allégée (#196) : la suivante repart du dernier volume vraiment
+            // prévu avant le changement, pas du volume théorique des nouveaux réglages.
+            if let ramp, rampWeek == 0, !ramp.runResumes, let run = ramp.runMinutesBefore {
+                lastBuildRun = min(lastBuildRun ?? run, run)
+            }
+            if rampWeek >= 0 && !isPartial { settledIn = true }
             previousSunday = DayLoad((placed[7] ?? []).map(\.kind)).merged(current?.keptLoads[7])
             previousSaturday = DayLoad((placed[6] ?? []).map(\.kind)).merged(current?.keptLoads[6])
         }

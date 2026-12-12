@@ -146,6 +146,16 @@ discipline, martial cross sans salle ni sac de frappe). Dans cette page, on ne c
 principale : celle du plan reste tant qu'elle est cochée, sinon c'est la première dans l'ordre course, renfo, martial
 cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorités.
 
+**Monter en charge sans à-coup (#196).** Un changement ne fait jamais sauter la charge d'un coup :
+- Séances plus longues : la nouvelle durée est atteinte par paliers, +15 % par semaine (ou +10 min). Une baisse vaut
+  tout de suite.
+- Sortie longue : elle repart de la plus longue course prévue avant le changement, puis +10 % (ou +5 min) par semaine.
+- Semaines allégées, affûtage et entretien : jamais au-dessus du dernier volume vraiment prévu (×0,65 pour une semaine
+  allégée). Un changement fait pendant une semaine allégée ne fait pas bondir la suivante.
+- Discipline recochée après une pause : moins de 2 semaines, on reprend au même niveau ; 2 à 4 semaines, à 85 % ;
+  plus, à 70 %. Course ajoutée en cours de plan : départ prudent, comme à la création.
+- Discipline ajoutée : sa première semaine est une semaine de mise en route (contenu de la phase de base).
+
 ## 9. Recalculer le plan (#191)
 
 Quand l'app est mise à jour, le coach peut savoir faire mieux qu'au moment où ton plan a été créé (par exemple,
@@ -182,3 +192,4 @@ le dernier calcul de ton plan.
 | 12/2026 | #186 | Récupération du matin : séance du jour adaptée à la nuit |
 | 12/2026 | #191 | Recalculer le plan avec la dernière version du coach, dès lundi prochain |
 | 12/2026 | #46 | Modifier le plan : disciplines, matériel, durée, jours de salle |
+| 12/2026 | #196 | Montée progressive après un changement ; semaines allégées et affûtage plafonnés |
