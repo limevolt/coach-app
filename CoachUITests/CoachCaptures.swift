@@ -514,8 +514,11 @@ final class CoachCaptures: XCTestCase {
                 if waiting.exists { note("Création du plan : toujours en attente après 20 s") }
                 Thread.sleep(forTimeInterval: 1.5)
                 shot("29c-plan-cree")
-                // Plan en cours (#46) : écran Plan › « Modifier le plan », puis chaque réglage ; effet dès aujourd'hui.
-                let editRow = app.buttons["modifier-le-plan"].firstMatch
+                // Plan en cours (#46) : Réglages › « Modifier le plan », puis chaque réglage ; effet dès aujourd'hui.
+                let settingsTab = app.buttons["onglet-Réglages"].firstMatch
+                if settingsTab.waitForExistence(timeout: 5) { settingsTab.tap() } else { note("Onglet Réglages introuvable") }
+                Thread.sleep(forTimeInterval: 0.8)
+                let editRow = app.buttons["modifier-le-plan-reglages"].firstMatch
                 for _ in 0..<4 where !(editRow.exists && editRow.isHittable) { app.swipeUp() }
                 Thread.sleep(forTimeInterval: 0.6)
                 shot("29h-plan-modifier-le-plan")
