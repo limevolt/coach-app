@@ -320,22 +320,28 @@ final class PlanStore {
         return base
     }
 
-    /// Genou à ménager (profil du coach) : versions courtes sans sprint ni saut.
-    var kneeSpared: Bool { CoachStorage.loadProfile().sparedZones.contains(.knee) }
+    /// Genou à ménager (profil du coach) : versions courtes sans sprint ni saut. Les tests (`connectsToWatch`
+    /// faux) ne lisent pas le profil de l'app.
+    var kneeSpared: Bool { connectsToWatch && CoachStorage.loadProfile().sparedZones.contains(.knee) }
 
     /// Ce que le coach sait du jour pour choisir l'intensité d'une séance raccourcie (#1) : douleur récente,
-    /// fatigue au plafond, risque de blessure, frein demandé, et semaine plus légère du plan. La charge de la semaine
-    /// n'entre pas en compte : une séance raccourcie ne l'augmente pas.
+    /// fatigue au plafond, risque de blessure, frein demandé, charge en forte hausse, récupération du matin en
+    /// baisse, semaine plus légère du plan et plus longue sortie récente. Calculé une fois à l'ouverture d'« Adapter ».
     func durationContext(for slot: PlannedSession, now: Date = .now) -> DurationContext {
         var context = DurationContext(kneeSpared: kneeSpared)
         let monday = PlanWeeks.start(of: now)
+        let items = loadItems()
         if recentPain(now: now) {
-            context.calmReason = "Douleur notée ces derniers jours : la séance reste calme (45 min au plus)."
+            context.calmReason = "Douleur notée ces derniers jours : la séance reste calme, jamais plus longue que prévu."
+        } else if currentRecovery(now: now).blocksIncrease {
+            context.calmReason = "Récupération en baisse ce matin : la séance reste calme, jamais plus longue que prévu."
         } else if fatigueAboveCeiling(now: now) || injuryRiskLevel(now: now) != .normal
-                    || defaults.bool(forKey: Self.brakeKeyPrefix + Day.key(monday)) {
-            context.calmReason = "Fatigue ou risque de blessure en hausse : la séance reste calme (45 min au plus)."
+                    || defaults.bool(forKey: Self.brakeKeyPrefix + Day.key(monday))
+                    || (LoadPlanner.ratio(items, weekStart: monday) ?? 0) > LoadPlanner.noProgressionRatio {
+            context.calmReason = "Fatigue ou risque de blessure en hausse : la séance reste calme, jamais plus longue que prévu."
         }
         context.lighterWeek = plannedLighterWeek(for: slot, now: slot.dayStart ?? now)
+        context.longestRecentRunMinutes = LoadPlanner.longestRecentRun(items, now: now, day: slot.dayStart)
         return context
     }
 
@@ -355,10 +361,10 @@ final class PlanStore {
         return before > 0 && minutes(from: monday) < before * 0.9
     }
 
-    /// Aperçu de la séance adaptée à `minutes`, sans rien enregistrer.
-    func durationPreview(for slot: PlannedSession, minutes: Int) -> DurationAdaptation? {
+    /// Aperçu de la séance adaptée à `minutes`, sans rien enregistrer. `context` : celui calculé à l'ouverture.
+    func durationPreview(for slot: PlannedSession, minutes: Int, context: DurationContext? = nil) -> DurationAdaptation? {
         let base = durationBase(for: slot)
-        return SessionDuration.adapt(base, to: minutes, context: durationContext(for: base))
+        return SessionDuration.adapt(base, to: minutes, context: context ?? durationContext(for: base))
     }
 
     /// Raccourcit ou allonge la séance pour tenir en `minutes` (15, 30, 45 ou 60), intensité adaptée.

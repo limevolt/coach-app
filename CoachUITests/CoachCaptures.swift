@@ -312,7 +312,6 @@ final class CoachCaptures: XCTestCase {
                 if tap("1 h", in: app) {
                     shot("60b-adapter-duree-60")
                 }
-                app.swipeDown()
                 if tap("Escaliers", in: app) {
                     shot("61-adapter-escaliers")
                 }

@@ -38,12 +38,13 @@ final class SessionDurationTests: XCTestCase {
             cooldown: step(300, zone: 1, nil)))
     }
 
+    /// Renfo fictif d'environ 40 min (6 séries de 4 exercices).
     private var strength: PlannedSession {
         session(.strength, "Renfo jambes", strength: StrengthWorkout(exercises: [
-            Exercise(name: "Squat", sets: 3, reps: 10, restSec: 90),
-            Exercise(name: "Fentes alternées", sets: 3, reps: 12, restSec: 60),
-            Exercise(name: "Gainage planche", sets: 3, durationSec: 45, restSec: 45),
-            Exercise(name: "Pompes", sets: 3, reps: 12, restSec: 60)
+            Exercise(name: "Squat", sets: 6, reps: 10, restSec: 90),
+            Exercise(name: "Fentes alternées", sets: 6, reps: 12, restSec: 60),
+            Exercise(name: "Gainage planche", sets: 6, durationSec: 45, restSec: 45),
+            Exercise(name: "Pompes", sets: 6, reps: 12, restSec: 60)
         ]))
     }
 
@@ -97,10 +98,9 @@ final class SessionDurationTests: XCTestCase {
     }
 
     // Règle : la durée estimée reste à ±10 % de la durée choisie, pour chaque type de séance.
-    // Exception : le renfo en séries à 45 et 60 min (une série de plus au plus, durée estimée affichée).
     func testEveryDurationFitsForEveryKind() throws {
         for s in [intervals, recovery, easyRun, stairs, strength, martial] {
-            for minutes in SessionDuration.choices where !(s.type == .strength && minutes >= 45) {
+            for minutes in SessionDuration.choices {
                 let a = try adapt(s, minutes)
                 XCTAssertEqual(a.session.targetMinutes, minutes)
                 XCTAssertLessThanOrEqual(abs(Double(a.estimatedMinutes - minutes)), Double(minutes) * 0.1 + 0.5,
@@ -116,7 +116,7 @@ final class SessionDurationTests: XCTestCase {
         let block = try XCTUnwrap(a.session.run?.blocks.first)
         XCTAssertEqual(block.iterations, 8)
         XCTAssertEqual(block.steps.first?.goal.seconds, 30)
-        XCTAssertEqual(block.steps.first?.alert?.zone, 5)
+        XCTAssertNil(block.steps.first?.alert, "effort court à la sensation : le cœur n'a pas le temps de monter")
         XCTAssertEqual(a.session.run?.warmup?.goal.seconds, 240)
         XCTAssertEqual(a.session.run?.cooldown?.goal.seconds, 180)
     }
@@ -244,7 +244,7 @@ final class SessionDurationTests: XCTestCase {
     func testStairsShortIsFastClimbs() throws {
         let block = try XCTUnwrap(try adapt(stairs, 15).session.run?.blocks.first)
         XCTAssertEqual(block.steps.map { $0.goal.seconds }, [45, 45])
-        XCTAssertEqual(block.steps.first?.alert?.zone, 5)
+        XCTAssertNil(block.steps.first?.alert)
         XCTAssertEqual(block.iterations, 5)
     }
 
@@ -267,18 +267,18 @@ final class SessionDurationTests: XCTestCase {
         for minutes in [45, 60] {
             let ex = try XCTUnwrap(try adapt(strength, minutes).session.strength?.exercises)
             XCTAssertEqual(ex.map(\.name), strength.strength!.exercises.map(\.name))
-            XCTAssertTrue(ex.allSatisfy { ($0.sets ?? 0) <= 4 }, "\(ex.map(\.sets))")
+            XCTAssertTrue(ex.allSatisfy { ($0.sets ?? 0) <= 7 }, "\(ex.map(\.sets))")
         }
-        XCTAssertEqual(try adapt(strength, 60).session.strength?.exercises.map(\.sets), [4, 4, 4, 4])
+        XCTAssertEqual(try adapt(strength, 60).session.strength?.exercises.map(\.sets), [7, 7, 7, 7])
     }
 
     // Formats courts (tabata, 40 s / 20 s) : ni charge lourde, ni plus d'un exercice explosif.
     func testShortFormatsHaveOneExplosiveAndNoLoad() throws {
         let heavy = session(.strength, "Renfo complet", strength: StrengthWorkout(exercises: [
-            Exercise(name: "Soulevé de terre", sets: 3, reps: 8, weightKg: 60, restSec: 120),
-            Exercise(name: "Squat sauté", sets: 3, reps: 10, restSec: 60),
-            Exercise(name: "Burpees", sets: 3, reps: 10, restSec: 60),
-            Exercise(name: "Pompes", sets: 3, reps: 12, restSec: 60)
+            Exercise(name: "Soulevé de terre", sets: 6, reps: 8, weightKg: 60, restSec: 120),
+            Exercise(name: "Squat sauté", sets: 6, reps: 10, restSec: 60),
+            Exercise(name: "Burpees", sets: 6, reps: 10, restSec: 60),
+            Exercise(name: "Pompes", sets: 6, reps: 12, restSec: 60)
         ]))
         for minutes in [15, 30] {
             let c = try XCTUnwrap(try adapt(heavy, minutes).session.circuit)
@@ -344,6 +344,74 @@ final class SessionDurationTests: XCTestCase {
                           "repartir de la version courte perdrait la séance prévue : PlanStore garde la version de départ")
     }
 
+    // Décision du 12/12/2026 : allonger n'est jamais plus dur. Un footing de 20 min mis à 30 min = volume.
+    func testLongerIsNeverHarder() throws {
+        let short = session(.run, "Footing facile 20 min", run: RunWorkout(
+            location: nil, warmup: nil, blocks: [RunBlock(iterations: 1, steps: [step(1200, zone: 2)])], cooldown: nil))
+        let a = try adapt(short, 30)
+        XCTAssertEqual(a.level, .volume)
+        XCTAssertFalse(a.session.run!.blocks.flatMap(\.steps).contains { ($0.alert?.zone ?? 0) > 2 })
+        XCTAssertEqual(try adapt(short, 15).level, .intense)
+    }
+
+    // Toutes les notes du coach qui allègent ou raccourcissent donnent la version calme.
+    func testEveryLighteningNoteKeepsItCalm() throws {
+        for note in ["Allégée par le coach (fatigue la veille)", LoadPlanner.riskVolumeNote,
+                     LoadPlanner.progressionDownNote, LoadPlanner.progressionRestartNote, LoadPlanner.longestRunNote,
+                     Recovery.easierNote, Recovery.veryLowNote, IntervalPlanner.downNote] {
+            var s = intervals
+            s.coachNote = note
+            XCTAssertEqual(try adapt(s, 15).level, .calm, note)
+        }
+        var moved = intervals
+        moved.coachNote = "\(ReplacementPlanner.movedPrefix) (squash jeudi)"
+        XCTAssertEqual(try adapt(moved, 15).level, .explosive, "déplacée n'est pas allégée")
+    }
+
+    // Version calme : jamais plus longue ni avec plus de séries que la séance prévue.
+    func testCalmIsNeverLongerThanPlanned() throws {
+        var short = session(.run, "Footing 20 min", run: RunWorkout(
+            location: nil, warmup: nil, blocks: [RunBlock(iterations: 1, steps: [step(1200, zone: 2)])], cooldown: nil))
+        short.coachNote = "Allégée par le coach (douleur signalée)"
+        let a = try adapt(short, 45)
+        XCTAssertEqual(a.session.targetMinutes, 20)
+        XCTAssertLessThanOrEqual(a.estimatedMinutes, 21)
+        let pain = DurationContext(calmReason: "Douleur")
+        let sets = try XCTUnwrap(try adapt(strength, 60, pain).session.strength?.exercises.map(\.sets))
+        XCTAssertTrue(sets.allSatisfy { ($0 ?? 0) <= 6 }, "\(sets)")
+    }
+
+    // Circuit à 45 et 60 min : un tour de plus que prévu au plus.
+    func testCircuitAddsAtMostOneRound() throws {
+        var three = martial
+        three.circuit?.rounds = 3
+        XCTAssertLessThanOrEqual(try adapt(three, 60).session.circuit!.rounds, 4)
+    }
+
+    // Course allongée : pas plus de +10 % de la plus longue sortie des 30 derniers jours (#179).
+    func testLongerRunIsCappedByRecentLongest() throws {
+        let a = try adapt(easyRun, 60, DurationContext(longestRecentRunMinutes: 40))
+        XCTAssertEqual(a.session.targetMinutes, 44)
+        XCTAssertTrue(a.guardNote?.contains("10 %") == true)
+        XCTAssertEqual(try adapt(easyRun, 60).session.targetMinutes, 60, "sans sortie récente connue : pas de plafond")
+    }
+
+    // Format court : au plus 8 min d'effort en explosif, 20 min en intense ; le reste en zone 2.
+    func testShortFormatsCapHardWork() throws {
+        let long = session(.run, "Sortie longue 90 min", run: RunWorkout(
+            location: nil, warmup: nil, blocks: [RunBlock(iterations: 1, steps: [step(5400, zone: 2)])], cooldown: nil))
+        let a = try adapt(long, 60)
+        XCTAssertEqual(a.level, .intense)
+        XCTAssertLessThanOrEqual(highZoneSeconds(a.session), SessionDuration.intenseWorkCap)
+    }
+
+    // Une nouvelle adaptation n'empile pas les lignes « Adaptée à … ».
+    func testHeaderIsNotStacked() throws {
+        let once = try adapt(intervals, 15).session
+        let twice = try adapt(once, 30).session
+        XCTAssertEqual(twice.notes?.components(separatedBy: "**Adaptée à").count, 2)
+    }
+
     // Une séance changée par le coach après le choix d'une durée : la version de départ ne vaut plus.
     func testCoachChangeForgetsTheBase() throws {
         let applied = try adapt(intervals, 15).session
@@ -395,5 +463,25 @@ final class SessionDurationStoreTests: XCTestCase {
         let after = try XCTUnwrap(store.plan?.sessions.first)
         XCTAssertEqual(after.run, direct.run)
         XCTAssertEqual(after.title, direct.title)
+
+        // « Revenir » : la séance prévue, et la version de départ oubliée.
+        await store.revert("s")
+        XCTAssertEqual(store.plan?.sessions.first?.run, intervals.run)
+        XCTAssertNil(store.plan?.sessions.first?.targetMinutes)
+        XCTAssertNil(store.durationBases["s"])
+    }
+
+    // Séance raccourcie puis déplacée : une nouvelle durée repart toujours de la séance prévue.
+    func testMovedSessionKeepsItsBase() async throws {
+        let isolated = try IsolatedStore(self)
+        let store = isolated.store
+        store.runSync = { _ in "ok" }
+        store.runRemoveAll = {}
+        try await store.apply(plan([intervals]))
+        await store.adaptDuration(slotId: "s", minutes: 15)
+        await store.move("s", to: "2030-01-10")
+        let moved = try XCTUnwrap(store.plan?.sessions.first)
+        XCTAssertEqual(store.durationBase(for: moved).run, intervals.run)
+        XCTAssertEqual(store.durationBase(for: moved).date, "2030-01-10")
     }
 }

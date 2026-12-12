@@ -17,6 +17,8 @@ struct AdaptSessionView: View {
     @State private var ready = false
     /// Durée choisie dans la section « Durée » (#1) ; nil = celle de la séance.
     @State private var durationChoice: Int?
+    /// Ce que le coach sait du jour (douleur, fatigue…), lu une fois à l'ouverture (#1).
+    @State private var durationContext: DurationContext?
 
     private var slot: PlannedSession? { store.plan?.sessions.first { $0.id == sessionId } }
 
@@ -83,6 +85,7 @@ struct AdaptSessionView: View {
                 guard !ready, let slot else { return }
                 choice = slot.activity
                 noEquipment = slot.withoutEquipment
+                durationContext = store.durationContext(for: store.durationBase(for: slot))
                 ready = true
             }
         }
@@ -217,13 +220,12 @@ struct AdaptSessionView: View {
     @ViewBuilder private func durationSection(_ slot: PlannedSession) -> some View {
         let base = store.durationBase(for: slot)
         if SessionDuration.canAdapt(base) {
-            let planned = SessionDuration.nearestChoice(base.plannedMinutes ?? 45)
-            let current = slot.targetMinutes ?? planned
+            let planned = SessionDuration.nearestChoice(Int(SessionDuration.baseMinutes(base).rounded()))
+            let current = slot.targetMinutes.map(SessionDuration.nearestChoice) ?? planned
             let minutes = durationChoice ?? current
-            let preview = store.durationPreview(for: slot, minutes: minutes)
+            let preview = store.durationPreview(for: slot, minutes: minutes, context: durationContext)
             let unchanged = minutes == current
             Section {
-                Group {
                     VStack(alignment: .leading, spacing: Space.l) {
                         SegmentedChoice("Durée de la séance",
                                         selection: Binding(get: { minutes }, set: { durationChoice = $0 }),
@@ -248,7 +250,6 @@ struct AdaptSessionView: View {
                         .buttonStyle(.coachPrimary(enabled: !unchanged && preview != nil))
                         .disabled(unchanged || preview == nil)
                     }
-                }
                 .listRowSeparator(.hidden)
                 .coachRow()
             } header: {
@@ -262,9 +263,9 @@ struct AdaptSessionView: View {
         HStack(spacing: Space.m) {
             Image(systemName: Self.levelSymbol(preview.level))
                 .font(Theme.tintedIconFont)
-                .foregroundStyle(Theme.onTint)
+                .foregroundStyle(preview.level == .calm ? Theme.muted : Theme.onTint)
                 .frame(width: Theme.dayDot - 4, height: Theme.dayDot - 4)
-                .background(Theme.warm, in: Circle())
+                .background(preview.level == .calm ? Theme.card2 : Theme.warm, in: Circle())
                 .accessibilityHidden(true)
             Text(preview.level.label)
                 .font(.number)
