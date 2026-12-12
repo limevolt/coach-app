@@ -137,7 +137,8 @@ final class PlanRampTests: XCTestCase {
 
     // C : course ajoutée en cours de plan : pas de départ au niveau Santé d'avant le plan.
     func testAddedRunStartsBelowOldHealthLevel() throws {
-        let s = settings(modules: [ModuleChoice(module: .martialCross)])
+        var s = settings(modules: [ModuleChoice(module: .martialCross)])
+        s.principal = .martialCross
         let old = try generate(s).plan
         let p = planner(s)
         let new = p.settingsWith(modules: [ModuleChoice(module: .run), ModuleChoice(module: .martialCross)])
