@@ -243,8 +243,16 @@ propriétaire le signale.
   aujourd'hui… ») ou, en orange, ce qui bloque. Effet dès aujourd'hui : pas d'état « prévu ». Niveau impossible :
   `RadioRow(enabled: false)`, rond, titre et barres atténués (`Theme.unavailableOpacity`), la raison à la place de la
   description. `DayGrid` : espace de 4 entre les pastilles (44 pt de large sur petit iPhone).
-- **Recalculer le plan (#191, maquette « Coach — recalculer le plan (#191) », validée le 11/12/2026)** : 3e ligne
-  « Recalculer » des réglages du plan, étiquette `OutlineTag` « Nouveau » quand le coach a changé depuis le dernier
+- **Modifier le plan (#46, maquette « Coach — modifier le plan (#46) », validée le 12/12/2026)** : page `PlanEditView`,
+  ouverte par une seule ligne « Modifier le plan » (sous-titre : l'objectif) sur l'écran Plan et dans Réglages › Mon plan.
+  Titre `.screenTitle`, puis 3 blocs de `PlanLine` sans petits titres : Disciplines (icônes des types), Intensité,
+  Matériel (« Maison 2 · Salle 5 ») ; Jours, Jours de salle (si renfo en salle ou martial cross), Durée des séances ;
+  Recalculer le plan. « Mes objectifs » viendra en tête avec #177. Plan terminé : lignes atténuées « Plan terminé ».
+  Les feuilles Disciplines, Matériel, Durée et Jours de salle (`DraftPlanSheet`) reprennent les étapes de l'assistant
+  (`DisciplinesStep` sans « discipline principale », `EquipmentStep`, `SessionDurationFields`, `DayGrid`) dans le même
+  `PlanChangeSheet` : `InfoLine` qui chiffre l'effet, ou en orange ce qui bloque.
+- **Recalculer le plan (#191, maquette « Coach — recalculer le plan (#191) », validée le 11/12/2026)** : dernière ligne
+  de « Modifier le plan », étiquette `OutlineTag` « Nouveau » quand le coach a changé depuis le dernier
   calcul, atténuée avec « Plan terminé » à la fin du plan. Feuille `RecalcPlanSheet` (même `PlanChangeSheet`) :
   « Ce qui change » + « N séances sur M à venir » (`.number`), 3 lignes de séance (icône et couleur du type, titre,
   date, changement en gris) puis « N autres séances » dépliable, `InfoLine` en bas (« À partir de lundi prochain… »). Chargement seulement après

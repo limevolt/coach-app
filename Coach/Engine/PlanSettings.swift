@@ -44,6 +44,8 @@ struct PlanSettings: Codable, Equatable {
     /// Point de départ lu dans Santé à la création : le moteur recalcule les semaines à venir
     /// sans changer les semaines passées (#46). Absent pour les plans créés avant ce réglage.
     var startingPoint: StartingPoint? = nil
+    /// Montée progressive en cours (#196) : d'où le coach repart après le dernier changement en cours de plan.
+    var ramp: PlanRamp? = nil
 
     static let sessionMinuteChoices = [30, 45, 60, 90]
     static let longRunMinuteChoices = [60, 90, 120, 150, 180]
@@ -70,6 +72,8 @@ struct PlanSettings: Codable, Equatable {
         var copy = self
         let classOnly = effectiveTrainingDays.subtracting(trainingDays)
         copy.trainingDays = days.filter { (1...7).contains($0) }.subtracting(classOnly)
+        // Un jour retiré n'est plus un jour de salle (#194) : il ne revient pas tout seul si on le remet.
+        copy.gymDays = gymDays.intersection(copy.effectiveTrainingDays)
         return copy
     }
 
@@ -113,6 +117,7 @@ extension PlanSettings {
         startDate = try c.decodeIfPresent(String.self, forKey: .startDate) ?? ""
         intensityChanges = (try? c.decodeIfPresent([IntensityChange].self, forKey: .intensityChanges)) ?? []
         startingPoint = try? c.decodeIfPresent(StartingPoint.self, forKey: .startingPoint)
+        ramp = try? c.decodeIfPresent(PlanRamp.self, forKey: .ramp)
     }
 }
 

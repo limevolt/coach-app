@@ -586,30 +586,57 @@ struct PlanLine: View {
     var tag: String? = nil
     /// Réglage impossible pour l'instant (« Plan terminé ») : ligne atténuée.
     var enabled = true
+    /// Icônes des types de séance à la place de la valeur (« Disciplines », #46).
+    var types: [SessionType] = []
+    /// Ligne grise sous le titre (« Modifier le plan » : l'objectif, #46).
+    var subtitle: String? = nil
+    /// Très grand texte : la valeur passe sous le titre (maquette #46).
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var valueBelow: Bool { typeSize.isAccessibilitySize && !trailing.isEmpty }
 
     init(session: PlannedSession, trailing: String, showsSeparator: Bool = true) {
         self.init(title: session.title, trailing: trailing, showsSeparator: showsSeparator)
     }
 
     /// Ligne de réglage (« Intensité   Modéré › », #46) : même rendu qu'une séance.
-    init(title: String, trailing: String, showsSeparator: Bool = true, tag: String? = nil, enabled: Bool = true) {
+    init(title: String, trailing: String, showsSeparator: Bool = true, tag: String? = nil, enabled: Bool = true,
+         types: [SessionType] = [], subtitle: String? = nil) {
         self.title = title
         self.trailing = trailing
         self.showsSeparator = showsSeparator
         self.tag = tag
         self.enabled = enabled
+        self.types = types
+        self.subtitle = subtitle
     }
 
     var body: some View {
         HStack(spacing: Space.m) {
-            Text(title)
-                .font(.text)
-                .foregroundStyle(Theme.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .multilineTextAlignment(.leading)
+            VStack(alignment: .leading, spacing: Space.hairline) {
+                Text(title)
+                    .font(.text)
+                    .foregroundStyle(Theme.text)
+                    .multilineTextAlignment(.leading)
+                if let subtitle {
+                    Text(subtitle).font(.detail).foregroundStyle(Theme.muted)
+                }
+                if valueBelow && tag == nil && types.isEmpty {
+                    Text(trailing).font(.detail).foregroundStyle(Theme.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if let tag {
                 OutlineTag(text: tag)
-            } else {
+            } else if !types.isEmpty {
+                HStack(spacing: Space.s) {
+                    ForEach(Array(types.enumerated()), id: \.offset) { _, type in
+                        Image(systemName: Theme.icon(for: type))
+                            .font(Theme.smallIconFont)
+                            .foregroundStyle(Theme.color(for: type))
+                    }
+                }
+                .accessibilityHidden(true)
+            } else if !trailing.isEmpty && !valueBelow {
                 Text(trailing)
                     .font(.coach(.subheadline))
                     .foregroundStyle(Theme.muted)

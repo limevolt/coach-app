@@ -137,7 +137,31 @@ les études où guider l'entraînement par la VFC a mieux fait progresser des co
   « Corser ». C'est la seule exception à « jamais le jour même », et jamais sur une séance commencée.
 - Les mesures restent sur l'iPhone ; sans montre ou sans accord dans Santé, rien ne change.
 
-## 8. Recalculer le plan (#191)
+## 8. Modifier le plan en cours (#46, #122, #123, #194)
+
+Dans « Modifier le plan », tu changes tes disciplines, ton intensité, ton matériel, tes jours, tes jours de salle ou la
+durée des séances. Le coach recompose les séances qui restent, dès aujourd'hui ; le passé et les séances faites ne
+bougent pas. Avant d'appliquer, il te dit l'effet (« Par semaine : course 3, renfo 1 ») ou ce qui bloque (aucune
+discipline, martial cross sans salle ni sac de frappe). Dans cette page, on ne choisit plus de discipline
+principale : celle du plan reste tant qu'elle est cochée, sinon c'est la première dans l'ordre course, renfo, martial
+cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorités.
+
+**Monter en charge sans à-coup (#196).** Un changement ne fait jamais sauter la charge d'un coup :
+- Séances plus longues : la nouvelle durée est atteinte par paliers, +15 % par semaine (ou +10 min). Une baisse vaut
+  tout de suite.
+- Sortie longue : elle repart de la plus longue course prévue avant le changement, puis +10 % (ou +5 min) par semaine.
+- Semaines allégées, affûtage et entretien : jamais au-dessus du dernier volume vraiment prévu (×0,65 pour une semaine
+  allégée). Un changement fait pendant une semaine allégée ne fait pas bondir la suivante.
+- Course recochée après une pause : moins de 2 semaines, on reprend au même niveau ; 2 à 4 semaines, à 85 % ;
+  plus, à 70 % ; et la première semaine complète de reprise reste à ce niveau, sans hausse. Course ajoutée en cours
+  de plan : le niveau d'avant le plan compte comme une reprise depuis le début du plan.
+- Le premier palier de durée est la première semaine complète : un changement fait un dimanche ne saute pas de palier.
+- Le coach se souvient de la montée en cours : un second changement (jours, matériel…) ou « Recalculer » repart du
+  palier atteint, sans sauter d'un coup à la durée visée.
+- Une longue pause se mesure depuis la dernière course du plan, même plus de 8 semaines avant.
+- Discipline ajoutée : sa première semaine est une semaine de mise en route (contenu de la phase de base).
+
+## 9. Recalculer le plan (#191)
 
 Quand l'app est mise à jour, le coach peut savoir faire mieux qu'au moment où ton plan a été créé (par exemple,
 des exercices différents à chaque tour de martial cross). Les séances déjà écrites ne changent pas toutes seules :
@@ -154,7 +178,7 @@ le dernier calcul de ton plan.
 - Rien ne change avant « Appliquer » : il montre d'abord combien de séances changent, et quoi
   (« Exercices différents à chaque tour », « 1 h 05 → 1 h 10 »). « Annuler » ne touche à rien.
 
-## 9. Un jour sans séance : en ajouter une (#159)
+## 10. Un jour sans séance : en ajouter une (#159)
 
 Sur un jour de repos ou un jour libre, « Générer une séance » propose une séance de l'activité choisie
 (course, escaliers, renfo, martial cross), adaptée à la phase du plan. Avant de choisir, le coach donne son
@@ -174,7 +198,7 @@ avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
   prévue sur les 30 jours d'avant.
 - Une séance générée en version facile n'est pas allégée une deuxième fois par la récupération du matin.
 
-## 10. Ce qui vient ensuite
+## 11. Ce qui vient ensuite
 
 - Escaliers et séances-tests régulières ; écran « Pourquoi ? » qui affiche ces explications pour chaque
   changement (#170).
@@ -192,4 +216,6 @@ avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
 | 12/2026 | #168 (lot 2) | Intervalles adaptés séance après séance |
 | 12/2026 | #186 | Récupération du matin : séance du jour adaptée à la nuit |
 | 12/2026 | #191 | Recalculer le plan avec la dernière version du coach, dès lundi prochain |
+| 12/2026 | #46 | Modifier le plan : disciplines, matériel, durée, jours de salle |
+| 12/2026 | #196 | Montée progressive après un changement ; semaines allégées et affûtage plafonnés |
 | 12/2026 | #159 | Générer une séance un jour libre, avec l'avis du coach (repos, facile ou feu vert) |
