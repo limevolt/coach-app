@@ -1,0 +1,46 @@
+** TEST EXECUTE FAILED **
+/Users/runner/work/coach-app/coach-app/CapturesSupport/DemoPlan.swift:117: error: -[CoachUITests.CoachCaptures testCaptures] : Failed to get matching snapshot: Timed out while evaluating UI query.
+2026-12-12 14:08:31.270099+0000 CoachUITests-Runner[7241:29565] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-12 14:08:31.315947+0000 CoachUITests-Runner[7241:29560] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' failed (1160.900 seconds).
+-----
+    t =   702.81s     Check for interrupting elements affecting "Coach" Application
+    t =   702.90s     Synthesize event
+    t =   702.90s         Find the Target Application 'com.limevolt.coachapp'
+    t =   702.95s         Find the Target Application 'com.limevolt.coachapp'
+    t =   703.02s         Find the Target Application 'com.limevolt.coachapp'
+    t =   703.09s         Find the Target Application 'com.limevolt.coachapp'
+    t =   703.18s         Find the Target Application 'com.limevolt.coachapp'
+    t =   704.07s     Wait for com.limevolt.coachapp to idle
+    t =   764.11s         App event loop idle notification not received, will attempt to continue.
+    t =   854.17s Find the "Soulevé de terre roumain sur une jambe, 3 séries de 10" Button
+    t =   885.21s     Find the "Soulevé de terre roumain sur une jambe, 3 séries de 10" Button (retry 1)
+    t =   916.25s     Find the "Soulevé de terre roumain sur une jambe, 3 séries de 10" Button (retry 2)
+    t =   946.28s Find the "Soulevé de terre roumain sur une jambe, 3 séries de 10" Button
+    t =   977.32s     Find the "Soulevé de terre roumain sur une jambe, 3 séries de 10" Button (retry 1)
+    t =  1008.36s     Find the "Soulevé de terre roumain sur une jambe, 3 séries de 10" Button (retry 2)
+    t =  1038.38s     Collecting debug information to assist test failure triage
+    t =  1038.38s         Requesting snapshot of accessibility hierarchy for app with pid 29688
+    t =  1098.44s     Requesting snapshot of accessibility hierarchy for app with pid 29688
+/Users/runner/work/coach-app/coach-app/CapturesSupport/DemoPlan.swift:117: error: -[CoachUITests.CoachCaptures testCaptures] : Failed to get matching snapshot: Timed out while evaluating UI query.
+    t =  1159.91s Tear Down
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' failed (1160.900 seconds).
+Test Suite 'CoachCaptures' failed at 2026-12-12 14:28:03.244.
+	 Executed 1 test, with 1 failure (0 unexpected) in 1160.900 (1160.905) seconds
+Test Suite 'CoachUITests.xctest' failed at 2026-12-12 14:28:03.249.
+	 Executed 1 test, with 1 failure (0 unexpected) in 1160.900 (1160.910) seconds
+Test Suite 'All tests' failed at 2026-12-12 14:28:03.250.
+	 Executed 1 test, with 1 failure (0 unexpected) in 1160.900 (1160.912) seconds
+2026-12-12 14:29:00.731 xcodebuild[3963:14942] [MT] IDETestOperationsObserverDebug: 1532.525 elapsed -- Testing started completed.
+2026-12-12 14:29:00.732 xcodebuild[3963:14942] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-12 14:29:00.732 xcodebuild[3963:14942] [MT] IDETestOperationsObserverDebug: 1532.525 sec, +1532.525 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/ios-std.xcresult
+
+Failing tests:
+	CoachCaptures.testCaptures()
+
+** TEST EXECUTE FAILED **
+
+Testing started

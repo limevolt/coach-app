@@ -1,0 +1,45 @@
+** TEST EXECUTE FAILED **
+/Users/runner/work/coach-app/coach-app/CapturesSupport/DemoPlan.swift:117: error: -[CoachUITests.CoachCaptures testCaptures] : Failed to get matching snapshot: Timed out while evaluating UI query.
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' failed (1282.677 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesCreerEtModifierLePlan]' passed (325.882 seconds).
+-----
+    t =   320.02s         Find the Button (First Match)
+    t =   320.07s         Check for interrupting elements affecting "BackButton" Button
+    t =   320.14s         Synthesize event
+    t =   320.46s         Wait for com.limevolt.coachapp to idle
+    t =   321.50s     Checking existence of `"onglet-Réglages" Button`
+    t =   321.65s     Tap "onglet-Réglages" Button
+    t =   321.65s         Wait for com.limevolt.coachapp to idle
+    t =   321.65s         Find the "onglet-Réglages" Button
+    t =   321.93s         Check for interrupting elements affecting "onglet-Réglages" Button
+    t =   322.00s         Synthesize event
+    t =   322.30s         Wait for com.limevolt.coachapp to idle
+    t =   324.29s Added attachment named '29i-reglages-mon-plan'
+    t =   324.29s     Checking existence of `"onglet-Plan" Button`
+    t =   324.49s     Tap "onglet-Plan" Button
+    t =   324.49s         Wait for com.limevolt.coachapp to idle
+    t =   324.49s         Find the "onglet-Plan" Button
+    t =   324.67s         Check for interrupting elements affecting "onglet-Plan" Button
+    t =   324.78s         Synthesize event
+    t =   325.12s         Wait for com.limevolt.coachapp to idle
+    t =   325.19s Tear Down
+Test Case '-[CoachUITests.CoachCaptures testCapturesCreerEtModifierLePlan]' passed (325.882 seconds).
+Test Suite 'CoachCaptures' failed at 2026-12-12 14:32:48.019.
+	 Executed 2 tests, with 1 failure (0 unexpected) in 1608.559 (1608.568) seconds
+Test Suite 'CoachUITests.xctest' failed at 2026-12-12 14:32:48.022.
+	 Executed 2 tests, with 1 failure (0 unexpected) in 1608.559 (1608.572) seconds
+Test Suite 'All tests' failed at 2026-12-12 14:32:48.022.
+	 Executed 2 tests, with 1 failure (0 unexpected) in 1608.559 (1608.573) seconds
+2026-12-12 14:33:45.475 xcodebuild[3759:14535] [MT] IDETestOperationsObserverDebug: 1954.477 elapsed -- Testing started completed.
+2026-12-12 14:33:45.477 xcodebuild[3759:14535] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-12 14:33:45.477 xcodebuild[3759:14535] [MT] IDETestOperationsObserverDebug: 1954.477 sec, +1954.477 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/ios-std.xcresult
+
+Failing tests:
+	CoachCaptures.testCaptures()
+
+** TEST EXECUTE FAILED **
+
+Testing started
