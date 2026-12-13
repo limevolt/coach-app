@@ -59,6 +59,7 @@ Deux endroits, chacun mis à jour sans effort manuel.
   6. sinon → À faire.
 - Les conversations Claude n'ont pas accès au tableau lui-même (permission séparée du dépôt) : pour déplacer une carte, Claude change l'étiquette. Une carte déplacée à la main peut revenir à sa place au prochain changement de son issue.
 - Lancement manuel (onglet Actions → « Tableau GitHub » → Run workflow) : range tout le tableau d'un coup.
+- Un rangement par issue ou PR (plusieurs étiquettes changées d'un coup ne s'annulent plus entre elles), et un rangement complet chaque nuit en filet de sécurité.
 - Automatismes intégrés du tableau (menu Workflows) : garder « Auto-add to project », « Item closed », « Item reopened », « Pull request linked to issue », « Pull request merged » ; éteindre « Item added to project » et « Auto-close issue ».
 - Le détail reste dans chaque issue : ce que le propriétaire doit faire y est écrit en commentaire.
 

@@ -10,11 +10,17 @@ on:
   pull_request:
     types: [opened, reopened, closed, ready_for_review, converted_to_draft, edited]
   workflow_dispatch:
+  # Filet de sécurité : rangement complet chaque nuit (04:17 UTC), au cas où deux rangements
+  # simultanés d'une même carte se seraient croisés.
+  schedule:
+    - cron: '17 4 * * *'
 
 # Un groupe par issue ou PR : GitHub ne garde qu'une exécution en attente par groupe et annule
 # les autres. Avec un seul groupe, plusieurs étiquettes changées d'un coup sur des issues
 # différentes faisaient sauter des rangements. Le script relit l'état actuel de l'issue,
-# donc la dernière exécution d'une même issue suffit.
+# donc la dernière exécution d'une même issue suffit. Deux groupes différents peuvent viser la même
+# carte en même temps (une PR range aussi ses issues liées, le rangement complet range tout) :
+# chacun relit l'état juste avant d'écrire, et le rangement de nuit corrige un éventuel croisement.
 concurrency:
   group: tableau-${{ github.event.issue.number || github.event.pull_request.number || 'tout' }}
   cancel-in-progress: false
