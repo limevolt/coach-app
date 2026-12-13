@@ -45,7 +45,8 @@ const STATUT = `projectItems(first: 10, includeArchived: true) { nodes { id isAr
 // L'état d'une PR est lu sous le nom prState : GitHub refuse deux champs « state »
 // de types différents dans la même requête (issue ou PR).
 const ISSUE = `__typename id number state stateReason labels(first: 20) { nodes { name } }
-  timelineItems(itemTypes: [REOPENED_EVENT], last: 1) { nodes { ... on ReopenedEvent { createdAt } } }
+  timelineItems(itemTypes: [REOPENED_EVENT, LABELED_EVENT, UNLABELED_EVENT], last: 1) { nodes {
+    ... on ReopenedEvent { createdAt } ... on LabeledEvent { createdAt } ... on UnlabeledEvent { createdAt } } }
   closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { state } }
   ${STATUT}`;
 const PR = `__typename id number prState: state isDraft labels(first: 20) { nodes { name } }
@@ -139,7 +140,8 @@ module.exports = async ({ github, context, core }) => {
   // propriétaire. On ferme l'issue (terminée ou non prévue) au lieu de remettre la carte en arrière.
   // Pas de fermeture quand la carte est déjà là où ses étiquettes la placent (issue `obsolète` dans Annulé :
   // c'est le script qui l'y a mise, et le propriétaire ferme lui-même), ni quand la carte n'a pas bougé
-  // depuis la dernière réouverture de l'issue (elle était dans Fait parce que l'issue était fermée).
+  // depuis la dernière réouverture ou le dernier changement d'étiquette de l'issue : l'écart vient alors de
+  // l'issue (rouverte, `obsolète` retiré…), pas d'un déplacement du propriétaire.
   let echecs = 0;
   async function fermerSiRangeeALaMain(n, item, col) {
     if (n.__typename !== 'Issue' || n.state !== 'OPEN' || !item?.fieldValueByName) return false;
@@ -149,9 +151,9 @@ module.exports = async ({ github, context, core }) => {
     const annule = !fait && actuelle === opt.cancel;
     if (!fait && !annule) return false;
     if (context.payload.action === 'reopened' && context.payload.issue?.number === n.number) return false;
-    const rouverte = n.timelineItems?.nodes?.[0]?.createdAt;
+    const changee = n.timelineItems?.nodes?.[0]?.createdAt;
     const deplacee = item.fieldValueByName.updatedAt;
-    if (rouverte && (!deplacee || new Date(deplacee) <= new Date(rouverte))) return false;
+    if (changee && (!deplacee || new Date(deplacee) <= new Date(changee))) return false;
     const colonneNom = fait ? COL.done : COL.cancel;
     try {
       await github.rest.issues.update({
@@ -163,10 +165,14 @@ module.exports = async ({ github, context, core }) => {
       core.warning(`#${n.number} : carte dans ${colonneNom}, mais fermeture impossible (${e.message}).`);
       return true;
     }
-    const retester = n.labels.nodes.find((l) => l.name.toLowerCase() === 'à retester');
-    if (retester) {
-      try { await github.rest.issues.removeLabel({ owner, repo, issue_number: n.number, name: retester.name }); }
-      catch (e) { if (e.status !== 404) core.warning(`#${n.number} : étiquette « à retester » non retirée (${e.message}).`); }
+    // Étiquettes qui renverraient la carte ailleurs : `à retester`, et `obsolète` quand la carte est dans Fait.
+    const aRetirer = n.labels.nodes.filter((l) => {
+      const nom = l.name.toLowerCase();
+      return nom === 'à retester' || (fait && nom === 'obsolète');
+    });
+    for (const l of aRetirer) {
+      try { await github.rest.issues.removeLabel({ owner, repo, issue_number: n.number, name: l.name }); }
+      catch (e) { if (e.status !== 404) core.warning(`#${n.number} : étiquette « ${l.name} » non retirée (${e.message}).`); }
     }
     try {
       await github.rest.issues.createComment({

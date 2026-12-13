@@ -6,7 +6,8 @@ const COLS = ['À analyser', 'À faire', 'À toi', 'En cours', 'À tester par mo
 const opts = COLS.map((name, i) => ({ id: 'o' + i, name }));
 const id = (name) => opts.find((o) => o.name === name).id;
 
-// Issue ouverte fictive : sa carte est dans `col`, déplacée à `moved`, rouverte à `reopened`.
+// Issue ouverte fictive : sa carte est dans `col`, déplacée à `moved` ; `reopened` = date de la dernière
+// réouverture ou du dernier changement d'étiquette.
 function issue(number, col, { labels = ['à retester'], moved = '2026-01-02T00:00:00Z', reopened } = {}) {
   return {
     __typename: 'Issue', id: 'I' + number, number, state: 'OPEN', stateReason: null,
@@ -67,6 +68,14 @@ const has = (calls, ...c) => calls.some((x) => c.every((v, i) => x[i] === v));
   // Rouverte, puis carte remise dans Fait par le propriétaire : fermée.
   r = await run([issue(6, 'Fait', { moved: '2026-01-04T00:00:00Z', reopened: '2026-01-03T00:00:00Z' })]);
   assert(has(r.calls, 'close', 6, 'completed'));
+
+  // `obsolète` retiré après que le script a mis la carte dans Annulé : pas fermée, remise dans sa colonne.
+  r = await run([issue(9, 'Annulé', { moved: '2026-01-01T00:00:00Z', reopened: '2026-01-02T00:00:00Z' })]);
+  assert(!has(r.calls, 'close', 9) && has(r.calls, 'move', 'it9', id('À tester par moi')));
+
+  // Issue `obsolète` mise à la main dans Fait : fermée comme terminée, `obsolète` retiré.
+  r = await run([issue(10, 'Fait', { labels: ['obsolète'] })]);
+  assert(has(r.calls, 'close', 10, 'completed') && has(r.calls, 'unlabel', 10, 'obsolète'));
 
   // Événement « reopened » de cette issue : pas fermée.
   r = await run([issue(7, 'Fait')], { payload: { action: 'reopened', issue: { number: 7 } } });
