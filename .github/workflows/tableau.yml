@@ -11,8 +11,12 @@ on:
     types: [opened, reopened, closed, ready_for_review, converted_to_draft, edited]
   workflow_dispatch:
 
+# Un groupe par issue ou PR : GitHub ne garde qu'une exécution en attente par groupe et annule
+# les autres. Avec un seul groupe, plusieurs étiquettes changées d'un coup sur des issues
+# différentes faisaient sauter des rangements. Le script relit l'état actuel de l'issue,
+# donc la dernière exécution d'une même issue suffit.
 concurrency:
-  group: tableau
+  group: tableau-${{ github.event.issue.number || github.event.pull_request.number || 'tout' }}
   cancel-in-progress: false
 
 permissions:
