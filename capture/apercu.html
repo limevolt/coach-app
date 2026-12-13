@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aperçu du mouvement</title>
+<style>
+  :root { --bg: #06080b; --card: #11151b; --line: #2a313c; --text: #eef2f7; --muted: #8b97a8; --accent: #c6f432; --warm: #ff7a45; --teal: #2dd4bf; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 ui-rounded, system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { margin: 0; font-size: 24px; font-weight: 600; }
+  p { margin: 0; color: var(--muted); }
+  .card { background: var(--card); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  canvas { width: 100%; aspect-ratio: 1; background: var(--bg); border-radius: 12px; touch-action: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, label.file { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; cursor: pointer; display: inline-flex; align-items: center; }
+  button.on { border-color: var(--accent); background: #1a2029; }
+  button.primary { background: var(--accent); color: #06080b; border: 0; font-weight: 600; }
+  input[type=file] { display: none; }
+  input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+  .drop { border: 1.5px dashed var(--line); border-radius: 16px; padding: 24px; text-align: center; color: var(--muted); }
+  .drop.over { border-color: var(--accent); color: var(--text); }
+  .info { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Aperçu du mouvement</h1>
+  <p>Ouvre un fichier produit par « Capturer un mouvement » (dossier perso/capture/sortie). Rien ne quitte ton Mac.</p>
+
+  <div class="drop" id="drop">
+    Glisse un fichier .json ici, ou
+    <label class="file">choisir un fichier<input type="file" id="file" accept=".json,application/json"></label>
+  </div>
+
+  <div class="card" id="viewer" hidden>
+    <canvas id="c" width="900" height="900" aria-label="Squelette animé"></canvas>
+    <div class="row">
+      <button class="primary" id="play">Pause</button>
+      <button id="side" class="on">Profil</button>
+      <button id="front">Face</button>
+      <button id="three">3/4</button>
+    </div>
+    <div class="row"><span>Angle</span><input type="range" id="yaw" min="-180" max="180" value="90"></div>
+    <div class="row"><span>Vitesse</span><input type="range" id="speed" min="0.25" max="2" step="0.25" value="1"></div>
+    <div class="info" id="info"></div>
+  </div>
+</main>
+<script>
+// Ordre des articulations écrit par CaptureMouvement.swift.
+const J = ["bassin","dos","epaules","cou","tete","epauleG","coudeG","poignetG","epauleD","coudeD","poignetD",
+           "hancheG","genouG","chevilleG","hancheD","genouD","chevilleD"];
+const idx = Object.fromEntries(J.map((n, i) => [n, i]));
+// Os : [de, à, côté] — côté G (gauche), D (droit) ou C (centre).
+const BONES = [
+  ["bassin","dos","C"],["dos","epaules","C"],["epaules","cou","C"],["cou","tete","C"],
+  ["epaules","epauleG","G"],["epauleG","coudeG","G"],["coudeG","poignetG","G"],
+  ["epaules","epauleD","D"],["epauleD","coudeD","D"],["coudeD","poignetD","D"],
+  ["bassin","hancheG","G"],["hancheG","genouG","G"],["genouG","chevilleG","G"],
+  ["bassin","hancheD","D"],["hancheD","genouD","D"],["genouD","chevilleD","D"],
+];
+const COLORS = { G: "#2dd4bf", D: "#ff7a45", C: "#eef2f7" };
+
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+let data = null, frames = [], t0 = performance.now(), paused = false, pausedAt = 0;
+const yaw = document.getElementById("yaw"), speed = document.getElementById("speed");
+
+function load(text) {
+  try { data = JSON.parse(text); } catch { alert("Ce fichier n'est pas un JSON valide."); return; }
+  frames = (data.images || []).filter(f => f && f.length === J.length);
+  if (!frames.length) { alert("Aucune image avec un corps détecté dans ce fichier."); return; }
+  document.getElementById("viewer").hidden = false;
+  t0 = performance.now(); paused = false; document.getElementById("play").textContent = "Pause";
+}
+document.getElementById("file").addEventListener("change", e => { const f = e.target.files[0]; if (f) f.text().then(load); });
+const drop = document.getElementById("drop");
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) f.text().then(load); });
+
+function setView(deg, id) {
+  yaw.value = deg;
+  for (const b of ["side","front","three"]) document.getElementById(b).classList.toggle("on", b === id);
+}
+document.getElementById("side").onclick = () => setView(90, "side");
+document.getElementById("front").onclick = () => setView(0, "front");
+document.getElementById("three").onclick = () => setView(45, "three");
+yaw.oninput = () => setView(yaw.value, null);
+document.getElementById("play").onclick = e => {
+  paused = !paused;
+  if (paused) pausedAt = performance.now(); else t0 += performance.now() - pausedAt;
+  e.target.textContent = paused ? "Lecture" : "Pause";
+};
+
+// Rotation autour de l'axe vertical, puis projection : x à l'écran, y vers le haut, z = profondeur.
+function project(p, a) {
+  if (!p || p.length !== 3) return null;
+  const c = Math.cos(a), s = Math.sin(a);
+  return { x: p[0] * c + p[2] * s, y: p[1], z: -p[0] * s + p[2] * c };
+}
+
+function bounds(a) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const f of frames) for (const p of f) {
+    const q = project(p, a); if (!q) continue;
+    minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x); minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y);
+  }
+  return { minX, maxX, minY, maxY };
+}
+
+function draw(now) {
+  requestAnimationFrame(draw);
+  if (!frames.length) return;
+  const fps = data.imagesParSeconde || 15;
+  const elapsed = ((paused ? pausedAt : now) - t0) / 1000 * Number(speed.value);
+  const pos = (elapsed * fps) % frames.length;
+  const i = Math.floor(pos), k = pos - i;
+  const A = frames[i], B = frames[(i + 1) % frames.length];
+  const frame = A.map((p, j) => (p.length === 3 && B[j].length === 3) ? p.map((v, c) => v + (B[j][c] - v) * k) : p);
+
+  const a = Number(yaw.value) * Math.PI / 180;
+  const b = bounds(a);
+  const W = canvas.width, H = canvas.height, pad = 90;
+  const scale = Math.min((W - 2 * pad) / Math.max(0.3, b.maxX - b.minX), (H - 2 * pad) / Math.max(0.3, b.maxY - b.minY));
+  const cx = W / 2 - (b.minX + b.maxX) / 2 * scale, cy = H / 2 + (b.minY + b.maxY) / 2 * scale;
+  const pts = frame.map(p => project(p, a));
+  const screen = q => ({ x: cx + q.x * scale, y: cy - q.y * scale });
+
+  ctx.clearRect(0, 0, W, H);
+  // Sol : sous la cheville la plus basse de tout le mouvement.
+  ctx.strokeStyle = "#2a313c"; ctx.lineWidth = 3;
+  const floorY = cy - b.minY * scale + 12;
+  ctx.beginPath(); ctx.moveTo(pad / 2, floorY); ctx.lineTo(W - pad / 2, floorY); ctx.stroke();
+
+  // Os du plus loin au plus proche, pour que les membres passent devant ou derrière le corps.
+  const segs = BONES.map(([u, v, side]) => {
+    const p = pts[idx[u]], q = pts[idx[v]];
+    return p && q ? { p, q, side, z: (p.z + q.z) / 2 } : null;
+  }).filter(Boolean).sort((m, n) => m.z - n.z);
+  const zs = segs.map(s => s.z), zMin = Math.min(...zs), zMax = Math.max(...zs);
+  ctx.lineCap = "round";
+  for (const s of segs) {
+    const near = zMax > zMin ? (s.z - zMin) / (zMax - zMin) : 1;
+    ctx.globalAlpha = 0.45 + 0.55 * near;
+    ctx.strokeStyle = COLORS[s.side];
+    ctx.lineWidth = (s.side === "C" ? 26 : 20) * (0.85 + 0.3 * near);
+    const P = screen(s.p), Q = screen(s.q);
+    ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(Q.x, Q.y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const head = pts[idx.tete], neck = pts[idx.cou];
+  if (head && neck) {
+    const H1 = screen(head), N = screen(neck);
+    const r = Math.max(22, Math.hypot(H1.x - N.x, H1.y - N.y) * 0.75);
+    ctx.fillStyle = "#eef2f7"; ctx.beginPath(); ctx.arc(H1.x, H1.y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  document.getElementById("info").textContent =
+    `Image ${i + 1} / ${frames.length} · ${fps} images/s · ${(frames.length / fps).toFixed(1)} s · ` +
+    `taille estimée ${data.tailleCorps ? data.tailleCorps.toFixed(2) + " m" : "?"} · gauche turquoise, droite orange`;
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
