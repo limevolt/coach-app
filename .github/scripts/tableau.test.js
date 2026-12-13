@@ -24,6 +24,10 @@ async function run(issues, { payload = {}, closeFails = false } = {}) {
   let failed = null;
   const github = {
     graphql: async (q, v) => {
+      // La lecture des issues doit demander les réouvertures et les changements d'étiquette (#226).
+      if (q.includes('issues(first: 50')) {
+        for (const t of ['REOPENED_EVENT', 'LABELED_EVENT', 'UNLABELED_EVENT', 'UnlabeledEvent { createdAt }']) assert(q.includes(t), t);
+      }
       if (q.includes('repositoryOwner')) return { repositoryOwner: { projectsV2: { nodes: [{ id: 'P', title: 'Coach App' }] } } };
       if (q.includes('field(name: "Status")')) return { node: { field: { id: 'F', options: opts } } };
       if (q.includes('fields(first: 50)')) return { node: { fields: { nodes: [{ name: 'Priorité', id: 'PF',
