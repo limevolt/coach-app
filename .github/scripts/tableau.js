@@ -12,6 +12,12 @@
 //   sinon                         → À faire
 //
 // Toute issue ouverte a sa carte : une carte archivée est désarchivée (sinon elle disparaît des colonnes).
+//
+// Priorité : le champ « Priorité » du tableau (créé s'il manque) suit les étiquettes
+//   `priorité haute` → Haute, `priorité basse` → Basse, sinon → Normale.
+// Dans chaque colonne, les cartes sont rangées Haute, puis Normale, puis Basse, et à priorité égale
+// de la plus ancienne à la plus récente. Les vues du tableau doivent rester sans tri (« No sorting »),
+// sinon GitHub ignore cet ordre.
 
 const TITRE = 'Coach App';
 const COL = {
@@ -24,8 +30,13 @@ const COL = {
   done: 'Fait',
 };
 
+const PRIO = { haute: 'Haute', normale: 'Normale', basse: 'Basse' };
+const PRIO_RANG = { haute: 0, normale: 1, basse: 2 };
+const PRIO_COULEUR = { haute: 'RED', normale: 'GRAY', basse: 'BLUE' };
+
 const STATUT = `projectItems(first: 10, includeArchived: true) { nodes { id isArchived project { id }
-  fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId } } } }`;
+  fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId } }
+  prio: fieldValueByName(name: "Priorité") { ... on ProjectV2ItemFieldSingleSelectValue { optionId } } } }`;
 // Champs lus pour une issue et pour une pull request. Une liste d'issues ne peut
 // contenir que des issues : on n'y demande que les champs d'issue (et inversement).
 // L'état d'une PR est lu sous le nom prState : GitHub refuse deux champs « state »
@@ -52,6 +63,13 @@ function colonne(n) {
   if (n.closedByPullRequestsReferences.nodes.some((p) => p.state === 'OPEN')) return 'doing';
   if (labels.includes('à analyser')) return 'analyse';
   return 'todo';
+}
+
+function priorite(n) {
+  const labels = n.labels.nodes.map((l) => l.name.toLowerCase());
+  if (labels.includes('priorité haute')) return 'haute';
+  if (labels.includes('priorité basse')) return 'basse';
+  return 'normale';
 }
 
 module.exports = async ({ github, context, core }) => {
@@ -85,6 +103,30 @@ module.exports = async ({ github, context, core }) => {
   if (!opt.answer) opt.answer = opt.todo;
   if (!opt.analyse) opt.analyse = opt.todo;
 
+  // Champ « Priorité » : créé au premier passage s'il n'existe pas.
+  const CHAMP_PRIO = `... on ProjectV2SingleSelectField { id options { id name } }`;
+  const fp = await github.graphql(
+    `query($id: ID!) { node(id: $id) { ... on ProjectV2 { field(name: "Priorité") { ${CHAMP_PRIO} } } } }`,
+    { id: proj.id }
+  );
+  let prioChamp = fp.node.field;
+  if (!prioChamp) {
+    const r = await github.graphql(
+      `mutation($p: ID!, $o: [ProjectV2SingleSelectFieldOptionInput!]) { createProjectV2Field(input: {
+        projectId: $p, dataType: SINGLE_SELECT, name: "Priorité", singleSelectOptions: $o }) {
+        projectV2Field { ${CHAMP_PRIO} } } }`,
+      { p: proj.id, o: Object.entries(PRIO).map(([k, name]) => ({ name, color: PRIO_COULEUR[k], description: '' })) }
+    );
+    prioChamp = r.createProjectV2Field.projectV2Field;
+    core.info('Champ « Priorité » créé sur le tableau.');
+  }
+  const prioOpt = {};
+  for (const [k, nom] of Object.entries(PRIO)) {
+    const o = prioChamp.options.find((x) => x.name === nom);
+    if (o) prioOpt[k] = o.id;
+    else core.warning(`Option « ${nom} » absente du champ Priorité.`);
+  }
+
   // 2. Placer une issue ou une PR dans la bonne colonne
   async function ranger(n) {
     const col = colonne(n);
@@ -105,13 +147,58 @@ module.exports = async ({ github, context, core }) => {
       );
       core.info(`#${n.number} désarchivée`);
     }
-    if (item.fieldValueByName && item.fieldValueByName.optionId === opt[col]) return;
+    const prio = priorite(n);
+    if (prioOpt[prio] && item.prio?.optionId !== prioOpt[prio]) {
+      await github.graphql(
+        `mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) { updateProjectV2ItemFieldValue(input: {
+          projectId: $p, itemId: $i, fieldId: $f, value: { singleSelectOptionId: $o } }) { projectV2Item { id } } }`,
+        { p: proj.id, i: item.id, f: prioChamp.id, o: prioOpt[prio] }
+      );
+    }
+    const place = { id: item.id, rang: PRIO_RANG[prio], numero: n.number, pr: n.__typename === 'PullRequest' };
+    if (item.fieldValueByName && item.fieldValueByName.optionId === opt[col]) return place;
     await github.graphql(
       `mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) { updateProjectV2ItemFieldValue(input: {
         projectId: $p, itemId: $i, fieldId: $f, value: { singleSelectOptionId: $o } }) { projectV2Item { id } } }`,
       { p: proj.id, i: item.id, f: status.id, o: opt[col] }
     );
     core.info(`#${n.number} → ${COL[col]}`);
+    return place;
+  }
+
+  // 4. Ordre des cartes : Haute, Normale, Basse ; à priorité égale, issues avant PR, puis la plus ancienne.
+  async function ordonner(places) {
+    const voulu = [...places]
+      .sort((a, b) => a.rang - b.rang || a.pr - b.pr || a.numero - b.numero)
+      .map((p) => p.id);
+    const garde = new Set(voulu);
+    const actuel = [];
+    let apres = null;
+    do {
+      const r = await github.graphql(
+        `query($id: ID!, $a: String) { node(id: $id) { ... on ProjectV2 {
+          items(first: 100, after: $a) { pageInfo { hasNextPage endCursor } nodes { id } } } } }`,
+        { id: proj.id, a: apres }
+      );
+      const c = r.node.items;
+      actuel.push(...c.nodes.map((x) => x.id).filter((id) => garde.has(id)));
+      apres = c.pageInfo.hasNextPage ? c.pageInfo.endCursor : null;
+    } while (apres);
+    let deplacees = 0;
+    for (let i = 0; i < voulu.length; i++) {
+      if (actuel[i] === voulu[i]) continue;
+      const input = { projectId: proj.id, itemId: voulu[i] };
+      if (i > 0) input.afterId = voulu[i - 1];
+      await github.graphql(
+        `mutation($in: UpdateProjectV2ItemPositionInput!) { updateProjectV2ItemPosition(input: $in) { clientMutationId } }`,
+        { in: input }
+      );
+      const j = actuel.indexOf(voulu[i]);
+      if (j >= 0) actuel.splice(j, 1);
+      actuel.splice(i, 0, voulu[i]);
+      deplacees++;
+    }
+    core.info(`${deplacees} cartes remises dans l'ordre des priorités.`);
   }
 
   async function un(numero) {
@@ -146,6 +233,7 @@ module.exports = async ({ github, context, core }) => {
   if (numero && process.env.UN_SEUL === '1') {
     const n = await un(numero);
     await ranger(n);
+    // Pas de remise en ordre ici : seul le rangement complet connaît toutes les cartes.
     if (n.__typename === 'PullRequest') {
       for (const i of n.closingIssuesReferences.nodes) await ranger(await un(i.number));
     }
@@ -159,6 +247,8 @@ module.exports = async ({ github, context, core }) => {
     ...(await liste('issues', `states: CLOSED, ${recents}`, false)),
     ...(await liste('pullRequests', `states: [CLOSED, MERGED], ${recents}`, false)),
   ];
-  for (const n of tout) await ranger(n);
+  const places = [];
+  for (const n of tout) places.push(await ranger(n));
   core.info(`${tout.length} éléments vérifiés.`);
+  await ordonner(places.filter(Boolean));
 };
