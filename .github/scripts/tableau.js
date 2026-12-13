@@ -4,6 +4,7 @@
 // Règles (la première qui s'applique gagne) :
 //   pull request ouverte          → À fusionner (brouillon → En cours)
 //   pull request fermée/fusionnée → Fait
+//   issue ouverte mise à la main dans Fait / Annulé → fermée (terminée / non prévue), carte laissée là (#226)
 //   `obsolète`, ou issue fermée « non prévue » ou en double → Annulé
 //   issue fermée                  → Fait
 //   `attend ta réponse`           → À toi (une question attend le propriétaire)
@@ -134,9 +135,45 @@ module.exports = async ({ github, context, core }) => {
   }
 
   // 2. Placer une issue ou une PR dans la bonne colonne
+  // Carte d'une issue ouverte mise à la main dans « Fait » ou « Annulé » (#226) : c'est la décision du
+  // propriétaire. On ferme l'issue (terminée ou non prévue) au lieu de remettre la carte en arrière.
+  async function fermerSiRangeeALaMain(n, item) {
+    if (n.__typename !== 'Issue' || n.state !== 'OPEN' || !item?.fieldValueByName) return false;
+    // Issue qu'on vient de rouvrir : sa carte est encore dans « Fait », ce n'est pas un choix du propriétaire.
+    if (context.payload.action === 'reopened' && context.payload.issue?.number === n.number) return false;
+    const actuelle = item.fieldValueByName.optionId;
+    const fait = actuelle === opt.done;
+    const annule = !fait && actuelle === opt.cancel;
+    if (!fait && !annule) return false;
+    const labels = n.labels.nodes.map((l) => l.name);
+    try {
+      await github.rest.issues.createComment({
+        owner, repo, issue_number: n.number,
+        body: fait
+          ? 'Carte mise dans « Fait » sur le tableau : issue fermée (#226).'
+          : 'Carte mise dans « Annulé » sur le tableau : issue fermée comme non prévue (#226).',
+      });
+      if (labels.includes('à retester')) {
+        await github.rest.issues.removeLabel({ owner, repo, issue_number: n.number, name: 'à retester' });
+      }
+      await github.rest.issues.update({
+        owner, repo, issue_number: n.number, state: 'closed', state_reason: fait ? 'completed' : 'not_planned',
+      });
+      core.info(`#${n.number} fermée (carte mise dans ${fait ? COL.done : COL.cancel})`);
+    } catch (e) {
+      // On laisse la carte où le propriétaire l'a mise : le prochain passage réessaiera.
+      core.warning(`#${n.number} : carte dans ${fait ? COL.done : COL.cancel}, mais fermeture impossible (${e.message}).`);
+    }
+    return true;
+  }
+
   async function ranger(n) {
-    const col = colonne(n);
     let item = n.projectItems.nodes.find((i) => i.project.id === proj.id);
+    if (await fermerSiRangeeALaMain(n, item)) {
+      // Issue fermée (ou à fermer au prochain passage) et carte déjà à sa place : seule la priorité compte.
+      return { id: item.id, rang: PRIO_RANG[priorite(n)], numero: n.number, pr: false };
+    }
+    const col = colonne(n);
     if (!item) {
       const r = await github.graphql(
         `mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: { projectId: $p, contentId: $c }) { item { id } } }`,

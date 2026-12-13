@@ -68,8 +68,9 @@ Deux endroits, chacun mis à jour sans effort manuel.
   Normale, puis Basse, et à priorité égale de la plus ancienne à la plus récente. Les vues du tableau restent
   **sans tri** (« No sorting ») : un tri choisi dans la vue remplace cet ordre.
 - Toute issue ouverte a sa carte dans une colonne : chaque rangement repasse sur tout le tableau (à chaque
-  changement d'issue et chaque nuit), ajoute les issues absentes et désarchive celles qui avaient été archivées.
-- Les conversations Claude n'ont pas accès au tableau lui-même (permission séparée du dépôt) : pour déplacer une carte, Claude change l'étiquette. Une carte déplacée à la main peut revenir à sa place au prochain changement de son issue.
+  changement d'issue et toutes les heures), ajoute les issues absentes et désarchive celles qui avaient été archivées.
+- **Le propriétaire peut ranger à la main dans « Fait » ou « Annulé »** (décidé le 13/12/2026, #226) : au passage suivant (au plus une heure), l'issue est fermée (terminée, ou non prévue pour « Annulé »), son étiquette `à retester` retirée, avec un commentaire ; la carte reste où il l'a mise. C'est la façon la plus simple de valider un retest réussi.
+- Les autres déplacements à la main ne tiennent pas : la carte revient dans la colonne que donnent ses étiquettes. Les conversations Claude n'ont pas accès au tableau lui-même (permission séparée du dépôt) : pour déplacer une carte, Claude change l'étiquette.
 - Lancement manuel (onglet Actions → « Tableau GitHub » → Run workflow) : range tout le tableau d'un coup.
 - Automatismes intégrés du tableau (menu Workflows) : garder « Auto-add to project », « Item closed », « Item reopened », « Pull request linked to issue », « Pull request merged » ; éteindre « Item added to project » et « Auto-close issue ».
 - Le détail reste dans chaque issue : ce que le propriétaire doit faire y est écrit en commentaire.

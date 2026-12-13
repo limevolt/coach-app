@@ -10,9 +10,10 @@ on:
   pull_request:
     types: [opened, reopened, closed, ready_for_review, converted_to_draft, edited]
   workflow_dispatch:
-  # Filet de sécurité : rangement complet chaque nuit.
+  # Rangement complet toutes les heures : un déplacement fait à la main sur le tableau (carte mise dans
+  # « Fait » ou « Annulé ») ne déclenche aucun événement ; il est pris en compte au passage suivant (#226).
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '17 * * * *'
 
 concurrency:
   group: tableau
