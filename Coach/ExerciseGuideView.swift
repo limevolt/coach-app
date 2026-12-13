@@ -17,7 +17,6 @@ struct ExerciseGuideView: View {
     /// Consignes du plan, sinon celles de l'animation, sinon les consignes écrites de `ExerciseSteps`.
     /// Vide pour une variante sans matériel dont on n'a que les consignes avec matériel (avertissement).
     private var steps: [String] { ExerciseSteps.steps(for: exercise, animation: animation) }
-    private var usesLibrarySteps: Bool { (exercise.instructions ?? []).isEmpty && !(animation?.steps ?? []).isEmpty }
     private var mistakes: [String] { exercise.mistakes ?? animation?.mistakes ?? [] }
 
     private func time(at date: Date) -> Double {
@@ -200,30 +199,23 @@ struct ExerciseGuideView: View {
     private var stepsSection: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             sectionTitle("Les étapes")
-            TimelineView(.periodic(from: .now, by: 0.1)) { context in
-                let active: Int? = {
-                    guard usesLibrarySteps, let animation else { return nil }
-                    return animation.sample(at: time(at: context.date)).phase.step
-                }()
-                VStack(spacing: Space.s) {
-                    ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
-                        let on = active == i
-                        HStack(alignment: .top, spacing: Space.m) {
-                            Text("\(i + 1)")
-                                .font(.coach(size: 13, weight: .bold))
-                                .foregroundStyle(on ? Color(hex: 0x11160A) : Theme.text)
-                                .frame(width: 24, height: 24)
-                                .background(on ? Theme.accent : Theme.card2, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-                            Text(step)
-                                .font(.coach(size: 15))
-                                .foregroundStyle(on ? Theme.text : Theme.muted)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .block(fill: on ? Theme.successBg : Theme.card,
-                              stroke: on ? Color(hex: 0x3E5520) : Theme.line)
+            // Étapes fixes : plus de surlignage qui suit l'animation (retour du propriétaire, #207 :
+            // ça changeait trop vite et brouillait la lecture).
+            VStack(spacing: Space.s) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                    HStack(alignment: .top, spacing: Space.m) {
+                        Text("\(i + 1)")
+                            .font(.coach(size: 13, weight: .bold))
+                            .foregroundStyle(Theme.text)
+                            .frame(width: 24, height: 24)
+                            .background(Theme.card2, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
+                        Text(step)
+                            .font(.coach(size: 15))
+                            .foregroundStyle(Theme.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .block(fill: Theme.card, stroke: Theme.line)
                 }
-                .animation(.easeInOut(duration: 0.25), value: active)
             }
         }
     }
@@ -242,13 +234,12 @@ struct ExerciseGuideView: View {
     }
 
     private var noAnimation: some View {
-        VStack(spacing: Space.s) {
-            Image(systemName: "figure.strengthtraining.functional").font(.system(size: 44)).foregroundStyle(Theme.accent)
-            Text(noAnimationText)
-                .font(.text)
-                .foregroundStyle(Theme.text)
-        }
-        .frame(maxWidth: .infinity)
+        // Pas d'image de remplacement (#206) : une icône laissait croire à un autre exercice.
+        Text(noAnimationText)
+            .font(.text)
+            .foregroundStyle(Theme.muted)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
         .padding(.vertical, Space.xxl)
         .card()
     }

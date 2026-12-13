@@ -130,7 +130,7 @@ L'utilisateur peut adapter une séance depuis l'iPhone (autre activité, sans ma
 - `originalDate` : date prévue à l'origine (séance déplacée) ;
 - `replaces` : titre de la séance remplacée ;
 - `homeVariant` (sur un exercice) : `true` = variante sans matériel appliquée par l'app ;
-- `coachNote` : ce que le coach de l'app a changé (« Déplacée par le coach (squash jeudi) », « Allégée par le coach (squash la veille) ») ;
+- `coachNote` : ce que le coach de l'app a changé (« Déplacée par le coach (tennis jeudi) », « Allégée par le coach (tennis la veille) ») ;
 - `targetMinutes` : durée choisie dans « Adapter » (15, 30, 45 ou 60) ; le contenu de la séance a été recalculé pour tenir dans ce temps.
 
 Dans un plan mis à jour, **supprime `originalDate`, `replaces`, `coachNote` et `targetMinutes`** (tiens-en compte pour la suite).

@@ -362,7 +362,7 @@ final class SessionDurationTests: XCTestCase {
             XCTAssertEqual(try adapt(s, 15).level, .calm, note)
         }
         var moved = intervals
-        moved.coachNote = "\(ReplacementPlanner.movedPrefix) (squash jeudi)"
+        moved.coachNote = "\(ReplacementPlanner.movedPrefix) (tennis mercredi)"
         XCTAssertEqual(try adapt(moved, 15).level, .explosive, "déplacée n'est pas allégée")
     }
 
