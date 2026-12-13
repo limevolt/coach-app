@@ -14,6 +14,17 @@ enum CoachStorage {
     /// Mode démo (captures) : les réglages du plan créé par l'assistant restent en mémoire, jamais sur l'appareil.
     nonisolated(unsafe) private static var demoSettings: PlanSettings?
 
+    /// Mode démo : tests 3 km fictifs (#168, lot 3), un toutes les 4 semaines jusqu'à aujourd'hui.
+    private static var demoMemory: CoachMemory {
+        var memory = CoachMemory()
+        let count = DemoMode.runTestSeconds.count
+        memory.runTests = DemoMode.runTestSeconds.enumerated().map { i, seconds in
+            let day = Calendar.current.date(byAdding: .day, value: -28 * (count - 1 - i), to: .now) ?? .now
+            return RunTestResult(date: Day.key(day), seconds: seconds, sessionId: "demo-test-\(i)")
+        }
+        return memory
+    }
+
     static func loadSettings() -> PlanSettings? {
         guard !DemoMode.isOn else { return demoSettings }
         return load(PlanSettings.self, from: settingsURL)
@@ -28,7 +39,7 @@ enum CoachStorage {
     }
 
     static func loadMemory() -> CoachMemory {
-        guard !DemoMode.isOn else { return CoachMemory() }
+        guard !DemoMode.isOn else { return demoMemory }
         return load(CoachMemory.self, from: memoryURL) ?? CoachMemory()
     }
 

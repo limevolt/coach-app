@@ -35,11 +35,15 @@ extension PlannedSession {
         case .strength: return .strength
         case .run:
             guard let run else { return .easyRun }
+            if isRunTest { return .quality }
             let steps = run.blocks.flatMap(\.steps) + [run.warmup, run.cooldown].compactMap { $0 }
             let highZone = steps.contains { ($0.alert?.zone ?? 0) >= 4 }
             let repeats = run.blocks.contains { $0.iterations > 1 && $0.steps.contains { $0.purpose == "work" } }
             // Escaliers en continu, trail : zone 3 tenue, séance dure (relecture coach #44, B2).
-            let sustained = run.blocks.flatMap(\.steps).contains { $0.purpose == "work" && ($0.alert?.zone ?? 0) >= 3 }
+            // Effort à une allure cible (intervalles recalés par la séance test, #168) : dur aussi.
+            let sustained = run.blocks.flatMap(\.steps).contains {
+                $0.purpose == "work" && (($0.alert?.zone ?? 0) >= 3 || $0.alert?.type == "pace")
+            }
             let t = Self.folded(title)
             if highZone || repeats || sustained || t.contains("escalier") || t.contains("cote") { return .quality }
             if t.contains("longue") || t.contains("long run") { return .longRun }
@@ -111,6 +115,11 @@ extension PlannedSession {
     /// Version légère (−30 % par défaut, sans intensité). Le titre ne change pas : `coachNote` dit pourquoi.
     func lightened(factor: Double = ReplacementPlanner.lightFactor, note: String) -> PlannedSession {
         var s = self
+        // Une séance test allégée n'est plus un test (#168, lot 3) : il sera reproposé.
+        if s.isRunTest {
+            s.test = nil
+            s.title = "Footing facile"
+        }
         switch type {
         case .run:
             let total = Double(plannedMinutes ?? 40) * factor

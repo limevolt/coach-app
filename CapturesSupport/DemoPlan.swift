@@ -59,7 +59,8 @@ extension XCTestCase {
     /// Lance l'app en mode démo. `plan == nil` : aucun plan (écran vide).
     @MainActor
     func launchDemo(plan: String?, done: [String] = [], activities: [String] = [], pain: String? = nil,
-                    watchSession: String? = nil, recovery: String? = nil, arguments: [String] = []) -> XCUIApplication {
+                    watchSession: String? = nil, recovery: String? = nil, runTests: [Double] = [],
+                    arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_BE"]
@@ -69,6 +70,9 @@ extension XCTestCase {
         if let pain { app.launchEnvironment["COACH_DEMO_PAIN"] = pain }
         if let watchSession { app.launchEnvironment["COACH_DEMO_WATCH"] = watchSession }
         if let recovery { app.launchEnvironment["COACH_DEMO_RECOVERY"] = recovery }
+        if !runTests.isEmpty {
+            app.launchEnvironment["COACH_DEMO_RUNTESTS"] = runTests.map { String(Int($0)) }.joined(separator: ",")
+        }
         if !activities.isEmpty { app.launchEnvironment["COACH_DEMO_ACTIVITIES"] = activities.joined(separator: ",") }
         app.launch()
         _ = app.wait(for: .runningForeground, timeout: 60)

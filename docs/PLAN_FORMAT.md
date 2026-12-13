@@ -132,6 +132,7 @@ L'utilisateur peut adapter une séance depuis l'iPhone (autre activité, sans ma
 - `homeVariant` (sur un exercice) : `true` = variante sans matériel appliquée par l'app ;
 - `coachNote` : ce que le coach de l'app a changé (« Déplacée par le coach (tennis jeudi) », « Allégée par le coach (tennis la veille) ») ;
 - `targetMinutes` : durée choisie dans « Adapter » (15, 30, 45 ou 60) ; le contenu de la séance a été recalculé pour tenir dans ce temps.
+- `test` : séance test (`"run3k"` = 3 km chronométré après l'échauffement, bloc `distance` de 3000 m). Le coach en place une toutes les 4 semaines ; un plan importé peut aussi en prévoir. Le temps relu dans Santé recale les allures.
 
 Dans un plan mis à jour, **supprime `originalDate`, `replaces`, `coachNote` et `targetMinutes`** (tiens-en compte pour la suite).
 

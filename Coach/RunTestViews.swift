@@ -1,0 +1,219 @@
+// RunTestViews.swift — séance test de course (#168, lot 3, maquette « Coach — séances test (#168) », validée le
+// 13/12/2026) : record à battre sur la carte du jour, écran du résultat, saisie du temps à la main.
+
+import SwiftUI
+
+extension RunTestResult: Identifiable {
+    var id: String { sessionId }
+}
+
+extension RunTest {
+    /// « 15′ + 3 km à fond + 10′ » : le déroulé sur une ligne (carte du jour).
+    static var summary: String { "\(Int(warmupMinutes))′ + 3 km à fond + \(Int(cooldownMinutes))′" }
+}
+
+// MARK: - Carte du jour : record à battre
+
+struct RunTestRecordTile: View {
+    let record: RunTestResult
+
+    var body: some View {
+        let pace = RunTest.paces(seconds: record.seconds).testPace
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Image(systemName: "trophy.fill").foregroundStyle(Theme.accent).accessibilityHidden(true)
+            Text(RunTest.timeLabel(record.seconds)).font(.number).foregroundStyle(Theme.text).monospacedDigit()
+            Text("· \(RunTest.label(pace)) /km").font(.unit).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: Theme.tilePadding, radius: Radius.s, fill: Theme.card2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Record à battre : \(RunTest.timeLabel(record.seconds)), \(RunTest.label(pace)) par kilomètre")
+    }
+}
+
+// MARK: - Résultat
+
+/// Écran du résultat : s'ouvre seul quand le temps est lu (bouton « Terminer »).
+struct RunTestResultSheet: View {
+    let result: RunTestResult
+    let results: [RunTestResult]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                RunTestResultContent(result: result, results: results)
+                    .padding(.horizontal, Theme.screenMargin)
+                    .padding(.top, Space.l)
+                    .padding(.bottom, Theme.blockSpacing)
+            }
+            .background(Theme.card.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                BottomBar(fill: Theme.card) {
+                    Button { dismiss() } label: { Text("Terminer") }
+                        .buttonStyle(.coachPrimary())
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.card)
+    }
+}
+
+struct RunTestResultContent: View {
+    let result: RunTestResult
+    let results: [RunTestResult]
+
+    private var outcome: RunTest.Outcome { RunTest.outcome(of: result, in: results) }
+    /// Tests jusqu'à celui-ci (un ancien résultat se relit tel qu'il était ce jour-là).
+    private var upToThis: [RunTestResult] { results.filter { $0.date <= result.date } }
+    private var before: [RunTestResult] { upToThis.filter { $0.sessionId != result.sessionId } }
+    private var newPaces: RunPaces? { RunTest.reference(upToThis).map { RunTest.paces(seconds: $0.seconds) } }
+    private var oldPaces: RunPaces? { RunTest.reference(before).map { RunTest.paces(seconds: $0.seconds) } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.blockSpacing) {
+            VStack(alignment: .leading, spacing: Space.s) {
+                Label { Text("Test · 3 km") } icon: { Image(systemName: "figure.run") }
+                    .labelStyle(EyebrowLabelStyle(color: Theme.warm))
+                Text(RunTest.timeLabel(result.seconds))
+                    .font(.hero).foregroundStyle(Theme.text).monospacedDigit()
+                    .accessibilityLabel("Temps : \(RunTest.timeLabel(result.seconds))")
+                Text("\(RunTest.label(RunTest.paces(seconds: result.seconds).testPace)) /km")
+                    .font(.detail).foregroundStyle(Theme.muted)
+                outcomeLine
+            }
+            if upToThis.count > 1 {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Eyebrow(text: "Tes tests")
+                    Text(upToThis.map { RunTest.timeLabel($0.seconds) }.joined(separator: " → "))
+                        .font(.text).foregroundStyle(Theme.text).monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(upToThis.map { RunTest.timeLabel($0.seconds) }.joined(separator: ", puis "))
+                }
+            }
+            adjustments
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var outcomeLine: some View {
+        switch outcome {
+        case .first:
+            Text("Premier repère : le coach part de ce temps.")
+                .font(.detail).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        case .record(let gain):
+            Label { Text("−\(Int(gain.rounded())) s") } icon: { Image(systemName: "trophy.fill").foregroundStyle(Theme.accent) }
+                .font(.text).foregroundStyle(Theme.text)
+                .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
+                .overlay(RoundedRectangle(cornerRadius: Theme.tagRadius).strokeBorder(Theme.accent, lineWidth: Theme.quietStroke))
+                .accessibilityLabel("Nouveau record, \(Int(gain.rounded())) secondes de mieux")
+        case .slower(let loss):
+            VStack(alignment: .leading, spacing: Space.s) {
+                OutlineTag(text: "+\(Int(loss.rounded())) s")
+                    .accessibilityLabel("\(Int(loss.rounded())) secondes de plus que ton record")
+                Text(newPaces == oldPaces ? "Écart normal d'un jour à l'autre. Tes allures ne changent pas."
+                                          : "Deuxième test sous ton record : tes allures s'ajustent un peu.")
+                    .font(.detail).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var adjustments: some View {
+        if let new = newPaces {
+            VStack(alignment: .leading, spacing: 0) {
+                Eyebrow(text: "Ce que le coach ajuste").padding(.bottom, Space.xs)
+                paceRow("Intervalles longs", old: oldPaces.map { $0.testPace * RunTest.longRatio }, new: new.testPace * RunTest.longRatio)
+                paceRow("Intervalles au seuil", old: oldPaces?.threshold, new: new.threshold)
+                row("Prochain test", value: "dans 4 semaines", accessibility: nil)
+            }
+        }
+    }
+
+    private func paceRow(_ title: String, old: Double?, new: Double) -> some View {
+        let newLabel = RunTest.label(new) + " /km"
+        let changed = old.map { RunTest.label($0) != RunTest.label(new) } ?? false
+        let value = changed ? "\(RunTest.label(old ?? new)) → \(newLabel)" : newLabel
+        let spoken = changed ? "de \(RunTest.label(old ?? new)) à \(RunTest.label(new)) par kilomètre"
+                             : "\(RunTest.label(new)) par kilomètre"
+        return row(title, value: value, accessibility: spoken)
+    }
+
+    private func row(_ title: String, value: String, accessibility: String?) -> some View {
+        // Très grand texte : la valeur passe sous le libellé.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.m) {
+                Text(title).font(.text).foregroundStyle(Theme.text)
+                Spacer(minLength: Space.s)
+                Text(value).font(.detail).foregroundStyle(Theme.text).monospacedDigit()
+            }
+            VStack(alignment: .leading, spacing: Space.hairline) {
+                Text(title).font(.text).foregroundStyle(Theme.text)
+                Text(value).font(.detail).foregroundStyle(Theme.text).monospacedDigit()
+            }
+        }
+        .padding(.vertical, Space.m)
+        .frame(minHeight: Theme.rowHeight, alignment: .leading)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) : \(accessibility ?? value)")
+    }
+}
+
+// MARK: - Saisie du temps à la main
+
+/// Temps du 3 km quand Santé ne le donne pas (autre montre, course sans distance).
+struct RunTestEntrySheet: View {
+    let session: PlannedSession
+    @Environment(PlanStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var minutes = 14
+    @State private var seconds = 0
+    @State private var saving = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: Theme.blockSpacing) {
+                Text("Ton temps sur les 3 km").font(.text).foregroundStyle(Theme.text)
+                HStack(spacing: Space.s) {
+                    Picker("Minutes", selection: $minutes) {
+                        ForEach(8...30, id: \.self) { Text("\($0) min").tag($0) }
+                    }
+                    Picker("Secondes", selection: $seconds) {
+                        ForEach(0..<60, id: \.self) { Text(String(format: "%02d s", $0)).tag($0) }
+                    }
+                }
+                .pickerStyle(.wheel)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.screenMargin)
+            .padding(.top, Space.l)
+            .background(Theme.card.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                BottomBar(fill: Theme.card) {
+                    Button {
+                        saving = true
+                        Task {
+                            await store.saveRunTest(seconds: Double(minutes * 60 + seconds), for: session)
+                            dismiss()
+                        }
+                    } label: { Text("Enregistrer") }
+                        .buttonStyle(.coachPrimary())
+                        .disabled(saving)
+                }
+            }
+            .navigationTitle("Test 3 km")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Annuler") { dismiss() }.tint(Theme.text)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.card)
+    }
+}

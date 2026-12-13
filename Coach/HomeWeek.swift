@@ -333,6 +333,9 @@ struct TodayCard: View {
     /// Ressenti noté sur la carte (#154) : la page défile jusqu'au mot du coach.
     var onRated: () -> Void = {}
 
+    /// Séance test dont le temps se saisit à la main (#168, lot 3).
+    @State private var testEntry: PlannedSession?
+
     /// Repère du mot du coach, pour y faire défiler l'accueil (#154).
     static let debriefAnchor = "coach-debrief"
 
@@ -361,11 +364,16 @@ struct TodayCard: View {
             case .toDo(let stored):
                 let session = stored.effective
                 NavigationLink(value: stored) {
-                    heading(eyebrow: "Aujourd'hui · \(session.typeLabel)", color: Theme.color(for: session.type),
-                            title: session.title, detail: detail(for: session))
+                    heading(eyebrow: "Aujourd'hui · \(session.isRunTest ? "Test" : session.typeLabel)",
+                            color: Theme.color(for: session.type),
+                            title: session.title, detail: session.isRunTest ? RunTest.summary : detail(for: session))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Ouvre la séance")
+                // Séance test (#168, lot 3) : le record à battre, avant « Démarrer ».
+                if session.isRunTest, let record = store.runTests().min(by: { $0.seconds < $1.seconds }) {
+                    RunTestRecordTile(record: record)
+                }
                 // Séance en cours sur la montre : « En cours sur ta montre », qui rouvre le suivi (#146).
                 // Course lancée depuis l'iPhone (#152) : même chose, la page « Course en cours » se rouvre.
                 let state = WatchRunningState(session, store: store)
@@ -452,6 +460,16 @@ struct TodayCard: View {
                     })
                     .id(Self.debriefAnchor)
                 }
+                // Séance test faite (#168, lot 3) : revoir le résultat, ou saisir le temps s'il n'a pas pu être lu.
+                if session.isRunTest, !waiting {
+                    if let result = store.runTestResult(for: stored.id) {
+                        Button { store.newRunTestResult = result } label: { Text("Voir ton résultat") }
+                            .buttonStyle(.coachQuiet())
+                    } else {
+                        Button { testEntry = session } label: { Text("Saisir ton temps") }
+                            .buttonStyle(.coachQuiet())
+                    }
+                }
                 Group {
                     if let link, link.kind == .main {
                         NavigationLink(value: link.activity) { Text("Voir le détail") }.buttonStyle(.coachQuiet())
@@ -488,6 +506,7 @@ struct TodayCard: View {
         .padding(.top, Space.l)
         .padding(.bottom, Space.l)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.heroCardRadius, style: .continuous))
+        .sheet(item: $testEntry) { RunTestEntrySheet(session: $0) }
     }
 
     private func heading(eyebrow: String, color: Color, title: String, detail: String?) -> some View {
