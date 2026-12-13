@@ -54,10 +54,10 @@ Deux endroits, chacun mis à jour sans effort manuel.
 
 ### Tickets : le tableau GitHub « Coach App »
 
-- Tableau GitHub Projects (privé) relié au dépôt. Colonnes : **À analyser**, **À faire**, **À toi**, **En cours**, **À tester par moi**, **À fusionner**, **Fait**.
+- Tableau GitHub Projects (privé) relié au dépôt. Colonnes : **À analyser**, **À faire**, **À toi**, **En cours**, **À tester par moi**, **À fusionner**, **Fait**, **Annulé**.
 - Les cartes se rangent toutes seules grâce à l'action `.github/workflows/tableau.yml` (script `.github/scripts/tableau.js`, jeton `PROJECT_TOKEN` dans les secrets du dépôt), d'après l'état et les étiquettes, la première règle qui s'applique gagnant :
   1. pull request ouverte → À fusionner (brouillon → En cours) ; fermée ou fusionnée → Fait ;
-  2. issue fermée ou `obsolète` → Fait (le propriétaire ferme les `obsolète`) ;
+  2. `obsolète`, ou issue fermée comme « non prévue » ou en double → **Annulé** ; autre issue fermée → Fait ;
   3. `attend ta réponse` → À toi ;
   4. `à retester` → À tester par moi ;
   5. `en cours`, ou une PR ouverte qui la ferme → En cours ;
