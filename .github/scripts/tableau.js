@@ -4,7 +4,8 @@
 // Règles (la première qui s'applique gagne) :
 //   pull request ouverte          → À fusionner (brouillon → En cours)
 //   pull request fermée/fusionnée → Fait
-//   issue fermée ou `obsolète`    → Fait
+//   `obsolète`, ou issue fermée « non prévue » ou en double → Annulé
+//   issue fermée                  → Fait
 //   `attend ta réponse`           → À toi (une question attend le propriétaire)
 //   `à retester`                  → À tester par moi
 //   `en cours` ou PR ouverte liée → En cours
@@ -28,6 +29,7 @@ const COL = {
   test: 'À tester par moi',
   merge: 'À fusionner',
   done: 'Fait',
+  cancel: 'Annulé',
 };
 
 const PRIO = { haute: 'Haute', normale: 'Normale', basse: 'Basse' };
@@ -41,7 +43,7 @@ const STATUT = `projectItems(first: 10, includeArchived: true) { nodes { id isAr
 // contenir que des issues : on n'y demande que les champs d'issue (et inversement).
 // L'état d'une PR est lu sous le nom prState : GitHub refuse deux champs « state »
 // de types différents dans la même requête (issue ou PR).
-const ISSUE = `__typename id number state labels(first: 20) { nodes { name } }
+const ISSUE = `__typename id number state stateReason labels(first: 20) { nodes { name } }
   closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { state } }
   ${STATUT}`;
 const PR = `__typename id number prState: state isDraft labels(first: 20) { nodes { name } }
@@ -56,7 +58,8 @@ function colonne(n) {
     if (n.prState !== 'OPEN') return 'done';
     return n.isDraft ? 'doing' : 'merge';
   }
-  if (n.state === 'CLOSED' || labels.includes('obsolète')) return 'done';
+  if (labels.includes('obsolète')) return 'cancel';
+  if (n.state === 'CLOSED') return n.stateReason === 'NOT_PLANNED' || n.stateReason === 'DUPLICATE' ? 'cancel' : 'done';
   if (labels.includes('attend ta réponse')) return 'answer';
   if (labels.includes('à retester')) return 'test';
   if (labels.includes('en cours')) return 'doing';
@@ -96,20 +99,23 @@ module.exports = async ({ github, context, core }) => {
     const o = status.options.find((x) => x.name === nom);
     // « À toi » est récente : tant qu'elle n'existe pas sur le tableau, ses cartes restent dans « À faire ».
     // « À toi » et « À analyser » sont récentes : tant qu'elles n'existent pas, leurs cartes restent dans « À faire ».
-    if (!o && (k === 'answer' || k === 'analyse')) { core.warning(`Colonne « ${nom} » absente : ajoute-la au tableau.`); continue; }
+    if (!o && (k === 'answer' || k === 'analyse' || k === 'cancel')) { core.warning(`Colonne « ${nom} » absente : ajoute-la au tableau.`); continue; }
     if (!o) return core.setFailed(`Colonne « ${nom} » introuvable sur le tableau.`);
     opt[k] = o.id;
   }
   if (!opt.answer) opt.answer = opt.todo;
   if (!opt.analyse) opt.analyse = opt.todo;
+  if (!opt.cancel) opt.cancel = opt.done;
 
   // Champ « Priorité » : créé au premier passage s'il n'existe pas.
   const CHAMP_PRIO = `... on ProjectV2SingleSelectField { id options { id name } }`;
+  // (lire tous les champs : demander un champ absent par son nom fait échouer la requête)
   const fp = await github.graphql(
-    `query($id: ID!) { node(id: $id) { ... on ProjectV2 { field(name: "Priorité") { ${CHAMP_PRIO} } } } }`,
+    `query($id: ID!) { node(id: $id) { ... on ProjectV2 { fields(first: 50) { nodes {
+      ... on ProjectV2FieldCommon { name } ${CHAMP_PRIO} } } } } }`,
     { id: proj.id }
   );
-  let prioChamp = fp.node.field;
+  let prioChamp = fp.node.fields.nodes.find((x) => x.name === 'Priorité' && x.options);
   if (!prioChamp) {
     const r = await github.graphql(
       `mutation($p: ID!, $o: [ProjectV2SingleSelectFieldOptionInput!]) { createProjectV2Field(input: {
