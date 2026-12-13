@@ -1,6 +1,6 @@
 name: Tableau GitHub
 
-# Range les cartes du tableau « Coach App » à chaque changement d'issue ou de PR.
+# Range tout le tableau « Coach App » à chaque changement d'issue ou de PR, et chaque nuit.
 # Lancement manuel (onglet Actions → Tableau GitHub → Run workflow) : range tout le tableau.
 # Besoin du secret PROJECT_TOKEN (jeton classique avec la case « project »).
 
@@ -10,6 +10,9 @@ on:
   pull_request:
     types: [opened, reopened, closed, ready_for_review, converted_to_draft, edited]
   workflow_dispatch:
+  # Filet de sécurité : rangement complet chaque nuit.
+  schedule:
+    - cron: '17 3 * * *'
 
 concurrency:
   group: tableau

@@ -139,9 +139,11 @@ module.exports = async ({ github, context, core }) => {
     return res;
   }
 
-  // 3. Un seul élément (événement) ou tout le tableau (lancement manuel)
+  // 3. Tout le tableau à chaque fois. Quand plusieurs issues changent d'un coup, GitHub annule les rangements
+  // en attente sauf le dernier : un rangement d'un seul élément laissait donc des cartes sans colonne.
+  // Le rangement complet (environ une minute) rattrape tout. `UN_SEUL` garde l'ancien comportement.
   const numero = context.payload.issue?.number ?? context.payload.pull_request?.number;
-  if (numero && context.eventName !== 'workflow_dispatch') {
+  if (numero && process.env.UN_SEUL === '1') {
     const n = await un(numero);
     await ranger(n);
     if (n.__typename === 'PullRequest') {
