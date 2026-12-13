@@ -4,6 +4,7 @@
 // Règles (la première qui s'applique gagne) :
 //   pull request ouverte          → À fusionner (brouillon → En cours)
 //   pull request fermée/fusionnée → Fait
+//   issue ouverte mise à la main dans Fait / Annulé → fermée (terminée / non prévue), carte laissée là (#226)
 //   `obsolète`, ou issue fermée « non prévue » ou en double → Annulé
 //   issue fermée                  → Fait
 //   `attend ta réponse`           → À toi (une question attend le propriétaire)
@@ -37,13 +38,15 @@ const PRIO_RANG = { haute: 0, normale: 1, basse: 2 };
 const PRIO_COULEUR = { haute: 'RED', normale: 'GRAY', basse: 'BLUE' };
 
 const STATUT = `projectItems(first: 10, includeArchived: true) { nodes { id isArchived project { id }
-  fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId } }
+  fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId updatedAt } }
   prio: fieldValueByName(name: "Priorité") { ... on ProjectV2ItemFieldSingleSelectValue { optionId } } } }`;
 // Champs lus pour une issue et pour une pull request. Une liste d'issues ne peut
 // contenir que des issues : on n'y demande que les champs d'issue (et inversement).
 // L'état d'une PR est lu sous le nom prState : GitHub refuse deux champs « state »
 // de types différents dans la même requête (issue ou PR).
 const ISSUE = `__typename id number state stateReason labels(first: 20) { nodes { name } }
+  timelineItems(itemTypes: [REOPENED_EVENT, LABELED_EVENT, UNLABELED_EVENT], last: 1) { nodes {
+    ... on ReopenedEvent { createdAt } ... on LabeledEvent { createdAt } ... on UnlabeledEvent { createdAt } } }
   closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { state } }
   ${STATUT}`;
 const PR = `__typename id number prState: state isDraft labels(first: 20) { nodes { name } }
@@ -97,7 +100,6 @@ module.exports = async ({ github, context, core }) => {
   const opt = {};
   for (const [k, nom] of Object.entries(COL)) {
     const o = status.options.find((x) => x.name === nom);
-    // « À toi » est récente : tant qu'elle n'existe pas sur le tableau, ses cartes restent dans « À faire ».
     // « À toi » et « À analyser » sont récentes : tant qu'elles n'existent pas, leurs cartes restent dans « À faire ».
     if (!o && (k === 'answer' || k === 'analyse' || k === 'cancel')) { core.warning(`Colonne « ${nom} » absente : ajoute-la au tableau.`); continue; }
     if (!o) return core.setFailed(`Colonne « ${nom} » introuvable sur le tableau.`);
@@ -134,9 +136,63 @@ module.exports = async ({ github, context, core }) => {
   }
 
   // 2. Placer une issue ou une PR dans la bonne colonne
+  // Carte d'une issue ouverte mise à la main dans « Fait » ou « Annulé » (#226) : c'est la décision du
+  // propriétaire. On ferme l'issue (terminée ou non prévue) au lieu de remettre la carte en arrière.
+  // Pas de fermeture quand la carte est déjà là où ses étiquettes la placent (issue `obsolète` dans Annulé :
+  // c'est le script qui l'y a mise, et le propriétaire ferme lui-même), ni quand la carte n'a pas bougé
+  // depuis la dernière réouverture ou le dernier changement d'étiquette de l'issue : l'écart vient alors de
+  // l'issue (rouverte, `obsolète` retiré…), pas d'un déplacement du propriétaire.
+  let echecs = 0;
+  async function fermerSiRangeeALaMain(n, item, col) {
+    if (n.__typename !== 'Issue' || n.state !== 'OPEN' || !item?.fieldValueByName) return false;
+    const actuelle = item.fieldValueByName.optionId;
+    if (actuelle === opt[col]) return false;
+    const fait = actuelle === opt.done;
+    const annule = !fait && actuelle === opt.cancel;
+    if (!fait && !annule) return false;
+    if (context.payload.action === 'reopened' && context.payload.issue?.number === n.number) return false;
+    const changee = n.timelineItems?.nodes?.[0]?.createdAt;
+    const deplacee = item.fieldValueByName.updatedAt;
+    if (changee && (!deplacee || new Date(deplacee) <= new Date(changee))) return false;
+    const colonneNom = fait ? COL.done : COL.cancel;
+    try {
+      await github.rest.issues.update({
+        owner, repo, issue_number: n.number, state: 'closed', state_reason: fait ? 'completed' : 'not_planned',
+      });
+    } catch (e) {
+      // On laisse la carte où le propriétaire l'a mise ; le passage finit en échec pour que ça se voie.
+      echecs++;
+      core.warning(`#${n.number} : carte dans ${colonneNom}, mais fermeture impossible (${e.message}).`);
+      return true;
+    }
+    // Étiquettes qui renverraient la carte ailleurs : `à retester`, et `obsolète` quand la carte est dans Fait.
+    const aRetirer = n.labels.nodes.filter((l) => {
+      const nom = l.name.toLowerCase();
+      return nom === 'à retester' || (fait && nom === 'obsolète');
+    });
+    for (const l of aRetirer) {
+      try { await github.rest.issues.removeLabel({ owner, repo, issue_number: n.number, name: l.name }); }
+      catch (e) { if (e.status !== 404) core.warning(`#${n.number} : étiquette « ${l.name} » non retirée (${e.message}).`); }
+    }
+    try {
+      await github.rest.issues.createComment({
+        owner, repo, issue_number: n.number,
+        body: fait
+          ? 'Carte mise dans « Fait » sur le tableau : issue fermée (#226).'
+          : 'Carte mise dans « Annulé » sur le tableau : issue fermée comme non prévue (#226).',
+      });
+    } catch (e) { core.warning(`#${n.number} : commentaire non posté (${e.message}).`); }
+    core.info(`#${n.number} fermée (carte mise dans ${colonneNom})`);
+    return true;
+  }
+
   async function ranger(n) {
     const col = colonne(n);
     let item = n.projectItems.nodes.find((i) => i.project.id === proj.id);
+    if (await fermerSiRangeeALaMain(n, item, col)) {
+      // Issue fermée (ou à fermer au prochain passage) et carte laissée à sa place : seule la priorité compte.
+      return { id: item.id, rang: PRIO_RANG[priorite(n)], numero: n.number, pr: false };
+    }
     if (!item) {
       const r = await github.graphql(
         `mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: { projectId: $p, contentId: $c }) { item { id } } }`,
@@ -257,4 +313,5 @@ module.exports = async ({ github, context, core }) => {
   for (const n of tout) places.push(await ranger(n));
   core.info(`${tout.length} éléments vérifiés.`);
   await ordonner(places.filter(Boolean));
+  if (echecs) core.setFailed(`${echecs} issue(s) rangée(s) à la main dans Fait ou Annulé n'ont pas pu être fermées : vérifier que PROJECT_TOKEN a la case « public_repo » (ou « repo »).`);
 };

@@ -1,8 +1,10 @@
 name: Tableau GitHub
 
-# Range tout le tableau « Coach App » à chaque changement d'issue ou de PR, et chaque nuit.
+# Range tout le tableau « Coach App » à chaque changement d'issue ou de PR, et toutes les heures.
+# Une issue ouverte mise à la main dans « Fait » ou « Annulé » est fermée (#226).
 # Lancement manuel (onglet Actions → Tableau GitHub → Run workflow) : range tout le tableau.
-# Besoin du secret PROJECT_TOKEN (jeton classique avec la case « project »).
+# Besoin du secret PROJECT_TOKEN : jeton classique avec les cases « project » et « public_repo »
+# (fermer, commenter et retirer une étiquette sur une issue). Ces actions apparaissent au nom du propriétaire.
 
 on:
   issues:
@@ -10,9 +12,10 @@ on:
   pull_request:
     types: [opened, reopened, closed, ready_for_review, converted_to_draft, edited]
   workflow_dispatch:
-  # Filet de sécurité : rangement complet chaque nuit.
+  # Rangement complet toutes les heures : un déplacement fait à la main sur le tableau (carte mise dans
+  # « Fait » ou « Annulé ») ne déclenche aucun événement ; il est pris en compte au passage suivant (#226).
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '17 * * * *'
 
 concurrency:
   group: tableau
