@@ -49,14 +49,17 @@ Deux endroits, chacun mis à jour sans effort manuel.
 
 ### Tickets : le tableau GitHub « Coach App »
 
-- Tableau GitHub Projects (privé) relié au dépôt. Colonnes : **À faire**, **À toi**, **En cours**, **À tester par moi**, **À fusionner**, **Fait**.
+- Tableau GitHub Projects (privé) relié au dépôt. Colonnes : **À analyser**, **À faire**, **À toi**, **En cours**, **À tester par moi**, **À fusionner**, **Fait**.
 - Les cartes se rangent toutes seules grâce à l'action `.github/workflows/tableau.yml` (script `.github/scripts/tableau.js`, jeton `PROJECT_TOKEN` dans les secrets du dépôt), d'après l'état et les étiquettes, la première règle qui s'applique gagnant :
   1. pull request ouverte → À fusionner (brouillon → En cours) ; fermée ou fusionnée → Fait ;
   2. issue fermée ou `obsolète` → Fait (le propriétaire ferme les `obsolète`) ;
   3. `attend ta réponse` → À toi ;
   4. `à retester` → À tester par moi ;
   5. `en cours`, ou une PR ouverte qui la ferme → En cours ;
-  6. sinon → À faire.
+  6. `à analyser` → À analyser : idée lancée par le propriétaire, à creuser avant de la faire (décidé le 13/12/2026) ;
+  7. sinon → À faire.
+- Toute issue ouverte a sa carte dans une colonne : le rangement ajoute les issues absentes et désarchive celles
+  qui avaient été archivées.
 - Les conversations Claude n'ont pas accès au tableau lui-même (permission séparée du dépôt) : pour déplacer une carte, Claude change l'étiquette. Une carte déplacée à la main peut revenir à sa place au prochain changement de son issue.
 - Lancement manuel (onglet Actions → « Tableau GitHub » → Run workflow) : range tout le tableau d'un coup.
 - Automatismes intégrés du tableau (menu Workflows) : garder « Auto-add to project », « Item closed », « Item reopened », « Pull request linked to issue », « Pull request merged » ; éteindre « Item added to project » et « Auto-close issue ».
