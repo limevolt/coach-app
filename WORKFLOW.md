@@ -22,6 +22,11 @@
 - Avant de créer une issue, chercher si elle existe déjà. Si oui, ajouter un commentaire avec ce qui est nouveau.
 - Étiquettes : `bug` ou `enhancement`, plus `iPhone`, `Montre` ou `Design`. Ajouter `priorité haute` quand un problème empêche de faire une séance, `en cours` quand le travail a commencé, `à retester` quand un bug est peut-être déjà corrigé, et `attend ta réponse` quand une question attend le propriétaire (voir plus bas).
 - `obsolète` : issue déjà corrigée, remplacée par une autre ou en double. Claude ajoute l'étiquette et un commentaire court (pourquoi, avec le lien vers la PR ou l'issue qui la remplace), sans fermer l'issue : c'est le propriétaire qui la ferme.
+- **Toute nouvelle issue : demander au propriétaire sa priorité et sa colonne** (décidé le 13/12/2026), en une
+  question courte avec une recommandation : priorité **haute**, **normale** ou **basse**, et colonne **À analyser**
+  (à creuser d'abord) ou **À faire** (prête). La réponse devient des étiquettes (`priorité haute`, rien,
+  `priorité basse` ; `à analyser` ou rien), que le tableau suit. Sans réponse dans la conversation, mettre la
+  recommandation et ajouter la question dans l'issue avec `attend ta réponse`.
 - Une issue de bug dit toujours : ce qui s'est passé, ce qui était attendu, et comment le reproduire. Sans données personnelles (voir `CLAUDE.md`).
 
 ## Questions au propriétaire : jamais seulement dans un chat [générique]
@@ -58,6 +63,10 @@ Deux endroits, chacun mis à jour sans effort manuel.
   5. `en cours`, ou une PR ouverte qui la ferme → En cours ;
   6. `à analyser` → À analyser : idée lancée par le propriétaire, à creuser avant de la faire (décidé le 13/12/2026) ;
   7. sinon → À faire.
+- **Priorité** : champ « Priorité » du tableau (Haute, Normale, Basse), rempli d'après les étiquettes
+  `priorité haute` / `priorité basse` (sinon Normale). Dans chaque colonne, les cartes sont rangées Haute, puis
+  Normale, puis Basse, et à priorité égale de la plus ancienne à la plus récente. Les vues du tableau restent
+  **sans tri** (« No sorting ») : un tri choisi dans la vue remplace cet ordre.
 - Toute issue ouverte a sa carte dans une colonne : chaque rangement repasse sur tout le tableau (à chaque
   changement d'issue et chaque nuit), ajoute les issues absentes et désarchive celles qui avaient été archivées.
 - Les conversations Claude n'ont pas accès au tableau lui-même (permission séparée du dépôt) : pour déplacer une carte, Claude change l'étiquette. Une carte déplacée à la main peut revenir à sa place au prochain changement de son issue.
