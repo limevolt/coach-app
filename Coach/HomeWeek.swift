@@ -366,7 +366,7 @@ struct TodayCard: View {
                 NavigationLink(value: stored) {
                     heading(eyebrow: "Aujourd'hui · \(session.isRunTest ? "Test" : session.typeLabel)",
                             color: Theme.color(for: session.type),
-                            title: session.title, detail: session.isRunTest ? RunTest.summary : detail(for: session))
+                            title: session.title, detail: session.isRunTest ? RunTest.summary(session) : detail(for: session))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Ouvre la séance")

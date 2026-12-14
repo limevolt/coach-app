@@ -225,10 +225,17 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 - **Pas de test** : semaine voulue plus légère par le plan, dans les **10 jours avant un objectif**, risque de
   blessure élevé, frein, récupération nettement en baisse. Récupération en baisse le matin du test : footing
   facile, et le test revient un autre jour.
-- **Le temps** est relu dans Santé : les 3 km les plus rapides de la course. Sinon, il se saisit à la main.
+- **Le temps** est relu dans Santé : les 3 km les plus rapides de la course (8 à 40 min). Sinon, il se saisit à
+  la main.
 - **Ce qu'il change** : l'allure du 3 km donne l'allure seuil (× 1,08) et la VMA (vitesse du 3 km ÷ 0,95). Les
-  intervalles longs (allure du 3 km + 2 %) et au seuil reçoivent une **alerte d'allure** (± 5 s/km) à la place
-  de la zone cardiaque, plus juste sur des efforts de 2 à 10 min. Dehors seulement.
+  intervalles longs (efforts de 3 min ou moins : allure du 3 km ; plus longs : + 3 %) et au seuil (efforts de
+  moins de 8 min) reçoivent une **alerte d'allure** (± 3 %, au moins 8 s/km) à la place de la zone cardiaque,
+  plus juste sur des efforts courts. Répétitions et dehors seulement ; en montée, garder l'effort, pas l'allure.
+- **Garde-fous** : jamais deux efforts à fond en moins de 4 semaines (le test de niveau de la semaine 1 compte) ;
+  pas de test après une douleur notée ces 14 jours ou avec une fatigue au plafond ; séances de moins de 40 min :
+  10′ + 3 km + 5′. Allures oubliées (retour aux zones cardiaques) après 84 jours sans test ou une pause de course
+  de plus de 42 jours. Un temps plus rapide de plus de 5 % que le meilleur se confirme avant de compter, et un
+  temps peut toujours être corrigé.
 - **Un test moins bon ne fait jamais baisser les allures** : elles suivent le meilleur des 2 derniers tests
   (un jour sans, la chaleur, le vent ne comptent pas).
 

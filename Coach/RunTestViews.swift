@@ -8,8 +8,12 @@ extension RunTestResult: Identifiable {
 }
 
 extension RunTest {
-    /// « 15′ + 3 km à fond + 10′ » : le déroulé sur une ligne (carte du jour).
-    static var summary: String { "\(Int(warmupMinutes))′ + 3 km à fond + \(Int(cooldownMinutes))′" }
+    /// « 15′ + 3 km à fond + 10′ » : le déroulé de la séance sur une ligne (carte du jour).
+    static func summary(_ s: PlannedSession) -> String {
+        let warm = (s.run?.warmup?.goal.seconds ?? warmupMinutes * 60) / 60
+        let cool = (s.run?.cooldown?.goal.seconds ?? cooldownMinutes * 60) / 60
+        return "\(Int(warm.rounded()))′ + 3 km à fond + \(Int(cool.rounded()))′"
+    }
 }
 
 // MARK: - Carte du jour : record à battre
@@ -33,32 +37,118 @@ struct RunTestRecordTile: View {
 
 // MARK: - Résultat
 
-/// Écran du résultat : s'ouvre seul quand le temps est lu (bouton « Terminer »).
+/// Écran du résultat : s'ouvre seul quand le temps est lu (bouton « Terminer »). « Corriger » : le temps se
+/// retape (GPS, autre montre). Temps nettement plus rapide que d'habitude : à confirmer avant de compter.
 struct RunTestResultSheet: View {
-    let result: RunTestResult
-    let results: [RunTestResult]
+    @State var result: RunTestResult
+    @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var editing = false
+    @State private var minutes = 14
+    @State private var seconds = 0
+    @State private var working = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                RunTestResultContent(result: result, results: results)
-                    .padding(.horizontal, Theme.screenMargin)
-                    .padding(.top, Space.l)
-                    .padding(.bottom, Theme.blockSpacing)
+                Group {
+                    if editing {
+                        RunTestTimeForm(minutes: $minutes, seconds: $seconds)
+                    } else {
+                        RunTestResultContent(result: result, results: store.runTests())
+                    }
+                }
+                .padding(.horizontal, Theme.screenMargin)
+                .padding(.top, Space.l)
+                .padding(.bottom, Theme.blockSpacing)
             }
             .background(Theme.card.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                BottomBar(fill: Theme.card) {
-                    Button { dismiss() } label: { Text("Terminer") }
-                        .buttonStyle(.coachPrimary())
+                BottomBar(fill: Theme.card) { actions }
+            }
+            .navigationTitle(editing ? "Corriger ton temps" : "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if editing {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Annuler") { editing = false }.tint(Theme.text)
+                    }
+                } else if result.confirmed != false {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Corriger") { startEditing() }.tint(Theme.text)
+                    }
                 }
             }
-            .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(editing || working)
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.card)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if editing {
+            Button {
+                working = true
+                Task {
+                    if let saved = await store.saveRunTest(seconds: Double(minutes * 60 + seconds), sessionId: result.sessionId) {
+                        result = saved
+                    }
+                    editing = false
+                    working = false
+                }
+            } label: { Text("Enregistrer") }
+                .buttonStyle(.coachPrimary(enabled: !working))
+                .disabled(working)
+        } else if result.confirmed == false {
+            Text("Bien plus rapide que d'habitude : c'est le bon temps ?")
+                .font(.detail).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Button {
+                working = true
+                Task {
+                    if let kept = await store.confirmRunTest(result.sessionId) { result = kept }
+                    working = false
+                }
+            } label: { Text("Garder ce temps") }
+                .buttonStyle(.coachPrimary(enabled: !working))
+                .disabled(working)
+            Button { startEditing() } label: { Text("Corriger") }
+                .buttonStyle(.coachQuiet())
+        } else {
+            Button { dismiss() } label: { Text("Terminer") }
+                .buttonStyle(.coachPrimary())
+        }
+    }
+
+    private func startEditing() {
+        let total = Int(result.seconds.rounded())
+        minutes = min(max(total / 60, RunTestTimeForm.minutesRange.lowerBound), RunTestTimeForm.minutesRange.upperBound)
+        seconds = total % 60
+        editing = true
+    }
+}
+
+/// Minutes et secondes du 3 km (saisie ou correction).
+struct RunTestTimeForm: View {
+    /// Dans `RunTest.plausibleSeconds` (8:00 à 40:00), secondes comprises.
+    static let minutesRange = Int(RunTest.plausibleSeconds.lowerBound / 60)...(Int(RunTest.plausibleSeconds.upperBound / 60) - 1)
+    @Binding var minutes: Int
+    @Binding var seconds: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            Text("Ton temps sur les 3 km").font(.text).foregroundStyle(Theme.text)
+            HStack(spacing: Space.s) {
+                Picker("Minutes", selection: $minutes) {
+                    ForEach(Self.minutesRange, id: \.self) { Text("\($0) min").tag($0) }
+                }
+                Picker("Secondes", selection: $seconds) {
+                    ForEach(0..<60, id: \.self) { Text(String(format: "%02d s", $0)).tag($0) }
+                }
+            }
+            .pickerStyle(.wheel)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -105,10 +195,8 @@ struct RunTestResultContent: View {
             Text("Premier repère : le coach part de ce temps.")
                 .font(.detail).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         case .record(let gain):
-            Label { Text("−\(Int(gain.rounded())) s") } icon: { Image(systemName: "trophy.fill").foregroundStyle(Theme.accent) }
-                .font(.text).foregroundStyle(Theme.text)
-                .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
-                .overlay(RoundedRectangle(cornerRadius: Theme.tagRadius).strokeBorder(Theme.accent, lineWidth: Theme.quietStroke))
+            OutlineTag(text: "−\(Int(gain.rounded())) s", stroke: Theme.accent, symbol: "trophy.fill")
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Nouveau record, \(Int(gain.rounded())) secondes de mieux")
         case .slower(let loss):
             VStack(alignment: .leading, spacing: Space.s) {
@@ -125,9 +213,13 @@ struct RunTestResultContent: View {
         if let new = newPaces {
             VStack(alignment: .leading, spacing: 0) {
                 Eyebrow(text: "Ce que le coach ajuste").padding(.bottom, Space.xs)
-                paceRow("Intervalles longs", old: oldPaces.map { $0.testPace * RunTest.longRatio }, new: new.testPace * RunTest.longRatio)
+                paceRow("Intervalles longs", old: oldPaces.map { $0.testPace * RunTest.longRepRatio },
+                        new: new.testPace * RunTest.longRepRatio)
                 paceRow("Intervalles au seuil", old: oldPaces?.threshold, new: new.threshold)
-                row("Prochain test", value: "dans 4 semaines", accessibility: nil)
+                // Le dernier test seulement (un ancien résultat relu ne dit rien du prochain).
+                if results.last?.sessionId == result.sessionId {
+                    row("Prochain test", value: "dans 4 semaines", accessibility: nil)
+                }
             }
         }
     }
@@ -176,16 +268,7 @@ struct RunTestEntrySheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-                Text("Ton temps sur les 3 km").font(.text).foregroundStyle(Theme.text)
-                HStack(spacing: Space.s) {
-                    Picker("Minutes", selection: $minutes) {
-                        ForEach(8...30, id: \.self) { Text("\($0) min").tag($0) }
-                    }
-                    Picker("Secondes", selection: $seconds) {
-                        ForEach(0..<60, id: \.self) { Text(String(format: "%02d s", $0)).tag($0) }
-                    }
-                }
-                .pickerStyle(.wheel)
+                RunTestTimeForm(minutes: $minutes, seconds: $seconds)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Theme.screenMargin)
@@ -196,11 +279,11 @@ struct RunTestEntrySheet: View {
                     Button {
                         saving = true
                         Task {
-                            await store.saveRunTest(seconds: Double(minutes * 60 + seconds), for: session)
+                            await store.saveRunTest(seconds: Double(minutes * 60 + seconds), sessionId: session.id)
                             dismiss()
                         }
                     } label: { Text("Enregistrer") }
-                        .buttonStyle(.coachPrimary())
+                        .buttonStyle(.coachPrimary(enabled: !saving))
                         .disabled(saving)
                 }
             }

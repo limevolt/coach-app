@@ -163,14 +163,30 @@ final class RunTestTests: XCTestCase {
         let p = RunTest.paces(seconds: 798)
         let long = RunTest.withPace(intervals("q", 2), paces: p)
         let work = long?.run?.blocks.first?.steps.first
+        // Efforts de 4 min : allure du 3 km + 3 %, ± 3 % (au moins 8 s/km).
+        let target = 266 * 1.03
         XCTAssertEqual(work?.alert?.type, "pace")
-        XCTAssertEqual(work?.alert?.min, RunTest.label(266 * 1.02 - 5))
-        XCTAssertEqual(work?.alert?.max, RunTest.label(266 * 1.02 + 5))
+        XCTAssertEqual(work?.alert?.min, RunTest.label(target - target * 0.03))
+        XCTAssertEqual(work?.alert?.max, RunTest.label(target + target * 0.03))
         XCTAssertNil(long?.run?.blocks.first?.steps.last?.alert, "récupération inchangée")
-        XCTAssertEqual(long?.coachNote, IntervalPlanner.sameNote)
+        XCTAssertEqual(long?.coachNote, RunTest.paceNote)
+        XCTAssertTrue(long?.notes?.contains(RunTest.hillAdvice) ?? false)
         XCTAssertEqual(long?.role, .quality, "toujours une séance dure")
+        XCTAssertTrue(Recovery.isEligible(long!, harder: true), "garde le droit au cran plus dur (bien récupéré)")
         let tempo = RunTest.withPace(intervals("t", 2, title: "Tempo"), paces: p)
-        XCTAssertEqual(tempo?.run?.blocks.first?.steps.first?.alert?.min, RunTest.label(266 * 1.08 - 5))
+        let t = 266 * 1.08
+        XCTAssertEqual(tempo?.run?.blocks.first?.steps.first?.alert?.min, RunTest.label(t - t * 0.03))
+        let note = RunTest.withPace(intervals("u", 2, note: IntervalPlanner.upNote), paces: p)
+        XCTAssertEqual(note?.coachNote, IntervalPlanner.upNote, "la note des intervalles reste")
+    }
+
+    func testAllureDesEffortsCourtsEtToleranceMinimale() {
+        let p = RunTest.paces(seconds: 720)  // 4:00 /km
+        XCTAssertEqual(RunTest.target(.long, seconds: 120, paces: p), 240, "2 min : allure du 3 km")
+        XCTAssertEqual(RunTest.target(.long, seconds: 300, paces: p) ?? 0, 240 * 1.03, accuracy: 0.01)
+        XCTAssertNil(RunTest.target(.threshold, seconds: 600, paces: p), "seuil de 10 min : zone cardiaque")
+        XCTAssertEqual(RunTest.tolerance(240), 8, "au moins 8 s/km")
+        XCTAssertEqual(RunTest.tolerance(390), 11.7, accuracy: 0.01, "6:30 : ± 3 %")
     }
 
     func testPasDAllureSurLesIntervallesCourtsNiSurTapis() {
@@ -179,6 +195,59 @@ final class RunTestTests: XCTestCase {
         XCTAssertNil(RunTest.withPace(intervals("q", 2, location: "indoor"), paces: p))
         let once = RunTest.withPace(intervals("q", 2), paces: p)!
         XCTAssertNil(RunTest.withPace(once, paces: p), "déjà la bonne allure")
+    }
+
+    // MARK: Garde-fous (relecture coach)
+
+    func testLeTestDeNiveauDeLaSemaine1Compte() {
+        let level = PlannedSession(id: "l", date: Day.key(day(1)), type: .run, title: RunTest.levelTitle,
+                                   run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [
+                                       RunStep(purpose: "work", goal: StepGoal(type: "time", value: 6, unit: "min"), alert: nil)])]))
+        XCTAssertTrue(level.isAnyTest)
+        XCTAssertNil(pick([level, intervals("q", 3)]), "jamais deux tests la même semaine")
+    }
+
+    func testSeanceCourteEchauffementRaccourci() {
+        let t = RunTest.testVersion(intervals("q", 2), sessionMinutes: 30)
+        XCTAssertEqual(t.run?.warmup?.goal.value, 10)
+        XCTAssertEqual(t.run?.cooldown?.goal.value, 5)
+        XCTAssertEqual(RunTest.testVersion(intervals("q", 2), sessionMinutes: 45).run?.warmup?.goal.value, 15)
+    }
+
+    func testAlluresOublieesApresUnePause() {
+        let now = day(0)
+        let r = RunTestResult(date: Day.key(day(-50)), seconds: 798, sessionId: "a")
+        let regular = stride(from: -49, through: -1, by: 3).map { day($0) }
+        XCTAssertNotNil(RunTest.currentReference([r], runDays: regular, now: now))
+        XCTAssertNil(RunTest.currentReference([r], runDays: [day(-45)], now: now), "pause de 45 jours")
+        let old = RunTestResult(date: Day.key(day(-90)), seconds: 798, sessionId: "b")
+        XCTAssertNil(RunTest.currentReference([old], runDays: stride(from: -89, through: -1, by: 3).map { day($0) }, now: now),
+                     "test de plus de 84 jours")
+    }
+
+    func testTempsBienPlusRapideAConfirmer() {
+        let a = RunTestResult(date: "2030-01-01", seconds: 822, sessionId: "a")
+        XCTAssertTrue(RunTest.needsConfirmation(700, before: [a]), "−15 %")
+        XCTAssertFalse(RunTest.needsConfirmation(798, before: [a]), "−3 %")
+        XCTAssertFalse(RunTest.needsConfirmation(700, before: []), "premier test")
+        let b = RunTestResult(date: "2030-01-29", seconds: 700, sessionId: "b", confirmed: false)
+        XCTAssertEqual(RunTest.reference([a, b])?.seconds, 822, "pas confirmé : ne compte pas")
+    }
+
+    func testUnTestDeplaceResteUnTest() {
+        var t = RunTest.testVersion(intervals("q", 2))
+        t.coachNote = ReplacementPlanner.movedPrefix + " (squash le même jour)"
+        XCTAssertTrue(t.isRunTest, "refait un autre jour : toujours un test")
+        XCTAssertEqual(t.role, .quality)
+    }
+
+    func testFootingAvecAllureResteFacile() {
+        let footing = PlannedSession(id: "f", date: Day.key(day(1)), type: .run, title: "Footing",
+                                     run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [
+                                         RunStep(purpose: "work", goal: StepGoal(type: "time", value: 40, unit: "min"),
+                                                 alert: StepAlert(type: "pace", zone: nil, min: "6:00", max: "6:30"))])]))
+        XCTAssertEqual(footing.role, .easyRun, "plan importé avec une allure cible : pas une séance dure")
+        XCTAssertEqual(IntervalPlanner.hardMinutes(of: footing), 0)
     }
 
     func testFormatDesAllures() {

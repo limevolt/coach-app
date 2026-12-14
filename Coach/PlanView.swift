@@ -91,7 +91,7 @@ struct PlanView: View {
             .sheet(item: $generateFor) { GenerateSessionSheet(date: $0.date) }
             // Séance test (#168, lot 3) : le résultat s'ouvre seul quand le temps est lu.
             .sheet(item: Binding(get: { store.newRunTestResult }, set: { store.newRunTestResult = $0 })) {
-                RunTestResultSheet(result: $0, results: store.runTests())
+                RunTestResultSheet(result: $0)
             }
             .toolbar(.hidden, for: .navigationBar)
             // Titre invisible ici : c'est le libellé du retour (« ‹ Plan ») sur les écrans ouverts depuis l'accueil.

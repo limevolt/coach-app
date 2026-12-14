@@ -223,11 +223,18 @@ struct RadioRow: View {
 /// Étiquette discrète au contour gris (« Conseillé », « Actuel », « Nouveau »).
 struct OutlineTag: View {
     let text: String
+    /// Contour (citron vert : un record, #168) et icône devant le texte, de la couleur du contour.
+    var stroke: Color = Theme.line
+    var symbol: String? = nil
 
     var body: some View {
-        Text(text).font(.label).foregroundStyle(Theme.text)
-            .padding(.horizontal, Space.s).padding(.vertical, Space.hairline)
-            .overlay(RoundedRectangle(cornerRadius: Theme.tagRadius).strokeBorder(Theme.line, lineWidth: Theme.quietStroke))
+        HStack(spacing: Space.xs) {
+            if let symbol { Image(systemName: symbol).foregroundStyle(stroke).accessibilityHidden(true) }
+            Text(text)
+        }
+        .font(.label).foregroundStyle(Theme.text)
+        .padding(.horizontal, Space.s).padding(.vertical, Space.hairline)
+        .overlay(RoundedRectangle(cornerRadius: Theme.tagRadius).strokeBorder(stroke, lineWidth: Theme.quietStroke))
     }
 }
 

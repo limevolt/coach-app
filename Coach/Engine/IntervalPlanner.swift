@@ -146,8 +146,10 @@ enum IntervalPlanner {
         }
         return run.blocks.reduce(0) { total, b in
             total + Double(max(1, b.iterations)) * b.steps.filter { step in
-                step.purpose == "work" && ((step.alert?.zone ?? 0) >= 3 || step.alert?.type == "pace"
-                    || (step.alert == nil && (b.iterations > 1 || s.isRunTest)))
+                // Allure cible : dure en répétitions (intervalles recalés par le test, #168), pas sur un footing.
+                step.purpose == "work" && ((step.alert?.zone ?? 0) >= 3
+                    || ((step.alert == nil || step.alert?.type == "pace") && b.iterations > 1)
+                    || (step.alert == nil && s.hasRunTestContent))
             }.reduce(0) { $0 + minutes($1.goal) }
         }
     }
