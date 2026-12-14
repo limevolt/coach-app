@@ -1,0 +1,43 @@
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[CoachWatchUITests.WatchCaptures testCaptures]' passed (101.321 seconds).
+-----
+    t =    88.34s Added attachment named '09-libre'
+    t =    88.35s Terminate com.limevolt.coachapp.watchkitapp:23485
+    t =    89.41s Open com.limevolt.coachapp.watchkitapp
+    t =    89.41s     Launch com.limevolt.coachapp.watchkitapp
+2026-12-12 08:46:33.908 xcodebuild[20369:311453] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-12 08:46:33.908 xcodebuild[20369:311453] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    89.88s         Setting up automation session
+    t =    91.05s         Wait for com.limevolt.coachapp.watchkitapp to idle
+    t =    92.33s Wait for com.limevolt.coachapp.watchkitapp to become Running Foreground
+    t =    92.33s Waiting 30.0s for Button (First Match) to exist
+    t =    93.36s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    93.36s         Checking existence of `Button (First Match)`
+    t =    94.47s Added attachment named '11-accueil-fait'
+    t =    94.47s Terminate com.limevolt.coachapp.watchkitapp:23803
+    t =    95.50s Open com.limevolt.coachapp.watchkitapp
+    t =    95.50s     Launch com.limevolt.coachapp.watchkitapp
+2026-12-12 08:46:39.987 xcodebuild[20369:311453] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-12 08:46:39.987 xcodebuild[20369:311453] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    95.72s         Setting up automation session
+    t =    96.77s         Wait for com.limevolt.coachapp.watchkitapp to idle
+    t =    98.00s Wait for com.limevolt.coachapp.watchkitapp to become Running Foreground
+    t =   101.03s Added attachment named '10-accueil-vide'
+    t =   101.03s Tear Down
+Test Case '-[CoachWatchUITests.WatchCaptures testCaptures]' passed (101.321 seconds).
+Test Suite 'WatchCaptures' passed at 2026-12-12 08:46:45.807.
+	 Executed 1 test, with 0 failures (0 unexpected) in 101.321 (101.322) seconds
+Test Suite 'CoachWatchUITests.xctest' passed at 2026-12-12 08:46:45.808.
+	 Executed 1 test, with 0 failures (0 unexpected) in 101.321 (101.323) seconds
+Test Suite 'All tests' passed at 2026-12-12 08:46:45.808.
+	 Executed 1 test, with 0 failures (0 unexpected) in 101.321 (101.325) seconds
+2026-12-12 08:46:46.543 xcodebuild[20369:311453] [MT] IDETestOperationsObserverDebug: 161.313 elapsed -- Testing started completed.
+2026-12-12 08:46:46.543 xcodebuild[20369:311453] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-12 08:46:46.543 xcodebuild[20369:311453] [MT] IDETestOperationsObserverDebug: 161.313 sec, +161.313 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/watch-small.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

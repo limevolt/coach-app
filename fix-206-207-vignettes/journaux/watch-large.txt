@@ -1,0 +1,44 @@
+** TEST EXECUTE FAILED **
+/Users/runner/work/coach-app/coach-app/CapturesSupport/DemoPlan.swift:117: error: -[CoachWatchUITests.WatchCaptures testCaptures] : Failed to get matching snapshot: Application com.limevolt.coachapp.watchkitapp is not running
+Test Case '-[CoachWatchUITests.WatchCaptures testCaptures]' failed (372.255 seconds).
+-----
+    t =   323.80s     Wait for com.limevolt.coachapp.watchkitapp to idle
+    t =   324.83s Added attachment named '06-renfo-repos'
+    t =   324.83s Terminate com.limevolt.coachapp.watchkitapp:19801
+    t =   325.86s Open com.limevolt.coachapp.watchkitapp
+    t =   325.86s     Launch com.limevolt.coachapp.watchkitapp
+2026-12-12 23:16:46.246 xcodebuild[16897:297931] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-12 23:16:46.246 xcodebuild[16897:297931] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =   339.11s         Setting up automation session
+    t =   340.92s         Wait for com.limevolt.coachapp.watchkitapp to idle
+    t =   342.13s Wait for com.limevolt.coachapp.watchkitapp to become Running Foreground
+    t =   342.13s Waiting 30.0s for Button (First Match) to exist
+    t =   343.15s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   343.15s         Checking existence of `Button (First Match)`
+    t =   346.31s Find the Button (First Match)
+    t =   347.67s     Find the Button (First Match) (retry 1)
+    t =   347.68s Find the Button (First Match)
+    t =   347.68s     Collecting debug information to assist test failure triage
+/Users/runner/work/coach-app/coach-app/CapturesSupport/DemoPlan.swift:117: error: -[CoachWatchUITests.WatchCaptures testCaptures] : Failed to get matching snapshot: Application com.limevolt.coachapp.watchkitapp is not running
+    t =   351.40s Tear Down
+    t =   352.22s     Checking for crash reports corresponding to unexpected termination of com.limevolt.coachapp.watchkitapp
+Test Case '-[CoachWatchUITests.WatchCaptures testCaptures]' failed (372.255 seconds).
+Test Suite 'WatchCaptures' failed at 2026-12-12 23:17:32.656.
+	 Executed 1 test, with 1 failure (0 unexpected) in 372.255 (372.279) seconds
+Test Suite 'CoachWatchUITests.xctest' failed at 2026-12-12 23:17:32.659.
+	 Executed 1 test, with 1 failure (0 unexpected) in 372.255 (372.281) seconds
+Test Suite 'All tests' failed at 2026-12-12 23:17:32.659.
+	 Executed 1 test, with 1 failure (0 unexpected) in 372.255 (372.282) seconds
+2026-12-12 23:18:27.907 xcodebuild[16897:297931] [MT] IDETestOperationsObserverDebug: 500.219 elapsed -- Testing started completed.
+2026-12-12 23:18:27.907 xcodebuild[16897:297931] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-12 23:18:27.907 xcodebuild[16897:297931] [MT] IDETestOperationsObserverDebug: 500.219 sec, +500.219 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/watch-large.xcresult
+
+Failing tests:
+	WatchCaptures.testCaptures()
+
+** TEST EXECUTE FAILED **
+
+Testing started
