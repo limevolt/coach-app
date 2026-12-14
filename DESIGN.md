@@ -258,6 +258,15 @@ propriétaire le signale.
   date, changement en gris) puis « N autres séances » dépliable, `InfoLine` en bas (« À partir de lundi prochain… »). Chargement seulement après
   0,4 s. Déjà à jour : « Rien à changer », « Appliquer » grisé. Après « Appliquer » : la feuille se ferme sans
   message, avec un retour haptique de réussite.
+- **Séance test (#168, lot 3, maquette « Coach — séances test (#168) », validée le 13/12/2026)** : carte du jour
+  « Aujourd'hui · Test », déroulé sur une ligne (« 15′ + 3 km à fond + 10′ »), tuile `card2` du record à battre
+  (trophée, temps `.number`, allure `.unit`) avant « Démarrer ». Le test de course se lance dans l'app Exercice,
+  comme les autres courses. Résultat dans une feuille `RunTestResultSheet` qui s'ouvre seule quand le temps est lu :
+  héros blanc (pas de dégradé), allure, étiquette record (trophée, « −24 s », contour citron vert) ou `OutlineTag`
+  « +9 s » (jamais de rouge), « Tes tests » en une ligne de temps (pas de graphique), « Ce que le coach ajuste »
+  en lignes (valeur sous le libellé en très grand texte), « Terminer ». Séance test faite : « Voir ton résultat »,
+  ou « Saisir ton temps » si Santé ne le donne pas. Écart à la maquette : pas de bouton « Reporter » sur la carte
+  (le déplacement d'une séance existe déjà dans son détail) ; la montée test des escaliers vient dans un lot suivant.
 - **Accordéon** : les options d'une ligne cochée (pastilles de variantes, jour et heure du cours) se déplient
   sous la ligne (fondu + glissement vers le bas) et se replient quand on décoche ; simple fondu si
   « Réduire les animations » est activé.

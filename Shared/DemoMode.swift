@@ -23,6 +23,11 @@ enum DemoMode {
     static let watchSessionId: String? = ProcessInfo.processInfo.environment["COACH_DEMO_WATCH"]
     /// État de récupération de la nuit (#186) : « fresh », « low », « veryLow ».
     static let recovery: String? = ProcessInfo.processInfo.environment["COACH_DEMO_RECOVERY"]
+    /// Temps fictifs de tests 3 km (#168, lot 3), en secondes, du plus ancien au plus récent : « 845,822,798 ».
+    static let runTestSeconds: [Double] = (ProcessInfo.processInfo.environment["COACH_DEMO_RUNTESTS"] ?? "")
+        .split(separator: ",").compactMap { Double($0) }
+    /// Ouvre l'écran du résultat du dernier test au lancement.
+    static let showsRunTestResult: Bool = ProcessInfo.processInfo.arguments.contains("-runTestResult")
     #else
     static let planJSON: String? = nil
     static let isOn = false
@@ -31,6 +36,8 @@ enum DemoMode {
     static let painZone: String? = nil
     static let watchSessionId: String? = nil
     static let recovery: String? = nil
+    static let runTestSeconds: [Double] = []
+    static let showsRunTestResult = false
     #endif
 
     static var plan: TrainingPlan? {

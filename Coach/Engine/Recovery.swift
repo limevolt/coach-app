@@ -15,7 +15,7 @@
 // Séance du jour (réglage « Adapter à ma récupération ») : séance dure de course ou circuit, pas commencée :
 // frais (et aucun signal qui bloque une hausse) → un cran d'intervalles de plus, ou un tour de circuit de plus
 // à partir de 4 tours ; en baisse → un cran de moins, sinon la version allégée habituelle ; nettement en
-// baisse → version facile.
+// baisse → version facile. Séance test en baisse : footing facile, test reporté (#168, lot 3).
 
 import Foundation
 
@@ -67,7 +67,7 @@ enum Recovery {
     static let easierNote = "Plus facile (récupération en baisse)"
     static let veryLowNote = "Séance facile (récupération nettement en baisse ; si tu te sens malade, préfère le repos)"
     static let harderNote = "Plus dure (bien récupéré)"
-    static let notes: Set<String> = [easierNote, veryLowNote, harderNote]
+    static let notes: Set<String> = [easierNote, veryLowNote, harderNote, RunTest.postponedNote]
     static let minRoundsToAdd = 4
 
     /// Une valeur par jour (moyenne des mesures du jour), sur les `days` jours qui finissent à `now`.
@@ -168,8 +168,11 @@ enum Recovery {
     /// même signal « frais » a pu donner déjà le cran double des intervalles).
     static func isEligible(_ s: PlannedSession, harder: Bool = false) -> Bool {
         guard s.type == .run || s.type == .circuit, s.countsAsHard else { return false }
-        if harder { return s.coachNote == nil }
-        return s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "")
+        // Séance test (#168, lot 3) : jamais plus dure ; récupération en baisse → test reporté.
+        if s.isRunTest { return !harder }
+        // Allure tirée du test : une note d'information, la séance reste celle du plan.
+        if harder { return s.coachNote == nil || s.coachNote == RunTest.paceNote }
+        return s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == RunTest.paceNote
     }
 
     /// Version plus dure ou plus facile de la séance du jour ; nil si rien à proposer. `allowHarder` : aucun
@@ -181,6 +184,7 @@ enum Recovery {
         let note = harder ? harderNote : easierNote
         // Nettement en baisse : version facile (zone 2), comme les études (séance facile si la VFC est basse).
         if state == .veryLow { return easy(s, note: veryLowNote) }
+        if s.isRunTest { return easy(s, note: RunTest.postponedNote) }
         if let f = IntervalFamily.of(s), IntervalPlanner.isFullyTimed(s), let work = IntervalPlanner.workMinutes(of: s), work > 0 {
             let current = IntervalPlanner.exactRung(f, of: s) ?? IntervalPlanner.rungIndex(f, workMinutes: work)
             let target = current + (harder ? 1 : -1)

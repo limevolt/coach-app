@@ -951,6 +951,11 @@ final class PlanStore {
     /// Relit les séances Santé de la semaine (depuis le lundi précédent), sans jamais demander l'accès ici.
     func refreshActivities(now: Date = .now) async {
         if DemoMode.isOn {
+            // Captures : écran du résultat d'un test (#168, lot 3).
+            if DemoMode.showsRunTestResult, !demoRunTestShown, let last = runTests().last {
+                demoRunTestShown = true
+                newRunTestResult = last
+            }
             // Captures : état de la nuit fictif, séance du jour adaptée comme sur un vrai iPhone (#186).
             if let demo = DemoMode.recovery.flatMap(RecoveryState.init(rawValue:)) {
                 defaults.removeObject(forKey: Self.recoveryKeptPrefix + Day.key(now))
@@ -983,6 +988,8 @@ final class PlanStore {
                     pushToWatch()
                 }
                 updateRunLevel(now: now)
+                await refreshRunTests(generation: generation)
+                guard generation == refreshGeneration else { return }
                 await refreshZoneTimes(now: now, generation: generation)
                 guard generation == refreshGeneration else { return }
             }
@@ -998,6 +1005,7 @@ final class PlanStore {
     }
 
     @ObservationIgnored private var refreshGeneration = 0
+    @ObservationIgnored private var demoRunTestShown = false
 
     /// Niveau de course appris des footings et sorties longues, faits dans Coach ou ailleurs (#115).
     private func updateRunLevel(now: Date) {
@@ -1531,7 +1539,8 @@ final class PlanStore {
     private func intervalHistory(sessions: [PlannedSession], now: Date) -> [IntervalResult] {
         let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         func result(_ s: PlannedSession, date: Date, log: SessionLog?) -> IntervalResult? {
-            guard s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || Recovery.notes.contains(s.coachNote ?? ""),
+            guard s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || Recovery.notes.contains(s.coachNote ?? "")
+                    || s.coachNote == RunTest.paceNote,
                   let f = IntervalFamily.of(s),
                   let work = IntervalPlanner.workMinutes(of: s), work > 0 else { return nil }
             return IntervalResult(date: date, family: f, workMinutes: work, rung: IntervalPlanner.exactRung(f, of: s),
@@ -1636,7 +1645,12 @@ final class PlanStore {
                                                || currentRecovery(now: now).blocksIncrease),
                                        noVolumeIncrease: currentRecovery(now: now).blocksIncrease,
                                        now: now)
-            for (id, new) in d.changed.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
+            // Séance test de course toutes les 4 semaines, puis allures recalées sur les intervalles (#168, lot 3).
+            let changes = runTestChanges(d.changed, in: current.sessions, declined: declined, risk: d.risk,
+                                         brake: signals.brake,
+                                         firstDay: decided ? Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today : today,
+                                         now: now)
+            for (id, new) in changes.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
                 guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }
                 adaptation.originals.append(current.sessions[i])
                 adaptation.lightNotes[id] = new.coachNote
@@ -1655,6 +1669,153 @@ final class PlanStore {
         persistActivityFile()
         if current != before { await saveEdits(current) }
     }
+
+    // MARK: Séances test (#168, lot 3)
+
+    private static let runTestShownPrefix = "runTestShown:"
+
+    /// Date du dernier test de course fait (résultat lu, ou séance test faite dont le temps manque encore).
+    private func lastRunTest(sessions: [PlannedSession]) -> Date? {
+        let results = CoachStorage.loadMemory().runTests.compactMap { PlanDate.date($0.date) }
+        // Le test de niveau de la semaine 1 (#43) compte aussi : jamais deux efforts à fond en moins de 4 semaines.
+        let done = sessions.filter { $0.isAnyTest && isDone($0.id) }.compactMap(\.dayStart)
+        return (results + done).max()
+    }
+
+    /// Allures du test de référence (le meilleur des 2 derniers), s'il est encore valable (moins de 84 jours, pas de
+    /// pause de course de plus de 42 jours depuis).
+    func runPaces(now: Date = .now) -> RunPaces? {
+        let runDays = loadItems().filter { $0.isRun && !$0.isStairs }.map(\.date)
+        return RunTest.currentReference(CoachStorage.loadMemory().runTests, runDays: runDays, now: now)
+            .map { RunTest.paces(seconds: $0.seconds) }
+    }
+
+    /// Changements de la semaine avec la séance test (si elle est due) et les allures des intervalles.
+    private func runTestChanges(_ changed: [String: PlannedSession], in sessions: [PlannedSession], declined: Set<String>,
+                                risk: RiskLevel, brake: Bool, firstDay: Date, now: Date) -> [String: PlannedSession] {
+        var changes = changed
+        let monday = PlanWeeks.start(of: now)
+        guard let sunday = Calendar.current.date(byAdding: .day, value: 7, to: monday) else { return changes }
+        let week = DateInterval(start: monday, end: sunday)
+        let after = sessions.map { changes[$0.id] ?? $0 }
+        let goals = (plan?.goals ?? []).compactMap { PlanDate.date($0.date) }
+        // Un effort à fond n'a pas sa place après une douleur récente ou avec une fatigue au plafond.
+        let blocked = risk == .high || brake || currentRecovery(now: now) == .veryLow || lighterWeek(for: .run, now: now)
+            || recentPain(now: now) || fatigueAboveCeiling(now: now)
+        if let test = RunTest.pick(sessions: after, week: week, firstDay: firstDay, isDone: isDone, declined: declined,
+                                   lastTest: lastRunTest(sessions: after), goals: goals, blocked: blocked,
+                                   sessionMinutes: progressionLimits().sessionMinutes) {
+            changes[test.id] = test
+        }
+        guard let paces = runPaces(now: now) else { return changes }
+        for s in sessions.map({ changes[$0.id] ?? $0 }) {
+            guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end, !isDone(s.id),
+                  !declined.contains(s.id), s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? ""),
+                  let paced = RunTest.withPace(s, paces: paces) else { continue }
+            changes[s.id] = paced
+        }
+        return changes
+    }
+
+    /// Test dont le résultat vient d'être lu : l'écran du résultat s'ouvre seul (une fois).
+    var newRunTestResult: RunTestResult?
+    /// Tests de course faits (copie observée de la mémoire du coach) : la carte du jour suit sans relire le disque.
+    private(set) var runTestResults: [RunTestResult] = CoachStorage.loadMemory().runTests
+
+    /// Temps des séances test faites, lus dans Santé : les 3 km les plus rapides de la course reliée.
+    private func refreshRunTests(generation: Int) async {
+        guard let sessions = plan?.sessions else { return }
+        let known = Set(CoachStorage.loadMemory().runTests.map(\.sessionId))
+        // Lectures Santé d'abord ; la mémoire est relue juste avant d'écrire (une saisie à la main pendant
+        // l'attente n'est pas écrasée).
+        var read: [RunTestResult] = []
+        for s in sessions where s.isRunTest && !known.contains(s.id) {
+            guard let activity = doneActivity(for: s.id), (activity.distanceKm ?? 0) * 1000 >= RunTest.meters else { continue }
+            let samples = await HealthReader().workoutDistanceSamples(activityId: activity.id)
+            guard generation == refreshGeneration else { return }
+            guard let seconds = RunTest.fastestWindow(RunTest.points(samples)),
+                  RunTest.plausibleSeconds.contains(seconds) else { continue }
+            read.append(RunTestResult(date: Day.key(activity.start), seconds: seconds.rounded(), sessionId: s.id))
+        }
+        guard !read.isEmpty else { return }
+        var memory = CoachStorage.loadMemory()
+        var added: RunTestResult?
+        for result in read where !memory.runTests.contains(where: { $0.sessionId == result.sessionId }) {
+            recordRunTest(result, in: &memory)
+            added = memory.runTests.first { $0.sessionId == result.sessionId }
+        }
+        guard let added else { return }
+        try? CoachStorage.save(memory: memory)
+        runTestResults = memory.runTests
+        showRunTestResult(added)
+    }
+
+    /// Temps saisi à la main (Santé sans distance, autre montre) : même suite qu'un temps lu.
+    @discardableResult
+    func saveRunTest(seconds: Double, sessionId: String, now: Date = .now) async -> RunTestResult? {
+        guard RunTest.plausibleSeconds.contains(seconds) else { return nil }
+        var memory = CoachStorage.loadMemory()
+        // Correction : même jour que le temps lu ; sinon le jour de la course reliée, ou de la séance.
+        let session = plan?.sessions.first { $0.id == sessionId }
+        let date = memory.runTests.first { $0.sessionId == sessionId }?.date
+            ?? Day.key(doneActivity(for: sessionId)?.start ?? session?.startDate ?? now)
+        // Temps tapé (ou corrigé) par l'utilisateur : il compte tel quel.
+        let result = RunTestResult(date: date, seconds: seconds.rounded(), sessionId: sessionId, confirmed: true)
+        memory.runTests.removeAll { $0.sessionId == sessionId }
+        recordRunTest(result, in: &memory)
+        try? CoachStorage.save(memory: memory)
+        runTestResults = memory.runTests
+        defaults.set(true, forKey: Self.runTestShownPrefix + sessionId)
+        await enqueueAdaptation { await self.readaptLoad(now: now) }
+        return result
+    }
+
+    private func recordRunTest(_ result: RunTestResult, in memory: inout CoachMemory) {
+        var result = result
+        // Nettement plus rapide que d'habitude (GPS, faute de saisie) : à confirmer sur l'écran du résultat.
+        if result.confirmed == nil, RunTest.needsConfirmation(result.seconds, before: memory.runTests) {
+            result.confirmed = false
+        }
+        memory.runTests.append(result)
+        memory.runTests.sort { $0.date < $1.date }
+        if let reference = RunTest.reference(memory.runTests) {
+            let paces = RunTest.paces(seconds: reference.seconds)
+            memory.runThresholdPaceSecPerKm = paces.threshold
+            memory.runVMAKmh = paces.vmaKmh
+        }
+    }
+
+    private func showRunTestResult(_ result: RunTestResult) {
+        let key = Self.runTestShownPrefix + result.sessionId
+        guard !defaults.bool(forKey: key) else { return }
+        defaults.set(true, forKey: key)
+        newRunTestResult = result
+    }
+
+    /// « Garder ce temps » : un temps nettement plus rapide que d'habitude compte désormais.
+    @discardableResult
+    func confirmRunTest(_ sessionId: String, now: Date = .now) async -> RunTestResult? {
+        var memory = CoachStorage.loadMemory()
+        guard let i = memory.runTests.firstIndex(where: { $0.sessionId == sessionId }) else { return nil }
+        memory.runTests[i].confirmed = true
+        if let reference = RunTest.reference(memory.runTests) {
+            let paces = RunTest.paces(seconds: reference.seconds)
+            memory.runThresholdPaceSecPerKm = paces.threshold
+            memory.runVMAKmh = paces.vmaKmh
+        }
+        try? CoachStorage.save(memory: memory)
+        runTestResults = memory.runTests
+        await enqueueAdaptation { await self.readaptLoad(now: now) }
+        return memory.runTests[i]
+    }
+
+    /// Résultat d'une séance test faite, s'il est connu.
+    func runTestResult(for sessionId: String) -> RunTestResult? {
+        runTestResults.first { $0.sessionId == sessionId }
+    }
+
+    /// Tous les tests de course faits, dans l'ordre.
+    func runTests() -> [RunTestResult] { runTestResults }
 
     // MARK: Coach adaptatif, lot B1 (#44)
 

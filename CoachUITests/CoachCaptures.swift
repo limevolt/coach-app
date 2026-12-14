@@ -504,6 +504,37 @@ final class CoachCaptures: XCTestCase {
             shot("59d-reglages-recuperation", settle: 1)
         }
 
+        // 5c. Séance test (#168, lot 3) : carte du jour avec le record à battre, puis le résultat (record,
+        // premier test, test moins bon). Temps fictifs.
+        let testPlan = DemoPlan.json { sessions in
+            sessions[0]["title"] = "Test 3 km"
+            sessions[0]["test"] = "run3k"
+            sessions[0]["notes"] = "Échauffe-toi 15 min, puis cours 3 km le plus vite possible."
+            sessions[0]["run"] = [
+                "location": "outdoor",
+                "warmup": ["goal": ["type": "time", "value": 15, "unit": "min"], "alert": ["type": "hrZone", "zone": 2]],
+                "blocks": [["iterations": 1, "steps": [["purpose": "work", "goal": ["type": "distance", "value": 3000, "unit": "m"]]]]],
+                "cooldown": ["goal": ["type": "time", "value": 10, "unit": "min"]]
+            ] as [String: Any]
+        }
+        app = launchDemo(plan: testPlan, runTests: [845, 822])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("60a-accueil-seance-test", settle: 2)
+        audit("Accueil — séance test", app)
+        app = launchDemo(plan: DemoPlan.json(), runTests: [845, 822, 798], arguments: ["-runTestResult"])
+        _ = app.buttons["Terminer"].waitForExistence(timeout: 30)
+        shot("60b-resultat-test-record", settle: 1.5)
+        audit("Résultat du test", app)
+        app = launchDemo(plan: DemoPlan.json(), runTests: [845], arguments: ["-runTestResult"])
+        _ = app.buttons["Terminer"].waitForExistence(timeout: 30)
+        shot("60c-resultat-premier-test", settle: 1.5)
+        app = launchDemo(plan: DemoPlan.json(), runTests: [845, 798, 807], arguments: ["-runTestResult"])
+        _ = app.buttons["Terminer"].waitForExistence(timeout: 30)
+        shot("60d-resultat-test-moins-bon", settle: 1.5)
+        app = launchDemo(plan: DemoPlan.json(), runTests: [845, 822, 798],
+                         arguments: ["-runTestResult", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        _ = app.buttons["Terminer"].waitForExistence(timeout: 30)
+        shot("60e-resultat-test-grand-texte", settle: 1.5)
     }
 
     /// Création d'un plan puis « Modifier le plan » : un test à part, pour que ces écrans soient capturés

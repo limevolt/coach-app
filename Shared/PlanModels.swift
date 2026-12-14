@@ -51,6 +51,8 @@ struct PlannedSession: Codable, Identifiable, Hashable {
     var coachNote: String?
     /// Rempli par l'app : durée choisie dans « Adapter » (15, 30, 45 ou 60 min, #1).
     var targetMinutes: Int?
+    /// Séance test (#168, lot 3) : « run3k » = 3 km chronométré après l'échauffement. Absent : séance normale.
+    var test: String?
 }
 
 // MARK: Course

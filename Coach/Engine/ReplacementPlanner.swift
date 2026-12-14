@@ -35,6 +35,7 @@ extension PlannedSession {
         case .strength: return .strength
         case .run:
             guard let run else { return .easyRun }
+            if hasRunTestContent { return .quality }
             let steps = run.blocks.flatMap(\.steps) + [run.warmup, run.cooldown].compactMap { $0 }
             let highZone = steps.contains { ($0.alert?.zone ?? 0) >= 4 }
             let repeats = run.blocks.contains { $0.iterations > 1 && $0.steps.contains { $0.purpose == "work" } }
@@ -111,6 +112,11 @@ extension PlannedSession {
     /// Version légère (−30 % par défaut, sans intensité). Le titre ne change pas : `coachNote` dit pourquoi.
     func lightened(factor: Double = ReplacementPlanner.lightFactor, note: String) -> PlannedSession {
         var s = self
+        // Une séance test allégée n'est plus un test (#168, lot 3) : il sera reproposé.
+        if s.isRunTest {
+            s.test = nil
+            s.title = "Footing facile"
+        }
         switch type {
         case .run:
             let total = Double(plannedMinutes ?? 40) * factor

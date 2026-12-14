@@ -711,7 +711,8 @@ struct PlanGenerator {
     func testSession(_ s: PlannedSession, minutes: Int) -> PlannedSession {
         var t = s
         let (warm, cool): (Double, Double) = minutes < 40 ? (10, 5) : (15, 10)
-        t.title = "Séance test"
+        t.title = RunTest.levelTitle
+        t.test = RunTest.levelKind
         t.notes = "Après l'échauffement, cours 6 minutes le plus vite possible en tenant jusqu'au bout. Le coach en déduit ton niveau."
         t.run = RunWorkout(location: nil,
                            warmup: RunStep(purpose: nil, goal: StepGoal(type: "time", value: warm, unit: "min"),

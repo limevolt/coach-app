@@ -9,7 +9,7 @@ struct CoachMemory: Codable, Equatable {
 
     // MARK: Niveau par module
 
-    /// Course : allure seuil estimée (secondes par km) et VMA (km/h).
+    /// Course : allure seuil estimée (secondes par km) et VMA (km/h), tirées du test de référence (#168, lot 3).
     var runThresholdPaceSecPerKm: Double?
     var runVMAKmh: Double?
     /// Course : allure habituelle et meilleure allure sur 5 km ou plus (6 dernières semaines,
@@ -25,6 +25,8 @@ struct CoachMemory: Codable, Equatable {
     var martialCrossStationSec: Int?
     /// Course : modèle de progression appris (#168), séparé du plan.
     var runProgression: ProgressionParams?
+    /// Course : séances test de 3 km faites (#168, lot 3), dans l'ordre. Gardées d'un plan à l'autre.
+    var runTests: [RunTestResult] = []
 
     // MARK: Réactions de l'utilisateur
 
@@ -71,6 +73,7 @@ struct CoachMemory: Codable, Equatable {
         martialCrossRounds = try c.decodeIfPresent(Int.self, forKey: .martialCrossRounds)
         martialCrossStationSec = try c.decodeIfPresent(Int.self, forKey: .martialCrossStationSec)
         runProgression = try? c.decodeIfPresent(ProgressionParams.self, forKey: .runProgression)
+        runTests = (try? c.decodeIfPresent([RunTestResult].self, forKey: .runTests)) ?? []
         // Les valeurs relues passent par les mêmes bornes que le moteur.
         setWeeklyIncreaseLimit(try c.decodeIfPresent(Double.self, forKey: .weeklyIncreaseLimit) ?? Self.maxWeeklyIncrease)
         setRecoveryHoursAfterHard(try c.decodeIfPresent(Double.self, forKey: .recoveryHoursAfterHard) ?? Self.defaultRecoveryHours)
