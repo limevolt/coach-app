@@ -1,12 +1,19 @@
-commit: aad7777b20a1432d8deb24020a3833fc7515d11e
-version TestFlight: 48
-archive: skipped
-envoi: skipped
+commit: 75d8832be077bf685c424ed6a88684381be5aeb6
+version TestFlight: 49
+archive: success
+envoi: success
 
 ===== PROFILS =====
 Certificat trouvé (DISTRIBUTION)
-error: API App Store Connect GET /bundleIds/67285ZVTDH/bundleIdCapabilities -> 401 Authentication credentials are missing or invalid.: Provide a properly configured and signed bearer token, and make sure that it has not expired. Learn more about Generating Tokens for API Requests https://developer.apple.com/go/?id=api-generating-tokens
+Profil prêt : Coach TestFlight com.limevolt.coachapp
+Profil prêt : Coach TestFlight com.limevolt.coachapp.watchkitapp
 
 ===== ARCHIVE =====
+** ARCHIVE SUCCEEDED **
 
 ===== ENVOI =====
+** EXPORT SUCCEEDED **
+2026-12-14 08:47:45.829 xcodebuild[7390:32676] Progress 75%: Uploaded package is processing.
+2026-12-14 08:47:45.833 xcodebuild[7390:32676] Progress 75%: Upload succeeded.
+Uploaded Coach
+warning: exportArchive App Store Connect Warning. SDK version issue. This app was built with the iOS 26.5 SDK. Starting April 2027, iOS and iPadOS apps must be built with the iOS 27 SDK or later, included in Xcode 27 or later, in order to be uploaded to App Store Connect or submitted for distribution.
