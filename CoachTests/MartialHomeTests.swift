@@ -181,7 +181,7 @@ final class MartialHomeTests: XCTestCase {
     }
 }
 
-/// Règle du moteur (#49, #132) : tapis de course seulement s'il est disponible, sinon burpees (jamais de course sur place).
+/// Règle du moteur (#49, #132, #223) : atelier cardio = course ou rameur, jamais de frappe ni de poids du corps.
 final class MartialCardioEngineTests: XCTestCase {
     private func builder(home: Set<Equipment>, knee: Bool = false, week: Int = 0) -> SessionBuilder {
         var profile = AthleteProfile()
@@ -198,16 +198,124 @@ final class MartialCardioEngineTests: XCTestCase {
 
     private func allRounds(_ c: CircuitWorkout) -> [[Exercise]] { (1...c.rounds).map { c.exercises(round: $0) } }
 
-    func testHomeCardioWithoutTreadmill() {
+    // Sans tapis, rameur ni corde à sauter : course dehors à chaque tour, avec une vitesse à tenir.
+    func testOutdoorRunWithoutMachine() {
         for week in 0..<8 {
             let c = builder(home: [], week: week).martialCircuit(minutes: 60, atGym: false)
-            let rounds = allRounds(c).map { $0.map(\.name) }
-            XCTAssertEqual(rounds[0][0], Bodyweight.kneeCardioName, "tour 1 : mise en route sans saut")
-            XCTAssertTrue(rounds.map { $0[0] }.contains(Bodyweight.homeCardioName), "semaine \(week) : \(rounds)")
-            XCTAssertFalse(rounds.joined().contains("Burpees"), "les burpees sont déjà dans l'atelier cardio")
-            XCTAssertFalse(rounds.joined().contains { $0.localizedCaseInsensitiveContains("sur place") || $0.localizedCaseInsensitiveContains("tapis") })
+            let cardio = allRounds(c).map { $0[0] }
+            XCTAssertTrue(cardio.allSatisfy { $0.name == SessionBuilder.outdoorRunName }, "semaine \(week) : \(cardio.map(\.name))")
+            XCTAssertTrue(cardio.allSatisfy { ($0.targetSpeedKmh ?? 0) > 0 })
+            XCTAssertFalse(allRounds(c).joined().map(\.name).contains { $0.localizedCaseInsensitiveContains("sur place") })
         }
     }
+
+    // Le retour (#223) : l'atelier cardio proposait du shadow boxing, des burpees, des montées de genoux.
+    func testCardioStationNeverPunchesNorBodyweight() {
+        let banned = [Bodyweight.kneeCardioName, Bodyweight.homeCardioName, "Montées de genoux", "Burpees", "Jumping jacks"]
+        for home: Set<Equipment> in [[], [.treadmill], [.rower], [.jumpRope], [.punchingBag, .kettlebell]] {
+            for knee in [false, true] {
+                for week in 0..<8 {
+                    let c = builder(home: home, knee: knee, week: week).martialCircuit(minutes: 60, atGym: false)
+                    for station in allRounds(c).map({ $0[0] }) {
+                        let names = [station.name, Bodyweight.convert(station).name]
+                        XCTAssertFalse(names.contains(where: banned.contains), "\(home), genou \(knee) : \(names)")
+                        XCTAssertFalse(names.contains { $0.localizedCaseInsensitiveContains("au sac") || $0.localizedCaseInsensitiveContains("shadow") })
+                        XCTAssertTrue([SessionBuilder.treadmillName, SessionBuilder.rowerName, SessionBuilder.jumpRopeName,
+                                       SessionBuilder.outdoorRunName].contains(station.name), station.name)
+                    }
+                }
+            }
+        }
+    }
+
+    // Ordre de préférence : tapis, puis rameur, puis corde à sauter (pas avec le genou ménagé), puis course dehors.
+    func testCardioPreferenceOrder() {
+        func first(_ home: Set<Equipment>, knee: Bool = false) -> String? {
+            builder(home: home, knee: knee).martialCircuit(minutes: 60, atGym: false).exercises.first?.name
+        }
+        XCTAssertEqual(first([.treadmill, .rower, .jumpRope]), SessionBuilder.treadmillName)
+        XCTAssertEqual(first([.rower, .jumpRope]), SessionBuilder.rowerName)
+        XCTAssertEqual(first([.jumpRope]), SessionBuilder.jumpRopeName)
+        XCTAssertEqual(first([.jumpRope], knee: true), SessionBuilder.outdoorRunName)
+        XCTAssertEqual(first([]), SessionBuilder.outdoorRunName)
+    }
+
+    // Vitesse (décision du 13/12/2026) : endurance au tour 1, +0,5 à 1 km/h par tour, on redescend au dernier.
+    func testSpeedRisesThenComesBackDown() throws {
+        let c = builder(home: [.treadmill]).martialCircuit(minutes: 60, atGym: false)
+        XCTAssertGreaterThanOrEqual(c.rounds, 3)
+        let speeds = try (1...c.rounds).map { try XCTUnwrap(c.exercises(round: $0)[0].targetSpeedKmh) }
+        let peak = SessionBuilder.peakRound(of: c.rounds)
+        XCTAssertEqual(speeds[0], SessionBuilder.cardioBaseSpeedKmh)
+        for r in 1...peak { XCTAssertTrue((0.5...1).contains(speeds[r] - speeds[r - 1]), "\(speeds)") }
+        XCTAssertLessThan(speeds[c.rounds - 1], speeds[peak], "dernier tour : on redescend")
+        XCTAssertEqual(speeds.max(), speeds[peak])
+        XCTAssertLessThanOrEqual(speeds[peak] - speeds[0], SessionBuilder.cardioMaxRiseKmh)
+        XCTAssertEqual(SessionBuilder.cardioRise(round: 1, of: 3), 1)
+        XCTAssertEqual(SessionBuilder.cardioRise(round: 2, of: 3), 0)
+        XCTAssertEqual(SessionBuilder.cardioRise(round: 0, of: 1), 0)
+    }
+
+    // Rameur : une puissance en watts, sur le même principe ; pas de vitesse.
+    func testRowerHasWattsThatRiseThenDrop() throws {
+        let c = builder(home: [.rower]).martialCircuit(minutes: 60, atGym: false)
+        let watts = try (1...c.rounds).map { try XCTUnwrap(c.exercises(round: $0)[0].targetWatts) }
+        XCTAssertEqual(watts[0], SessionBuilder.cardioBaseWatts)
+        let peak = SessionBuilder.peakRound(of: c.rounds)
+        XCTAssertGreaterThan(watts[peak], watts[0])
+        XCTAssertLessThan(watts[c.rounds - 1], watts[peak])
+        XCTAssertNil(c.exercises(round: 1)[0].targetSpeedKmh)
+        XCTAssertEqual(c.exercises(round: 1)[0].cardioTarget, "\(watts[0]) W")
+    }
+
+    // Sans matériel (Adapter) : le tapis devient de la course dehors à la même vitesse, ou la corde à sauter.
+    func testTreadmillWithoutEquipmentStaysARun() throws {
+        let c = builder(home: [.treadmill]).martialCircuit(minutes: 60, atGym: false)
+        let second = c.exercises(round: 2)[0]
+        let home = Bodyweight.convert(second)
+        XCTAssertEqual(home.name, SessionBuilder.outdoorRunName)
+        XCTAssertEqual(home.targetSpeedKmh, second.targetSpeedKmh)
+        let rope = Bodyweight.convert(builder(home: [.treadmill, .jumpRope]).martialCircuit(minutes: 60, atGym: false).exercises[0])
+        XCTAssertEqual(rope.name, SessionBuilder.jumpRopeName)
+        XCTAssertNil(rope.targetSpeedKmh)
+    }
+
+    // Recalage sur le test 3 km : tour 1 à l'allure d'endurance, la même montée ensuite ; une seule fois.
+    func testSpeedsFollowTheRunTest() throws {
+        let c = builder(home: [.treadmill]).martialCircuit(minutes: 60, atGym: false)
+        let session = PlannedSession(id: "m", date: "2030-01-08", type: .circuit, title: "Martial cross", circuit: c)
+        let paces = RunTest.paces(seconds: 810)   // 3 km en 13:30 → 4:30/km (fictif)
+        let paced = try XCTUnwrap(RunTest.withCardioSpeed(session, paces: paces))
+        let base = RunTest.enduranceSpeedKmh(paces)
+        let speeds = try (1...c.rounds).map { try XCTUnwrap(paced.circuit?.exercises(round: $0)[0].targetSpeedKmh) }
+        XCTAssertEqual(speeds[0], (base * 2).rounded() / 2)
+        let peak = SessionBuilder.peakRound(of: c.rounds)
+        XCTAssertEqual(speeds[peak], ((base + SessionBuilder.cardioRise(round: peak, of: c.rounds)) * 2).rounded() / 2)
+        XCTAssertEqual(paced.coachNote, RunTest.speedNote)
+        XCTAssertNil(RunTest.withCardioSpeed(paced, paces: paces), "déjà recalée")
+        XCTAssertEqual(paced.circuit?.exercises(round: 2)[0].noEquipment?.targetSpeedKmh, speeds[1])
+    }
+
+    // Séance allégée : vitesse du tour 1 à chaque tour, corde à sauter → course dehors.
+    func testCalmCardioKeepsTheFirstRoundSpeed() {
+        let c = builder(home: [.treadmill]).martialCircuit(minutes: 60, atGym: false)
+        let calm = SessionBuilder.calmCardio(c.exercises[0])
+        XCTAssertEqual(Set((1...c.rounds).compactMap { calm.forRound($0).targetSpeedKmh }), [SessionBuilder.cardioBaseSpeedKmh])
+        let rope = builder(home: [.jumpRope]).martialCircuit(minutes: 60, atGym: false)
+        let calmRope = SessionBuilder.calmCardio(rope.exercises[0])
+        XCTAssertTrue((1...rope.rounds).allSatisfy { calmRope.forRound($0).name == SessionBuilder.outdoorRunName })
+    }
+
+    // Affichage : « Tapis de course · 10,5 km/h » pendant la séance guidée.
+    func testGuidedTitleShowsTheTarget() {
+        var e = Exercise(name: "Tapis de course", durationSec: 180)
+        e.targetSpeedKmh = 10.5
+        XCTAssertEqual(e.guidedTitle, "Tapis de course · 10,5 km/h")
+        e.targetSpeedKmh = 11
+        XCTAssertEqual(e.cardioTarget, "11 km/h")
+        XCTAssertEqual(Exercise(name: "Crunch").guidedTitle, "Crunch")
+    }
+
 
     func testNoJumpsWhenKneeIsSpared() {
         for week in 0..<8 {

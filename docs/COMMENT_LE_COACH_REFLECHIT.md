@@ -26,6 +26,15 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
 - Rien qui fatigue les jambes la veille d'une séance clé (fractionné, escaliers, sortie longue).
 - Le volume ne monte jamais de plus de 10 % par semaine dans le plan de départ, avec affûtage avant l'épreuve.
 - Sans données de départ, le plan commence prudemment, avec une séance test.
+- **Martial cross, l'atelier cardio (#223)** : c'est de la course ou du rameur, jamais de la frappe (le sac vient
+  au 3e atelier) ni du cardio au poids du corps. Le même à chaque tour : tapis de course s'il y en a un, sinon
+  rameur, sinon corde à sauter (pas si le genou est à ménager), sinon course dehors en aller-retour.
+  - Course : une **vitesse en km/h**. Tour 1 à l'allure d'endurance (6:00/km tant qu'il n'y a pas de test, puis
+    l'allure du test 3 km + 25 %), puis +0,5 à 1 km/h par tour jusqu'à l'avant-dernier tour (2 km/h de plus au
+    maximum), et on redescend d'un cran au dernier tour.
+  - Rameur : une **puissance en watts** sur le même principe (110 W au tour 1, 20 W par km/h de montée).
+  - « Sans matériel » : le tapis ou le rameur devient de la corde à sauter si on en a une, sinon de la course
+    dehors à la même vitesse. Une séance allégée garde la vitesse du tour 1 à chaque tour.
 
 ## 2. Après chaque séance : le retour rapide (#44)
 
@@ -262,3 +271,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #159 | Générer une séance un jour libre, avec l'avis du coach (repos, facile ou feu vert) |
 | 12/2026 | #1 | Choisir la durée d'une séance : plus court = plus dur, garde-fous de sécurité |
 | 12/2026 | #168 (lot 3) | Séance test 3 km toutes les 4 semaines, allures des intervalles recalées |
+| 12/2026 | #223 | Martial cross : atelier cardio en course ou rameur, vitesse ou puissance qui monte de tour en tour |

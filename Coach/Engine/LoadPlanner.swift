@@ -63,7 +63,7 @@ extension PlannedSession {
         return note == LoadPlanner.softNote || note == LoadPlanner.longestRunNote || LoadPlanner.brakeNotes.contains(note)
             || Recovery.notes.contains(note)
             || LoadPlanner.progressionNotes.contains(note) || LoadPlanner.riskNotes.contains(note)
-            || IntervalPlanner.notes.contains(note) || note == RunTest.note || note == RunTest.paceNote
+            || IntervalPlanner.notes.contains(note) || note == RunTest.note || note == RunTest.paceNote || note == RunTest.speedNote
     }
 
     /// Libre pour une règle du coach : pas de changement, ou seulement « Sans progression »,

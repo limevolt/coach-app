@@ -140,12 +140,23 @@ extension PlannedSession {
                 // Sans intensité : moins de tours, plus de récupération, ni sauts ni sprints.
                 c.rounds = max(1, Int((Double(c.rounds) * factor).rounded()))
                 c.restSec = max(c.restSec, c.workSec)
+                // Atelier cardio (#223) : vitesse ou puissance du tour 1 à chaque tour, corde à sauter → course dehors.
+                c.exercises = c.exercises.map(SessionBuilder.calmCardio)
                 c.exercises = Self.calmStations(c.exercises, keep: { e in
                     let n = Self.folded(e.name)
                     return !ReplacementPlanner.explosiveWords.contains { n.contains($0) }
                 }) ?? c.exercises
                 // Variante sans matériel avec sauts (burpees, jumping jacks) : version calme, sans saut (#132).
                 func calmAtHome(_ e: Exercise) -> Exercise {
+                    // Machine de cardio du martial cross : sa variante reste de la course (#223), jamais de frappe.
+                    if e.noEquipment?.name == SessionBuilder.jumpRopeName {
+                        var calmer = e
+                        calmer.noEquipment = ExerciseAlternative(name: SessionBuilder.outdoorRunName,
+                                                                 instructions: SessionBuilder.outdoorRunSteps,
+                                                                 targetSpeedKmh: e.targetSpeedKmh)
+                        return calmer
+                    }
+                    if e.noEquipment?.name == SessionBuilder.outdoorRunName { return e }
                     let jumpsAtHome = e.noEquipment.map { alt in
                         ReplacementPlanner.explosiveWords.contains { Self.folded(alt.name).contains($0) }
                     } ?? Bodyweight.isCardioMachine(e.name)

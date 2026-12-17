@@ -27,8 +27,22 @@ enum ExerciseSteps {
         }?.steps
     }
 
+    /// Atelier cardio du martial cross sans machine (#223, #224).
+    static let outdoorRun = [
+        "Aller-retour : cours la moitié du temps dans un sens, puis reviens.",
+        "Tiens la vitesse indiquée ; la montre affiche ta vitesse.",
+        "Choisis un tracé plat et sûr, près de ton sac."
+    ]
+    static let jumpRope = [
+        "Petits sauts sur l'avant du pied, genoux souples.",
+        "Les poignets font tourner la corde, les coudes restent près du corps.",
+        "Raté ? Reprends tout de suite, sans t'arrêter."
+    ]
+
     /// Ordre important : la première entrée qui correspond l'emporte (le plus précis d'abord).
     private static let catalogue: [(keys: [String], steps: [String])] = [
+        (["course dehors"], outdoorRun),
+        (["corde a sauter"], jumpRope),
         // Variantes sans matériel (aussi utilisées par « Sans matériel » dans Adapter) : avant les versions avec charge.
         (["souleve de terre roumain sur une jambe", "roumain sur une jambe", "roumain une jambe", "roumain a une jambe",
           "rdl sur une jambe", "rdl une jambe", "single leg rdl", "single leg deadlift"], [

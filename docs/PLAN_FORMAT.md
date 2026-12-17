@@ -110,6 +110,16 @@ Tout s'enchaîne automatiquement : effort → repos → exercice suivant → …
   "perRound": [ { "name": "Jab-cross au sac" }, { "name": "Crochets au sac" }, { "name": "Coups de pied bas au sac" } ] }
 ```
 
+- **Cible de l'atelier cardio** (#223) : `targetSpeedKmh` (vitesse à tenir en course, en km/h) ou `targetWatts`
+  (puissance à tenir au rameur). La séance guidée et la montre l'affichent avec le nom (« Tapis de course · 11 km/h »).
+  `noEquipment` peut aussi donner `targetSpeedKmh` (course dehors au lieu du tapis).
+
+```json
+{ "name": "Tapis de course", "durationSec": 180,
+  "perRound": [ { "name": "Tapis de course", "targetSpeedKmh": 10 }, { "name": "Tapis de course", "targetSpeedKmh": 11 } ],
+  "noEquipment": { "name": "Course dehors", "targetSpeedKmh": 10 } }
+```
+
 ### Variante sans matériel (`noEquipment`)
 
 Pour chaque exercice avec charge ou matériel (haltères, barre, machine…), ajoute une variante au poids du corps. Elle est utilisée quand je choisis « Sans matériel » dans l'app (bouton « Adapter ») ou quand la séance a `"equipment": "none"`.

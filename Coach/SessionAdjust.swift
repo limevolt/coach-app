@@ -330,7 +330,8 @@ enum Bodyweight {
                             mistakes: nil,
                             animation: withoutEquipmentAnimation(alt.animation) ?? known?.animation,
                             videoURL: nil,
-                            homeVariant: true)
+                            homeVariant: true,
+                            targetSpeedKmh: alt.targetSpeedKmh)
         }
         let n = normalized(e.name)
         let rule = rules.first { r in r.keys.contains { n.contains($0) } }

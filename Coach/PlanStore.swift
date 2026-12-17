@@ -1711,7 +1711,7 @@ final class PlanStore {
         for s in sessions.map({ changes[$0.id] ?? $0 }) {
             guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end, !isDone(s.id),
                   !declined.contains(s.id), s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? ""),
-                  let paced = RunTest.withPace(s, paces: paces) else { continue }
+                  let paced = RunTest.withPace(s, paces: paces) ?? RunTest.withCardioSpeed(s, paces: paces) else { continue }
             changes[s.id] = paced
         }
         return changes

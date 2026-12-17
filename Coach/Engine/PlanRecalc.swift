@@ -10,9 +10,10 @@ import Foundation
 /// séances sont générées : un plan calculé par une version plus ancienne affiche « Nouveau » sur la ligne
 /// « Recalculer ». Un plan sans version enregistrée (créé avant #191) compte comme la version 1.
 /// Historique : 2 = tours de martial cross (#157) ; 3 = semaines allégées et affûtage plafonnés (#196) ;
-/// 4 = test de niveau marqué comme test (#168, lot 3).
+/// 4 = test de niveau marqué comme test (#168, lot 3) ; 5 = atelier cardio du martial cross en course ou rameur,
+/// avec vitesse ou puissance par tour (#223).
 enum CoachEngine {
-    static let version = 4
+    static let version = 5
 }
 
 extension PlanChangePlanner {

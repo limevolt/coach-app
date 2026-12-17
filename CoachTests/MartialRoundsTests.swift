@@ -31,9 +31,11 @@ final class MartialRoundsTests: XCTestCase {
             let names = rounds.map { $0[station] }
             XCTAssertEqual(Set(names).count, names.count, "atelier \(station) : \(names)")
         }
-        // Cardio : rameur, tapis, burpees et jumping jacks, montées de genoux alternent.
-        XCTAssertGreaterThan(Set(rounds.map { $0[0] }).count, 1)
-        XCTAssertTrue(rounds.map { $0[0] }.contains("Rameur"))
+        // Cardio (#223) : toujours le tapis de course, à une vitesse qui change d'un tour à l'autre.
+        XCTAssertEqual(Set(rounds.map { $0[0] }), ["Tapis de course"])
+        let speeds = (1...c.rounds).compactMap { c.exercises(round: $0)[0].targetSpeedKmh }
+        XCTAssertEqual(speeds.count, c.rounds)
+        XCTAssertGreaterThan(Set(speeds).count, 1)
         // Même structure à chaque tour : 6 ateliers, sac toujours au 5e.
         XCTAssertTrue(rounds.allSatisfy { $0.count == 6 && $0[4].hasSuffix("au sac") })
     }
@@ -67,12 +69,12 @@ final class MartialRoundsTests: XCTestCase {
         }
     }
 
-    // Tour 1 = mise en route : tapis ou shadow boxing en déplacement, et rien d'explosif en renfo ou en cardio.
+    // Tour 1 = mise en route : tapis ou course dehors (#223), et rien d'explosif en renfo ou en cardio.
     func testFirstRoundIsAWarmUp() {
         for atGym in [false, true] {
             for week in 0..<7 {
                 let r1 = builder(gym: Equipment.fullGym, week: week).martialCircuit(minutes: 60, atGym: atGym).exercises(round: 1)
-                XCTAssertTrue(["Tapis de course", Bodyweight.kneeCardioName].contains(r1[0].name), "semaine \(week) : \(r1[0].name)")
+                XCTAssertTrue([SessionBuilder.treadmillName, SessionBuilder.outdoorRunName].contains(r1[0].name), "semaine \(week) : \(r1[0].name)")
                 XCTAssertFalse(r1.contains { SessionBuilder.isExplosive($0.name) }, "semaine \(week) : \(r1.map(\.name))")
             }
         }
@@ -110,7 +112,7 @@ final class MartialRoundsTests: XCTestCase {
         let config = try XCTUnwrap(IntervalRunConfig.circuit(session))
         for r in 1...c.rounds {
             let work = config.segments.filter { $0.kind == .work && $0.round == r }.map(\.title)
-            XCTAssertEqual(work, c.exercises(round: r).map(\.name), "tour \(r)")
+            XCTAssertEqual(work, c.exercises(round: r).map(\.guidedTitle), "tour \(r)")
         }
     }
 

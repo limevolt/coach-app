@@ -114,6 +114,10 @@ struct Exercise: Codable, Hashable {
     /// en boucle s'il y a plus de tours. Les champs absents (séries, durée, repos) reprennent ceux de l'exercice.
     /// Absent : le même exercice à chaque tour.
     var perRound: [Exercise]?
+    /// Atelier cardio de course (#223) : vitesse à tenir, en km/h (tapis ou course dehors).
+    var targetSpeedKmh: Double?
+    /// Atelier cardio au rameur (#223) : puissance à tenir, en watts.
+    var targetWatts: Int?
 }
 
 /// Variante d'un exercice sans matériel. Les champs absents reprennent ceux de l'exercice d'origine.
@@ -126,6 +130,8 @@ struct ExerciseAlternative: Codable, Hashable {
     var notes: String?
     var instructions: [String]?
     var animation: String?
+    /// Variante qui reste de la course (course dehors au lieu du tapis, #223) : vitesse à tenir, en km/h.
+    var targetSpeedKmh: Double?
 }
 
 // MARK: Circuit / Tabata (enchaîné automatiquement)
@@ -504,6 +510,23 @@ extension Exercise {
         if let restSec { s += " · repos \(restSec) s" }
         return s
     }
+
+    /// Cible de l'atelier cardio (#223) : « 10,5 km/h » (course) ou « 140 W » (rameur), sinon nil.
+    var cardioTarget: String? {
+        if let targetSpeedKmh, targetSpeedKmh > 0 { return Self.speedLabel(targetSpeedKmh) }
+        if let targetWatts, targetWatts > 0 { return "\(targetWatts) W" }
+        return nil
+    }
+
+    /// 10.5 → « 10,5 km/h », 11 → « 11 km/h ».
+    static func speedLabel(_ kmh: Double) -> String {
+        let tenths = Int((kmh * 10).rounded())
+        let text = tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10),\(tenths % 10)"
+        return text + " km/h"
+    }
+
+    /// Nom affiché pendant la séance guidée : « Tapis de course · 11 km/h ».
+    var guidedTitle: String { cardioTarget.map { "\(name) · \($0)" } ?? name }
 
     var video: URL? {
         guard let videoURL, let url = URL(string: videoURL), url.scheme != nil else { return nil }

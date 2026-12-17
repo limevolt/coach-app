@@ -287,7 +287,8 @@ struct SessionBuilder {
     /// Mêmes ateliers à chaque tour (cardio, renfo, sac de frappe, abdos entre deux), mais leur contenu change
     /// d'un tour à l'autre (#157). Règles (relecture entraîneur) :
     /// - genou ménagé : ni sauts, ni fentes, ni coups de genou ou de pied ;
-    /// - tour 1 = mise en route : tapis de course ou shadow boxing en déplacement, rien d'explosif ;
+    /// - atelier cardio (#223) : course ou rameur, le même à chaque tour, vitesse qui monte puis redescend ;
+    /// - tour 1 = mise en route : cardio à la vitesse d'endurance, rien d'explosif ;
     /// - dans un tour : au plus un exercice explosif et un seul atelier qui lève la cuisse, jamais deux fois le même ;
     /// - d'une semaine à l'autre, un autre départ dans chaque liste (pas le même cycle décalé d'un cran).
     func martialCircuit(minutes: Int, atGym: Bool) -> CircuitWorkout {
@@ -296,27 +297,37 @@ struct SessionBuilder {
         let home = !atGym
         let knee = profile.sparedZones.contains(.knee)
         func allowed(_ list: [String]) -> [String] { knee ? list.filter { !Self.isKneeLoading($0) } : list }
-        // Cardio, tour après tour, jamais de course sur place (#132) : tapis de course s'il y en a un, sinon
-        // shadow boxing en déplacement (calme, sans saut : mise en route du tour 1), rameur s'il y en a un,
-        // burpees et jumping jacks, montées de genoux.
-        let treadmill = available([.treadmill], atHome: home)
-        var cardio = (treadmill ? ["Tapis de course"] : []) + [Bodyweight.kneeCardioName]
-        if available([.rower], atHome: home) { cardio.append("Rameur") }
-        cardio = allowed(cardio + [Bodyweight.homeCardioName, "Montées de genoux"])
+        // Atelier cardio (#223, #224) : course ou rameur, jamais de frappe ni de poids du corps. Le même à chaque
+        // tour : tapis de course s'il y en a un (par défaut), sinon rameur, sinon corde à sauter (sauf genou ménagé),
+        // sinon course dehors. La vitesse (ou la puissance) monte de tour en tour, puis redescend au dernier.
+        let cardio = Self.cardioStation(treadmill: available([.treadmill], atHome: home),
+                                        rower: available([.rower], atHome: home),
+                                        jumpRope: available([.jumpRope], atHome: home) && !knee)
+        let homeJumpRope = profile.homeEquipment.contains(.jumpRope) && !knee
         // Les burpees sont déjà dans le cardio (ou dans la variante sans matériel des machines) : pas de doublon.
         let moves = allowed(Self.strengthMoves.filter { $0 != "Kettlebell swing" || available([.kettlebell], atHome: home) })
             .filter { $0 != "Burpees" }
-        /// Atelier cardio : consignes du cardio maison ; machines avec leur variante sans matériel
-        /// (sans saut au tour 1 et pour le genou).
-        func cardioStation(_ name: String, round r: Int) -> Exercise {
-            if name == Bodyweight.homeCardioName || name == Bodyweight.kneeCardioName {
-                var e = Bodyweight.homeCardio(kneeSpared: name == Bodyweight.kneeCardioName, durationSec: station)
-                e.restSec = 20
-                return e
+        /// Atelier cardio du tour `r` sur `count` : cible du tour ; une machine (ou la corde) garde une variante sans
+        /// matériel qui reste du cardio (corde à sauter si on en a une, sinon course dehors), jamais de burpees.
+        func cardioStation(round r: Int, of count: Int) -> Exercise {
+            var e = ex(cardio, sets: 1, sec: station, rest: 20)
+            let speed = Self.cardioSpeed(round: r, of: count)
+            switch cardio {
+            case Self.rowerName:
+                e.targetWatts = Self.cardioWatts(round: r, of: count)
+            case Self.jumpRopeName:
+                e.instructions = Self.jumpRopeSteps
+            case Self.outdoorRunName:
+                e.instructions = Self.outdoorRunSteps
+                e.targetSpeedKmh = speed
+            default:
+                e.targetSpeedKmh = speed
             }
-            var e = ex(name, sets: 1, sec: station, rest: 20)
-            if Bodyweight.isCardioMachine(name) {
-                e.noEquipment = Bodyweight.homeCardioAlternative(kneeSpared: knee || r == 0)
+            if cardio != Self.outdoorRunName {
+                e.noEquipment = homeJumpRope && cardio != Self.jumpRopeName
+                    ? ExerciseAlternative(name: Self.jumpRopeName, instructions: Self.jumpRopeSteps)
+                    : ExerciseAlternative(name: Self.outdoorRunName, instructions: Self.outdoorRunSteps,
+                                          targetSpeedKmh: speed)
             }
             return e
         }
@@ -350,14 +361,14 @@ struct SessionBuilder {
                     hipFlexor = hipFlexor || Self.isHipFlexor(n)
                     return n
                 }
-                // Tour 1 = mise en route : tapis ou shadow boxing en déplacement, et rien d'explosif (renfo et abdos compris).
-                let c = r == 0 ? cardio[0] : pick(0, cardio, w + r)
-                if r == 0 { used.insert(c); history[0, default: []].insert(c) }
+                // Tour 1 = mise en route : cardio à la vitesse d'endurance, et rien d'explosif (renfo et abdos compris).
+                used.insert(cardio)
+                explosive = explosive || Self.isExplosive(cardio)
                 let move = pick(2, moves, 3 * w + r, calm: r == 0)
                 let bag = pick(4, boxing, 2 * w + r)
                 let a = [1, 3, 5].enumerated().map { k, slot in pick(slot, abs, w + 2 * k + 3 * r, calm: r == 0) }
                 return [
-                    cardioStation(c, round: r),
+                    cardioStation(round: r, of: count),
                     ex(a[0], sets: 1, sec: 40, rest: 20),
                     ex(move, sets: 1, sec: station, rest: 20),
                     ex(a[1], sets: 1, sec: 40, rest: 20),
@@ -383,6 +394,74 @@ struct SessionBuilder {
             }
         }
         return circuit
+    }
+
+    // MARK: Atelier cardio (#223)
+
+    static let treadmillName = "Tapis de course"
+    static let rowerName = "Rameur"
+    static let jumpRopeName = "Corde à sauter"
+    static let outdoorRunName = "Course dehors"
+    static let outdoorRunSteps = ExerciseSteps.outdoorRun
+    static let jumpRopeSteps = ExerciseSteps.jumpRope
+
+    /// Vitesse du tour 1 (km/h) : allure d'endurance par défaut (6:00/km), recalée ensuite sur le test 3 km.
+    static let cardioBaseSpeedKmh = 60 / LoadPlanner.estimatePaceMinPerKm
+    /// Puissance du tour 1 au rameur (W) : valeur de départ, sans mesure de l'utilisateur.
+    static let cardioBaseWatts = 110
+    /// Montée totale de la vitesse jusqu'au tour le plus dur : 2 km/h au plus, par pas de 0,5 à 1 km/h.
+    static let cardioMaxRiseKmh = 2.0
+    /// Watts gagnés pour 1 km/h de plus (même principe au rameur).
+    static let cardioWattsPerKmh = 20.0
+
+    /// Matériel de l'atelier cardio, dans l'ordre de préférence (décision du 13/12/2026).
+    static func cardioStation(treadmill: Bool, rower: Bool, jumpRope: Bool) -> String {
+        treadmill ? treadmillName : rower ? rowerName : jumpRope ? jumpRopeName : outdoorRunName
+    }
+
+    /// Tour le plus dur (0 = premier) : l'avant-dernier à partir de 3 tours (on redescend au dernier), sinon le dernier.
+    static func peakRound(of count: Int) -> Int { count >= 3 ? count - 2 : count - 1 }
+
+    /// Écart de vitesse du tour `r` (0 = premier) par rapport au tour 1, en km/h : on monte de 0,5 à 1 km/h par
+    /// tour jusqu'au tour le plus dur, puis on redescend d'un cran au dernier tour.
+    static func cardioRise(round r: Int, of count: Int) -> Double {
+        let peak = peakRound(of: count)
+        guard peak > 0 else { return 0 }
+        let step = min(1.0, max(0.5, ((cardioMaxRiseKmh / Double(peak)) * 2).rounded(.down) / 2))
+        return Double(r <= peak ? r : peak - (r - peak)) * step
+    }
+
+    /// Vitesse à tenir au tour `r` (0 = premier), à partir de la vitesse du tour 1.
+    static func cardioSpeed(round r: Int, of count: Int, base: Double = cardioBaseSpeedKmh) -> Double {
+        ((base + cardioRise(round: r, of: count)) * 2).rounded() / 2
+    }
+
+    /// Puissance à tenir au rameur au tour `r` (0 = premier), arrondie à 5 W.
+    static func cardioWatts(round r: Int, of count: Int) -> Int {
+        Int(((Double(cardioBaseWatts) + cardioRise(round: r, of: count) * cardioWattsPerKmh) / 5).rounded()) * 5
+    }
+
+    /// Version sans intensité d'un atelier cardio (#223) : la vitesse ou la puissance du tour 1 à chaque tour, et la
+    /// corde à sauter (des sauts) devient de la course dehors. Les autres exercices ne changent pas.
+    static func calmCardio(_ e: Exercise) -> Exercise {
+        let first = e.forRound(1)
+        func calm(_ x: Exercise) -> Exercise {
+            var x = x
+            if x.name == jumpRopeName {
+                x.name = outdoorRunName
+                x.instructions = outdoorRunSteps
+                x.targetSpeedKmh = first.targetSpeedKmh ?? cardioBaseSpeedKmh
+            } else if x.targetSpeedKmh != nil {
+                x.targetSpeedKmh = first.targetSpeedKmh
+            }
+            if x.targetWatts != nil { x.targetWatts = first.targetWatts }
+            if x.noEquipment?.targetSpeedKmh != nil { x.noEquipment?.targetSpeedKmh = first.targetSpeedKmh }
+            return x
+        }
+        guard e.name == jumpRopeName || e.targetSpeedKmh != nil || e.targetWatts != nil else { return e }
+        var out = calm(e)
+        out.perRound = e.perRound?.map(calm)
+        return out
     }
 
     /// Cours collectif : séance repère (le contenu est celui du cours).
