@@ -11,7 +11,7 @@ import Foundation
 /// « Recalculer ». Un plan sans version enregistrée (créé avant #191) compte comme la version 1.
 /// Historique : 2 = tours de martial cross (#157) ; 3 = semaines allégées et affûtage plafonnés (#196) ;
 /// 4 = test de niveau marqué comme test (#168, lot 3) ; 5 = atelier cardio du martial cross en course ou rameur,
-/// avec vitesse ou puissance par tour (#223).
+/// avec vitesse ou puissance par tour (#223), et séances clés tirées de l'objectif du plan (#177).
 enum CoachEngine {
     static let version = 5
 }

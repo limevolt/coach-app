@@ -469,7 +469,8 @@ struct PlanGenerator {
         if let run = settings.choice(for: .run), let planned = counts[.run], planned > 0 {
             // Petit volume : moins de courses plutôt que des courses gonflées par les durées minimales.
             let n = max(1, min(planned, Int(runVolume / Self.minVolumePerRun)))
-            var kinds = WeekComposer.runKinds(count: n, week: week, choice: run, profile: profile, intensity: intensity)
+            var kinds = WeekComposer.runKinds(count: n, week: week, choice: run, profile: profile, intensity: intensity,
+                                              goal: settings.eventGoal)
             // Semaine de l'événement : pas de sortie longue.
             if isEventWeek { kinds = kinds.map { ($0 == .longRunEasy || $0 == .longRunProgressive) ? .easyRun : $0 } }
             let spared = kinds.map { WeekComposer.spared($0, zones: zones) }

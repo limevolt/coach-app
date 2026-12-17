@@ -84,7 +84,7 @@ enum WeekComposer {
     // MARK: - Séances types de la semaine
 
     static func runKinds(count n: Int, week: PlanWeek, choice: ModuleChoice, profile: AthleteProfile,
-                         intensity: PlanIntensity = .moderate) -> [SessionKind] {
+                         intensity: PlanIntensity = .moderate, goal: GoalProfile? = nil) -> [SessionKind] {
         guard n > 0 else { return [] }
         let stairs = choice.variants.contains(.stairs) && profile.staircases.contains { $0.isValid && !$0.isVeryShort }
         let trail = choice.variants.contains(.trail)
@@ -100,8 +100,13 @@ enum WeekComposer {
         case .taper: quality = [.shortIntervals]
         case .maintenance: quality = [.tempo]
         }
-        // Alternance d'une semaine à l'autre pour la deuxième séance de qualité.
-        if quality.count == 2 && week.index % 2 == 1 { quality.reverse() }
+        // Objectif (#177) : la séance clé tirée du parcours passe en premier et le reste chaque semaine.
+        if let preferred = goal?.runQuality(phase: week.phase, stairs: stairs) {
+            quality = preferred
+        } else if quality.count == 2 && week.index % 2 == 1 {
+            // Alternance d'une semaine à l'autre pour la deuxième séance de qualité.
+            quality.reverse()
+        }
         // #47 : 2 séances = 1 qualité + sortie longue ; 3 = 1 qualité + footing + sortie longue ; 4 et plus = 2 qualités
         // (plafonné ensuite par la part d'intensité, voir PlanGenerator.capIntensity) ; en base, une seule qualité.
         // Prudence (relecture entraîneur, à valider dans #47) : 2 qualités seulement à partir de 4 courses.
@@ -109,11 +114,12 @@ enum WeekComposer {
         var qualityCount = intensity.qualityRuns(count: n, phase: week.phase)
         if week.phase == .taper || week.phase == .maintenance { qualityCount = 1 }
         if week.isDeload { qualityCount -= 1 }
+        if let goal { qualityCount = goal.qualityCount(qualityCount) }
         qualityCount = max(0, min(qualityCount, quality.count, n - 1))
 
         var kinds = Array(quality.prefix(qualityCount)) + [long]
         var easy = n - kinds.count
-        if trail && easy > 0 && week.index % 2 == 0 {
+        if trail && easy > 0 && (week.index % 2 == 0 || goal?.weeklyTrail == true) {
             kinds.append(.trailRun)
             easy -= 1
         }
@@ -128,7 +134,10 @@ enum WeekComposer {
         let heavy = !profile.strengthGoals.isDisjoint(with: [.strength, .muscle])
         var kinds: [SessionKind] = []
         if runActive { kinds.append(.runnerCore) }
-        let rotation: [SessionKind] = heavy
+        // Objectif qui monte (#177) : renfo de soutien ciblé, jambes et gainage d'abord.
+        let legsFirst = settings.eventGoal?.strengthLegsFirst == true
+        let rotation: [SessionKind] = legsFirst ? [.strengthLower, .strengthFull, .strengthUpper]
+            : heavy
             ? (week.index % 2 == 0 ? [.strengthLower, .strengthUpper, .strengthFull] : [.strengthUpper, .strengthLower, .strengthFull])
             : [.strengthUpper, .strengthFull, .strengthLower]
         var i = 0

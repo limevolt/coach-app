@@ -18,6 +18,8 @@ struct PlanSettings: Codable, Equatable {
     /// Note libre : gardée telle quelle, le moteur ne la lit pas.
     var description: String?
     var objective: PlanObjective
+    /// Ce que demande l'épreuve (#177) : fixe les priorités du coach parmi les disciplines cochées. nil : règle générale.
+    var goal: GoalProfile? = nil
     var modules: [ModuleChoice]
     /// Une seule discipline principale ; les autres servent de complément (#45).
     var principal: CoachModuleID
@@ -79,7 +81,13 @@ struct PlanSettings: Codable, Equatable {
 
     /// Plafond de la sortie longue : le réglage, sinon le double d'une séance, entre 60 et 120 min.
     var defaultLongRunMinutes: Int {
-        longRunMinutes ?? min(120, max(60, sessionMinutes * 2))
+        longRunMinutes ?? eventGoal?.longRunMinutes ?? min(120, max(60, sessionMinutes * 2))
+    }
+
+    /// Profil d'objectif, seulement pour un plan avec une date à viser (« Être en forme » n'a pas d'épreuve).
+    var eventGoal: GoalProfile? {
+        guard case .event = objective else { return nil }
+        return goal
     }
 
     /// Nom proposé à la fin de l'assistant.
@@ -105,6 +113,7 @@ extension PlanSettings {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         description = try c.decodeIfPresent(String.self, forKey: .description)
         objective = try c.decodeIfPresent(PlanObjective.self, forKey: .objective) ?? .fitness
+        goal = try? c.decodeIfPresent(GoalProfile.self, forKey: .goal)
         modules = try c.decodeIfPresent([ModuleChoice].self, forKey: .modules) ?? []
         principal = (try? c.decodeIfPresent(CoachModuleID.self, forKey: .principal)) ?? modules.first?.module ?? .run
         trainingDays = Set(try c.decodeIfPresent([Int].self, forKey: .trainingDays) ?? [])
