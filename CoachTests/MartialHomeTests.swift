@@ -333,11 +333,11 @@ final class MartialCardioEngineTests: XCTestCase {
                        "Tapis de course")
     }
 
-    // Tapis à la salle + genou à ménager → « sans matériel » ne donne pas de burpees.
+    // Tapis à la salle + genou à ménager → « sans matériel » : course dehors, pas de burpees (#223).
     func testGymTreadmillWithoutEquipmentRespectsTheKnee() {
         let circuit = builder(home: [], knee: true).martialCircuit(minutes: 60, atGym: true)
         let converted = allRounds(circuit).joined().map(Bodyweight.convert)
-        XCTAssertEqual(converted.first?.name, Bodyweight.kneeCardioName)
+        XCTAssertEqual(converted.first?.name, SessionBuilder.outdoorRunName)
         XCTAssertFalse(converted.contains { $0.name.localizedCaseInsensitiveContains("burpee") })
     }
 
