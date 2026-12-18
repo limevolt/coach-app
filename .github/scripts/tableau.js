@@ -78,7 +78,13 @@ function priorite(n) {
   return 'normale';
 }
 
-module.exports = async ({ github, context, core }) => {
+// Pause après chaque fermeture : GitHub limite les écritures trop rapprochées.
+const pause = () => new Promise((r) => setTimeout(r, Number(process.env.PAUSE_MS ?? 1000)));
+
+// `github` (PROJECT_TOKEN) lit et range le tableau. `issuesApi` (jeton automatique du dépôt, droit
+// « issues: write » de tableau.yml) ferme et commente les issues : PROJECT_TOKEN garde la seule case « project »,
+// et ces fermetures ne relancent pas l'action.
+module.exports = async ({ github, issuesApi = github, context, core }) => {
   const { owner, repo } = context.repo;
 
   // 1. Le tableau et sa colonne « Status »
@@ -156,7 +162,7 @@ module.exports = async ({ github, context, core }) => {
     if (changee && (!deplacee || new Date(deplacee) <= new Date(changee))) return false;
     const colonneNom = fait ? COL.done : COL.cancel;
     try {
-      await github.rest.issues.update({
+      await issuesApi.rest.issues.update({
         owner, repo, issue_number: n.number, state: 'closed', state_reason: fait ? 'completed' : 'not_planned',
       });
     } catch (e) {
@@ -171,11 +177,11 @@ module.exports = async ({ github, context, core }) => {
       return nom === 'à retester' || (fait && nom === 'obsolète');
     });
     for (const l of aRetirer) {
-      try { await github.rest.issues.removeLabel({ owner, repo, issue_number: n.number, name: l.name }); }
+      try { await issuesApi.rest.issues.removeLabel({ owner, repo, issue_number: n.number, name: l.name }); }
       catch (e) { if (e.status !== 404) core.warning(`#${n.number} : étiquette « ${l.name} » non retirée (${e.message}).`); }
     }
     try {
-      await github.rest.issues.createComment({
+      await issuesApi.rest.issues.createComment({
         owner, repo, issue_number: n.number,
         body: fait
           ? 'Carte mise dans « Fait » sur le tableau : issue fermée (#226).'
@@ -183,6 +189,7 @@ module.exports = async ({ github, context, core }) => {
       });
     } catch (e) { core.warning(`#${n.number} : commentaire non posté (${e.message}).`); }
     core.info(`#${n.number} fermée (carte mise dans ${colonneNom})`);
+    await pause();
     return true;
   }
 
@@ -313,5 +320,5 @@ module.exports = async ({ github, context, core }) => {
   for (const n of tout) places.push(await ranger(n));
   core.info(`${tout.length} éléments vérifiés.`);
   await ordonner(places.filter(Boolean));
-  if (echecs) core.setFailed(`${echecs} issue(s) rangée(s) à la main dans Fait ou Annulé n'ont pas pu être fermées : vérifier que PROJECT_TOKEN a la case « public_repo » (ou « repo »).`);
+  if (echecs) core.setFailed(`${echecs} issue(s) rangée(s) à la main dans Fait ou Annulé n'ont pas pu être fermées : vérifier la permission « issues: write » dans tableau.yml.`);
 };
