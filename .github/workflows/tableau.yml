@@ -3,8 +3,9 @@ name: Tableau GitHub
 # Range tout le tableau « Coach App » à chaque changement d'issue ou de PR, et toutes les heures.
 # Une issue ouverte mise à la main dans « Fait » ou « Annulé » est fermée (#226).
 # Lancement manuel (onglet Actions → Tableau GitHub → Run workflow) : range tout le tableau.
-# Besoin du secret PROJECT_TOKEN : jeton classique avec les cases « project » et « public_repo »
-# (fermer, commenter et retirer une étiquette sur une issue). Ces actions apparaissent au nom du propriétaire.
+# Besoin du secret PROJECT_TOKEN : jeton classique avec la seule case « project » (lire et ranger le tableau).
+# Fermer, commenter et retirer une étiquette passent par le jeton automatique du dépôt (permission
+# « issues: write » ci-dessous) : ces actions apparaissent au nom de « github-actions ».
 
 on:
   issues:
@@ -23,6 +24,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   ranger:
@@ -33,8 +35,11 @@ jobs:
         with:
           sparse-checkout: .github/scripts
       - uses: actions/github-script@v7
+        env:
+          ISSUES_TOKEN: ${{ github.token }}
         with:
           github-token: ${{ secrets.PROJECT_TOKEN }}
           script: |
             const ranger = require('./.github/scripts/tableau.js');
-            await ranger({ github, context, core });
+            const issuesApi = new github.constructor({ auth: `token ${process.env.ISSUES_TOKEN}` });
+            await ranger({ github, issuesApi, context, core });
