@@ -198,8 +198,9 @@ avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
   prévue sur les 30 jours d'avant.
 - **Une séance que tu as générée t'appartient** (#235) : une fois ajoutée, le coach ne la change plus jamais
   (ni allègement, ni raccourcissement, ni déplacement), même si la semaine est chargée ou la nuit mauvaise.
-  Son avis, il te l'a donné avant de choisir. Sa charge compte quand même pour la suite du plan. Seul toi
-  peux la remplacer (« Séance principale du jour ») ou la retirer.
+  Son avis, il te l'a donné avant de choisir. Sa charge compte quand même pour la suite du plan : si une règle
+  devait alléger une séance (semaine très chargée, séances trop dures…), elle passe à la séance suivante du
+  plan. Toi seul peux la remplacer (« Séance principale du jour »), changer sa durée ou la retirer.
 
 ## 11. Pas le temps : choisir la durée de la séance (#1)
 

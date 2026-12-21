@@ -1251,6 +1251,17 @@ final class PlanStore {
     private func adaptToday(now: Date = .now) async {
         recoveryAuto = readRecoveryAuto()
         defer { updateRecoveryProposal(now: now) }
+        // Séance générée allégée avant #235 : remise comme avant, sans attendre la décision du matin.
+        if let existing = activityChoices.byFeedback[recoveryKey(now)], let before = plan,
+           let applied = existing.originals.first, applied.isGenerated, !isDone(applied.id),
+           !runningIds.contains(applied.id) {
+            let restored = ReplacementPlanner.undo(existing, in: before, isDone: isDone)
+            var choices = activityChoices
+            choices.byFeedback[recoveryKey(now)] = nil
+            activityChoices = choices
+            persistActivityFile()
+            if restored != before { if DemoMode.isOn { plan = restored } else { await saveEdits(restored) } }
+        }
         guard recoveryAuto, !recoveryKept(now) else { return }
         if let existing = activityChoices.byFeedback[recoveryKey(now)], let before = plan,
            let applied = existing.originals.first, let s = todaySession(now: now, id: applied.id) {
@@ -1601,7 +1612,10 @@ final class PlanStore {
                 func day(_ id: String, _ fallback: Date?) -> Date {
                     before.sessions.first { $0.id == id }?.dayStart ?? fallback ?? .distantPast
                 }
-                later.originals = existing.originals.filter { o in !isDone(o.id) && day(o.id, o.dayStart) > today }
+                // Séance générée : remise comme avant même le jour même, le coach n'y touche plus (#235).
+                later.originals = existing.originals.filter { o in
+                    !isDone(o.id) && (day(o.id, o.dayStart) > today || (o.isGenerated && !runningIds.contains(o.id)))
+                }
                 later.created = existing.created.filter { id in
                     !isDone(id) && (before.sessions.first { $0.id == id }?.dayStart ?? .distantPast) > today
                 }
@@ -1872,6 +1886,10 @@ final class PlanStore {
             (current, adaptation) = ReplacementPlanner.apply(d, to: current, replaced: replaced, activity: activity)
             // La séance remplacée suit le choix de l'utilisateur ; les autres séances générées ne bougent pas (#235).
             current = Self.keepingGenerated(current, from: base, except: replaced.id)
+            for id in adaptation.originals.filter({ $0.isGenerated && $0.id != replaced.id }).map(\.id) {
+                adaptation.originals.removeAll { $0.id == id }
+                adaptation.lightNotes[id] = nil
+            }
         }
         if let keptCopy {
             adaptation.created.append(keptCopy)

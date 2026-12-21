@@ -67,8 +67,9 @@ extension PlannedSession {
     }
 
     /// Libre pour une règle du coach : pas de changement, ou seulement « Sans progression »,
-    /// ou séance refaite par le coach.
-    var isFreeForCoach: Bool { coachNote == nil || hasSoftCoachChange || isCoachCopy }
+    /// ou séance refaite par le coach. Jamais une séance générée à la demande (#235) : la règle passe
+    /// à la séance suivante du plan, et la séance générée compte quand même dans la charge.
+    var isFreeForCoach: Bool { !isGenerated && (coachNote == nil || hasSoftCoachChange || isCoachCopy) }
 }
 
 /// Bornes de la progression apprise (#168) : hausse hebdomadaire apprise (`CoachMemory.weeklyIncreaseLimit`)
@@ -261,7 +262,7 @@ enum LoadPlanner {
         if weekSessions.contains(where: { brakeNotes.contains($0.coachNote ?? "") }) { return nil }
         func eligible(_ s: PlannedSession) -> Bool {
             guard let day = s.dayStart, day >= today, changed[s.id] == nil else { return false }
-            guard !isDone(s.id), !declined.contains(s.id), s.type != .strength, s.countsAsHard else { return false }
+            guard !isDone(s.id), !declined.contains(s.id), !s.isGenerated, s.type != .strength, s.countsAsHard else { return false }
             return s.coachNote == nil || s.hasSoftCoachChange
         }
         let candidates: [PlannedSession] = weekSessions.filter(eligible)
@@ -374,7 +375,8 @@ enum LoadPlanner {
         // Une séance déjà faite aujourd'hui ne bloque pas l'allègement de la suivante.
         let alreadyLight = sessions.contains { inWeek($0, thisWeek) && ($0.coachNote == heavyWeekNote || $0.coachNote == riskLightNote) }
         if r > lightenRatio || activeRisk == .high, !alreadyLight,
-           let hard = upcoming.first(where: { !isDone($0.id) && ($0.countsAsHard || $0.isKey)
+           // Séance générée sautée (#235) : l'allègement passe à la séance dure suivante du plan.
+           let hard = upcoming.first(where: { !isDone($0.id) && !$0.isGenerated && ($0.countsAsHard || $0.isKey)
                                               && (r > lightenRatio || $0.type != .strength) }),
            free(hard) {
             if r > lightenRatio {

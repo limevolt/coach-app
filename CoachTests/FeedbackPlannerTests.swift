@@ -173,6 +173,19 @@ final class FeedbackPlannerTests: XCTestCase {
         XCTAssertEqual(d.changed["s4"]?.plannedMinutes, 40, "pas de progression la semaine suivante")
     }
 
+    /// #235 : la prochaine séance dure est générée à la demande → elle ne bouge pas, la suivante du plan est allégée.
+    func testTwoTooHardSkipsGeneratedSession() {
+        let e = easy("s0", 4)
+        let q = quality("s1", 6)
+        var generated = quality(SessionGenerator.idPrefix + "2030-03-07-abc123", 7)
+        generated.title = "Côtes ou escaliers"
+        let week = [e, q, generated, quality("s2", 8)]
+        let history = [FeedbackEntry(session: e, log: log(e, rpe: 6))]
+        let d = decide(q, log(q, rpe: 10), history: history, week)
+        XCTAssertNil(d.changed[generated.id], "séance générée : jamais changée")
+        XCTAssertNotNil(d.changed["s2"], "l'allègement passe à la séance dure suivante du plan")
+    }
+
     func testOneTooHardIsNotEnough() {
         let e = easy("s0", 4)
         let q = quality("s1", 6)

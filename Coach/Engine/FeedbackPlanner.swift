@@ -134,7 +134,8 @@ enum FeedbackPlanner {
         let recent = history.filter { $0.log.completedAt >= windowStart } + [FeedbackEntry(session: session, log: log)]
         let future = sessions
             .filter { s in
-                guard s.id != session.id, !isDone(s.id), let start = s.dayStart else { return false }
+                // Séance générée à la demande : jamais changée, la règle passe à la suivante du plan (#235).
+                guard s.id != session.id, !isDone(s.id), !s.isGenerated, let start = s.dayStart else { return false }
                 return start > sessionDay && start >= today
             }
             .sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }

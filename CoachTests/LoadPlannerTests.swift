@@ -177,6 +177,18 @@ final class LoadPlannerTests: XCTestCase {
         XCTAssertNil(d.changed["e"], "un footing facile ne bouge pas")
     }
 
+    /// #235 : la première séance dure est générée à la demande → elle ne bouge pas, la suivante du plan est allégée.
+    func testVeryHeavyWeekSkipsGeneratedSession() {
+        var generated = quality(SessionGenerator.idPrefix + "2030-03-08-abc123", at(8))
+        generated.title = "Côtes ou escaliers"
+        XCTAssertFalse(generated.isFreeForCoach)
+        let d = LoadPlanner.decide(items: lastWeek(extra: 160), sessions: [generated, quality("q", at(9))],
+                                   isDone: { _ in false }, now: now)
+        XCTAssertNil(d.changed[generated.id], "séance générée : jamais changée")
+        XCTAssertEqual(d.changed["q"]?.coachNote, "Allégée par le coach (semaine très chargée)",
+                       "l'allègement passe à la séance dure suivante du plan")
+    }
+
     func testVeryHeavyWeekKeptLighteningBlocksANewOne() {
         // Recalcul après la séance allégée (faite) : la suivante ne l'est pas à son tour.
         var done = quality("q1", at(9))
