@@ -67,6 +67,7 @@ enum ExtraActivityPlanner {
     /// - Ce qui peut encore bouger revient comme avant, puis chaque sport en plus est réappliqué.
     /// - Gardé tel quel : un changement dont toutes les séances sont passées, ou dont une séance est faite.
     /// - Une séance dont un changement du coach a été annulé à la main n'est plus allégée.
+    /// - Une séance générée à la demande n'est jamais allégée (#235).
     static func reconcile(plan: TrainingPlan, choices: ActivityChoices, extras: [HealthActivity],
                           isDone: (String) -> Bool, now: Date = .now) -> (TrainingPlan, ActivityChoices) {
         let today = Calendar.current.startOfDay(for: now)
@@ -99,7 +100,9 @@ enum ExtraActivityPlanner {
                                  isDone: isDone, declined: declined, now: now)
             var adaptation = ActivityChoices.Adaptation()
             for (sid, new) in changed.sorted(by: { $0.key < $1.key }) {
-                guard let i = current.sessions.firstIndex(where: { $0.id == sid }) else { continue }
+                // Séance générée à la demande : jamais changée par le coach (#235).
+                guard let i = current.sessions.firstIndex(where: { $0.id == sid }),
+                      !current.sessions[i].isGenerated else { continue }
                 adaptation.originals.append(current.sessions[i])
                 adaptation.lightNotes[sid] = new.coachNote
                 current.sessions[i] = new

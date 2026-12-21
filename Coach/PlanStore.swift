@@ -1239,9 +1239,9 @@ final class PlanStore {
         let today = Calendar.current.startOfDay(for: now)
         let running = runningIds
         return plan?.sessions.first { s in
-            // Séance générée en version douce (#159) : déjà allégée, jamais une 2e fois.
+            // Séance générée à la demande : le coach n'y touche jamais (#235).
             (id == nil || s.id == id) && s.dayStart == today && !isDone(s.id) && !running.contains(s.id)
-                && !(s.isGenerated && s.coachNote != nil)
+                && Self.coachMayChange(s)
         }
     }
 
@@ -1342,7 +1342,7 @@ final class PlanStore {
     func recoveryTile(for session: PlannedSession, now: Date = .now) -> RecoveryTile? {
         let today = Calendar.current.startOfDay(for: now)
         guard session.dayStart == today, !isDone(session.id), !runningIds.contains(session.id),
-              !(session.isGenerated && session.coachNote != nil) else { return nil }
+              Self.coachMayChange(session) else { return nil }
         if let a = activityChoices.byFeedback[recoveryKey(now)], let original = a.originals.first(where: { $0.id == session.id }),
            session.coachNote == a.lightNotes[session.id] {
             return RecoveryTile(harder: session.coachNote == Recovery.harderNote,
@@ -1651,7 +1651,8 @@ final class PlanStore {
                                          firstDay: decided ? Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today : today,
                                          now: now)
             for (id, new) in changes.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
-                guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }
+                guard let i = current.sessions.firstIndex(where: { $0.id == id }),
+                      Self.coachMayChange(current.sessions[i]) else { continue }
                 adaptation.originals.append(current.sessions[i])
                 adaptation.lightNotes[id] = new.coachNote
                 current.sessions[i] = new
@@ -1867,7 +1868,10 @@ final class PlanStore {
                 d = ReplacementDecision(sessionId: d.sessionId, fate: .countedDone, lightened: d.lightened,
                                         sportIsHard: d.sportIsHard)
             }
+            let base = current
             (current, adaptation) = ReplacementPlanner.apply(d, to: current, replaced: replaced, activity: activity)
+            // La séance remplacée suit le choix de l'utilisateur ; les autres séances générées ne bougent pas (#235).
+            current = Self.keepingGenerated(current, from: base, except: replaced.id)
         }
         if let keptCopy {
             adaptation.created.append(keptCopy)
@@ -1989,7 +1993,8 @@ final class PlanStore {
                                            sessions: current.sessions, isDone: isDone)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key })
             where !activityChoices.feedbackDeclined.contains("\(key)|\(id)") {
-                guard let i = current.sessions.firstIndex(where: { $0.id == id }) else { continue }
+                guard let i = current.sessions.firstIndex(where: { $0.id == id }),
+                      Self.coachMayChange(current.sessions[i]) else { continue }
                 adaptation.originals.append(current.sessions[i])
                 adaptation.lightNotes[id] = new.coachNote
                 current.sessions[i] = new
@@ -2185,6 +2190,25 @@ extension PlanStore {
         newPlan.sessions.append(session)
         // Mode démo (captures) : plan fictif en mémoire, jamais écrit dans plan.json.
         if DemoMode.isOn { plan = newPlan } else { await saveEdits(newPlan) }
+    }
+
+    /// Une séance générée à la demande de l'utilisateur n'est jamais changée par une règle du coach
+    /// (allègement, raccourcissement, déplacement) : s'il a demandé des escaliers, il fait des escaliers (#235).
+    /// Sa charge compte quand même pour la suite.
+    static func coachMayChange(_ session: PlannedSession) -> Bool { !session.isGenerated }
+
+    /// Remet telles qu'elles étaient dans `before` les séances générées qu'une décision du coach a changées
+    /// ou retirées dans `after` (#235). `except` : séance que l'utilisateur a lui-même choisi de remplacer.
+    static func keepingGenerated(_ after: TrainingPlan, from before: TrainingPlan, except: String? = nil) -> TrainingPlan {
+        var result = after
+        for original in before.sessions where original.isGenerated && original.id != except {
+            if let i = result.sessions.firstIndex(where: { $0.id == original.id }) {
+                if result.sessions[i] != original { result.sessions[i] = original }
+            } else {
+                result.sessions.append(original)
+            }
+        }
+        return result
     }
 
     /// Une séance générée se retire tant qu'elle n'est ni faite ni en cours (#159).
