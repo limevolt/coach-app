@@ -137,6 +137,8 @@ Tout s'enchaîne automatiquement : effort → repos → exercice suivant → …
 - `format` : `sets` (champs `sets`, `reps` ou `durationSec`, `restSec` des exercices) ; `forTime` (pyramide chrono :
   `roundReps[tour][exercice]`, le plus vite possible) ; `amrap` (le plus de tours possible en `capSec` secondes,
   `reps` de chaque exercice par tour).
+- `context` (rempli par l'app) : de quoi refaire la séance à une autre longueur (zone, semaine, matériel, zones à ménager…).
+- `strength` reste rempli par l'app avec une version en séries, pour la séance guidée et une montre pas à jour.
 - `recordKey` : même contenu = même clé, pour retrouver le record ; `increase` : répétitions ajoutées par tour depuis la base.
 
 ### Variante sans matériel (`noEquipment`)

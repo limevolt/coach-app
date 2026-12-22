@@ -223,9 +223,16 @@ enum SessionDuration {
                 // Renfo court : en circuit (tabata ou 40 s / 20 s), plus de séries longues.
                 out.type = .circuit
                 out.strength = nil
+                out.renfo = nil
                 out.circuit = circuitMain(strength.exercises, base: nil, level: level, mainSec: mainSec,
                                           knee: knee, martial: false)
                 summary = circuitSummary(out.circuit!)
+            } else if let ctx = s.renfo?.context,
+                      let renfo = RenfoBuilder(context: ctx, length: level == .calm ? .calm : RenfoLength.forMinutes(effective))?.build() {
+                // Renfo en trois parties (#219) : la même séance, à la longueur qui tient dans la durée choisie.
+                out.renfo = renfo
+                out.strength = renfo.flattened
+                summary = "Séance \(renfo.length.label.lowercased()) · \(RenfoDuration.minutes(renfo)) min"
             } else {
                 out.strength = StrengthWorkout(exercises: fitSets(strength.exercises, mainSec: mainSec,
                                                                   extraSets: level == .calm ? 0 : 1))

@@ -12,6 +12,11 @@ struct ComposedSession: Equatable {
     var time: String? = nil
     /// Semaine 1 sans niveau connu : séance test (#43).
     var isTest: Bool = false
+    /// Renfo (#219) : longueur prévue et rang de la séance renfo dans la semaine.
+    var renfoLength: RenfoLength? = nil
+    var renfoIndex: Int = 0
+    var renfoLighterWeek = false
+    var renfoHardSameDay = false
 }
 
 enum WeekComposer {

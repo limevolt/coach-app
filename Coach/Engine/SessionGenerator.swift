@@ -284,7 +284,9 @@ struct SessionGenerator {
             // Autre circuit : ateliers tirés d'un autre départ (rotation par semaine du moteur).
             if kind.module == .martialCross { planWeek.index += variant }
             let builder = SessionBuilder(settings: settings, profile: effectiveProfile, week: planWeek)
-            session = builder.build(ComposedSession(kind: kind, minutes: length), id: sessionId, date: key)
+            var composed = ComposedSession(kind: kind, minutes: length)
+            if kind.module == .strength { composed.renfoLength = RenfoLength.forMinutes(chosen ?? length) }
+            session = builder.build(composed, id: sessionId, date: key)
             if kind == .martialCrossSolo && !profile.homeEquipment.contains(.punchingBag)
                 && !settings.gymDays.contains(TrainingDays.isoWeekday(date)) {
                 session.equipment = "none"
@@ -295,7 +297,7 @@ struct SessionGenerator {
             intensity = choice == .run ? .easy : .hard
             if choice == .run { session = Self.retimed(session, minutes: length) }
         }
-        if session.type == .strength, let chosen, let strength = session.strength {
+        if session.type == .strength, session.renfo == nil, let chosen, let strength = session.strength {
             session.strength = Self.fitted(strength, minutes: chosen)
         }
         if calm {

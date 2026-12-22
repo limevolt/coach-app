@@ -106,19 +106,39 @@ struct RenfoBlock: Codable, Hashable {
     }
 }
 
+/// De quoi refaire la séance à l'identique (autre longueur, forme du jour, record) sans relire les réglages.
+/// Valeurs brutes : les types du moteur n'existent que sur l'iPhone.
+struct RenfoContext: Codable, Hashable {
+    var zone: String
+    var weekIndex: Int
+    var sessionIndex: Int
+    var phase: String
+    var equipment: [String]
+    var sparedZones: [String]
+    var goals: [String]
+    /// Longueur prévue par le plan (avant la forme du jour).
+    var plannedLength: RenfoLength
+    /// Plafond de la semaine : semaine allégée (jamais de longue), autre séance dure le même jour (courte).
+    var lighterWeek: Bool?
+    var hardSameDay: Bool?
+}
+
 struct RenfoSession: Codable, Hashable {
     var length: RenfoLength
     var warmup: [RenfoMove]
     var blocks: [RenfoBlock]
     var cooldown: [RenfoMove]
+    var context: RenfoContext?
 
     var wod: RenfoBlock? { blocks.first { $0.kind == .wod } }
 
-    init(length: RenfoLength, warmup: [RenfoMove], blocks: [RenfoBlock], cooldown: [RenfoMove]) {
+    init(length: RenfoLength, warmup: [RenfoMove], blocks: [RenfoBlock], cooldown: [RenfoMove],
+         context: RenfoContext? = nil) {
         self.length = length
         self.warmup = warmup
         self.blocks = blocks
         self.cooldown = cooldown
+        self.context = context
     }
 
     init(from decoder: Decoder) throws {
@@ -127,6 +147,44 @@ struct RenfoSession: Codable, Hashable {
         warmup = c.lossyArray(RenfoMove.self, forKey: .warmup)
         blocks = c.lossyArray(RenfoBlock.self, forKey: .blocks)
         cooldown = c.lossyArray(RenfoMove.self, forKey: .cooldown)
+        context = try? c.decodeIfPresent(RenfoContext.self, forKey: .context)
+    }
+
+    /// Version « séries » pour la séance guidée actuelle et une montre pas encore à jour : Force telle quelle,
+    /// WOD et Finisher en séries (un tour = une série), échauffement et étirements en exercices chronométrés.
+    var flattened: StrengthWorkout {
+        var list: [Exercise] = warmup.map { Self.timed($0) }
+        for b in blocks {
+            switch b.format {
+            case .sets:
+                list += b.exercises
+            case .forTime:
+                let rounds = b.roundReps ?? []
+                for (i, e) in b.exercises.enumerated() {
+                    var x = e
+                    x.sets = max(1, rounds.count)
+                    x.reps = rounds.first.map { $0.indices.contains(i) ? $0[i] : 10 }
+                    x.restSec = 0
+                    x.notes = "\(b.kind.title) · " + rounds.compactMap { $0.indices.contains(i) ? String($0[i]) : nil }.joined(separator: "-")
+                    list.append(x)
+                }
+            case .amrap:
+                for e in b.exercises {
+                    var x = e
+                    x.sets = 3
+                    x.restSec = 0
+                    x.notes = "\(b.kind.title) · \(b.detail)"
+                    list.append(x)
+                }
+            }
+        }
+        list += cooldown.map { Self.timed($0) }
+        return StrengthWorkout(exercises: list)
+    }
+
+    private static func timed(_ m: RenfoMove) -> Exercise {
+        Exercise(name: m.name, sets: 1, reps: nil, durationSec: m.durationSec, weightKg: nil, restSec: 0, notes: nil,
+                 instructions: nil, mistakes: nil, animation: m.animation, videoURL: nil, noEquipment: nil)
     }
 }
 

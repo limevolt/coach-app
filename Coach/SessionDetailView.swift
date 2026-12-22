@@ -39,26 +39,13 @@ struct SessionDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
                 hero
-                if !done && inPlan {
-                    if !hasWatch, canGuide {
-                        // Pas de montre : l'iPhone mène la séance (#130).
-                        Button { showGuided = true } label: { Label("Démarrer", systemImage: "play.fill") }
-                            .buttonStyle(.coachPrimary())
-                    } else {
-                        // Avec une montre : la séance part sur la montre et l'iPhone l'affiche en grand (#130, #142).
-                        // Rouvrir seulement une séance qui tourne encore sur la montre.
-                        let state = WatchRunningState(session, store: store)
-                        StartOnWatchButton(reopen: state.reopen, running: state.running, runActive: state.run) {
-                            await store.startOnWatch(session)
-                        }  // taille normale (#101)
-                        // Pendant la séance sur la montre : pas de 2e séance sur l'iPhone.
-                        if canGuide, !runningOnWatch, GuidedMirror.shared.expectedId != session.id {
-                            Button { showGuided = true } label: { Label("Sans la montre", systemImage: "iphone") }
-                                .buttonStyle(.coachQuiet())
-                                // Départ d'une autre séance en cours : pas de 2e écran par-dessus.
-                                .disabled(GuidedMirror.shared.expectedId != nil)
-                        }
+                if let renfo = session.renfo, !renfo.blocks.isEmpty {
+                    // Renfo en trois parties (#219) : « Démarrer » dans la carte du haut.
+                    RenfoSummaryCard(renfo: renfo, session: session, position: renfoPosition) {
+                        if !done && inPlan { startControls }
                     }
+                } else if !done && inPlan {
+                    startControls
                 }
                 if store.isMissed(stored) {
                     missedCard
@@ -68,7 +55,11 @@ struct SessionDetailView: View {
                 }
                 if let run = session.run { runSection(run) }
                 if let circuit = session.circuit { circuitSection(circuit) }
-                if let strength = session.strength { strengthSection(strength) }
+                if let renfo = session.renfo, !renfo.blocks.isEmpty {
+                    RenfoParts(renfo: renfo, onOpen: { guide = $0 })
+                } else if let strength = session.strength {
+                    strengthSection(strength)
+                }
                 feedbackSection(log)
             }
             .padding(Space.l)
@@ -96,6 +87,36 @@ struct SessionDetailView: View {
         } message: {
             Text(Self.notDoneMessage)
         }
+    }
+
+    /// Démarrer : sur la montre si elle est là (l'iPhone suit), sinon sur l'iPhone (#130, #142).
+    @ViewBuilder private var startControls: some View {
+        if !hasWatch, canGuide {
+            // Pas de montre : l'iPhone mène la séance (#130).
+            Button { showGuided = true } label: { Label("Démarrer", systemImage: "play.fill") }
+                .buttonStyle(.coachPrimary())
+        } else {
+            // Avec une montre : la séance part sur la montre et l'iPhone l'affiche en grand (#130, #142).
+            // Rouvrir seulement une séance qui tourne encore sur la montre.
+            let state = WatchRunningState(session, store: store)
+            StartOnWatchButton(reopen: state.reopen, running: state.running, runActive: state.run) {
+                await store.startOnWatch(session)
+            }  // taille normale (#101)
+            // Pendant la séance sur la montre : pas de 2e séance sur l'iPhone.
+            if canGuide, !runningOnWatch, GuidedMirror.shared.expectedId != session.id {
+                Button { showGuided = true } label: { Label("Sans la montre", systemImage: "iphone") }
+                    .buttonStyle(.coachQuiet())
+                    // Départ d'une autre séance en cours : pas de 2e écran par-dessus.
+                    .disabled(GuidedMirror.shared.expectedId != nil)
+            }
+        }
+    }
+
+    /// « Séance 6 sur 18 » : rang de cette séance parmi les renfo du plan (#219).
+    private var renfoPosition: (index: Int, count: Int)? {
+        let all = (store.plan?.sessions ?? []).filter { $0.renfo != nil }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+        guard let i = all.firstIndex(where: { $0.id == session.id }) else { return nil }
+        return (i + 1, all.count)
     }
 
     /// La séance tourne en ce moment sur la montre (#146).

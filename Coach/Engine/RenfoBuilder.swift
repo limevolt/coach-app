@@ -89,6 +89,12 @@ extension RenfoLength {
         return l.capped(lighterWeek: lighterWeek, hardSameDay: hardSameDay)
     }
 
+    /// Longueur pour une durée choisie (« Adapter › durée », séance ajoutée) : jusqu'à 25 min courte, jusqu'à
+    /// 35 min normale, au-delà longue.
+    static func forMinutes(_ minutes: Int) -> RenfoLength {
+        minutes <= 25 ? .short : (minutes <= 35 ? .normal : .long)
+    }
+
     /// Plafond de la semaine : semaine allégée = jamais de longue ; autre séance dure le même jour = courte.
     func capped(lighterWeek: Bool, hardSameDay: Bool) -> RenfoLength {
         if self == .calm { return .calm }
@@ -173,6 +179,11 @@ struct RenfoBuilder {
     var phase: TrainingPhase = .base
     /// Suivi des WOD, par modèle (`WodTemplate.id`).
     var records: [String: RenfoRecord] = [:]
+    /// Longueur prévue par le plan, quand `length` a été changée (forme du jour, durée choisie).
+    var plannedLength: RenfoLength? = nil
+    /// Plafond de la semaine, gardé pour la forme du jour.
+    var lighterWeek = false
+    var hardSameDay = false
 
     static let pyramid = [10, 8, 6, 8, 10]
     static let amrapSec = 12 * 60
@@ -184,10 +195,19 @@ struct RenfoBuilder {
             blocks.append(wod)
             if length != .short, let f = finisherBlock(excluding: Set(wod.exercises.map(\.name))) { blocks.append(f) }
         }
-        var s = RenfoSession(length: length, warmup: warmup(), blocks: blocks, cooldown: cooldown())
+        var s = RenfoSession(length: length, warmup: warmup(), blocks: blocks, cooldown: cooldown(), context: context)
         trim(&s)
         return s
     }
+
+    /// De quoi refaire cette séance (autre longueur, forme du jour, record) sans relire les réglages.
+    var context: RenfoContext {
+        RenfoContext(zone: zone.rawValue, weekIndex: weekIndex, sessionIndex: sessionIndex, phase: phase.rawValue,
+                     equipment: equipment.map(\.rawValue).sorted(), sparedZones: sparedZones.map(\.rawValue).sorted(),
+                     goals: goals.map(\.rawValue).sorted(), plannedLength: plannedLength ?? length,
+                     lighterWeek: lighterWeek, hardSameDay: hardSameDay)
+    }
+
 
     /// Trop long : le Finisher saute d'abord, puis une série de Force (jusqu'à 2), puis un exercice de Force (il en
     /// reste au moins un). Le WOD n'est jamais raccourci : son record doit rester comparable.
@@ -459,5 +479,23 @@ struct RenfoBuilder {
     static func ex(_ name: String, sets: Int? = nil, reps: Int? = nil, sec: Int? = nil, rest: Int? = nil) -> Exercise {
         Exercise(name: name, sets: sets, reps: reps, durationSec: sec, weightKg: nil, restSec: rest, notes: nil,
                  instructions: nil, mistakes: nil, animation: nil, videoURL: nil, noEquipment: nil)
+    }
+}
+
+// Hors du corps de la structure : l'initialiseur par membre reste disponible.
+extension RenfoBuilder {
+    /// Refait la séance décrite par `context`, à la longueur voulue (par défaut celle du plan).
+    init?(context c: RenfoContext, length: RenfoLength? = nil, records: [String: RenfoRecord] = [:]) {
+        guard let zone = RenfoZone(rawValue: c.zone) else { return nil }
+        let goals = Set(c.goals.compactMap(StrengthGoal.init(rawValue:)))
+        self.init(zone: zone, length: length ?? c.plannedLength,
+                  equipment: Set(c.equipment.compactMap(Equipment.init(rawValue:))),
+                  sparedZones: Set(c.sparedZones.compactMap(BodyZone.init(rawValue:))),
+                  goals: goals.isEmpty ? [.supportRunning] : goals,
+                  weekIndex: c.weekIndex, sessionIndex: c.sessionIndex,
+                  phase: TrainingPhase(rawValue: c.phase) ?? .base, records: records)
+        plannedLength = c.plannedLength
+        lighterWeek = c.lighterWeek ?? false
+        hardSameDay = c.hardSameDay ?? false
     }
 }

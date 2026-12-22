@@ -11,8 +11,9 @@ import Foundation
 /// « Recalculer ». Un plan sans version enregistrée (créé avant #191) compte comme la version 1.
 /// Historique : 2 = tours de martial cross (#157) ; 3 = semaines allégées et affûtage plafonnés (#196) ;
 /// 4 = test de niveau marqué comme test (#168, lot 3).
+/// 5 = renfo en trois parties : échauffement, Force, WOD, Finisher, étirements (#219).
 enum CoachEngine {
-    static let version = 4
+    static let version = 5
 }
 
 extension PlanChangePlanner {

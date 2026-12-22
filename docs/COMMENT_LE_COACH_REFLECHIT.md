@@ -245,7 +245,7 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 
 ## 13. La séance de renfo en trois parties (#219)
 
-*Règles prêtes, actives avec l'écran de séance (étape 2 de #219).*
+*Actif depuis la version 5 du moteur (« Recalculer » pour un plan calculé avant). La forme du jour et « Adapter › durée » refont la même séance à une autre longueur ; « alléger » donne la version calme.*
 
 - **Trois parties** : un échauffement enchaîné (5 exercices de 40 s), des blocs, puis des étirements (4 × 40 s).
 - **Trois blocs** :
@@ -300,3 +300,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #168 (lot 3) | Séance test 3 km toutes les 4 semaines, allures des intervalles recalées |
 | 12/2026 | #235 | Une séance générée n'est plus jamais modifiée par le coach |
 | 12/2026 | #219 (étape 1) | Règles de la séance renfo en trois parties (Force, WOD, Finisher), longueur variable et records |
+| 12/2026 | #219 (étape 2) | Séances renfo du plan en trois parties ; forme du jour, durée choisie et allègement changent la longueur |

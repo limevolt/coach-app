@@ -24,7 +24,19 @@ struct SessionBuilder {
             let iso = PlanDate.date(date).map(TrainingDays.isoWeekday) ?? 1
             let variants = settings.choice(for: .strength)?.variants ?? []
             let home = !(variants.contains(.gym) && settings.gymDays.contains(iso))
-            planned.strength = strengthWorkout(session.kind, atHome: home)
+            // Renfo en trois parties (#219) ; `strength` en garde la version en séries (séance guidée, montre).
+            var renfo = RenfoBuilder(zone: RenfoZone(session.kind), length: session.renfoLength ?? .normal,
+                                     equipment: home ? profile.homeEquipment : profile.gymEquipment,
+                                     sparedZones: profile.sparedZones, goals: profile.strengthGoals,
+                                     weekIndex: week.index, sessionIndex: session.renfoIndex, phase: week.phase,
+                                     lighterWeek: session.renfoLighterWeek, hardSameDay: session.renfoHardSameDay).build()
+            if renfo.blocks.allSatisfy({ $0.exercises.isEmpty }) { renfo.blocks = [] }
+            if renfo.blocks.isEmpty {
+                planned.strength = strengthWorkout(session.kind, atHome: home)
+            } else {
+                planned.renfo = renfo
+                planned.strength = renfo.flattened
+            }
             planned.notes = home ? "À la maison, avec ton matériel." : "À la salle."
             if home && profile.homeEquipment.isEmpty { planned.equipment = "none" }
         case .martialCross:

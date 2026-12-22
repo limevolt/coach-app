@@ -537,6 +537,54 @@ final class CoachCaptures: XCTestCase {
         shot("60e-resultat-test-grand-texte", settle: 1.5)
     }
 
+    /// Renfo en trois parties (#219) : la carte du haut (durée, défi, muscles, Démarrer), puis Échauffement,
+    /// Blocs et Retour au calme. Données fictives, en grand texte aussi.
+    @MainActor
+    func testCapturesRenfoTroisParties() {
+        let plan = DemoPlan.json { sessions in
+            guard let i = sessions.firstIndex(where: { ($0["title"] as? String) == "Renfo A" }) else { return }
+            sessions[i]["renfo"] = Self.demoRenfo
+        }
+        var app = launchDemo(plan: plan)
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if openSession("Renfo A", in: app) {
+            shot("70-renfo-3-parties", settle: 1.5)
+            audit("Renfo en trois parties", app)
+            app.scrollViews.firstMatch.swipeUp()
+            shot("71-renfo-3-parties-blocs")
+            app.scrollViews.firstMatch.swipeUp()
+            shot("72-renfo-3-parties-bas")
+        }
+        app = launchDemo(plan: plan, arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if openSession("Renfo A", in: app) {
+            shot("73-renfo-3-parties-grand-texte", settle: 1.5)
+        }
+    }
+
+    /// Séance renfo fictive au format `renfo` (docs/PLAN_FORMAT.md).
+    static let demoRenfo: [String: Any] = [
+        "length": "normal",
+        "warmup": [["name": "Montées de genoux", "durationSec": 40], ["name": "Squat lent avec pause", "durationSec": 40],
+                   ["name": "Fente avec rotation du buste", "durationSec": 40], ["name": "Rotations de hanches", "durationSec": 40],
+                   ["name": "Pont fessier", "durationSec": 40]],
+        "blocks": [
+            ["kind": "force", "format": "sets", "detail": "3 séries · récup 75 s · garde 2 répétitions en réserve",
+             "exercises": [["name": "Fentes arrière", "sets": 3, "reps": 10, "restSec": 75, "notes": "Par jambe"],
+                           ["name": "Soulevé de terre roumain sur une jambe", "sets": 3, "reps": 10, "restSec": 75, "notes": "Par jambe"]]],
+            ["kind": "wod", "format": "forTime", "detail": "Circuit chrono · 5 tours · 10-8-6-8-10",
+             "exercises": [["name": "Squat sauté"], ["name": "Fentes alternées"], ["name": "Mountain climbers"]],
+             "roundReps": [[10, 10, 20], [8, 8, 16], [6, 6, 12], [8, 8, 16], [10, 10, 20]],
+             "recordKey": "lower-A.L0.+0|démo", "increase": 0],
+            ["kind": "finisher", "format": "amrap", "detail": "Le plus de tours possible en 4 min", "capSec": 240,
+             "exercises": [["name": "Pont fessier", "reps": 15], ["name": "Superman", "reps": 12]]]
+        ],
+        "cooldown": [["name": "Étirement des quadriceps debout", "durationSec": 40], ["name": "Étirement des ischios", "durationSec": 40],
+                     ["name": "Étirement du fessier", "durationSec": 40], ["name": "Étirement des mollets au mur", "durationSec": 40]],
+        "context": ["zone": "lower", "weekIndex": 0, "sessionIndex": 0, "phase": "base", "equipment": [String](),
+                    "sparedZones": [String](), "goals": ["supportRunning"], "plannedLength": "normal"]
+    ]
+
     /// Création d'un plan puis « Modifier le plan » : un test à part, pour que ces écrans soient capturés
     /// même si une étape plus haut bloque (les captures ne s'arrêtent alors pas au premier écran en échec).
     @MainActor

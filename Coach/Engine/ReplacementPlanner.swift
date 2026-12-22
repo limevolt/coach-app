@@ -126,7 +126,11 @@ extension PlannedSession {
             s.run = RunWorkout(location: run?.location, warmup: nil,
                                blocks: [RunBlock(iterations: 1, steps: [step])], cooldown: nil)
         case .strength:
-            if var w = s.strength {
+            // Renfo en trois parties (#219) : version allégée = version calme (sans WOD) de la même séance.
+            if let ctx = s.renfo?.context, let calm = RenfoBuilder(context: ctx, length: .calm)?.build() {
+                s.renfo = calm
+                s.strength = calm.flattened
+            } else if var w = s.strength {
                 w.exercises = w.exercises.map { e in
                     var e = e
                     if let sets = e.sets { e.sets = max(1, Int((Double(sets) * factor).rounded())) }
