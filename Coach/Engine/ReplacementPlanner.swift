@@ -60,7 +60,9 @@ extension PlannedSession {
         switch type {
         case .run, .circuit: return true
         case .strength:
-            let names = (strength?.exercises ?? []).map { Self.folded($0.name) }
+            // Renfo en trois parties (#219) : les blocs comptent, pas l'échauffement ni les étirements.
+            let exercises = renfo.map { $0.blocks.flatMap(\.exercises) } ?? strength?.exercises ?? []
+            let names = exercises.map { Self.folded($0.name) }
             return names.contains { n in ReplacementPlanner.legWords.contains { n.contains($0) } }
         }
     }

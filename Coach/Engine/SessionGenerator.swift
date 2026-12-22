@@ -285,7 +285,8 @@ struct SessionGenerator {
             if kind.module == .martialCross { planWeek.index += variant }
             let builder = SessionBuilder(settings: settings, profile: effectiveProfile, week: planWeek)
             var composed = ComposedSession(kind: kind, minutes: length)
-            if kind.module == .strength { composed.renfoLength = RenfoLength.forMinutes(chosen ?? length) }
+            // Renfo (#219) : longueur selon la durée ; avis « doux » : version calme (sans WOD ni sauts).
+            if kind.module == .strength { composed.renfoLength = gentle ? .calm : RenfoLength.forMinutes(chosen ?? length) }
             session = builder.build(composed, id: sessionId, date: key)
             if kind == .martialCrossSolo && !profile.homeEquipment.contains(.punchingBag)
                 && !settings.gymDays.contains(TrainingDays.isoWeekday(date)) {
