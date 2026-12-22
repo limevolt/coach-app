@@ -1,0 +1,136 @@
+// RenfoModels.swift — séance de renfo en trois parties (#219) : échauffement, blocs, retour au calme.
+// ⚠️ Ce fichier doit appartenir AUX DEUX cibles.
+//
+// Blocs (noms décidés le 13/12/2026) :
+// - Force : séries classiques (séries × répétitions, récupération) ;
+// - WOD : le bloc à record, en pyramide chrono (tours dont les répétitions varient, le plus vite possible)
+//   ou en max de tours (le plus de tours possible d'un circuit en un temps donné) ;
+// - Finisher : max de tours court, en fin de séance.
+// Format JSON : docs/PLAN_FORMAT.md, « Renfo en trois parties (`renfo`) ».
+
+import Foundation
+
+/// Longueur de la séance (#219, décision du 22/12/2026) : même WOD dans les trois longueurs, pour que le
+/// record reste comparable. `calm` = version calme (forme nettement en baisse) : sans WOD.
+enum RenfoLength: String, Codable, Hashable, CaseIterable {
+    case short, normal, long, calm
+
+    var label: String {
+        switch self {
+        case .short: return "Courte"
+        case .normal: return "Normale"
+        case .long: return "Longue"
+        case .calm: return "Calme"
+        }
+    }
+}
+
+enum RenfoBlockKind: String, Codable, Hashable {
+    case force, wod, finisher
+
+    var title: String {
+        switch self {
+        case .force: return "Force"
+        case .wod: return "WOD"
+        case .finisher: return "Finisher"
+        }
+    }
+}
+
+enum RenfoFormat: String, Codable, Hashable {
+    /// Séries × répétitions avec récupération (champs `sets`, `reps` ou `durationSec`, `restSec` des exercices).
+    case sets
+    /// Pyramide chrono : `roundReps[t][e]` répétitions de l'exercice e au tour t, le plus vite possible.
+    case forTime
+    /// Max de tours : le plus de tours possible en `capSec`, `reps` de chaque exercice par tour.
+    case amrap
+}
+
+/// Exercice enchaîné de l'échauffement ou du retour au calme.
+struct RenfoMove: Codable, Hashable {
+    var name: String
+    var durationSec: Int
+    var animation: String?
+}
+
+struct RenfoBlock: Codable, Hashable {
+    var kind: RenfoBlockKind
+    var format: RenfoFormat
+    /// Format en clair, affiché sous le nom du bloc (« Circuit chrono · 5 tours · 10-8-6-8-10 »).
+    var detail: String
+    var exercises: [Exercise]
+    /// Pyramide chrono : répétitions par tour et par exercice.
+    var roundReps: [[Int]]?
+    /// Max de tours : durée du bloc.
+    var capSec: Int?
+    /// WOD : identifie son contenu (mêmes exercices, même format) pour retrouver le record.
+    var recordKey: String?
+    /// WOD : répétitions ajoutées par tour depuis la base (montée après un record battu).
+    var increase: Int?
+}
+
+struct RenfoSession: Codable, Hashable {
+    var length: RenfoLength
+    var warmup: [RenfoMove]
+    var blocks: [RenfoBlock]
+    var cooldown: [RenfoMove]
+
+    var wod: RenfoBlock? { blocks.first { $0.kind == .wod } }
+}
+
+// MARK: Durée estimée (#219)
+
+/// Somme des temps d'effort, des récupérations, de 10 s de transition par exercice et d'un temps par
+/// répétition (3 s, 5 s pour un exercice explosif). Affichée en fourchette ± 10 % avec l'heure de fin.
+enum RenfoDuration {
+    static let transitionSec = 10
+    static let secPerRep = 3
+    static let secPerExplosiveRep = 5
+    static let margin = 0.10
+
+    /// Mots qui désignent un exercice explosif (plus long par répétition).
+    static let explosiveWords = ["burpee", "saut", "sprawl", "wall ball", "skater"]
+
+    static func secPerRep(_ name: String) -> Int {
+        let n = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+            .lowercased()
+        return explosiveWords.contains { n.contains($0) } ? secPerExplosiveRep : secPerRep
+    }
+
+    static func moves(_ m: [RenfoMove]) -> Int { m.reduce(0) { $0 + $1.durationSec } }
+
+    static func block(_ b: RenfoBlock) -> Int {
+        switch b.format {
+        case .sets:
+            return b.exercises.reduce(0) { total, e in
+                let sets = max(1, e.sets ?? 1)
+                let work = e.durationSec ?? (e.reps ?? 10) * secPerRep(e.name)
+                return total + sets * work + (sets - 1) * (e.restSec ?? 60) + transitionSec
+            }
+        case .forTime:
+            let rounds = b.roundReps ?? []
+            let work = rounds.reduce(0) { sum, round in
+                sum + zip(b.exercises, round).reduce(0) { $0 + $1.1 * secPerRep($1.0.name) + transitionSec }
+            }
+            return work
+        case .amrap:
+            return b.capSec ?? 0
+        }
+    }
+
+    /// Durée estimée de toute la séance, en secondes.
+    static func estimate(_ s: RenfoSession) -> Int {
+        moves(s.warmup) + s.blocks.reduce(0) { $0 + block($1) + transitionSec } + moves(s.cooldown)
+    }
+
+    /// Fourchette affichée, en minutes arrondies (« 28 à 34 min »).
+    static func range(_ s: RenfoSession) -> ClosedRange<Int> {
+        let sec = Double(estimate(s))
+        let low = Int((sec * (1 - margin) / 60).rounded())
+        let high = Int((sec * (1 + margin) / 60).rounded())
+        return max(1, low)...max(1, high, low)
+    }
+
+    /// Durée affichée en grand : le milieu de la fourchette.
+    static func minutes(_ s: RenfoSession) -> Int { max(1, Int((Double(estimate(s)) / 60).rounded())) }
+}

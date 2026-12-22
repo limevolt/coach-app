@@ -239,7 +239,32 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 - **Un test moins bon ne fait jamais baisser les allures** : elles suivent le meilleur des 2 derniers tests
   (un jour sans, la chaleur, le vent ne comptent pas).
 
-## 13. Ce qui vient ensuite
+## 13. La séance de renfo en trois parties (#219)
+
+*Règles prêtes, actives avec l'écran de séance (étape 2 de #219).*
+
+- **Trois parties** : un échauffement enchaîné (5 exercices de 40 s), des blocs, puis des étirements (4 × 40 s).
+- **Trois blocs** : **Force** (2 exercices, 3 séries, 75 s de récupération ; 8, 10 puis 12 répétitions sur les
+  semaines du cycle, variante plus dure quand le plan avance), **WOD** (le bloc où tu bats ton record :
+  pyramide chrono de 5 tours 10-8-6-8-10, ou le plus de tours possible en 8 min) et **Finisher** (4 min, si
+  le temps le permet).
+- **La séance ne dure pas toujours pareil** : courte (~20–25 min), normale (~30–35) ou longue (~40–45), avec
+  toujours le même WOD pour que le record reste comparable. Avec 2 séances renfo dans la semaine : une normale
+  et une longue ; avec 3 : une de chaque. Semaine plus légère : jamais de longue. Autre séance dure le même
+  jour : courte.
+- **Ta forme du jour** (réglage « Adapter à ma récupération ») : frais → un cran plus long ; en baisse → un
+  cran plus court ; nettement en baisse → version calme, sans WOD.
+- **Deux WOD par zone, en alternance** : le même revient toutes les deux semaines.
+- **Les répétitions montent quand tu bats ton record** : +1 répétition par tour la fois suivante. Pas battu,
+  séance très dure, douleur ou forme en baisse : même cible. Après 3 montées, un exercice passe à sa version
+  plus dure et un nouveau record commence.
+- **Zones à ménager** : genou = ni sauts ni fentes ; ischios = pas de Nordic ; épaule = pas de poussée
+  au-dessus de la tête ni de dips ; poignet = ni pompes ni appui sur les mains. Un exercice retiré du WOD est
+  remplacé par un exercice sûr.
+- **Durée affichée** : effort + récupérations + 10 s de passage par exercice + 3 s par répétition (5 s pour
+  un exercice explosif), en fourchette ± 10 %. Trop long : le Finisher saute d'abord, puis un tour de WOD.
+
+## 14. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
@@ -262,3 +287,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #159 | Générer une séance un jour libre, avec l'avis du coach (repos, facile ou feu vert) |
 | 12/2026 | #1 | Choisir la durée d'une séance : plus court = plus dur, garde-fous de sécurité |
 | 12/2026 | #168 (lot 3) | Séance test 3 km toutes les 4 semaines, allures des intervalles recalées |
+| 12/2026 | #219 (étape 1) | Règles de la séance renfo en trois parties (Force, WOD, Finisher), longueur variable et records |

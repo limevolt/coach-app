@@ -110,6 +110,35 @@ Tout s'enchaîne automatiquement : effort → repos → exercice suivant → …
   "perRound": [ { "name": "Jab-cross au sac" }, { "name": "Crochets au sac" }, { "name": "Coups de pied bas au sac" } ] }
 ```
 
+### Renfo en trois parties (`renfo`) → app Coach (#219)
+
+Échauffement enchaîné, blocs nommés, retour au calme. Une séance renfo a `renfo` **ou** `strength` (ancien format, toujours lu).
+
+```json
+"renfo": {
+  "length": "normal",
+  "warmup": [ { "name": "Montées de genoux", "durationSec": 40 }, { "name": "Squat lent avec pause", "durationSec": 40 } ],
+  "blocks": [
+    { "kind": "force", "format": "sets", "detail": "Séries lourdes · 3 séries · récup 75 s",
+      "exercises": [ { "name": "Squat", "sets": 3, "reps": 10, "restSec": 75 } ] },
+    { "kind": "wod", "format": "forTime", "detail": "Circuit chrono · 5 tours · 10-8-6-8-10",
+      "exercises": [ { "name": "Squat sauté" }, { "name": "Fentes alternées" }, { "name": "Mountain climbers" } ],
+      "roundReps": [[10, 10, 20], [8, 8, 16], [6, 6, 12], [8, 8, 16], [10, 10, 20]],
+      "recordKey": "lower-A", "increase": 0 },
+    { "kind": "finisher", "format": "amrap", "detail": "Le plus de tours possible en 4 min", "capSec": 240,
+      "exercises": [ { "name": "Pont fessier", "reps": 15 }, { "name": "Superman", "reps": 12 } ] }
+  ],
+  "cooldown": [ { "name": "Étirement des ischios", "durationSec": 40 } ]
+}
+```
+
+- `length` : `short` (~20–25 min), `normal` (~30–35), `long` (~40–45), `calm` (sans WOD).
+- `kind` : `force` (séries), `wod` (le bloc à record), `finisher` (max de tours court).
+- `format` : `sets` (champs `sets`, `reps` ou `durationSec`, `restSec` des exercices) ; `forTime` (pyramide chrono :
+  `roundReps[tour][exercice]`, le plus vite possible) ; `amrap` (le plus de tours possible en `capSec` secondes,
+  `reps` de chaque exercice par tour).
+- `recordKey` : même contenu = même clé, pour retrouver le record ; `increase` : répétitions ajoutées par tour depuis la base.
+
 ### Variante sans matériel (`noEquipment`)
 
 Pour chaque exercice avec charge ou matériel (haltères, barre, machine…), ajoute une variante au poids du corps. Elle est utilisée quand je choisis « Sans matériel » dans l'app (bouton « Adapter ») ou quand la séance a `"equipment": "none"`.
