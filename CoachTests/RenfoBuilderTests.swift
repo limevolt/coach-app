@@ -39,8 +39,10 @@ final class RenfoBuilderTests: XCTestCase {
         XCTAssertEqual(reps, [8, 10, 12, 8])
     }
 
-    func testForceVariantePlusDureEnDeveloppement() {
-        XCTAssertEqual(build(phase: .base).blocks[0].exercises[0].name, "Squat")
+    func testForceSurUneJambeSansChargeEtPlusDureEnDeveloppement() {
+        XCTAssertEqual(build(phase: .base).blocks[0].exercises[0].name, "Fentes arrière")
+        XCTAssertEqual(build(phase: .base).blocks[0].exercises[0].notes, "Par jambe")
+        XCTAssertEqual(build(phase: .base, equipment: [.dumbbells]).blocks[0].exercises[0].name, "Squat goblet")
         XCTAssertEqual(build(phase: .development).blocks[0].exercises[0].name, "Squat bulgare")
     }
 
@@ -72,9 +74,15 @@ final class RenfoBuilderTests: XCTestCase {
     // MARK: Rotation et record
 
     func testDeuxWodEnAlternance() {
-        XCTAssertEqual(build(week: 0).wod?.recordKey, "lower-A")
-        XCTAssertEqual(build(week: 1).wod?.recordKey, "lower-B")
-        XCTAssertEqual(build(week: 2).wod?.recordKey, "lower-A")
+        XCTAssertTrue(build(week: 0).wod!.recordKey!.hasPrefix("lower-A."))
+        XCTAssertTrue(build(week: 1).wod!.recordKey!.hasPrefix("lower-B."))
+        XCTAssertTrue(build(week: 2).wod!.recordKey!.hasPrefix("lower-A."))
+    }
+
+    func testDeuxSeancesDeLaSemaineNOntPasLeMemeWod() {
+        let a = RenfoBuilder(zone: .lower, length: .normal, weekIndex: 0, sessionIndex: 0).build().wod!.recordKey!
+        let b = RenfoBuilder(zone: .lower, length: .normal, weekIndex: 0, sessionIndex: 1).build().wod!.recordKey!
+        XCTAssertNotEqual(a, b)
     }
 
     func testPyramideChrono() {
@@ -84,62 +92,113 @@ final class RenfoBuilderTests: XCTestCase {
         XCTAssertEqual(w.detail, "Circuit chrono · 5 tours · 10-8-6-8-10")
     }
 
-    func testMaxDeToursEn8Min() {
+    func testMaxDeToursEn12Min() {
         let w = build(week: 1).wod!
         XCTAssertEqual(w.format, .amrap)
-        XCTAssertEqual(w.capSec, 480)
+        XCTAssertEqual(w.capSec, 720)
     }
 
-    func testRepetitionsMontentApresUnRecordBattu() {
-        let w = build(week: 0, records: ["lower-A": RenfoRecord(bestSec: 500, increase: 1)]).wod!
+    func testRepetitionsMontentApresUneReussite() {
+        let w = build(week: 0, records: ["lower-A": RenfoRecord(increase: 1)]).wod!
         XCTAssertEqual(w.roundReps?.map { $0[0] }, [11, 9, 7, 9, 11])
     }
 
+    private func wod(_ records: [String: RenfoRecord] = [:], week: Int = 0) -> RenfoBlock {
+        build(week: week, records: records).wod!
+    }
+
     func testPremiereFoisPoseLeRecordSansMonter() {
-        let r = RenfoProgress.after(nil, result: RenfoResult(sec: 540), format: .forTime)
+        let r = RenfoProgress.after(nil, block: wod(), result: RenfoResult(sec: 540))
         XCTAssertEqual(r.bestSec, 540)
         XCTAssertEqual(r.increase, 0)
+        XCTAssertEqual(r.key, wod().recordKey)
     }
 
     func testRecordBattuPlusUneRepetition() {
-        let r = RenfoProgress.after(RenfoRecord(bestSec: 540), result: RenfoResult(sec: 520), format: .forTime)
-        XCTAssertEqual(r.bestSec, 520)
+        let w = wod()
+        let r = RenfoProgress.after(RenfoRecord(key: w.recordKey, bestSec: 540), block: w, result: RenfoResult(sec: 520))
         XCTAssertEqual(r.increase, 1)
+        XCTAssertEqual(r.targetSec, 546) // 520 + 5 %
     }
 
     func testRecordPasBattuMemeCible() {
-        let r = RenfoProgress.after(RenfoRecord(bestSec: 540), result: RenfoResult(sec: 560), format: .forTime)
+        let w = wod()
+        let r = RenfoProgress.after(RenfoRecord(key: w.recordKey, bestSec: 540), block: w, result: RenfoResult(sec: 560))
         XCTAssertEqual(r.bestSec, 540)
         XCTAssertEqual(r.increase, 0)
     }
 
     func testSeanceTresDurePasDeMontee() {
-        let r = RenfoProgress.after(RenfoRecord(bestSec: 540), result: RenfoResult(sec: 520, hard: true), format: .forTime)
+        let w = wod()
+        let r = RenfoProgress.after(RenfoRecord(key: w.recordKey, bestSec: 540), block: w, result: RenfoResult(sec: 520, hard: true))
         XCTAssertEqual(r.bestSec, 520)
         XCTAssertEqual(r.increase, 0)
     }
 
     func testFormeEnBaissePasDeMontee() {
-        let r = RenfoProgress.after(RenfoRecord(bestSec: 540), result: RenfoResult(sec: 520), format: .forTime,
+        let w = wod()
+        let r = RenfoProgress.after(RenfoRecord(key: w.recordKey, bestSec: 540), block: w, result: RenfoResult(sec: 520),
                                     blocksIncrease: true)
         XCTAssertEqual(r.increase, 0)
     }
 
+    func testApresUneMonteeLeTempsCibleSuffit() {
+        // 11-9-7-9-11 en 9:00, cible 9:05 (ancien record 8:40 + 5 %) : réussi.
+        let w = wod(["lower-A": RenfoRecord(key: "autre", bestSec: 520, targetSec: 546, increase: 1)])
+        let r = RenfoProgress.after(RenfoRecord(key: "autre", bestSec: 520, targetSec: 546, increase: 1), block: w,
+                                    result: RenfoResult(sec: 540))
+        XCTAssertEqual(r.increase, 2)
+        XCTAssertEqual(r.key, w.recordKey)
+        XCTAssertEqual(r.bestSec, 540)
+    }
+
     func testMaxDeToursRecordEnTours() {
-        let r = RenfoProgress.after(RenfoRecord(bestRounds: 5), result: RenfoResult(rounds: 5.5), format: .amrap)
+        let w = wod(week: 1)
+        let r = RenfoProgress.after(RenfoRecord(key: w.recordKey, bestRounds: 5), block: w, result: RenfoResult(rounds: 5.5))
         XCTAssertEqual(r.bestRounds, 5.5)
         XCTAssertEqual(r.increase, 1)
     }
 
-    func testApresTroisMonteesVarianteEtRetourALaBase() {
-        let r = RenfoProgress.after(RenfoRecord(bestSec: 540, increase: 2), result: RenfoResult(sec: 500), format: .forTime)
-        XCTAssertEqual(r.level, 1)
-        XCTAssertEqual(r.increase, 0)
-        XCTAssertNil(r.bestSec)
-        let w = build(week: 0, records: ["lower-A": r]).wod!
-        XCTAssertEqual(w.recordKey, "lower-A-L1")
-        XCTAssertEqual(w.exercises[0].name, "Fentes sautées")
+    func testMaxDeToursSansNombreDeToursIgnore() {
+        let w = wod(week: 1)
+        XCTAssertEqual(RenfoProgress.after(nil, block: w, result: RenfoResult()), RenfoRecord())
+    }
+
+    /// Quatre WOD réussis à la suite : 3 montées, puis la variante plus dure et un nouveau record.
+    func testProgressionEnchaineeJusquALaVariante() {
+        var records: [String: RenfoRecord] = [:]
+        var sec = 600
+        for _ in 0..<4 {
+            let w = wod(records)
+            records["lower-A"] = RenfoProgress.after(records["lower-A"], block: w, result: RenfoResult(sec: sec))
+            sec -= 10
+        }
+        XCTAssertEqual(records["lower-A"]?.level, 1)
+        XCTAssertEqual(records["lower-A"]?.increase, 0)
+        let w = wod(records)
+        XCTAssertTrue(w.recordKey!.hasPrefix("lower-A.L1.+0|"))
+        XCTAssertEqual(w.exercises.map(\.name), ["Squat sauté", "Fentes alternées", "Mountain climbers croisés"])
         XCTAssertEqual(w.roundReps?.map { $0[0] }, [10, 8, 6, 8, 10])
+    }
+
+    func testAuPlusUnExerciceExplosifEtSansDoublonAChaqueNiveau() {
+        for zone in [RenfoZone.lower, .upper, .full, .core] {
+            for week in 0..<2 {
+                for level in 0..<6 {
+                    let w = RenfoBuilder(zone: zone, length: .normal, weekIndex: week,
+                                         records: ["\(zone.rawValue)-\(week == 0 ? "A" : "B")": RenfoRecord(level: level)]).build().wod!
+                    let names = w.exercises.map(\.name)
+                    XCTAssertEqual(Set(names).count, names.count, "\(zone) \(week) \(level) : \(names)")
+                    XCTAssertLessThanOrEqual(names.filter(RenfoBuilder.isExplosive).count, 1, "\(zone) \(week) \(level) : \(names)")
+                }
+            }
+        }
+    }
+
+    func testSocleCoureurSansSaut() {
+        for week in 0..<2 {
+            XCTAssertFalse(build(.core, .long, week: week).wod!.exercises.contains { RenfoBuilder.isExplosive($0.name) })
+        }
     }
 
     // MARK: Zones à ménager et matériel
@@ -150,9 +209,28 @@ final class RenfoBuilderTests: XCTestCase {
         XCTAssertFalse(all.contains { $0.contains("bulgare") })
     }
 
+    func testMolletOuChevilleMenagesAucunSaut() {
+        for zone in [BodyZone.calf, .ankle, .shin, .foot] {
+            let all = names(build(.lower, .long, spared: [zone])) + names(build(.full, .long, week: 1, spared: [zone]))
+            XCTAssertFalse(all.contains { RenfoBuilder.isExplosive($0) || $0.contains("Jumping") }, "\(zone) : \(all)")
+        }
+    }
+
+    func testDosMenagePasDeSouleveDeTerreNiSuperman() {
+        let all = names(build(.core, .long, spared: [.back])) + names(build(.full, .long, spared: [.back]))
+        XCTAssertFalse(all.contains { $0.contains("Soulevé de terre") || $0 == "Superman" }, all.joined(separator: ", "))
+    }
+
+    func testPoignetMenageAucunAppuiSurLesMains() {
+        let all = names(build(.upper, .long, spared: [.wrist])) + names(build(.upper, .long, week: 1, spared: [.wrist]))
+        XCTAssertFalse(all.contains { $0.contains("Pompes") || $0.contains("Burpees") || $0 == "Cobra" }, all.joined(separator: ", "))
+    }
+
     func testWodSansDoublonApresRemplacement() {
-        let w = build(.lower, .normal, spared: [.knee]).wod!
-        XCTAssertEqual(Set(w.exercises.map(\.name)).count, w.exercises.count)
+        for week in 0..<2 {
+            let w = build(.lower, .normal, week: week, spared: [.knee]).wod!
+            XCTAssertEqual(Set(w.exercises.map(\.name)).count, w.exercises.count)
+        }
     }
 
     func testBarreDeTractionUtilisee() {
@@ -161,11 +239,15 @@ final class RenfoBuilderTests: XCTestCase {
     }
 
     func testFinisherSansExerciceDuWod() {
-        let s = build(.lower, .long)
-        let wod = Set(s.wod!.exercises.map(\.name))
-        let fin = s.blocks.first { $0.kind == .finisher }!
-        XCTAssertTrue(fin.exercises.allSatisfy { !wod.contains($0.name) })
-        XCTAssertEqual(fin.capSec, 240)
+        for spared in [Set<BodyZone>(), [.knee]] {
+            for week in 0..<2 {
+                let s = build(.lower, .long, week: week, spared: spared)
+                let wod = Set(s.wod!.exercises.map(\.name))
+                guard let fin = s.blocks.first(where: { $0.kind == .finisher }) else { continue }
+                XCTAssertTrue(fin.exercises.allSatisfy { !wod.contains($0.name) }, "\(spared) \(week)")
+                XCTAssertEqual(fin.capSec, 360)
+            }
+        }
     }
 
     // MARK: Longueur dans la semaine et forme du jour
@@ -197,18 +279,31 @@ final class RenfoBuilderTests: XCTestCase {
         XCTAssertEqual(RenfoLength.normal.adjusted(for: .unknown), .normal)
     }
 
+    func testFormeDuJourRespecteLePlafondDeLaSemaine() {
+        XCTAssertEqual(RenfoLength.normal.adjusted(for: .fresh, lighterWeek: true), .normal)
+        XCTAssertEqual(RenfoLength.short.adjusted(for: .fresh, hardSameDay: true), .short)
+        XCTAssertEqual(RenfoLength.short.adjusted(for: .veryLow, hardSameDay: true), .calm)
+    }
+
     // MARK: Durée estimée
 
     func testDureesParLongueur() {
-        for (zone, week) in [(RenfoZone.lower, 0), (.lower, 1), (.upper, 0), (.full, 1), (.core, 0)] {
-            let short = RenfoDuration.minutes(build(zone, .short, week: week))
-            let normal = RenfoDuration.minutes(build(zone, .normal, week: week))
-            let long = RenfoDuration.minutes(build(zone, .long, week: week))
-            XCTAssertTrue(short < normal && normal <= long, "\(zone) \(week) : \(short) / \(normal) / \(long)")
-            XCTAssertLessThanOrEqual(short, 25, "\(zone) \(week) courte")
-            XCTAssertLessThanOrEqual(normal, 35, "\(zone) \(week) normale")
-            XCTAssertLessThanOrEqual(long, 47, "\(zone) \(week) longue")
-            XCTAssertGreaterThanOrEqual(long, 30, "\(zone) \(week) longue")
+        for zone in [RenfoZone.lower, .upper, .full, .core] {
+            for week in 0..<4 {
+                for equipment in [Set<Equipment>(), [.dumbbells]] {
+                    for goals in [Set<StrengthGoal>([.supportRunning]), [.strength], [.muscle]] {
+                        func m(_ l: RenfoLength) -> Int {
+                            RenfoDuration.minutes(RenfoBuilder(zone: zone, length: l, equipment: equipment, goals: goals,
+                                                               weekIndex: week).build())
+                        }
+                        let c = "\(zone) \(week) \(equipment) \(goals)"
+                        XCTAssertTrue((18...27).contains(m(.short)), "\(c) courte \(m(.short))")
+                        XCTAssertTrue((27...35).contains(m(.normal)), "\(c) normale \(m(.normal))")
+                        XCTAssertTrue((37...45).contains(m(.long)), "\(c) longue \(m(.long))")
+                        XCTAssertLessThanOrEqual(m(.calm), 20, "\(c) calme")
+                    }
+                }
+            }
         }
     }
 
@@ -236,5 +331,19 @@ final class RenfoBuilderTests: XCTestCase {
         p.renfo = build()
         let back = try JSONDecoder().decode(PlannedSession.self, from: JSONEncoder().encode(p))
         XCTAssertEqual(back.renfo, p.renfo)
+    }
+
+    func testImportTolerant() throws {
+        let json = """
+        { "length": "inconnue", "warmup": [ { "name": "Montées de genoux", "durationSec": 40 }, { "name": "sans durée" } ],
+          "blocks": [ { "kind": "emom", "format": "emom", "exercises": [] },
+                      { "kind": "force", "format": "sets", "exercises": [ { "name": "Squat", "sets": 3, "reps": 10 } ] } ],
+          "cooldown": [] }
+        """
+        let r = try JSONDecoder().decode(RenfoSession.self, from: Data(json.utf8))
+        XCTAssertEqual(r.length, .normal)
+        XCTAssertEqual(r.warmup.count, 1)
+        XCTAssertEqual(r.blocks.map(\.kind), [.force])
+        XCTAssertEqual(r.blocks[0].detail, "")
     }
 }

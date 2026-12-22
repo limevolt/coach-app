@@ -132,7 +132,7 @@ Tout s'enchaîne automatiquement : effort → repos → exercice suivant → …
 }
 ```
 
-- `length` : `short` (~20–25 min), `normal` (~30–35), `long` (~40–45), `calm` (sans WOD).
+- `length` : `short` (~20–25 min), `normal` (~30–35), `long` (~40–45), `calm` (sans WOD). Max de tours du WOD : 12 min.
 - `kind` : `force` (séries), `wod` (le bloc à record), `finisher` (max de tours court).
 - `format` : `sets` (champs `sets`, `reps` ou `durationSec`, `restSec` des exercices) ; `forTime` (pyramide chrono :
   `roundReps[tour][exercice]`, le plus vite possible) ; `amrap` (le plus de tours possible en `capSec` secondes,

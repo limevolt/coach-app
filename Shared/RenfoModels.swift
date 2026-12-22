@@ -53,6 +53,19 @@ struct RenfoMove: Codable, Hashable {
     var animation: String?
 }
 
+/// Décodage tolérant (#219) : un bloc ou un exercice illisible est ignoré au lieu de faire refuser tout le plan.
+private struct Lossy<T: Decodable>: Decodable {
+    var value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
+private extension KeyedDecodingContainer {
+    func lossyArray<T: Decodable>(_ type: T.Type, forKey key: Key) -> [T] {
+        guard let items = try? decodeIfPresent([Lossy<T>].self, forKey: key) else { return [] }
+        return items.compactMap(\.value)
+    }
+}
+
 struct RenfoBlock: Codable, Hashable {
     var kind: RenfoBlockKind
     var format: RenfoFormat
@@ -67,6 +80,30 @@ struct RenfoBlock: Codable, Hashable {
     var recordKey: String?
     /// WOD : répétitions ajoutées par tour depuis la base (montée après un record battu).
     var increase: Int?
+
+    init(kind: RenfoBlockKind, format: RenfoFormat, detail: String, exercises: [Exercise], roundReps: [[Int]]?,
+         capSec: Int?, recordKey: String?, increase: Int?) {
+        self.kind = kind
+        self.format = format
+        self.detail = detail
+        self.exercises = exercises
+        self.roundReps = roundReps
+        self.capSec = capSec
+        self.recordKey = recordKey
+        self.increase = increase
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(RenfoBlockKind.self, forKey: .kind)
+        format = try c.decode(RenfoFormat.self, forKey: .format)
+        detail = (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? ""
+        exercises = c.lossyArray(Exercise.self, forKey: .exercises)
+        roundReps = try? c.decodeIfPresent([[Int]].self, forKey: .roundReps)
+        capSec = try? c.decodeIfPresent(Int.self, forKey: .capSec)
+        recordKey = try? c.decodeIfPresent(String.self, forKey: .recordKey)
+        increase = try? c.decodeIfPresent(Int.self, forKey: .increase)
+    }
 }
 
 struct RenfoSession: Codable, Hashable {
@@ -76,6 +113,21 @@ struct RenfoSession: Codable, Hashable {
     var cooldown: [RenfoMove]
 
     var wod: RenfoBlock? { blocks.first { $0.kind == .wod } }
+
+    init(length: RenfoLength, warmup: [RenfoMove], blocks: [RenfoBlock], cooldown: [RenfoMove]) {
+        self.length = length
+        self.warmup = warmup
+        self.blocks = blocks
+        self.cooldown = cooldown
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        length = (try? c.decodeIfPresent(RenfoLength.self, forKey: .length)) ?? .normal
+        warmup = c.lossyArray(RenfoMove.self, forKey: .warmup)
+        blocks = c.lossyArray(RenfoBlock.self, forKey: .blocks)
+        cooldown = c.lossyArray(RenfoMove.self, forKey: .cooldown)
+    }
 }
 
 // MARK: Durée estimée (#219)
@@ -84,9 +136,10 @@ struct RenfoSession: Codable, Hashable {
 /// répétition (3 s, 5 s pour un exercice explosif). Affichée en fourchette ± 10 % avec l'heure de fin.
 enum RenfoDuration {
     static let transitionSec = 10
-    static let secPerRep = 3
+    static let defaultSecPerRep = 3
     static let secPerExplosiveRep = 5
     static let margin = 0.10
+    static let perSideNote = "Par jambe"
 
     /// Mots qui désignent un exercice explosif (plus long par répétition).
     static let explosiveWords = ["burpee", "saut", "sprawl", "wall ball", "skater"]
@@ -94,7 +147,7 @@ enum RenfoDuration {
     static func secPerRep(_ name: String) -> Int {
         let n = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
             .lowercased()
-        return explosiveWords.contains { n.contains($0) } ? secPerExplosiveRep : secPerRep
+        return explosiveWords.contains { n.contains($0) } ? secPerExplosiveRep : defaultSecPerRep
     }
 
     static func moves(_ m: [RenfoMove]) -> Int { m.reduce(0) { $0 + $1.durationSec } }
@@ -104,7 +157,9 @@ enum RenfoDuration {
         case .sets:
             return b.exercises.reduce(0) { total, e in
                 let sets = max(1, e.sets ?? 1)
-                let work = e.durationSec ?? (e.reps ?? 10) * secPerRep(e.name)
+                // « Par jambe » : fait d'un côté puis de l'autre.
+                let sides = e.notes == perSideNote ? 2 : 1
+                let work = e.durationSec ?? (e.reps ?? 10) * secPerRep(e.name) * sides
                 return total + sets * work + (sets - 1) * (e.restSec ?? 60) + transitionSec
             }
         case .forTime:
