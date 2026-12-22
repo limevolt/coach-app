@@ -151,7 +151,8 @@ struct RenfoSession: Codable, Hashable {
     }
 
     /// Version « séries » pour la séance guidée actuelle et une montre pas encore à jour : Force telle quelle,
-    /// WOD et Finisher en séries (un tour = une série), échauffement et étirements en exercices chronométrés.
+    /// pyramide tour par tour (répétitions exactes, sans repos), max de tours en 3 séries, échauffement et
+    /// étirements en exercices chronométrés.
     var flattened: StrengthWorkout {
         var list: [Exercise] = warmup.map { Self.timed($0) }
         for b in blocks {
@@ -159,14 +160,18 @@ struct RenfoSession: Codable, Hashable {
             case .sets:
                 list += b.exercises
             case .forTime:
+                // Pyramide : tour par tour, chaque exercice avec ses répétitions exactes, sans repos.
                 let rounds = b.roundReps ?? []
-                for (i, e) in b.exercises.enumerated() {
-                    var x = e
-                    x.sets = max(1, rounds.count)
-                    x.reps = rounds.first.map { $0.indices.contains(i) ? $0[i] : 10 }
-                    x.restSec = 0
-                    x.notes = "\(b.kind.title) · " + rounds.compactMap { $0.indices.contains(i) ? String($0[i]) : nil }.joined(separator: "-")
-                    list.append(x)
+                for (t, round) in rounds.enumerated() {
+                    for (i, e) in b.exercises.enumerated() where round.indices.contains(i) {
+                        var x = e
+                        x.sets = 1
+                        x.reps = round[i]
+                        x.durationSec = nil
+                        x.restSec = 0
+                        x.notes = "\(b.kind.title) · tour \(t + 1)/\(rounds.count)"
+                        list.append(x)
+                    }
                 }
             case .amrap:
                 for e in b.exercises {

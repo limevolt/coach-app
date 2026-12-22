@@ -42,6 +42,16 @@ final class RenfoWiringTests: XCTestCase {
         XCTAssertEqual(names.last, s.renfo?.cooldown.last?.name)
     }
 
+    func testPyramideTourParTourDansLaVersionEnSeries() {
+        let r = renfoSession().renfo!
+        let wod = r.wod!
+        let flat = r.flattened.exercises.filter { $0.notes?.hasPrefix("WOD") == true }
+        XCTAssertEqual(flat.count, wod.roundReps!.count * wod.exercises.count)
+        XCTAssertEqual(flat.map { $0.reps ?? 0 }, wod.roundReps!.flatMap { $0 })
+        XCTAssertTrue(flat.allSatisfy { $0.sets == 1 && $0.restSec == 0 })
+        XCTAssertEqual(flat.first?.notes, "WOD · tour 1/5")
+    }
+
     func testLaDureeDeLaSeanceEstLEstimation() {
         let s = renfoSession()
         XCTAssertEqual(LoadPlanner.minutes(of: s), Double(RenfoDuration.estimate(s.renfo!)) / 60, accuracy: 0.01)
