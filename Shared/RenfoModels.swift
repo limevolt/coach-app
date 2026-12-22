@@ -210,6 +210,8 @@ enum RenfoDuration {
     static func secPerRep(_ name: String) -> Int {
         let n = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
             .lowercased()
+        // Corde à sauter : un saut par seconde.
+        if n.contains("corde a sauter") { return 1 }
         return explosiveWords.contains { n.contains($0) } ? secPerExplosiveRep : defaultSecPerRep
     }
 

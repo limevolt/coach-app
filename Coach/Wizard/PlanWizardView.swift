@@ -532,7 +532,8 @@ struct SessionDurationFields: View {
 struct EquipmentStep: View {
     @Bindable var draft: PlanDraft
 
-    static let home: [Equipment] = [.dumbbells, .kettlebell, .bands, .pullUpBar, .bench, .mat, .punchingBag, .rower]
+    static let home: [Equipment] = [.dumbbells, .kettlebell, .bands, .pullUpBar, .jumpRope, .medicineBall, .bench, .mat,
+                                    .punchingBag, .rower]
     static let gym: [Equipment] = [.punchingBag, .rower, .treadmill, .barbell, .machines]
 
     var body: some View {

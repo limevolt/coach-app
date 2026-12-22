@@ -347,3 +347,59 @@ final class RenfoBuilderTests: XCTestCase {
         XCTAssertEqual(r.blocks[0].detail, "")
     }
 }
+
+// MARK: Matériel de la maison (#225)
+
+final class RenfoEquipmentTests: XCTestCase {
+    private func names(_ zone: RenfoZone, _ equipment: Set<Equipment>, week: Int = 0, length: RenfoLength = .long) -> [String] {
+        let s = RenfoBuilder(zone: zone, length: length, equipment: equipment, weekIndex: week).build()
+        return s.blocks.flatMap { $0.exercises.map(\.name) }
+    }
+
+    func testElastiquesUtilises() {
+        XCTAssertTrue(names(.upper, [.bands]).contains("Rowing élastique"))
+        XCTAssertTrue(names(.upper, [.bands]).contains("Tirage vers le visage à l'élastique"))
+        XCTAssertTrue(names(.lower, [.bands]).contains("Pont fessier avec élastique"))
+        XCTAssertTrue(names(.core, [.bands]).contains("Pallof press à l'élastique"))
+        XCTAssertFalse(names(.upper, []).contains { $0.contains("élastique") })
+    }
+
+    func testBarreDeTractionUtilisee() {
+        XCTAssertTrue(names(.upper, [.pullUpBar]).contains("Tractions"))
+        XCTAssertTrue(names(.upper, [.pullUpBar]).contains("Relevés de genoux suspendu"))
+    }
+
+    func testKettlebellMedecineBallEtCorde() {
+        XCTAssertTrue(names(.lower, [.kettlebell], week: 1).contains("Kettlebell swing"))
+        XCTAssertTrue(names(.full, [.medicineBall], week: 1).contains("Wall ball"))
+        XCTAssertTrue(names(.full, [.jumpRope], week: 1).contains("Corde à sauter"))
+        XCTAssertTrue(names(.lower, [.jumpRope], week: 0).contains("Corde à sauter"))
+    }
+
+    func testCordeEtWallBallRespectentLesZonesAMenager() {
+        let s = RenfoBuilder(zone: .full, length: .long, equipment: [.jumpRope, .medicineBall], sparedZones: [.calf],
+                             weekIndex: 1).build()
+        let all = s.blocks.flatMap { $0.exercises.map(\.name) }
+        XCTAssertFalse(all.contains("Corde à sauter"))
+        XCTAssertFalse(all.contains("Wall ball"))
+    }
+
+    func testDureesAvecMateriel() {
+        let all: Set<Equipment> = [.bands, .pullUpBar, .kettlebell, .jumpRope, .medicineBall]
+        for zone in [RenfoZone.lower, .upper, .full, .core] {
+            for week in 0..<2 {
+                func m(_ l: RenfoLength) -> Int {
+                    RenfoDuration.minutes(RenfoBuilder(zone: zone, length: l, equipment: all, weekIndex: week).build())
+                }
+                XCTAssertTrue((18...27).contains(m(.short)), "\(zone) \(week) courte \(m(.short))")
+                XCTAssertTrue((27...35).contains(m(.normal)), "\(zone) \(week) normale \(m(.normal))")
+                XCTAssertTrue((37...45).contains(m(.long)), "\(zone) \(week) longue \(m(.long))")
+            }
+        }
+    }
+
+    func testListeDuMaterielMaison() {
+        XCTAssertEqual(Equipment.jumpRope.label, "Corde à sauter")
+        XCTAssertEqual(Equipment.medicineBall.label, "Médecine-ball")
+    }
+}

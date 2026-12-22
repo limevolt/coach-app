@@ -267,6 +267,8 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   répétitions au total) compte comme réussi. Pas réussi, séance très dure, douleur ou forme en baisse : même
   cible. Après 3 montées, un exercice passe à sa version plus dure et un nouveau record commence. Le record ne
   compare que des WOD identiques.
+- **Ton matériel à la maison** (#225) : élastiques (rowing, tirage vers le visage, pont fessier, Pallof press), barre de
+  traction (tractions, relevés de genoux suspendu), kettlebell (swing), médecine-ball (wall ball), corde à sauter.
 - **Zones à ménager** : genou = ni sauts ni fentes ; mollet, cheville, tibia, pied = aucun saut ; hanche = ni
   montées de genoux ni mountain climbers ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ;
   épaule = ni poussée au-dessus de la tête ni dips ; poignet = aucun appui sur les mains. Un exercice retiré du
@@ -301,3 +303,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #235 | Une séance générée n'est plus jamais modifiée par le coach |
 | 12/2026 | #219 (étape 1) | Règles de la séance renfo en trois parties (Force, WOD, Finisher), longueur variable et records |
 | 12/2026 | #219 (étape 2) | Séances renfo du plan en trois parties ; forme du jour, durée choisie et allègement changent la longueur |
+| 12/2026 | #225 | Renfo : exercices avec le matériel de la maison (élastiques, barre, kettlebell, médecine-ball, corde) |

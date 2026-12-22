@@ -240,13 +240,13 @@ struct RenfoBuilder {
     func allowed(_ name: String) -> Bool {
         let n = SessionBuilder.folded(name)
         func any(_ words: [String]) -> Bool { words.contains { n.contains($0) } }
-        let jumps = Self.isExplosive(name) || any(["jumping", "skater", "talons-fesses"])
+        let jumps = Self.isExplosive(name) || any(["jumping", "skater", "talons-fesses", "corde a sauter"])
         if sparedZones.contains(.knee) && (SessionBuilder.isKneeLoading(name) || any(["bulgare", "wall ball", "skater"])) { return false }
         if !sparedZones.isDisjoint(with: [.calf, .ankle, .shin, .foot]) && (jumps || any(["montees de genoux"])) { return false }
         if sparedZones.contains(.hip) && any(["montees de genoux", "mountain"]) { return false }
-        if sparedZones.contains(.back) && any(["souleve de terre", "superman", "good morning"]) { return false }
+        if sparedZones.contains(.back) && any(["souleve de terre", "superman", "good morning", "swing", "wall ball"]) { return false }
         if sparedZones.contains(.hamstring) && any(["nordic"]) { return false }
-        if sparedZones.contains(.shoulder) && any(["piquee", "dessus de la tete", "dips"]) { return false }
+        if sparedZones.contains(.shoulder) && any(["piquee", "dessus de la tete", "dips", "wall ball", "suspendu"]) { return false }
         if sparedZones.contains(.wrist) && any(["pompe", "burpee", "mountain", "planche", "marche des mains", "chat-vache",
                                                 "cobra", "dips", "sprawl"]) { return false }
         return true
@@ -254,7 +254,11 @@ struct RenfoBuilder {
 
     private func has(_ e: Equipment) -> Bool { equipment.contains(e) }
     private var weights: Bool { has(.dumbbells) || has(.kettlebell) }
-    private var pull: String { has(.pullUpBar) ? "Tractions" : (has(.dumbbells) ? "Rowing haltères" : "Rowing inversé sous une table") }
+    private var pull: String {
+        if has(.pullUpBar) { return "Tractions" }
+        if has(.dumbbells) { return "Rowing haltères" }
+        return has(.bands) ? "Rowing élastique" : "Rowing inversé sous une table"
+    }
 
     /// Exercice fait d'un côté puis de l'autre (temps compté deux fois).
     static func perSide(_ name: String) -> Bool {
@@ -318,18 +322,25 @@ struct RenfoBuilder {
         let late = phase == .development || phase == .specific
         switch zone {
         case .lower:
+            // Élastiques sans charge : le pont fessier se fait avec l'élastique (#225).
+            let bridge = weights ? "Pont fessier" : (has(.bands) ? "Pont fessier avec élastique" : "Pont fessier sur une jambe")
             return late
                 ? ["Squat bulgare", rdl, "Pont fessier sur une jambe", squat, "Squat", "Pont fessier"]
-                : [squat, rdl, weights ? "Pont fessier" : "Pont fessier sur une jambe", "Squat", "Pont fessier", "Mollets debout"]
+                : [squat, rdl, bridge, "Squat", "Pont fessier", "Mollets debout"]
         case .upper:
             let push = phase == .specific ? "Pompes diamant" : "Pompes"
-            return late ? [push, pull, "Dips sur chaise", "Pompes piquées", "Superman"]
-                        : ["Pompes", pull, "Pompes piquées", "Pompes inclinées", "Superman"]
+            // Élastiques : le tirage vers le visage équilibre les poussées (épaules) (#225).
+            let face = has(.bands) ? ["Tirage vers le visage à l'élastique"] : []
+            return late ? [push, pull] + face + ["Dips sur chaise", "Pompes piquées", "Superman"]
+                        : ["Pompes", pull] + face + ["Pompes piquées", "Pompes inclinées", "Superman"]
         case .full:
             return late ? ["Squat bulgare", "Pompes", pull, rdl, "Pont fessier"]
                         : [squat, "Pompes", pull, rdl, "Pont fessier"]
         case .core:
-            return [rdl, "Pont fessier", "Mollets debout", "Nordic curl", "Gainage planche", "Gainage latéral"]
+            // Barre de traction : relevés de genoux suspendu ; élastiques : Pallof press (gainage anti-rotation) (#225).
+            let hang = has(.pullUpBar) ? ["Relevés de genoux suspendu"] : []
+            let pallof = has(.bands) ? ["Pallof press à l'élastique"] : []
+            return [rdl, "Pont fessier"] + pallof + ["Mollets debout"] + hang + ["Nordic curl", "Gainage planche", "Gainage latéral"]
         }
     }
 
@@ -375,14 +386,19 @@ struct RenfoBuilder {
         let pullReps = pull == "Tractions" ? 5 : 10
         switch zone {
         case .lower:
+            // Kettlebell : le swing remplace les burpees (#225).
+            let b: (name: String, n: Int) = has(.kettlebell) ? ("Kettlebell swing", 12) : ("Burpees", 6)
             return [WodTemplate(id: "lower-A", format: .forTime, moves: [("Squat sauté", 1), ("Fentes alternées", 1), ("Mountain climbers", 2)]),
-                    WodTemplate(id: "lower-B", format: .amrap, moves: [("Squat", 15), ("Pont fessier", 15), ("Burpees", 6), ("Mountain climbers", 20)])]
+                    WodTemplate(id: "lower-B", format: .amrap, moves: [("Squat", 15), ("Pont fessier", 15), b, ("Mountain climbers", 20)])]
         case .upper:
             return [WodTemplate(id: "upper-A", format: .forTime, moves: [("Pompes", 1), (pull, 1), ("Burpees", 1), ("Crunch", 1)]),
                     WodTemplate(id: "upper-B", format: .amrap, moves: [("Pompes", 10), (pull, pullReps), ("Crunch", 15), ("Superman", 12)])]
         case .full:
+            // Médecine-ball : le wall ball remplace le squat sauté ; corde à sauter : à la place des mountain climbers (#225).
+            let jump: (name: String, n: Int) = has(.medicineBall) ? ("Wall ball", 10) : ("Squat sauté", 10)
+            let cardio: (name: String, n: Int) = has(.jumpRope) ? ("Corde à sauter", 50) : ("Mountain climbers", 20)
             return [WodTemplate(id: "full-A", format: .forTime, moves: [("Burpees", 1), ("Squat", 1), ("Pompes", 1), ("Superman", 1)]),
-                    WodTemplate(id: "full-B", format: .amrap, moves: [("Squat sauté", 10), ("Pompes", 10), ("Fentes alternées", 10), ("Mountain climbers", 20)])]
+                    WodTemplate(id: "full-B", format: .amrap, moves: [jump, ("Pompes", 10), ("Fentes alternées", 10), cardio])]
         case .core:
             return [WodTemplate(id: "core-A", format: .forTime, moves: [("Pont fessier", 1), ("Mollets debout", 2), ("Superman", 1), ("Crunch", 1)]),
                     WodTemplate(id: "core-B", format: .amrap, moves: [("Pont fessier", 15), ("Crunch", 15), ("Superman", 12), ("Mollets debout", 20)])]
@@ -456,8 +472,13 @@ struct RenfoBuilder {
     func finisherBlock(excluding inWod: Set<String>) -> RenfoBlock? {
         let pool: [(String, Int)]
         switch zone {
-        case .lower: pool = [("Squat", 15), ("Mountain climbers", 20), ("Pont fessier", 15), ("Superman", 12), ("Crunch", 15)]
-        case .upper: pool = [("Pompes", 8), ("Mountain climbers", 20), ("Superman", 12), ("Crunch", 15), ("Pompes inclinées", 10)]
+        case .lower:
+            let rope: [(String, Int)] = has(.jumpRope) ? [("Corde à sauter", 50)] : []
+            pool = rope + [("Squat", 15), ("Mountain climbers", 20), ("Pont fessier", 15), ("Superman", 12), ("Crunch", 15)]
+        case .upper:
+            let bar: [(String, Int)] = has(.pullUpBar) ? [("Relevés de genoux suspendu", 8)] : []
+            let band: [(String, Int)] = has(.bands) ? [("Tirage vers le visage à l'élastique", 15)] : []
+            pool = bar + band + [("Pompes", 8), ("Mountain climbers", 20), ("Superman", 12), ("Crunch", 15), ("Pompes inclinées", 10)]
         case .full: pool = [("Burpees", 5), ("Squat", 10), ("Mountain climbers", 20), ("Crunch", 15), ("Superman", 12)]
         case .core: pool = [("Mountain climbers", 20), ("Pont fessier", 15), ("Crunch", 15), ("Superman", 12), ("Mollets debout", 20)]
         }
