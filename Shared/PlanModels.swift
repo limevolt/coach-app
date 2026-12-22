@@ -53,6 +53,9 @@ struct PlannedSession: Codable, Identifiable, Hashable {
     var targetMinutes: Int?
     /// Séance test (#168, lot 3) : « run3k » = 3 km chronométré après l'échauffement. Absent : séance normale.
     var test: String?
+    /// Renfo en trois parties (#219) : échauffement, blocs Force / WOD / Finisher, retour au calme.
+    /// Absent : renfo classique (`strength`).
+    var renfo: RenfoSession?
 }
 
 // MARK: Course
