@@ -196,7 +196,11 @@ avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
 - Une séance passée que tu n'as pas faite ne compte pas. Les zones à ménager sont respectées comme ailleurs
   (pas d'escaliers avec un genou à ménager), et une course ne dépasse jamais +10 % de la plus longue course
   prévue sur les 30 jours d'avant.
-- Une séance générée en version facile n'est pas allégée une deuxième fois par la récupération du matin.
+- **Une séance que tu as générée t'appartient** (#235) : une fois ajoutée, le coach ne la change plus jamais
+  (ni allègement, ni raccourcissement, ni déplacement), même si la semaine est chargée ou la nuit mauvaise.
+  Son avis, il te l'a donné avant de choisir. Sa charge compte quand même pour la suite du plan : si une règle
+  devait alléger une séance (semaine très chargée, séances trop dures…), elle passe à la séance suivante du
+  plan. Toi seul peux la remplacer (« Séance principale du jour »), changer sa durée ou la retirer.
 
 ## 11. Pas le temps : choisir la durée de la séance (#1)
 
@@ -294,4 +298,5 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #159 | Générer une séance un jour libre, avec l'avis du coach (repos, facile ou feu vert) |
 | 12/2026 | #1 | Choisir la durée d'une séance : plus court = plus dur, garde-fous de sécurité |
 | 12/2026 | #168 (lot 3) | Séance test 3 km toutes les 4 semaines, allures des intervalles recalées |
+| 12/2026 | #235 | Une séance générée n'est plus jamais modifiée par le coach |
 | 12/2026 | #219 (étape 1) | Règles de la séance renfo en trois parties (Force, WOD, Finisher), longueur variable et records |
