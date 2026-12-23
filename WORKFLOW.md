@@ -20,12 +20,12 @@
 
 - Tout bug, toute idée et toute décision vit dans une issue, pas dans un document à part.
 - Avant de créer une issue, chercher si elle existe déjà. Si oui, ajouter un commentaire avec ce qui est nouveau.
-- Étiquettes : `bug` ou `enhancement`, plus `iPhone`, `Montre` ou `Design`. Ajouter `priorité haute` quand un problème empêche de faire une séance, `en cours` quand le travail a commencé, `à retester` quand un bug est peut-être déjà corrigé, et `attend ta réponse` quand une question attend le propriétaire (voir plus bas).
+- Étiquettes : `bug` ou `enhancement`, plus `iPhone`, `Montre` ou `Design`. Priorité (décidé le 15/12/2026, comme sur Jira) : `priorité bloquante` quand un problème empêche d'utiliser l'app ou de faire une séance (à prendre en premier), `priorité haute` pour les prochaines fonctionnalités à faire, rien pour « quand on peut », `priorité basse` pour ce qui n'est pas urgent. Ajouter `en cours` quand le travail a commencé, `à retester` quand un bug est peut-être déjà corrigé, et `attend ta réponse` quand une question attend le propriétaire (voir plus bas).
 - `obsolète` : issue déjà corrigée, remplacée par une autre ou en double. Claude ajoute l'étiquette et un commentaire court (pourquoi, avec le lien vers la PR ou l'issue qui la remplace), sans fermer l'issue : c'est le propriétaire qui la ferme.
 - **Toute nouvelle issue : demander au propriétaire sa priorité et sa colonne** (décidé le 13/12/2026), en une
-  question courte avec une recommandation : priorité **haute**, **normale** ou **basse**, et colonne **À analyser**
-  (à creuser d'abord) ou **À faire** (prête). La réponse devient des étiquettes (`priorité haute`, rien,
-  `priorité basse` ; `à analyser` ou rien), que le tableau suit. Sans réponse dans la conversation, mettre la
+  question courte avec une recommandation : priorité **bloquante**, **haute**, **normale** ou **basse**, et colonne
+  **À analyser** (à creuser d'abord) ou **À faire** (prête). La réponse devient des étiquettes (`priorité bloquante`,
+  `priorité haute`, rien, `priorité basse` ; `à analyser` ou rien), que le tableau suit. Sans réponse dans la conversation, mettre la
   recommandation et ajouter la question dans l'issue avec `attend ta réponse`.
 - Une issue de bug dit toujours : ce qui s'est passé, ce qui était attendu, et comment le reproduire. Sans données personnelles (voir `CLAUDE.md`).
 
@@ -63,13 +63,13 @@ Deux endroits, chacun mis à jour sans effort manuel.
   5. `en cours`, ou une PR ouverte qui la ferme → En cours ;
   6. `à analyser` → À analyser : idée lancée par le propriétaire, à creuser avant de la faire (décidé le 13/12/2026) ;
   7. sinon → À faire.
-- **Priorité** : champ « Priorité » du tableau (Haute, Normale, Basse), rempli d'après les étiquettes
-  `priorité haute` / `priorité basse` (sinon Normale). Dans chaque colonne, les cartes sont rangées Haute, puis
-  Normale, puis Basse, et à priorité égale de la plus ancienne à la plus récente. Les vues du tableau restent
+- **Priorité** : champ « Priorité » du tableau (Bloquante, Haute, Normale, Basse), rempli d'après les étiquettes
+  `priorité bloquante` / `priorité haute` / `priorité basse` (sinon Normale). Dans chaque colonne, les cartes sont
+  rangées Bloquante, Haute, Normale, puis Basse, et à priorité égale de la plus ancienne à la plus récente. Les vues du tableau restent
   **sans tri** (« No sorting ») : un tri choisi dans la vue remplace cet ordre.
 - Toute issue ouverte a sa carte dans une colonne : chaque rangement repasse sur tout le tableau (à chaque
   changement d'issue et toutes les heures), ajoute les issues absentes et désarchive celles qui avaient été archivées.
-- **Le propriétaire peut ranger à la main dans « Fait » ou « Annulé »** (décidé le 13/12/2026, #226) : au passage suivant (toutes les heures, ou au prochain changement d'issue ; les passages programmés de GitHub peuvent prendre du retard), l'issue est fermée (terminée, ou non prévue pour « Annulé »), son étiquette `à retester` retirée, avec un commentaire au nom du propriétaire ; la carte reste où il l'a mise. C'est la façon la plus simple de valider un retest réussi. Une issue `obsolète` rangée dans « Annulé » par le script n'est pas fermée pour autant, et un déplacement suivi d'un changement d'étiquette de l'issue avant le passage suivant est ignoré (la carte revient). Il faut que `PROJECT_TOKEN` ait la case « public_repo » ; sinon le rangement finit en échec (onglet Actions).
+- **Le propriétaire peut ranger à la main dans « Fait » ou « Annulé »** (décidé le 13/12/2026, #226) : au passage suivant (toutes les heures, ou au prochain changement d'issue ; les passages programmés de GitHub peuvent prendre du retard), l'issue est fermée (terminée, ou non prévue pour « Annulé »), son étiquette `à retester` retirée, avec un commentaire au nom de « github-actions » ; la carte reste où il l'a mise. C'est la façon la plus simple de valider un retest réussi. Une issue `obsolète` rangée dans « Annulé » par le script n'est pas fermée pour autant, et un déplacement suivi d'un changement d'étiquette de l'issue avant le passage suivant est ignoré (la carte revient). La fermeture utilise le jeton automatique du dépôt (permission `issues: write` dans `tableau.yml`) : `PROJECT_TOKEN` n'a besoin que de la case « project ».
 - Les autres déplacements à la main ne tiennent pas : la carte revient dans la colonne que donnent ses étiquettes. Les conversations Claude n'ont pas accès au tableau lui-même (permission séparée du dépôt) : pour déplacer une carte, Claude change l'étiquette.
 - Lancement manuel (onglet Actions → « Tableau GitHub » → Run workflow) : range tout le tableau d'un coup.
 - Automatismes intégrés du tableau (menu Workflows) : garder « Auto-add to project », « Item closed », « Item reopened », « Pull request linked to issue », « Pull request merged » ; éteindre « Item added to project » et « Auto-close issue ».
@@ -95,7 +95,7 @@ Deux endroits, chacun mis à jour sans effort manuel.
 
 ## Cycle de développement [générique]
 
-1. **Choisir un lot** : quelques issues liées, en commençant par `priorité haute`. Leur mettre l'étiquette `en cours`.
+1. **Choisir un lot** : quelques issues liées, en commençant par `priorité bloquante`, puis `priorité haute`. Leur mettre l'étiquette `en cours`.
 2. **Pour un écran** : maquette en amont du code (détail dans `DESIGN.md`) :
    1. Claude propose une maquette selon `DESIGN.md` ;
    2. l'agent `design-reviewer` la critique (mode « maquette ») comme un designer Apple expérimenté ;
@@ -144,7 +144,7 @@ Deux endroits, chacun mis à jour sans effort manuel.
 
 - **Au début** : relire `WORKFLOW.md`, `CLAUDE.md` et `DESIGN.md` ; **d'abord les questions en attente**
   (`gh api --paginate "repos/limevolt/coach-app/issues?labels=attend%20ta%20r%C3%A9ponse&state=open&per_page=100"` : « N questions
-  t'attendent », une ligne et un lien par question) ; puis les issues ouvertes `priorité haute`, et rappeler en
+  t'attendent », une ligne et un lien par question) ; puis les issues ouvertes `priorité bloquante` et `priorité haute`, et rappeler en
   une phrase où on en est.
 - **À la fin** : mettre à jour les issues touchées et leurs étiquettes (le tableau GitHub suit). Une conversation
   qui se termine sur une question n'est jamais finie sans l'étiquette `attend ta réponse` sur l'issue. Noter ici

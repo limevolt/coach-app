@@ -1,4 +1,5 @@
 // Test à blanc de tableau.js avec un faux GitHub (#226). Lancer : node .github/scripts/tableau.test.js
+process.env.PAUSE_MS = '0';
 const assert = require('assert');
 const ranger = require('./tableau.js');
 
@@ -39,6 +40,9 @@ async function run(issues, { payload = {}, closeFails = false } = {}) {
       if (q.includes('items(first: 100')) return { node: { items: { pageInfo: { hasNextPage: false }, nodes: [] } } };
       return {};
     },
+  };
+  // Les issues passent par un autre jeton que le tableau : `github` n'a pas `rest` ici, exprès.
+  const issuesApi = {
     rest: { issues: {
       update: async (a) => { if (closeFails) throw new Error('403'); calls.push(['close', a.issue_number, a.state_reason]); },
       removeLabel: async (a) => calls.push(['unlabel', a.issue_number, a.name]),
@@ -46,7 +50,7 @@ async function run(issues, { payload = {}, closeFails = false } = {}) {
     } },
   };
   const core = { info() {}, warning() {}, setFailed: (m) => { failed = m; } };
-  await ranger({ github, core, context: { repo: { owner: 'o', repo: 'r' }, payload } });
+  await ranger({ github, issuesApi, core, context: { repo: { owner: 'o', repo: 'r' }, payload } });
   return { calls, failed };
 }
 const has = (calls, ...c) => calls.some((x) => c.every((v, i) => x[i] === v));

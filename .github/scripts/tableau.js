@@ -15,9 +15,9 @@
 //
 // Toute issue ouverte a sa carte : une carte archivée est désarchivée (sinon elle disparaît des colonnes).
 //
-// Priorité : le champ « Priorité » du tableau (créé s'il manque) suit les étiquettes
-//   `priorité haute` → Haute, `priorité basse` → Basse, sinon → Normale.
-// Dans chaque colonne, les cartes sont rangées Haute, puis Normale, puis Basse, et à priorité égale
+// Priorité : le champ « Priorité » du tableau (créé s'il manque, option ajoutée s'il en manque une) suit les
+//   étiquettes `priorité bloquante` → Bloquante, `priorité haute` → Haute, `priorité basse` → Basse, sinon → Normale.
+// Dans chaque colonne, les cartes sont rangées Bloquante, Haute, Normale, puis Basse, et à priorité égale
 // de la plus ancienne à la plus récente. Les vues du tableau doivent rester sans tri (« No sorting »),
 // sinon GitHub ignore cet ordre.
 
@@ -33,9 +33,9 @@ const COL = {
   cancel: 'Annulé',
 };
 
-const PRIO = { haute: 'Haute', normale: 'Normale', basse: 'Basse' };
-const PRIO_RANG = { haute: 0, normale: 1, basse: 2 };
-const PRIO_COULEUR = { haute: 'RED', normale: 'GRAY', basse: 'BLUE' };
+const PRIO = { bloquante: 'Bloquante', haute: 'Haute', normale: 'Normale', basse: 'Basse' };
+const PRIO_RANG = { bloquante: 0, haute: 1, normale: 2, basse: 3 };
+const PRIO_COULEUR = { bloquante: 'RED', haute: 'ORANGE', normale: 'GRAY', basse: 'BLUE' };
 
 const STATUT = `projectItems(first: 10, includeArchived: true) { nodes { id isArchived project { id }
   fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId updatedAt } }
@@ -73,12 +73,19 @@ function colonne(n) {
 
 function priorite(n) {
   const labels = n.labels.nodes.map((l) => l.name.toLowerCase());
+  if (labels.includes('priorité bloquante')) return 'bloquante';
   if (labels.includes('priorité haute')) return 'haute';
   if (labels.includes('priorité basse')) return 'basse';
   return 'normale';
 }
 
-module.exports = async ({ github, context, core }) => {
+// Pause après chaque fermeture : GitHub limite les écritures trop rapprochées.
+const pause = () => new Promise((r) => setTimeout(r, Number(process.env.PAUSE_MS ?? 1000)));
+
+// `github` (PROJECT_TOKEN) lit et range le tableau. `issuesApi` (jeton automatique du dépôt, droit
+// « issues: write » de tableau.yml) ferme et commente les issues : PROJECT_TOKEN garde la seule case « project »,
+// et ces fermetures ne relancent pas l'action.
+module.exports = async ({ github, issuesApi = github, context, core }) => {
   const { owner, repo } = context.repo;
 
   // 1. Le tableau et sa colonne « Status »
@@ -128,6 +135,17 @@ module.exports = async ({ github, context, core }) => {
     prioChamp = r.createProjectV2Field.projectV2Field;
     core.info('Champ « Priorité » créé sur le tableau.');
   }
+  // Option manquante (ex. « Bloquante » ajoutée après coup) : on remet la liste complète des options.
+  // Les valeurs des cartes sont réécrites juste après, d'après les étiquettes.
+  if (Object.values(PRIO).some((nom) => !prioChamp.options.some((x) => x.name === nom))) {
+    const r = await github.graphql(
+      `mutation($f: ID!, $o: [ProjectV2SingleSelectFieldOptionInput!]) { updateProjectV2Field(input: {
+        fieldId: $f, singleSelectOptions: $o }) { projectV2Field { ${CHAMP_PRIO} } } }`,
+      { f: prioChamp.id, o: Object.entries(PRIO).map(([k, name]) => ({ name, color: PRIO_COULEUR[k], description: '' })) }
+    );
+    prioChamp = r.updateProjectV2Field.projectV2Field;
+    core.info('Options du champ « Priorité » mises à jour.');
+  }
   const prioOpt = {};
   for (const [k, nom] of Object.entries(PRIO)) {
     const o = prioChamp.options.find((x) => x.name === nom);
@@ -156,7 +174,7 @@ module.exports = async ({ github, context, core }) => {
     if (changee && (!deplacee || new Date(deplacee) <= new Date(changee))) return false;
     const colonneNom = fait ? COL.done : COL.cancel;
     try {
-      await github.rest.issues.update({
+      await issuesApi.rest.issues.update({
         owner, repo, issue_number: n.number, state: 'closed', state_reason: fait ? 'completed' : 'not_planned',
       });
     } catch (e) {
@@ -171,11 +189,11 @@ module.exports = async ({ github, context, core }) => {
       return nom === 'à retester' || (fait && nom === 'obsolète');
     });
     for (const l of aRetirer) {
-      try { await github.rest.issues.removeLabel({ owner, repo, issue_number: n.number, name: l.name }); }
+      try { await issuesApi.rest.issues.removeLabel({ owner, repo, issue_number: n.number, name: l.name }); }
       catch (e) { if (e.status !== 404) core.warning(`#${n.number} : étiquette « ${l.name} » non retirée (${e.message}).`); }
     }
     try {
-      await github.rest.issues.createComment({
+      await issuesApi.rest.issues.createComment({
         owner, repo, issue_number: n.number,
         body: fait
           ? 'Carte mise dans « Fait » sur le tableau : issue fermée (#226).'
@@ -183,6 +201,7 @@ module.exports = async ({ github, context, core }) => {
       });
     } catch (e) { core.warning(`#${n.number} : commentaire non posté (${e.message}).`); }
     core.info(`#${n.number} fermée (carte mise dans ${colonneNom})`);
+    await pause();
     return true;
   }
 
@@ -228,7 +247,7 @@ module.exports = async ({ github, context, core }) => {
     return place;
   }
 
-  // 4. Ordre des cartes : Haute, Normale, Basse ; à priorité égale, issues avant PR, puis la plus ancienne.
+  // 4. Ordre des cartes : Bloquante, Haute, Normale, Basse ; à priorité égale, issues avant PR, puis la plus ancienne.
   async function ordonner(places) {
     const voulu = [...places]
       .sort((a, b) => a.rang - b.rang || a.pr - b.pr || a.numero - b.numero)
@@ -313,5 +332,5 @@ module.exports = async ({ github, context, core }) => {
   for (const n of tout) places.push(await ranger(n));
   core.info(`${tout.length} éléments vérifiés.`);
   await ordonner(places.filter(Boolean));
-  if (echecs) core.setFailed(`${echecs} issue(s) rangée(s) à la main dans Fait ou Annulé n'ont pas pu être fermées : vérifier que PROJECT_TOKEN a la case « public_repo » (ou « repo »).`);
+  if (echecs) core.setFailed(`${echecs} issue(s) rangée(s) à la main dans Fait ou Annulé n'ont pas pu être fermées : vérifier la permission « issues: write » dans tableau.yml.`);
 };

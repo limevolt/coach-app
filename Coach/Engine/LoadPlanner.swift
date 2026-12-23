@@ -67,8 +67,9 @@ extension PlannedSession {
     }
 
     /// Libre pour une règle du coach : pas de changement, ou seulement « Sans progression »,
-    /// ou séance refaite par le coach.
-    var isFreeForCoach: Bool { coachNote == nil || hasSoftCoachChange || isCoachCopy }
+    /// ou séance refaite par le coach. Jamais une séance générée à la demande (#235) : la règle passe
+    /// à la séance suivante du plan, et la séance générée compte quand même dans la charge.
+    var isFreeForCoach: Bool { !isGenerated && (coachNote == nil || hasSoftCoachChange || isCoachCopy) }
 }
 
 /// Bornes de la progression apprise (#168) : hausse hebdomadaire apprise (`CoachMemory.weeklyIncreaseLimit`)
@@ -157,6 +158,15 @@ enum LoadPlanner {
             return max(10, sec / 60)
         }
         return defaultMinutes
+    }
+
+    /// Durée d'une course telle que le plan la voulait : allégée à cause d'un autre sport → avant l'allègement ;
+    /// allongée par la progression → sa durée d'origine au plus bas.
+    static func plannedRunMinutes(of s: PlannedSession) -> Double {
+        let m = minutes(of: s)
+        guard let note = s.coachNote else { return m }
+        if note == progressionUpNote { return m / (1 + progressionUpStep) }
+        return ReplacementPlanner.isSportLightNote(note) ? m / ReplacementPlanner.lightFactor : m
     }
 
     /// Séance du plan faite dans Coach.
@@ -261,7 +271,7 @@ enum LoadPlanner {
         if weekSessions.contains(where: { brakeNotes.contains($0.coachNote ?? "") }) { return nil }
         func eligible(_ s: PlannedSession) -> Bool {
             guard let day = s.dayStart, day >= today, changed[s.id] == nil else { return false }
-            guard !isDone(s.id), !declined.contains(s.id), s.type != .strength, s.countsAsHard else { return false }
+            guard !isDone(s.id), !declined.contains(s.id), !s.isGenerated, s.type != .strength, s.countsAsHard else { return false }
             return s.coachNote == nil || s.hasSoftCoachChange
         }
         let candidates: [PlannedSession] = weekSessions.filter(eligible)
@@ -374,7 +384,8 @@ enum LoadPlanner {
         // Une séance déjà faite aujourd'hui ne bloque pas l'allègement de la suivante.
         let alreadyLight = sessions.contains { inWeek($0, thisWeek) && ($0.coachNote == heavyWeekNote || $0.coachNote == riskLightNote) }
         if r > lightenRatio || activeRisk == .high, !alreadyLight,
-           let hard = upcoming.first(where: { !isDone($0.id) && ($0.countsAsHard || $0.isKey)
+           // Séance générée sautée (#235) : l'allègement passe à la séance dure suivante du plan.
+           let hard = upcoming.first(where: { !isDone($0.id) && !$0.isGenerated && ($0.countsAsHard || $0.isKey)
                                               && (r > lightenRatio || $0.type != .strength) }),
            free(hard) {
             if r > lightenRatio {
@@ -438,14 +449,19 @@ enum LoadPlanner {
         // Une autre règle a changé la semaine : la progression n'ajoute rien. Le frein n'empêche que les hausses
         // (`noIncrease`) : une baisse décidée lundi reste appliquée.
         guard !thisWeek.contains(where: { s in s.coachNote.map { !progressionNotes.contains($0) && !brakeNotes.contains($0)
-            && !IntervalPlanner.notes.contains($0) } ?? false })
+            && !IntervalPlanner.notes.contains($0)
+            // Autre sport (#230) : la séance allégée ou déplacée reste telle quelle, les autres courses progressent.
+            && !ReplacementPlanner.isSportLightNote($0) && !$0.hasPrefix(ReplacementPlanner.movedPrefix) } ?? false })
         else { return [:] }
+        // Minutes retirées à cause d'un autre sport : comptées comme prévues, jamais données aux autres courses.
+        let lightenedAway = thisWeek.filter { $0.type == .run && ReplacementPlanner.isSportLightNote($0.coachNote ?? "") }
+            .reduce(0) { $0 + plannedRunMinutes(of: $1) - minutes(of: $1) }
         func runMinutes(_ list: [PlannedSession]) -> Double { list.filter { $0.type == .run }.reduce(0) { $0 + minutes(of: $1) } }
-        let plannedNow = runMinutes(thisWeek)
+        let plannedNow = runMinutes(thisWeek) + lightenedAway
         // Semaine d'avant telle que prévue par le plan : une séance allongée par la progression compte pour sa
         // durée d'origine au plus bas (÷ 1,30), sinon la semaine suivante paraîtrait toujours plus légère.
         let plannedBefore = sessions.filter { $0.type == .run && inWeek($0, lastWeekInterval) }.reduce(0) { total, s in
-            total + minutes(of: s) / (s.coachNote == progressionUpNote ? 1 + progressionUpStep : 1)
+            total + plannedRunMinutes(of: s)
         }
         // Semaine voulue nettement plus légère par le plan (récupération à 65 %, affûtage) : jamais d'allongement.
         let lighterWeek = plannedBefore > 0 && plannedNow < plannedBefore * 0.90
@@ -478,10 +494,19 @@ enum LoadPlanner {
         // Volume de la semaine : courses déjà faites (durée réelle, hors plan comprises) + toutes les courses
         // prévues non faites, sautées ou refusées comprises (leur temps n'est jamais redistribué : pas de rattrapage).
         let notDoneRun = thisWeek.filter { $0.type == .run && !isDone($0.id) }.reduce(0) { $0 + minutes(of: $1) }
-        let weekVolume = runDone(from: week.start, to: week.end) + notDoneRun
+        let doneNow = runDone(from: week.start, to: week.end)
+        let weekVolume = doneNow + notDoneRun + lightenedAway
         guard plannedNow > 0, adjustableMinutes > 0 else { return [:] }
         let wanted = restart ? 1 - progressionStep : 1 + (target - weekVolume) / adjustableMinutes
         let scale = min(1 + progressionUpStep, max(1 - progressionStep, wanted))
+        // Des courses manquées ou remplacées par un autre sport la semaine dernière ne font pas raccourcir celle-ci
+        // quand le modèle veut pousser (#230) : le plan reste. Seulement si au moins la moitié a été courue et si la
+        // semaine en cours ne dépasse pas ce qui était prévu, et si le plan ne s'éloigne pas de ce qui est vraiment
+        // couru (au plus 1,3 × la moyenne des 4 dernières semaines).
+        let missedSome = plannedBefore > 0 && doneBefore < plannedBefore && doneBefore >= plannedBefore * 0.5
+            && plannedNow <= runDone(from: week.start.addingTimeInterval(-28 * 86_400), to: week.start) / 4 * noProgressionRatio
+        let aheadNow = doneNow > thisWeek.filter { $0.type == .run && isDone($0.id) }.reduce(0) { $0 + minutes(of: $1) } + 5
+        if !restart, scale < 1, (factor ?? 0) >= 1, missedSome, !aheadNow { return [:] }
         let longest = longestRecentRun(items, now: now)  // progression : référence d'aujourd'hui
         guard abs(scale - 1) >= progressionMinimumChange, !((lighterWeek || noIncrease) && scale > 1) else { return [:] }
 

@@ -118,6 +118,7 @@ struct FeedbackDecision: Equatable {
 
 enum FeedbackPlanner {
     static let painDays = 3
+    static let tiredNote = "Allégée par le coach (fatigue la veille)"
     static let windowDays = 14
 
     /// Ce que le coach change après le retour `log` sur `session`.
@@ -134,7 +135,8 @@ enum FeedbackPlanner {
         let recent = history.filter { $0.log.completedAt >= windowStart } + [FeedbackEntry(session: session, log: log)]
         let future = sessions
             .filter { s in
-                guard s.id != session.id, !isDone(s.id), let start = s.dayStart else { return false }
+                // Séance générée à la demande : jamais changée, la règle passe à la suivante du plan (#235).
+                guard s.id != session.id, !isDone(s.id), !s.isGenerated, let start = s.dayStart else { return false }
                 return start > sessionDay && start >= today
             }
             .sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
@@ -185,7 +187,7 @@ enum FeedbackPlanner {
         if log.fatigued == true, let next = cal.date(byAdding: .day, value: 1, to: day) {
             for s in future where (s.dayStart.map { cal.isDate($0, inSameDayAs: next) } ?? false) && (s.countsAsHard || s.isKey) {
                 fatigueHandled = true
-                change(s, s.lightened(note: "Allégée par le coach (fatigue la veille)"))
+                change(s, s.lightened(note: tiredNote))
             }
         }
 

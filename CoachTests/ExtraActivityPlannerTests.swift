@@ -147,6 +147,16 @@ final class ExtraActivityPlannerTests: XCTestCase {
         XCTAssertEqual(c2, c1)
     }
 
+    /// #235 : une séance générée à la demande n'est jamais allégée par un sport en plus la veille.
+    func testReconcileNeverLightensGeneratedSession() {
+        var generated = quality(SessionGenerator.idPrefix + "2030-03-06-abc123", 6)
+        generated.title = "Côtes ou escaliers"
+        let original = plan([generated, quality("q", 6)])
+        let (p1, _) = reconcile(original, ActivityChoices(), [sport("hiit", day: 5)])
+        XCTAssertEqual(p1.sessions[0], generated, "séance générée : répétitions gardées, aucune note du coach")
+        XCTAssertEqual(p1.sessions[1].coachNote, "Allégée par le coach (HIIT la veille)", "le plan, lui, s'adapte")
+    }
+
     func testReconcileUndoesWhenSportNoLongerExtra() {
         let original = plan([quality("q", 6)])
         let (p1, c1) = reconcile(original, ActivityChoices(), [sport("hiit", day: 5)])

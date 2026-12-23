@@ -2,21 +2,45 @@
 // 11/12/2026). Les séances qui restent sont refaites par la version actuelle du moteur, avec les mêmes réglages
 // et tout ce que le coach sait (mémoire, point de départ). Le passé et les séances faites ne bougent pas ;
 // la charge de la semaine (modèle de progression, risque de blessure, récupération) est réappliquée ensuite,
-// comme après tout changement du plan. Rien ne change avant « Appliquer » : `PlanDiff` dit ce qui changerait.
+// comme après tout changement du plan. Depuis la ligne « Recalculer », rien ne change avant « Appliquer » : `PlanDiff` dit ce qui changerait.
 
 import Foundation
 
 /// Version du moteur qui écrit les séances. À augmenter dans chaque lot qui change la façon dont les
-/// séances sont générées : un plan calculé par une version plus ancienne affiche « Nouveau » sur la ligne
-/// « Recalculer ». Un plan sans version enregistrée (créé avant #191) compte comme la version 1.
+/// séances sont générées : un plan calculé par une version plus ancienne est refait tout seul à l'ouverture de l'app
+/// (`PlanStore.updatePlanAfterAppUpdate`) ; tant que ce n'est pas fait, « Nouveau » sur la ligne « Recalculer ». Un plan sans version enregistrée (créé avant #191) compte comme la version 1.
 /// Historique : 2 = tours de martial cross (#157) ; 3 = semaines allégées et affûtage plafonnés (#196) ;
-/// 4 = test de niveau marqué comme test (#168, lot 3) ; 5 = atelier cardio du martial cross en course ou rameur,
-/// avec vitesse ou puissance par tour (#223), et séances clés tirées de l'objectif du plan (#177).
+/// 4 = test de niveau marqué comme test (#168, lot 3) ; 5 = sortie longue vraiment plus longue (#230).
+/// 6 = atelier cardio du martial cross en course ou rameur, avec vitesse ou puissance par tour (#223), et séances clés
+/// tirées de l'objectif du plan (#177).
 enum CoachEngine {
-    static let version = 5
+    static let version = 6
+}
+
+/// Séance à venir que l'utilisateur a modifiée, ou que le coach a changée pour un autre sport : le recalcul
+/// automatique la garde. `slot` : la séance du plan dont elle tient la place (nil : elle s'ajoute au plan).
+struct ProtectedSession: Equatable {
+    var id: String
+    var slot: PlannedSession?
 }
 
 extension PlanChangePlanner {
+    /// Le nouveau plan crée-t-il, autour d'une séance gardée, un doublon le même jour ou deux jours durs collés qui
+    /// n'existaient pas ? Le moteur place ses séances sans connaître celles que l'utilisateur a déplacées.
+    static func clashes(around ids: Set<String>, from old: [PlannedSession], to new: [PlannedSession],
+                        cal: Calendar = .current) -> Bool {
+        func others(_ list: [PlannedSession], _ s: PlannedSession, offset: Int, hardOnly: Bool) -> Int {
+            guard let day = s.dayStart, let date = cal.date(byAdding: .day, value: offset, to: day) else { return 0 }
+            return list.filter { $0.id != s.id && $0.dayStart == date && (!hardOnly || $0.countsAsHard) }.count
+        }
+        return new.contains { s in
+            guard ids.contains(s.id) else { return false }
+            if others(new, s, offset: 0, hardOnly: false) > others(old, s, offset: 0, hardOnly: false) { return true }
+            guard s.countsAsHard else { return false }
+            return [-1, 1].contains { others(new, s, offset: $0, hardOnly: true) > others(old, s, offset: $0, hardOnly: true) }
+        }
+    }
+
     /// Premier jour recalculé : lundi prochain (ou le début du plan s'il n'a pas commencé). La semaine en cours ne
     /// bouge pas : elle a sa charge, ses ajustements, et peut-être une séance déjà sur la montre.
     func recalcStart(today: Date) -> Date {
@@ -29,7 +53,9 @@ extension PlanChangePlanner {
     /// Mêmes réglages, version actuelle du moteur : les semaines à partir de lundi prochain sont refaites comme à la
     /// création du plan. Le passé, la semaine en cours et les séances faites ne bougent pas. Avec la même version du
     /// moteur et les mêmes réglages, rien ne change (le calcul repart du plan prévu, pas de la semaine allégée).
-    func recalculateAll(plan: TrainingPlan, done: Set<String> = [], today: Date = .now) throws -> PlanChangeResult {
+    /// `protected` : séances à garder telles quelles après une mise à jour de l'app (vide pour « Recalculer »).
+    func recalculateAll(plan: TrainingPlan, done: Set<String> = [], protected: [ProtectedSession] = [],
+                        today: Date = .now) throws -> PlanChangeResult {
         guard matches(plan) else { throw PlanChangeError.notCoachPlan }
         guard let startDay = StrictDate.date(settings.startDate) else { throw PlanChangeError.invalidPlan }
         let cut = recalcStart(today: today)
@@ -50,12 +76,23 @@ extension PlanChangePlanner {
 
         let cutKey = PlanCalendar.string(cut)
         // Une séance ajoutée avec « Générer une séance » (#159) est un choix de l'utilisateur : elle reste.
-        let kept = plan.sessions.filter { $0.date < cutKey || done.contains($0.id) || $0.isGenerated }
+        let protectedIds = Set(protected.map(\.id))
+        let kept = plan.sessions.filter {
+            $0.date < cutKey || done.contains($0.id) || $0.isGenerated || protectedIds.contains($0.id)
+        }
         let keptIds = Set(kept.map(\.id))
         // Un identifiant déjà pris (séance faite en avance) est renommé.
         var used = keptIds
-        let upcoming: [PlannedSession] = generated.plan.sessions
-            .filter { $0.date >= cutKey }
+        var renewed = generated.plan.sessions.filter { $0.date >= cutKey }
+        // Une séance gardée tient sa place : celle que le moteur a refaite pour le même créneau ne s'ajoute pas.
+        for p in protected {
+            guard let slot = p.slot, slot.date >= cutKey, kept.contains(where: { $0.id == p.id }) else { continue }
+            if let i = renewed.firstIndex(where: { $0.date == slot.date && $0.type == slot.type })
+                ?? renewed.firstIndex(where: { $0.date == slot.date }) {
+                renewed.remove(at: i)
+            }
+        }
+        let upcoming: [PlannedSession] = renewed
             // Séance faite en avance : gardée telle quelle, pas recréée sous un autre identifiant.
             .filter { s in !kept.contains { $0.id == s.id && $0.date == s.date } }
             .map { s in

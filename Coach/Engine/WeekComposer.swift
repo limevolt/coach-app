@@ -95,15 +95,20 @@ enum WeekComposer {
         var quality: [SessionKind]
         switch week.phase {
         case .base: quality = [.hillsOrStairs]
-        case .development: quality = [.longIntervals, .tempo]
+        // Escaliers cochés (et un escalier encodé) : ils restent au programme en développement (#230), une semaine de
+        // progression sur deux quand il n'y a qu'une séance dure. Avant, ils disparaissaient jusqu'à la fin du plan.
+        case .development: quality = [.longIntervals, stairs ? .hillsOrStairs : .tempo]
         case .specific: quality = [.shortIntervals, stairs ? .stairsEndurance : .hillsOrStairs]
         case .taper: quality = [.shortIntervals]
         case .maintenance: quality = [.tempo]
         }
+        // Rang compté sans les semaines allégées : elles tombaient toujours sur la même séance (#230).
+        let rank = week.index - week.index / intensity.deloadEvery
         // Objectif (#177) : la séance clé tirée du parcours passe en premier et le reste chaque semaine.
-        if let preferred = goal?.runQuality(phase: week.phase, stairs: stairs) {
+        let preferred = goal?.runQuality(phase: week.phase, stairs: stairs)
+        if let preferred {
             quality = preferred
-        } else if quality.count == 2 && week.index % 2 == 1 {
+        } else if quality.count == 2 && rank % 2 == 1 {
             // Alternance d'une semaine à l'autre pour la deuxième séance de qualité.
             quality.reverse()
         }
@@ -116,6 +121,13 @@ enum WeekComposer {
         if week.isDeload { qualityCount -= 1 }
         if let goal { qualityCount = goal.qualityCount(qualityCount) }
         qualityCount = max(0, min(qualityCount, quality.count, n - 1))
+
+        // Deux séances dures : escaliers chaque semaine, intervalles longs et tempo en alternance. La seconde devient un
+        // footing si la semaine a trop de séances dures (`capIntensity`) : les escaliers ne sont donc pas toujours premiers.
+        // Un objectif daté (#177) a déjà fixé ses séances clés : il garde la main.
+        if preferred == nil, week.phase == .development, stairs, qualityCount == 2 {
+            quality = rank % 2 == 0 ? [.longIntervals, .hillsOrStairs] : [.hillsOrStairs, .tempo]
+        }
 
         var kinds = Array(quality.prefix(qualityCount)) + [long]
         var easy = n - kinds.count

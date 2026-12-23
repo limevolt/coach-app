@@ -336,6 +336,8 @@ struct PlanGenerator {
             } else if known == nil {
                 maxLong = min(maxLong, settings.sessionMinutes)
             }
+            // Semaine allégée : la sortie longue ne dépasse pas celle de la dernière semaine de progression (#230).
+            if week.isDeload, let lastBuildLong { maxLong = min(maxLong, lastBuildLong) }
             var composed = gen.compose(week: week, counts: counts, runVolume: runVolume, withTest: testPending,
                                    isEventWeek: isEventWeek, maxLong: maxLong, intensity: intensity)
             // Cours collectif dont le jour n'existe pas cette semaine (début ou fin du plan) : retiré.
@@ -577,23 +579,37 @@ struct PlanGenerator {
         return s
     }
 
-    /// Durées des séances de course : sortie longue ≈ 1/3 du volume (la moitié avec 2 séances), jamais plus
-    /// courte qu'une autre course de la semaine ni au-dessus du plafond ; les autres se partagent le reste.
+    /// Part du volume de la semaine donnée à la sortie longue (#230) : 60 % avec 2 courses, 45 % avec 3, 1/3 à partir
+    /// de 4. À parts égales (1/2 ou 1/3), elle durait autant que les autres courses.
+    static func longShare(runs n: Int) -> Double { n >= 4 ? 1.0 / 3 : (n == 3 ? 0.45 : (n == 2 ? 0.6 : 1)) }
+
+    /// Durées des séances de course : la sortie longue prend sa part du volume, jamais plus courte qu'une autre
+    /// course de la semaine ni au-dessus du plafond ; les autres se partagent le reste. Les minutes perdues par
+    /// l'arrondi aux 5 min vont à la sortie longue, puis aux autres, sans dépasser le volume.
     func runMinutes(kinds: [SessionKind], volume: Double, maxLong: Int? = nil) -> [Int] {
         let n = kinds.count
         guard n > 0 else { return [] }
         func round5(_ x: Double) -> Int { Int((x / 5).rounded(.down)) * 5 }
         let sessionCap = Double(settings.sessionMinutes)
         let longCap = Double(min(settings.defaultLongRunMinutes, maxLong ?? .max))
-        let share = n >= 3 ? 1.0 / 3 : (n == 2 ? 0.5 : 1)
+        let hasLong = kinds.contains { $0 == .longRunEasy || $0 == .longRunProgressive }
+        // Semaine sans sortie longue (épreuve) : partage égal, comme avant.
+        let share = hasLong ? Self.longShare(runs: n) : (n >= 3 ? 1.0 / 3 : (n == 2 ? 0.5 : 1))
         var long = min(longCap, max(Double(Self.minRunMinutes), volume * share))
         let other = n > 1 ? min(sessionCap, max(Double(Self.minRunMinutes), (volume - long) / Double(n - 1))) : 0
         long = max(long, min(longCap, other))
-        return kinds.map { kind in
+        var minutes = kinds.map { kind in
             if kind == .longRunEasy || kind == .longRunProgressive { return round5(long) }
             let minimum = kind.countsAsHard ? Double(Self.minQualityMinutes) : Double(Self.minRunMinutes)
             return round5(min(sessionCap, max(minimum, other)))
         }
+        guard let l = kinds.firstIndex(where: { $0 == .longRunEasy || $0 == .longRunProgressive }) else { return minutes }
+        let order = [l] + kinds.indices.filter { $0 != l }
+        while minutes.reduce(0, +) + 5 <= Int(volume),
+              let i = order.first(where: { minutes[$0] + 5 <= ($0 == l ? Int(longCap) : min(Int(sessionCap), minutes[l])) }) {
+            minutes[i] += 5
+        }
+        return minutes
     }
 
     /// Reste de la semaine en cours (#122, #123) : sans ce qui est déjà fait ou passé (même rôle), sous le plafond
