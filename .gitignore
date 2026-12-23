@@ -20,6 +20,7 @@ archive-*.json
 *.fit
 *.xcresult
 perso/
+CLAUDE.local.md
 prive/
 private/
 *.env

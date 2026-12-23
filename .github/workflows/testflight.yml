@@ -17,9 +17,12 @@ on:
       - "docs/PLAN_FORMAT.md"
   workflow_dispatch:
 
+# Une seule file pour toutes les branches : les envois partagent les profils de signature et le journal, donc un
+# seul à la fois. « queue: max » : les envois en attente passent chacun leur tour, aucun n'est annulé.
 concurrency:
   group: testflight
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: write
