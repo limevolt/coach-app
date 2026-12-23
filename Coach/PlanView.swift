@@ -112,6 +112,8 @@ struct PlanView: View {
                 }
             }
             .fullScreenCover(isPresented: $showWizard) { PlanWizardView() }
+            // Posée ici, pas sur l'écran vide : il disparaît dès que le plan revient, la feuille avec (#238).
+            .sheet(isPresented: $showRestore) { BackupRestoreSheet() }
             .shareFileSheet($exportFile)
             .confirmationDialog("Marquer comme non faite ?",
                                 isPresented: Binding(get: { notDone != nil }, set: { if !$0 { notDone = nil } }),
@@ -580,7 +582,6 @@ struct PlanView: View {
         .padding(.top, Space.s)
         .padding(.bottom, Theme.blockSpacing)
         .containerRelativeFrame(.vertical, alignment: .top)
-        .sheet(isPresented: $showRestore) { BackupRestoreSheet() }
     }
 
     // MARK: Import

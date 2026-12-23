@@ -53,6 +53,45 @@ final class BackupTests: XCTestCase {
         XCTAssertNil(values["runInProgress"])
     }
 
+    func testLaDerniereReinitialisationEstSauvegardee() throws {
+        UserDefaults().setPersistentDomain(["lastReset": 1_000.0], forName: domain)
+        let archive = try Backup.collect(directory: source, defaults: UserDefaults(), domain: domain,
+                                         now: Date(timeIntervalSince1970: 1_000_000), appVersion: "1.0")
+        let settings = try XCTUnwrap(archive.defaults)
+        let values = try XCTUnwrap(PropertyListSerialization.propertyList(from: settings, format: nil) as? [String: Any])
+        XCTAssertEqual(values["lastReset"] as? Double, 1_000)
+    }
+
+    func testRestaurationInterrompueAuPremierLancementNeLaisseRien() throws {
+        // Dossier vide au départ ; l'app a été fermée après avoir écrit logs.json et les réglages.
+        let safety = target.appending(path: Backup.safetyFolder)
+        try FileManager.default.createDirectory(at: safety, withIntermediateDirectories: true)
+        try Backup.writeManifest(files: [], defaults: ["trainingDays": "2,4"], in: safety)
+        write("logs.json", "[1]", in: target)
+        UserDefaults().setPersistentDomain(["trainingDays": "1,3,5"], forName: targetDomain)
+
+        try Backup.recoverIfInterrupted(directory: target, defaults: UserDefaults(), domain: targetDomain)
+        XCTAssertNil(read("logs.json", in: target))
+        XCTAssertEqual(UserDefaults().persistentDomain(forName: targetDomain)?["trainingDays"] as? String, "2,4")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: safety.path))
+    }
+
+    func testRestaurationInterrompueRemetLesFichiersDAvant() throws {
+        let safety = target.appending(path: Backup.safetyFolder)
+        try FileManager.default.createDirectory(at: safety, withIntermediateDirectories: true)
+        try Backup.writeManifest(files: ["logs.json"], defaults: nil, in: safety)
+        write("logs.json", "[1]", in: safety)             // mis de côté
+        write("logs.json", "[2]", in: target)             // écrit par la restauration
+        write("plan.json", "{}", in: target)              // écrit par la restauration, absent avant
+        UserDefaults().setPersistentDomain(["trainingDays": "1,3,5"], forName: targetDomain)
+
+        try Backup.recoverIfInterrupted(directory: target, defaults: UserDefaults(), domain: targetDomain)
+        XCTAssertEqual(read("logs.json", in: target), "[1]")
+        XCTAssertNil(read("plan.json", in: target))
+        XCTAssertTrue(UserDefaults().persistentDomain(forName: targetDomain)?.isEmpty ?? true,
+                      "aucun réglage avant : aucun après")
+    }
+
     func testSealedFileOpensOnlyWithTheRightPassword() throws {
         let archive = try sampleArchive()
         let data = try Backup.seal(archive, password: password)

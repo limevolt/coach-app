@@ -71,6 +71,24 @@ final class PlanStore {
             healthActivities = Self.demoActivities()
             return
         }
+        loadFiles()
+        guard connectsToWatch else { return }
+        PhoneConnectivity.shared.onLog = { [weak self] data in
+            guard let self, let log = try? Coding.decoder.decode(SessionLog.self, from: data) else { return }
+            // Fait avant une réinitialisation mais arrivé après : il reste à l'ancien plan (#14).
+            self.upsert(DoneState.receiving(log, lastReset: self.lastReset))
+        }
+        PhoneConnectivity.shared.onTemplate = { [weak self] data in
+            guard let template = try? Coding.decoder.decode(IntervalTemplate.self, from: data) else { return }
+            self?.saveTemplate(template)
+        }
+        // La montre redemande le plan (ouverture, réinstallation, de nouveau joignable) : renvoyé tout de suite (#107).
+        PhoneConnectivity.shared.onNeedsData = { [weak self] in self?.answerWatchRequest() }
+        PhoneConnectivity.shared.activate()
+    }
+
+    /// Plan, version d'origine, journaux, activités et chronos lus sur le disque.
+    private func loadFiles() {
         if let data = try? Data(contentsOf: planURL) {
             plan = try? Coding.decoder.decode(TrainingPlan.self, from: data)
             plan = plan.map { Self.withoutRunInPlace($0, coachProfile: connectsToWatch) }
@@ -95,19 +113,31 @@ final class PlanStore {
         } else {
             templates = IntervalTemplate.defaults
         }
-        guard connectsToWatch else { return }
-        PhoneConnectivity.shared.onLog = { [weak self] data in
-            guard let self, let log = try? Coding.decoder.decode(SessionLog.self, from: data) else { return }
-            // Fait avant une réinitialisation mais arrivé après : il reste à l'ancien plan (#14).
-            self.upsert(DoneState.receiving(log, lastReset: self.lastReset))
-        }
-        PhoneConnectivity.shared.onTemplate = { [weak self] data in
-            guard let template = try? Coding.decoder.decode(IntervalTemplate.self, from: data) else { return }
-            self?.saveTemplate(template)
-        }
-        // La montre redemande le plan (ouverture, réinstallation, de nouveau joignable) : renvoyé tout de suite (#107).
-        PhoneConnectivity.shared.onNeedsData = { [weak self] in self?.answerWatchRequest() }
-        PhoneConnectivity.shared.activate()
+    }
+
+    // MARK: Sauvegarde complète (#238)
+
+    /// Un calcul ou une écriture du plan est en cours : pas de restauration maintenant (elle serait réécrite).
+    var isBusyForRestore: Bool { activeSyncs > 0 || planUpdateRunning || adaptationsPending > 0 }
+
+    /// Après une restauration : tout est relu depuis le disque, dans ce même store (jamais deux stores qui
+    /// écrivent les mêmes fichiers) ; les lectures en cours ne publient plus rien ; plan renvoyé à la montre.
+    func reloadFromDisk() {
+        refreshGeneration += 1
+        plan = nil
+        originals = [:]
+        durationBases = [:]
+        logs = []
+        activityChoices = ActivityChoices()
+        healthActivities = []
+        recoveryProposal = [:]
+        startCache = [:]
+        planUpdateFailed = false
+        engineVersions = defaults.dictionary(forKey: Self.engineVersionsKey) as? [String: Int] ?? [:]
+        loadFiles()
+        recoveryAuto = readRecoveryAuto()
+        runTestResults = CoachStorage.loadMemory().runTests
+        if connectsToWatch { pushToWatch() }
     }
 
     // MARK: Import
@@ -1848,12 +1878,16 @@ final class PlanStore {
     @ObservationIgnored private var adaptationChain: Task<Void, Never>?
     /// Mise à jour automatique du plan en cours de calcul.
     @ObservationIgnored private var planUpdateRunning = false
+    /// Adaptations en attente ou en cours (#238 : pas de restauration pendant ce temps).
+    @ObservationIgnored private var adaptationsPending = 0
     /// Calcul impossible (réglages devenus invalides) : un seul essai par lancement, « Nouveau » reste affiché.
     @ObservationIgnored private var planUpdateFailed = false
     /// Point de départ relu dans Santé pour un ancien plan (#46), par plan.
     @ObservationIgnored private var startCache: [String: StartingPoint] = [:]
 
     private func enqueueAdaptation(_ work: @escaping @MainActor () async -> Void) async {
+        adaptationsPending += 1
+        defer { adaptationsPending -= 1 }
         let previous = adaptationChain
         let task = Task { @MainActor in
             await previous?.value

@@ -37,12 +37,11 @@ struct CoachApp: App {
     }
 
     /// Après une restauration (#238) : tout est relu depuis le disque (plan, journaux, réglages, mémoire du coach),
-    /// puis le plan et les séances faites repartent vers la montre.
+    /// puis le plan et les séances faites repartent vers la montre et l'app Exercice.
     @MainActor private func reloadStore() {
-        let fresh = PlanStore()
-        store = fresh
-        fresh.pushToWatch()
-        Task { await fresh.sync(force: true, quiet: true) }
+        store.reloadFromDisk()
+        TrainingDays.fillIfEmpty(from: CoachStorage.loadSettings())
+        Task { await store.sync(force: true, quiet: true) }
     }
 }
 
@@ -90,6 +89,8 @@ struct ContentView: View {
             tabContent(.settings) { SettingsView() }
         }
         .overlay(alignment: .bottom) { bar }
+        // « Voir mon plan » après une restauration (#238).
+        .environment(\.openPlanTab) { tab = .plan }
         .onChange(of: tab) { _, new in visited.insert(new) }
         // Une séance de circuit tourne sur la montre : l'iPhone ouvert l'affiche en grand.
         // Vérifié à chaque message (toutes les 5 s) : l'iPhone ouvert en pleine séance la rattrape.

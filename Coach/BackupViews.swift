@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 extension EnvironmentValues {
     /// Recharge toutes les données depuis le disque (après une restauration) et renvoie le plan à la montre.
     @Entry var reloadStore: (@MainActor () -> Void)?
+    /// Affiche l'onglet Plan (« Voir mon plan » après une restauration).
+    @Entry var openPlanTab: (@MainActor () -> Void)?
 }
 
 extension Backup {
@@ -128,13 +130,15 @@ struct BackupSaveSheet: View {
     @State private var working = false
     @State private var errorMessage: String?
     @State private var file: SharedFile?
+    /// Fichier préparé, supprimé après le partage ou à la fermeture.
+    @State private var shared: URL?
 
     private var mismatch: Bool { !confirmation.isEmpty && confirmation != password }
     private var canCreate: Bool { password.count >= Backup.minPasswordLength && confirmation == password }
     private var sessionsDone: Int { store.logs.filter { $0.archivedAt == nil && $0.kind == nil }.count }
 
     var body: some View {
-        PlanChangeSheet(title: "Enregistrer", canApply: canCreate, working: working, errorMessage: errorMessage,
+        PlanChangeSheet(title: "Enregistrer", canApply: canCreate, working: working, errorMessage: nil,
                         apply: create, actionTitle: "Créer le fichier", workingTitle: "Préparation du fichier…") {
             Text("Sans ce mot de passe, personne ne peut ouvrir le fichier, même pas toi.")
                 .font(.text).foregroundStyle(Theme.text)
@@ -148,14 +152,21 @@ struct BackupSaveSheet: View {
             VStack(alignment: .leading, spacing: Space.s) {
                 PasswordField(label: "Confirmation", text: $confirmation, isNew: true)
                 if mismatch { InfoLine(text: "Les mots de passe sont différents.", isAlert: true) }
+                if let errorMessage { InfoLine(text: errorMessage, isAlert: true) }
             }
             Text("\(sessionsDone) séances faites · \(Backup.archivedPlansCount()) plans archivés")
                 .font(.detail).foregroundStyle(Theme.muted)
         }
         .shareFileSheet($file) { completed in
+            // Le fichier chiffré ne reste jamais dans le dossier temporaire, partagé ou non.
+            if let url = shared { try? FileManager.default.removeItem(at: url) }
+            shared = nil
             guard completed else { return }
             Backup.markSaved()
             dismiss()
+        }
+        .onDisappear {
+            if let url = shared { try? FileManager.default.removeItem(at: url) }
         }
     }
 
@@ -164,7 +175,9 @@ struct BackupSaveSheet: View {
         errorMessage = nil
         Task {
             do {
-                file = SharedFile(url: try await Backup.makeFile(password: password))
+                let url = try await Backup.makeFile(password: password)
+                shared = url
+                file = SharedFile(url: url)
             } catch {
                 errorMessage = Backup.message(error)
             }
@@ -185,6 +198,7 @@ struct BackupRestoreSheet: View {
 
     @Environment(PlanStore.self) private var store
     @Environment(\.reloadStore) private var reloadStore
+    @Environment(\.openPlanTab) private var openPlanTab
     @Environment(\.dismiss) private var dismiss
     @State private var step = Step.password
     @State private var fileURL: URL?
@@ -198,7 +212,7 @@ struct BackupRestoreSheet: View {
 
     var body: some View {
         PlanChangeSheet(title: "Restaurer", canApply: canApply, working: working || isRestoring,
-                        errorMessage: errorMessage, apply: next, actionTitle: actionTitle,
+                        errorMessage: nil, apply: next, actionTitle: actionTitle,
                         workingTitle: isRestoring ? "Restauration…" : "Ouverture…", canCancel: !isFinished) {
             switch step {
             case .password: passwordStep
@@ -227,7 +241,7 @@ struct BackupRestoreSheet: View {
     private var canApply: Bool {
         switch step {
         case .password: fileURL != nil && !password.isEmpty
-        case .preview: !store.isSyncing
+        case .preview: !store.isBusyForRestore
         case .restoring: false
         case .done: true
         }
@@ -246,7 +260,10 @@ struct BackupRestoreSheet: View {
     private var passwordStep: some View {
         VStack(alignment: .leading, spacing: Theme.blockSpacing) {
             fileRow(canChange: true)
-            PasswordField(label: "Mot de passe de la sauvegarde", text: $password, isNew: false)
+            VStack(alignment: .leading, spacing: Space.s) {
+                PasswordField(label: "Mot de passe de la sauvegarde", text: $password, isNew: false)
+                if let errorMessage { InfoLine(text: errorMessage, isAlert: true) }
+            }
         }
         // Dans la feuille même : posé à côté de la confirmation, le sélecteur ne s'ouvre pas.
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { result in
@@ -268,24 +285,36 @@ struct BackupRestoreSheet: View {
             VStack(alignment: .leading, spacing: Space.s) {
                 Eyebrow(text: "Dans cette sauvegarde")
                 VStack(spacing: Space.s) {
-                    LabeledContent("Enregistrée le", value: summary.createdAt.formatted(
+                    summaryRow("Enregistrée le", summary.createdAt.formatted(
                         .dateTime.day().month(.wide).year().locale(Locale(identifier: "fr_FR"))))
-                    LabeledContent("Plan", value: summary.planName ?? "Aucun")
-                    LabeledContent("Séances faites", value: "\(summary.sessionsDone)")
+                    summaryRow("Plan", summary.planName ?? "Aucun")
+                    summaryRow("Séances faites", "\(summary.sessionsDone)")
                 }
-                .font(.text)
-                .card(fill: Theme.card2)
+                .block(fill: Theme.card2)
             }
             if warn { InfoLine(text: "Tes données actuelles seront remplacées.", isAlert: true) }
+            if let errorMessage { InfoLine(text: errorMessage, isAlert: true) }
         }
+    }
+
+    /// Libellé gris, valeur en blanc (maquette).
+    private func summaryRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+            Text(label).foregroundStyle(Theme.muted)
+            Spacer(minLength: Space.s)
+            Text(value).fontWeight(.semibold).foregroundStyle(Theme.text).multilineTextAlignment(.trailing)
+        }
+        .font(.text)
+        .accessibilityElement(children: .combine)
     }
 
     private func finished(_ summary: Backup.Summary) -> some View {
         VStack(spacing: Space.m) {
+            // Même coche que « Ton plan est prêt ».
             Image(systemName: "checkmark")
-                .font(Theme.iconFont)
+                .font(Theme.creationDoneIcon)
                 .foregroundStyle(Theme.accent)
-                .frame(width: Theme.dayDot + 40, height: Theme.dayDot + 40)
+                .frame(width: Theme.creationDone, height: Theme.creationDone)
                 .background(Theme.successBg, in: Circle())
                 .accessibilityHidden(true)
             Text("Tout est revenu").font(.screenTitle).foregroundStyle(Theme.text)
@@ -302,7 +331,8 @@ struct BackupRestoreSheet: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, Theme.blockSpacing * 2)
+        // Centré dans la feuille (maquette) : la hauteur visible, moins la barre du bas.
+        .containerRelativeFrame(.vertical, alignment: .center) { height, _ in height * 0.7 }
     }
 
     private func fileRow(canChange: Bool) -> some View {
@@ -328,7 +358,9 @@ struct BackupRestoreSheet: View {
         case .password: open()
         case .preview: if hadData { confirmReplace = true } else { restore() }
         case .restoring: break
-        case .done: dismiss()
+        case .done:
+            openPlanTab?()
+            dismiss()
         }
     }
 
@@ -352,10 +384,11 @@ struct BackupRestoreSheet: View {
         errorMessage = nil
         step = .restoring(summary)
         Task {
-            // Laisse l'indicateur s'afficher avant d'écrire.
-            await Task.yield()
+            // Laisse l'indicateur s'afficher avant d'écrire (l'écriture bloque le fil principal un instant).
+            try? await Task.sleep(for: .milliseconds(200))
             do {
                 try Backup.restore(archive, directory: Backup.directory, defaults: .standard, domain: Backup.domain)
+                Backup.announceRestoredSettings(archive)
                 reloadStore?()
                 step = .done(summary)
             } catch {

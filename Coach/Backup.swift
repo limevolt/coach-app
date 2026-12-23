@@ -6,7 +6,7 @@
 // faites et ressentis, activités d'autres apps, chronos, réglages, profil et mémoire du coach), sauf les
 // exports de plan (`plan-*.json`) ; et tous les réglages gardés dans `UserDefaults` par l'app (jours
 // d'entraînement, récupération, freins, conseils déjà montrés…), sauf la course en cours.
-// Chiffrement : clé tirée du mot de passe (PBKDF2-SHA256, 200 000 tours, sel de 16 octets), AES-GCM.
+// Chiffrement : clé tirée du mot de passe (PBKDF2-SHA256, 600 000 tours, sel de 16 octets), AES-GCM.
 // Sans le mot de passe, le fichier est illisible.
 
 import CommonCrypto
@@ -23,12 +23,15 @@ enum Backup {
     /// Extension du fichier partagé.
     static let fileExtension = "coachsave"
     /// Réglages propres à cet appareil et à ce moment (course en cours, synchronisation, date de la dernière
-    /// sauvegarde) : jamais sauvegardés
-    /// ni remplacés. Les réglages d'Apple (préfixes Apple, NS, com.apple, WebKit) non plus.
-    static let excludedDefaults: Set<String> = ["runInProgress", "lastSyncDay", "lastReset", "lastBackupAt"]
+    /// sauvegarde) : jamais sauvegardés ni remplacés. Les réglages d'Apple (préfixes Apple, NS, com.apple, WebKit)
+    /// non plus. `lastReset` (dernière réinitialisation du plan) est sauvegardé : il dit quelles séances Santé
+    /// sont d'un ancien plan.
+    static let excludedDefaults: Set<String> = ["runInProgress", "lastSyncDay", "lastBackupAt"]
     static let systemPrefixes = ["Apple", "NS", "com.apple", "WebKit", "AK", "PK"]
     /// Copie de secours pendant une restauration.
     static let safetyFolder = ".avant-restauration"
+    /// Dans la copie de secours : fichiers présents avant la restauration et réglages d'avant.
+    static let manifestName = ".avant.plist"
 
     static func isAppSetting(_ key: String) -> Bool {
         !excludedDefaults.contains(key) && !systemPrefixes.contains { key.hasPrefix($0) }
@@ -175,16 +178,23 @@ enum Backup {
     /// interrompue (app fermée en route) est d'abord annulée (`recoverIfInterrupted`).
     static func restore(_ archive: Archive, directory: URL, defaults: UserDefaults, domain: String?) throws {
         try validate(archive)
-        try recoverIfInterrupted(directory: directory)
+        try recoverIfInterrupted(directory: directory, defaults: defaults, domain: domain)
         let fm = FileManager.default
         let safety = directory.appending(path: safetyFolder)
         try fm.createDirectory(at: safety, withIntermediateDirectories: true)
         let existing = ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []).filter(isIncluded)
-        var written: [String] = []
+        // Ce qu'il y avait avant, écrit avant de toucher à quoi que ce soit : une restauration interrompue
+        // (app fermée en route) retire ce qu'elle a écrit et remet fichiers et réglages d'avant.
+        do {
+            try writeManifest(files: existing, defaults: domain.flatMap { defaults.persistentDomain(forName: $0) },
+                              in: safety)
+        } catch {
+            try? fm.removeItem(at: safety)
+            throw Failure.writeFailed("la copie de secours")
+        }
 
         func rollback() {
-            for name in written where !existing.contains(name) { try? fm.removeItem(at: directory.appending(path: name)) }
-            try? recoverIfInterrupted(directory: directory)
+            try? recoverIfInterrupted(directory: directory, defaults: defaults, domain: domain)
         }
 
         for name in existing {
@@ -199,7 +209,6 @@ enum Backup {
             do {
                 try data.write(to: directory.appending(path: name),
                                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                written.append(name)
             } catch {
                 rollback()
                 throw Failure.writeFailed(name)
@@ -215,14 +224,23 @@ enum Backup {
         try? fm.removeItem(at: safety)
     }
 
-    /// Copie de secours présente (restauration interrompue ou ratée) : les données d'avant sont remises à leur
-    /// place, puis la copie est supprimée, seulement si tout est revenu.
-    static func recoverIfInterrupted(directory: URL) throws {
+    /// Copie de secours présente (restauration interrompue ou ratée) : ce que la restauration a écrit est retiré,
+    /// les fichiers et réglages d'avant sont remis, puis la copie est supprimée, seulement si tout est revenu.
+    static func recoverIfInterrupted(directory: URL, defaults: UserDefaults = .standard,
+                                     domain: String? = Bundle.main.bundleIdentifier) throws {
         let fm = FileManager.default
         let safety = directory.appending(path: safetyFolder)
         guard fm.fileExists(atPath: safety.path) else { return }
-        let saved = ((try? fm.contentsOfDirectory(atPath: safety.path)) ?? []).filter(isIncluded)
+        let manifest = readManifest(in: safety)
         var failed = false
+        if let before = manifest?.files {
+            // Fichiers écrits par la restauration, absents avant : retirés (dossier vide au premier lancement).
+            let now = ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []).filter(isIncluded)
+            for name in now where !before.contains(name) {
+                do { try fm.removeItem(at: directory.appending(path: name)) } catch { failed = true }
+            }
+        }
+        let saved = ((try? fm.contentsOfDirectory(atPath: safety.path)) ?? []).filter(isIncluded)
         for name in saved {
             let target = directory.appending(path: name)
             do {
@@ -232,8 +250,42 @@ enum Backup {
                 failed = true
             }
         }
+        if let domain, let manifest {
+            if let before = manifest.defaults {
+                defaults.setPersistentDomain(before, forName: domain)
+            } else {
+                defaults.removePersistentDomain(forName: domain)
+            }
+        }
         guard !failed else { throw Failure.writeFailed("la copie de secours") }
         try? fm.removeItem(at: safety)
+    }
+
+    struct Manifest {
+        var files: [String]
+        var defaults: [String: Any]?
+    }
+
+    static func writeManifest(files: [String], defaults: [String: Any]?, in safety: URL) throws {
+        var plist: [String: Any] = ["files": files]
+        if let defaults { plist["defaults"] = defaults }
+        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+        try data.write(to: safety.appending(path: manifestName), options: .atomic)
+    }
+
+    static func readManifest(in safety: URL) -> Manifest? {
+        guard let data = try? Data(contentsOf: safety.appending(path: manifestName)),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let files = plist["files"] as? [String] else { return nil }
+        return Manifest(files: files, defaults: plist["defaults"] as? [String: Any])
+    }
+
+    /// Réglages restaurés réécrits un par un dans `defaults` : les vues qui les observent (`@AppStorage`) les voient.
+    static func announceRestoredSettings(_ archive: Archive, defaults: UserDefaults = .standard) {
+        guard let settings = archive.defaults,
+              let values = try? PropertyListSerialization.propertyList(from: settings, format: nil) as? [String: Any]
+        else { return }
+        for (key, value) in values where isAppSetting(key) { defaults.set(value, forKey: key) }
     }
 
     // MARK: Clé
