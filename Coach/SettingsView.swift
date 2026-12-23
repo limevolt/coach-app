@@ -9,8 +9,6 @@ struct SettingsView: View {
     @State private var confirmReset = false
     /// nil = pas encore vérifié ; true = l'accès à Santé a déjà été demandé (#36).
     @State private var healthRequested: Bool?
-    @State private var exporting = false
-    @State private var exportFile: SharedFile?
     @Environment(\.openURL) private var openURL
     /// Plan créé par le coach : « Modifier le plan » ouvre la page de ses réglages (#46).
     @State private var changePlanner: PlanChangePlanner?
@@ -43,14 +41,6 @@ struct SettingsView: View {
                         if !isCoachPlan {
                             LabeledContent("Titre", value: plan.title)
                             LabeledContent("Séances", value: "\(plan.sessions.count)")
-                        }
-                        BusyButton("Exporter le plan", systemImage: "square.and.arrow.up",
-                                   busyTitle: "Préparation du fichier…", isRunning: $exporting) {
-                            do {
-                                exportFile = try await PlanExport.file(for: plan)
-                            } catch {
-                                healthMessage = "Export impossible : \(error.localizedDescription)"
-                            }
                         }
                         // Bulle attachée au bouton : elle s'affiche juste à côté (#33).
                         Button("Réinitialiser le plan", role: .destructive) { confirmReset = true }
@@ -129,6 +119,9 @@ struct SettingsView: View {
                     }
                 }
 
+                // Sauvegarde complète (#238, maquette validée le 23/12/2026).
+                BackupSection()
+
                 // Pas la priorité : en bas, avant la note sur les données.
                 Section {
                     NavigationLink {
@@ -149,7 +142,6 @@ struct SettingsView: View {
             .themedForm()
             .tabBarSpace()
             .navigationTitle("Réglages")
-            .shareFileSheet($exportFile)
             // À chaque retour sur l'onglet (#69) : l'assistant du plan a pu demander l'accès entre-temps.
             .task(id: tabVisible) {
                 if tabVisible { healthRequested = await HealthReader().wasAuthorizationRequested() }

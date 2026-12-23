@@ -44,6 +44,9 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         return session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
     }
 
+    /// La montre répond tout de suite (sinon, elle reçoit le plan à sa prochaine connexion).
+    var isWatchReachable: Bool { WCSession.isSupported() && WCSession.default.isReachable }
+
     private var pending: [String: Any]?
     /// Dernière demande « Démarrer sur la montre », gardée dans le contexte tant qu'elle est récente.
     private var startRequest: StartRequest?

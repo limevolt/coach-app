@@ -22,9 +22,10 @@ enum Backup {
     static let minPasswordLength = 8
     /// Extension du fichier partagé.
     static let fileExtension = "coachsave"
-    /// Réglages propres à cet appareil et à ce moment (course en cours, synchronisation) : jamais sauvegardés
+    /// Réglages propres à cet appareil et à ce moment (course en cours, synchronisation, date de la dernière
+    /// sauvegarde) : jamais sauvegardés
     /// ni remplacés. Les réglages d'Apple (préfixes Apple, NS, com.apple, WebKit) non plus.
-    static let excludedDefaults: Set<String> = ["runInProgress", "lastSyncDay", "lastReset"]
+    static let excludedDefaults: Set<String> = ["runInProgress", "lastSyncDay", "lastReset", "lastBackupAt"]
     static let systemPrefixes = ["Apple", "NS", "com.apple", "WebKit", "AK", "PK"]
     /// Copie de secours pendant une restauration.
     static let safetyFolder = ".avant-restauration"

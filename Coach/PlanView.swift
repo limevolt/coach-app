@@ -14,6 +14,7 @@ struct PlanView: View {
     @State private var busy = false
     /// Assistant de création d'un plan par le coach local (#45).
     @State private var showWizard = false
+    @State private var showRestore = false
     @State private var confirmReset = false
     @State private var exporting = false
     @State private var exportFile: SharedFile?
@@ -569,12 +570,17 @@ struct PlanView: View {
                     Text("Créer mon plan")
                 }
                 .buttonStyle(.coachPrimary())
+                // Sauvegarde complète (#238) : tout retrouver avant de créer un plan.
+                Button("J'ai déjà une sauvegarde") { showRestore = true }
+                    .buttonStyle(.coachQuiet())
+                    .accessibilityIdentifier("deja-une-sauvegarde")
             }
         }
         .padding(.horizontal, Theme.screenMargin)
         .padding(.top, Space.s)
         .padding(.bottom, Theme.blockSpacing)
         .containerRelativeFrame(.vertical, alignment: .top)
+        .sheet(isPresented: $showRestore) { BackupRestoreSheet() }
     }
 
     // MARK: Import

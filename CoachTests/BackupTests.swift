@@ -130,11 +130,10 @@ final class BackupTests: XCTestCase {
 
     func testEchecDEcritureRemetLesDonneesDAvant() throws {
         var archive = try sampleArchive()
-        archive.files["zz.json"] = Data("{}".utf8)
+        // Nom trop long pour le système de fichiers : son écriture échoue, après celle des autres (ordre alphabétique).
+        archive.files[String(repeating: "z", count: 300) + ".json"] = Data("{}".utf8)
         write("logs.json", "[1]", in: target)
         write("activities.json", "{\"avant\":1}", in: target)
-        // Un dossier au nom du dernier fichier : son écriture échoue après celle des autres.
-        try FileManager.default.createDirectory(at: target.appending(path: "zz.json"), withIntermediateDirectories: false)
         UserDefaults().setPersistentDomain(["trainingDays": "2,4"], forName: targetDomain)
 
         XCTAssertThrowsError(try Backup.restore(archive, directory: target, defaults: UserDefaults(), domain: targetDomain))

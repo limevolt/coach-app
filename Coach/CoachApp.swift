@@ -4,11 +4,14 @@ import SwiftUI
 
 @main
 struct CoachApp: App {
-    @State private var store = PlanStore()
+    @State private var store: PlanStore
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         LegacySettings.clean()
+        // Restauration interrompue (app fermée en route) : les données d'avant reviennent avant toute lecture (#238).
+        try? Backup.recoverIfInterrupted(directory: .documentsDirectory)
+        _store = State(initialValue: PlanStore())
         TrainingDays.fillIfEmpty(from: CoachStorage.loadSettings())
     }
 
@@ -16,6 +19,7 @@ struct CoachApp: App {
         WindowGroup {
             ContentView()
                 .environment(store)
+                .environment(\.reloadStore, reloadStore)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
                 .font(.coach(.body))
@@ -30,6 +34,15 @@ struct CoachApp: App {
                 Task { await store.sync(force: false) }
             }
         }
+    }
+
+    /// Après une restauration (#238) : tout est relu depuis le disque (plan, journaux, réglages, mémoire du coach),
+    /// puis le plan et les séances faites repartent vers la montre.
+    @MainActor private func reloadStore() {
+        let fresh = PlanStore()
+        store = fresh
+        fresh.pushToWatch()
+        Task { await fresh.sync(force: true, quiet: true) }
     }
 }
 
