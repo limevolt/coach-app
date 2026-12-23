@@ -12,6 +12,7 @@
 
 - **Le propriétaire de l'app** teste l'app pendant ses séances, donne ses retours et valide les maquettes. Il ne relit pas le code.
 - **Claude en conversation écrite** a accès au dépôt. Il crée les issues, code, ouvre les pull requests et les fusionne lui-même (choix du propriétaire, 25/11/2026).
+- **Claude Code sur le Mac** (depuis le 23/12/2026) : même rôle que la conversation écrite, avec en plus Xcode et les simulateurs iPhone et montre. Il compile, lance les tests et prend les captures sur le Mac avant de pousser. Le propriétaire le suit depuis son téléphone (contrôle à distance) : le Mac reste allumé.
 - **Claude en vocal** n'a pas toujours accès à GitHub. Il recueille les retours, les classe et prépare un texte à coller dans une conversation écrite.
 - **CodeRabbit** (ajouté le 30/11/2026) : robot de relecture installé sur le dépôt, réglé par `.coderabbit.yaml`. Il commente automatiquement chaque pull request. Claude lit ses remarques et les traite (voir « Cycle de développement », étape 7).
 - Il n'y a pas d'autre outil : tout passe par les conversations Claude du projet.
@@ -103,6 +104,9 @@ Deux endroits, chacun mis à jour sans effort manuel.
    4. le propriétaire valide. On ne code rien avant.
 3. **Coder sur une branche**, en suivant `CLAUDE.md` (vie privée, conventions, composants partagés). Jamais de push direct sur `main`.
 4. **Un test automatique pour chaque bug corrigé**, pour qu'il ne revienne pas.
+   Avec Claude Code sur le Mac : compiler l'iPhone et la montre et lancer les tests unitaires **en local** avant chaque push
+   (mêmes commandes que `.github/workflows/build.yml`). Pour un écran, captures dans le simulateur en mode démo,
+   envoyées au propriétaire dans la conversation ; le build `[captures]` de GitHub devient l'exception.
 5. **Relecture par des agents indépendants**, qui n'ont pas écrit le code :
    - `code-reviewer` : logique, cas limites, régressions, tests, respect de `CLAUDE.md`, cohérence iPhone ↔ montre ;
    - `design-reviewer` (mode « conformité ») : vérifie seulement que les captures correspondent à la maquette validée et que le rendu réel tient (texte coupé, grand texte, petits écrans, contraste). Pas de nouvelle critique du design.
@@ -115,11 +119,18 @@ Deux endroits, chacun mis à jour sans effort manuel.
    4. **Répondre à chaque remarque** dans son fil : « Corrigé dans <commit> » ou une phrase expliquant pourquoi on ne la suit pas, puis marquer le fil résolu (`POST .../pulls/<n>/ccr/comments/<id>/resolve`). Toujours sans donnée personnelle : les échanges avec CodeRabbit sont publics.
    5. **Recommencer** : CodeRabbit relit tout seul les nouveaux commits. On reprend en 7.1, **deux tours de corrections au plus** ; au-delà, les remarques restantes non bloquantes partent dans une issue.
    6. Une remarque de CodeRabbit sur la vie privée (donnée réelle, nom, e-mail…) est toujours bloquante.
-8. **Fusion sur `main` par Claude**, sans attendre le propriétaire (choix du 25/11/2026 : il ne relit pas le code), dès que la compilation est verte, que les remarques bloquantes des relectures (agents et CodeRabbit) sont corrigées et que chaque remarque CodeRabbit a une réponse. Seule exception : un écran dont la maquette n'a pas été validée, ou un doute sur la vie privée → on attend le propriétaire. Les issues passent en `à retester` (retirer `en cours`).
-9. **Prévenir le propriétaire** quand la version est sur TestFlight (workflow « TestFlight », #89) : la version est prête, quoi tester, et sur quelle issue répondre.
+8. **Version de test sur TestFlight, avant la fusion** (décidé le 23/12/2026) : quand le propriétaire doit sentir le changement
+   (écran, séance, montre), Claude envoie la branche sur TestFlight (`gh workflow run testflight.yml --ref <branche>`) et le
+   prévient : numéro de version, quoi tester, sur quelle issue répondre. Le propriétaire teste où qu'il soit, puis dit
+   « c'est bon » ou ce qui ne va pas. Les corrections repartent sur la même branche, puis sur TestFlight. Une seule version
+   est installée à la fois : si une version de test gêne avant une séance, TestFlight permet de réinstaller la précédente.
+   Changement sans effet visible (doc, réglages, interne) : pas de version de test.
+9. **Fusion sur `main` par Claude** (il ne relit pas le code, choix du 25/11/2026), dès que la compilation est verte, que les remarques bloquantes des relectures (agents et CodeRabbit) sont corrigées, que chaque remarque CodeRabbit a une réponse et, s'il y a eu une version de test, que le propriétaire l'a validée. On attend aussi le propriétaire pour un écran dont la maquette n'a pas été validée, ou un doute sur la vie privée. Les issues passent en `à retester` (retirer `en cours`) ; celles déjà testées sur la version de test peuvent être fermées.
+10. **Prévenir le propriétaire** quand la version de `main` est sur TestFlight (workflow « TestFlight », #89) : c'est la version de séance.
 
 ## Économiser les compilations [générique]
 
+- Sur le Mac, compiler et tester en local d'abord : GitHub ne sert plus à découvrir les erreurs.
 - Regrouper les correctifs : une compilation par lot, pas une par correction. Les corrections demandées par CodeRabbit partent en un seul push par tour.
 - `[skip ci]` pour les changements qui ne touchent que la doc ou les règles.
 - `[captures]` seulement quand l'interface change, une fois le code prêt.
