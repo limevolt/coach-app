@@ -6,7 +6,8 @@
 import Foundation
 
 struct StrengthClock: Codable, Equatable {
-    enum Step: String, Codable { case prepare, work, timed, rest, finished }
+    /// `ready` : « Prêt ? » de 5 s avant un bloc chronométré (WOD, Finisher, #219).
+    enum Step: String, Codable { case prepare, work, timed, rest, finished, ready }
 
     private(set) var step: Step = .prepare
     private(set) var exerciseIndex = 0
@@ -39,6 +40,48 @@ struct StrengthClock: Codable, Equatable {
     private(set) var launchedAt: Date?
     var isPaused: Bool { workPaused || (end == nil && pausedRemaining != nil) }
 
+    // MARK: Blocs chronométrés (#219, étape 3)
+    // Optionnels : une montre ou un iPhone pas encore à jour lit toujours l'état envoyé par l'autre.
+
+    /// WOD et Finisher dans la liste d'exercices.
+    private(set) var chrono: [ChronoSegment]?
+    /// Début du bloc chronométré en cours (après son « Prêt ? »), et son indice de départ.
+    private(set) var chronoStart: Date?
+    private(set) var chronoLower: Int?
+    /// Pause pendant le bloc : début de la pause en cours, total des pauses (le chrono s'arrête).
+    private(set) var chronoPauseBegan: Date?
+    private(set) var chronoPaused: TimeInterval?
+    /// Exercices faits dans le bloc, et temps à la fin de chaque tour.
+    private(set) var chronoDone: Int?
+    private(set) var chronoSplits: [Int]?
+    /// Résultats des blocs chronométrés finis.
+    private(set) var chronoResults: [ChronoResult]?
+
+    /// Bloc chronométré où l'on est (y compris son « Prêt ? »).
+    func currentChrono() -> ChronoSegment? { chrono?.first { $0.contains(exerciseIndex) } }
+
+    /// Temps du bloc en cours, pauses retirées.
+    func chronoElapsed(at now: Date) -> TimeInterval? {
+        guard let start = chronoStart else { return nil }
+        return max(0, (chronoPauseBegan ?? now).timeIntervalSince(start) - (chronoPaused ?? 0))
+    }
+
+    /// Max de tours : temps restant.
+    func chronoRemaining(at now: Date) -> TimeInterval? {
+        guard let seg = currentChrono(), let cap = seg.capSec, let elapsed = chronoElapsed(at: now) else { return nil }
+        return max(0, TimeInterval(cap) - elapsed)
+    }
+
+    /// Tour en cours (1…) et tours faits (max de tours, avec la fraction du tour entamé).
+    var chronoRound: Int? {
+        guard let seg = currentChrono(), seg.perRound > 0 else { return nil }
+        return (exerciseIndex - seg.lower) / seg.perRound + 1
+    }
+    var chronoRoundsDone: Double? {
+        guard let seg = currentChrono(), seg.perRound > 0 else { return nil }
+        return Double(chronoDone ?? 0) / Double(seg.perRound)
+    }
+
     func current(_ exercises: [Exercise]) -> Exercise? {
         exercises.indices.contains(exerciseIndex) ? exercises[exerciseIndex] : nil
     }
@@ -54,8 +97,9 @@ struct StrengthClock: Codable, Equatable {
     // MARK: Déroulé
 
     /// « Commencer » : 5 s de « Prêt ? ».
-    mutating func begin(_ exercises: [Exercise], at now: Date) {
+    mutating func begin(_ exercises: [Exercise], at now: Date, chrono: [ChronoSegment] = []) {
         self = StrengthClock()
+        self.chrono = chrono.isEmpty ? nil : chrono
         loadTargets(exercises)
         end = now.addingTimeInterval(TimeInterval(StartCountdown.seconds))
     }
@@ -64,10 +108,27 @@ struct StrengthClock: Codable, Equatable {
     @discardableResult
     mutating func tick(_ exercises: [Exercise], at now: Date) -> Bool {
         var changed = false
-        while let end, end <= now, !finished {
+        while !finished {
+            // Max de tours : à la fin du temps, le bloc s'arrête, même au milieu d'un exercice.
+            if let seg = currentChrono(), seg.format == .amrap, let cap = seg.capSec, let start = chronoStart,
+               chronoPauseBegan == nil {
+                let stop = start.addingTimeInterval(TimeInterval(cap) + (chronoPaused ?? 0))
+                if stop <= now, end.map({ $0 >= stop }) ?? true {
+                    closeChrono(seg, at: stop)
+                    exerciseIndex = seg.upper
+                    setNumber = 1
+                    loadTargets(exercises)
+                    goToSet(exercises, at: stop)
+                    if finished { finishedAt = stop }
+                    changed = true
+                    continue
+                }
+            }
+            guard let end, end <= now else { break }
             defer { if finished { finishedAt = end } }
             switch step {
             case .prepare: launch(exercises, at: end)
+            case .ready: startChrono(exercises, at: end)
             case .timed: completeSet(exercises, record: true, at: end)
             case .rest: goToSet(exercises, at: end)
             case .work, .finished: return changed
@@ -87,6 +148,7 @@ struct StrengthClock: Codable, Equatable {
     mutating func skip(_ exercises: [Exercise], at now: Date) {
         switch step {
         case .prepare: launch(exercises, at: now)
+        case .ready: startChrono(exercises, at: now)
         case .work, .timed: completeSet(exercises, record: false, at: now)
         case .rest: goToSet(exercises, at: now)
         case .finished: break
@@ -115,6 +177,17 @@ struct StrengthClock: Codable, Equatable {
             restored = done.removeLast()
         }
         let exerciseChanged = index != exerciseIndex
+        if let lower = chronoLower, index < lower {
+            // Retour avant le bloc chronométré : il repartira de zéro, avec son « Prêt ? ».
+            chronoStart = nil
+            chronoLower = nil
+            chronoDone = nil
+            chronoSplits = nil
+            chronoPauseBegan = nil
+            chronoPaused = nil
+        } else if chronoStart != nil, let d = chronoDone, d > 0, restored != nil {
+            chronoDone = d - 1
+        }
         exerciseIndex = index
         setNumber = set
         if exerciseChanged { loadTargets(exercises) }
@@ -127,10 +200,18 @@ struct StrengthClock: Codable, Equatable {
     }
 
     mutating func togglePause(at now: Date) {
+        if chronoStart != nil, step != .finished {
+            if let began = chronoPauseBegan {
+                chronoPaused = (chronoPaused ?? 0) + now.timeIntervalSince(began)
+                chronoPauseBegan = nil
+            } else {
+                chronoPauseBegan = now
+            }
+        }
         switch step {
         case .work:
             workPaused.toggle()
-        case .prepare, .timed, .rest:
+        case .prepare, .ready, .timed, .rest:
             if let end {
                 pausedRemaining = max(0, end.timeIntervalSince(now))
                 self.end = nil
@@ -158,6 +239,10 @@ struct StrengthClock: Codable, Equatable {
 
     /// « Terminer » : on garde ce qui est fait.
     mutating func finish() {
+        // « Terminer » pendant un max de tours : les tours faits comptent.
+        if let seg = currentChrono(), seg.format == .amrap, chronoStart != nil, chronoLower == seg.lower {
+            closeChrono(seg, at: chronoPauseBegan ?? .now)
+        }
         step = .finished
         end = nil
         pausedRemaining = nil
@@ -178,6 +263,12 @@ struct StrengthClock: Codable, Equatable {
         pausedRemaining = nil
         workPaused = false
         guard let ex = current(exercises) else { finish(); return }
+        // Début d'un bloc chronométré : « Prêt ? » de 5 s, puis le chrono part.
+        if let seg = currentChrono(), exerciseIndex == seg.lower, chronoLower != seg.lower {
+            step = .ready
+            end = now.addingTimeInterval(TimeInterval(StartCountdown.seconds))
+            return
+        }
         if let duration = ex.durationSec {
             step = .timed
             end = now.addingTimeInterval(TimeInterval(duration))
@@ -198,6 +289,14 @@ struct StrengthClock: Codable, Equatable {
                                durationSec: ex.durationSec,
                                weightKg: weight > 0 ? weight : nil))
         }
+        let chronoSeg = chronoStart != nil ? currentChrono() : nil
+        if let seg = chronoSeg {
+            if record { chronoDone = (chronoDone ?? 0) + 1 }
+            if seg.perRound > 0, (exerciseIndex - seg.lower) % seg.perRound == seg.perRound - 1,
+               let elapsed = chronoElapsed(at: now) {
+                chronoSplits = (chronoSplits ?? []) + [Int(elapsed.rounded())]
+            }
+        }
         if setNumber < ex.setCount {
             setNumber += 1
         } else {
@@ -205,6 +304,7 @@ struct StrengthClock: Codable, Equatable {
             setNumber = 1
             loadTargets(exercises)
         }
+        if let seg = chronoSeg, exerciseIndex >= seg.upper { closeChrono(seg, at: now) }
         guard current(exercises) != nil else { finish(); return }
         let rest = TimeInterval(ex.restSec ?? Self.defaultRest)
         if rest > 0 {
@@ -213,6 +313,41 @@ struct StrengthClock: Codable, Equatable {
         } else {
             goToSet(exercises, at: now)
         }
+    }
+
+    /// Fin du « Prêt ? » d'un bloc chronométré : le chrono part.
+    private mutating func startChrono(_ exercises: [Exercise], at now: Date) {
+        guard let seg = currentChrono() else { goToSet(exercises, at: now); return }
+        chronoLower = seg.lower
+        chronoStart = now
+        chronoPaused = 0
+        chronoPauseBegan = nil
+        chronoDone = 0
+        chronoSplits = []
+        goToSet(exercises, at: now)
+    }
+
+    /// Bloc chronométré fini (dernier exercice, ou fin du temps) : son résultat est gardé.
+    private mutating func closeChrono(_ seg: ChronoSegment, at now: Date) {
+        guard chronoStart != nil, chronoLower == seg.lower else { return }
+        let elapsed = chronoElapsed(at: now) ?? 0
+        let done = chronoDone ?? 0
+        let result: ChronoResult
+        switch seg.format {
+        case .amrap:
+            let perRound = Double(max(1, seg.perRound))
+            result = ChronoResult(kind: seg.kind, format: .amrap, sec: Int(elapsed.rounded()),
+                                  rounds: Double(done) / perRound, reps: nil, splits: chronoSplits ?? [])
+        default:
+            result = ChronoResult(kind: seg.kind, format: seg.format, sec: Int(elapsed.rounded()), rounds: nil,
+                                  reps: nil, splits: chronoSplits ?? [])
+        }
+        chronoResults = (chronoResults ?? []) + [result]
+        chronoStart = nil
+        chronoPauseBegan = nil
+        chronoPaused = nil
+        chronoDone = nil
+        chronoSplits = nil
     }
 
     private mutating func loadTargets(_ exercises: [Exercise]) {

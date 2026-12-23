@@ -141,3 +141,92 @@ final class RenfoWiringTests: XCTestCase {
         XCTAssertEqual(back.strength, old.strength)
     }
 }
+
+// MARK: Séance guidée : WOD et Finisher chronométrés (#219, étape 3)
+
+final class RenfoChronoTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_000_000)
+    private func at(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
+
+    private func session(_ block: RenfoBlock) -> RenfoSession {
+        RenfoSession(length: .normal, warmup: [], blocks: [block], cooldown: [])
+    }
+    private let pyramid = RenfoBlock(kind: .wod, format: .forTime, detail: "", exercises: [RenfoBuilder.ex("Squat"), RenfoBuilder.ex("Pompes")],
+                                     roundReps: [[2, 2], [1, 1]], capSec: nil, recordKey: "k", increase: 0)
+
+    func testSegmentsDansLaVersionEnSeries() {
+        let r = RenfoBuilder(zone: .lower, length: .normal, weekIndex: 0).build()
+        let flat = r.flattened.exercises
+        let wod = r.chronoSegments.first { $0.kind == .wod }!
+        XCTAssertEqual(flat[wod.lower].notes, "WOD · tour 1/5")
+        XCTAssertEqual(flat[wod.upper - 1].notes, "WOD · tour 5/5")
+        XCTAssertEqual(wod.rounds, 5)
+        let fin = r.chronoSegments.first { $0.kind == .finisher }!
+        XCTAssertEqual(fin.lower, wod.upper)
+        XCTAssertEqual(fin.capSec, 240)
+    }
+
+    func testPyramidePretPuisChronoEtTempsParTour() {
+        let s = session(pyramid)
+        let ex = s.flattened.exercises
+        var c = StrengthClock()
+        c.begin(ex, at: t0, chrono: s.chronoSegments)
+        c.tick(ex, at: at(5))
+        XCTAssertEqual(c.step, .ready)
+        c.tick(ex, at: at(10))
+        XCTAssertEqual(c.step, .work)
+        XCTAssertEqual(c.chronoRound, 1)
+        c.setDone(ex, at: at(20))
+        c.setDone(ex, at: at(30))
+        XCTAssertEqual(c.chronoRound, 2)
+        c.setDone(ex, at: at(40))
+        c.setDone(ex, at: at(50))
+        XCTAssertTrue(c.finished)
+        XCTAssertEqual(c.chronoResults?.first?.sec, 40)
+        XCTAssertEqual(c.chronoResults?.first?.splits, [20, 40])
+    }
+
+    func testPauseArreteLeChrono() {
+        let s = session(pyramid)
+        let ex = s.flattened.exercises
+        var c = StrengthClock()
+        c.begin(ex, at: t0, chrono: s.chronoSegments)
+        c.tick(ex, at: at(5))
+        c.tick(ex, at: at(10))
+        c.togglePause(at: at(15))
+        XCTAssertEqual(c.chronoElapsed(at: at(100)), 5)
+        c.togglePause(at: at(25))
+        for t in [30.0, 35, 40, 45] { c.setDone(ex, at: at(t)) }
+        XCTAssertEqual(c.chronoResults?.first?.sec, 25)
+    }
+
+    func testMaxDeToursSArreteALaFinDuTemps() {
+        let amrap = RenfoBlock(kind: .wod, format: .amrap, detail: "", exercises: [RenfoBuilder.ex("Squat", reps: 10), RenfoBuilder.ex("Pompes", reps: 10)],
+                               roundReps: nil, capSec: 60, recordKey: "k", increase: 0)
+        let s = session(amrap)
+        let ex = s.flattened.exercises
+        XCTAssertEqual(ex.count, 8)
+        var c = StrengthClock()
+        c.begin(ex, at: t0, chrono: s.chronoSegments)
+        c.tick(ex, at: at(5))
+        c.tick(ex, at: at(10))
+        c.setDone(ex, at: at(20))
+        c.setDone(ex, at: at(30))
+        c.setDone(ex, at: at(45))
+        XCTAssertEqual(c.chronoRoundsDone, 1.5)
+        XCTAssertEqual(c.chronoRemaining(at: at(50)), 20)
+        c.tick(ex, at: at(71))
+        XCTAssertTrue(c.finished)
+        XCTAssertEqual(c.chronoResults?.first?.rounds, 1.5)
+        XCTAssertEqual(c.chronoResults?.first?.sec, 60)
+    }
+
+    func testSansBlocChronometreRienNeChange() {
+        let ex = [RenfoBuilder.ex("Squat", sets: 1, reps: 10, rest: 0)]
+        var c = StrengthClock()
+        c.begin(ex, at: t0)
+        c.tick(ex, at: at(5))
+        XCTAssertEqual(c.step, .work)
+        XCTAssertNil(c.currentChrono())
+    }
+}
