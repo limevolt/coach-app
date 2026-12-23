@@ -131,6 +131,9 @@ final class PlanStore {
         activityChoices = ActivityChoices()
         healthActivities = []
         recoveryProposal = [:]
+        recoveryState = .unknown
+        recoveryStateDay = nil
+        recoveryGeneration += 1
         startCache = [:]
         planUpdateFailed = false
         engineVersions = defaults.dictionary(forKey: Self.engineVersionsKey) as? [String: Int] ?? [:]
@@ -1876,10 +1879,10 @@ final class PlanStore {
 
     /// Une adaptation à la fois : chaque demande attend la précédente (pas de séances en double).
     @ObservationIgnored private var adaptationChain: Task<Void, Never>?
-    /// Mise à jour automatique du plan en cours de calcul.
-    @ObservationIgnored private var planUpdateRunning = false
-    /// Adaptations en attente ou en cours (#238 : pas de restauration pendant ce temps).
-    @ObservationIgnored private var adaptationsPending = 0
+    /// Mise à jour automatique du plan en cours de calcul (observée : la restauration attend la fin, #238).
+    private var planUpdateRunning = false
+    /// Adaptations en attente ou en cours (#238 : pas de restauration pendant ce temps ; observées).
+    private var adaptationsPending = 0
     /// Calcul impossible (réglages devenus invalides) : un seul essai par lancement, « Nouveau » reste affiché.
     @ObservationIgnored private var planUpdateFailed = false
     /// Point de départ relu dans Santé pour un ancien plan (#46), par plan.

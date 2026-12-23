@@ -381,6 +381,11 @@ struct BackupRestoreSheet: View {
 
     private func restore() {
         guard case .preview(let archive, let summary) = step else { return }
+        // Revérifié au moment d'écrire : un calcul a pu commencer pendant la confirmation.
+        guard !store.isBusyForRestore else {
+            errorMessage = "Le coach termine un calcul. Réessaie dans un instant."
+            return
+        }
         errorMessage = nil
         step = .restoring(summary)
         Task {
