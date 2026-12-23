@@ -110,4 +110,67 @@ final class RenfoRecordsTests: XCTestCase {
         XCTAssertTrue(memory.renfoRecords.isEmpty)
         XCTAssertTrue(memory.renfoCountedLogs.isEmpty)
     }
+
+    func testFatigueOuDouleurMarqueePasDeMontee() throws {
+        for tweak in [{ (l: inout SessionLog) in l.fatigued = true },
+                      { (l: inout SessionLog) in l.pain = SessionPain(zone: "knee", marked: true) }] {
+            let s = session()
+            let wod = try XCTUnwrap(s.renfo?.wod)
+            let amrap = wod.format == .amrap
+            var memory = RenfoRecords.after(log(for: s, sec: 600, rounds: 5), session: s, memory: CoachMemory(),
+                                            blocksIncrease: false)
+            var second = log(for: s, sec: amrap ? nil : 560, rounds: amrap ? 6 : nil)
+            tweak(&second)
+            memory = RenfoRecords.after(second, session: s, memory: memory, blocksIncrease: false)
+            XCTAssertEqual(memory.renfoRecords[RenfoRecords.templateId(wod.recordKey!)]?.increase, 0)
+        }
+    }
+
+    func testFormeQuiBloqueLaHaussePasDeMontee() throws {
+        let s = session()
+        let wod = try XCTUnwrap(s.renfo?.wod)
+        let amrap = wod.format == .amrap
+        var memory = RenfoRecords.after(log(for: s, sec: 600, rounds: 5), session: s, memory: CoachMemory(),
+                                        blocksIncrease: false)
+        memory = RenfoRecords.after(log(for: s, sec: amrap ? nil : 560, rounds: amrap ? 6 : nil), session: s,
+                                    memory: memory, blocksIncrease: true)
+        XCTAssertEqual(memory.renfoRecords[RenfoRecords.templateId(wod.recordKey!)]?.increase, 0)
+    }
+
+    func testSeancesGenereesOuChangeesParLeCoachPasRefaites() throws {
+        let s = session()
+        let id = RenfoRecords.templateId(try XCTUnwrap(s.renfo?.wod?.recordKey))
+        let records = [id: RenfoRecord(increase: 1)]
+        let generated = session(id: SessionGenerator.idPrefix + "1", date: "2030-01-14")
+        var changed = session(id: "w02-1", date: "2030-01-14")
+        changed.coachNote = "Gêne signalée : version douce."
+        let refreshed = RenfoRecords.refreshed([generated, changed], records: records, today: "2030-01-08", done: [])
+        XCTAssertEqual(refreshed, [generated, changed])
+    }
+
+    func testSeanceSansImpactPerdLeRenfo() {
+        let s = session(date: "2030-01-14")
+        let calm = s.noImpact(note: "Douleur marquée", sparing: "shoulder")
+        XCTAssertNil(calm.renfo)
+        XCTAssertEqual(RenfoRecords.refreshed([calm], records: ["lower-A": RenfoRecord(increase: 2)], today: "2030-01-08",
+                                              done: []), [calm])
+    }
+
+    func testSansVariantePossibleLesRepetitionsNeRedescendentPas() throws {
+        let base = RenfoBuilder(zone: .lower, length: .normal, weekIndex: 0).build().wod!
+        let id = RenfoRecords.templateId(try XCTUnwrap(base.recordKey))
+        // Toutes les variantes déjà faites : les montées comptées s'ajoutent aux répétitions, plafonnées.
+        let exhausted = RenfoBuilder(zone: .lower, length: .normal, weekIndex: 0,
+                                     records: [id: RenfoRecord(increase: 1, level: 9)]).build().wod!
+        XCTAssertEqual(exhausted.increase, RenfoBuilder.maxWodIncrease)
+        let first = RenfoBuilder(zone: .lower, length: .normal, weekIndex: 0,
+                                 records: [id: RenfoRecord(increase: 2, level: 0)]).build().wod!
+        XCTAssertEqual(first.increase, 2)
+    }
+
+    func testTractionsEtRowingOntChacunLeurRecord() {
+        let bar = RenfoBuilder(zone: .upper, length: .normal, equipment: [.pullUpBar], weekIndex: 0).build().wod!
+        let home = RenfoBuilder(zone: .upper, length: .normal, weekIndex: 0).build().wod!
+        XCTAssertNotEqual(RenfoRecords.templateId(bar.recordKey!), RenfoRecords.templateId(home.recordKey!))
+    }
 }

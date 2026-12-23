@@ -269,7 +269,12 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   compare que des WOD identiques.
 - **Quand le record compte** : à la fin d'une séance guidée (iPhone ou montre), une seule fois par séance. Le
   coach attend ton effort ressenti (2 h au plus) : 9 ou 10, « fatigué » ou douleur marquée = séance très dure,
-  pas de montée. Après une montée, les séances de renfo à venir avec ce WOD sont refaites au nouveau niveau.
+  pas de montée. Après une montée, les séances de renfo à venir avec ce WOD sont refaites au nouveau niveau,
+  sauf une séance que tu as créée toi-même ou que le coach a déjà changée (douleur, forme du jour).
+- **Plus de variante plus dure possible** (toutes faites, ou interdites par une zone à ménager) : les répétitions
+  continuent de monter, jusqu'à +5 par tour, au lieu de retomber.
+- **Un record par version du WOD** : le WOD du haut avec tractions, haltères ou rowing sous une table a chacun
+  son record (maison et salle ne se mélangent pas).
 - **Zones à ménager** : genou = ni sauts ni fentes ; mollet, cheville, tibia, pied = aucun saut ; hanche = ni
   montées de genoux ni mountain climbers ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ;
   épaule = ni poussée au-dessus de la tête ni dips ; poignet = aucun appui sur les mains. Un exercice retiré du

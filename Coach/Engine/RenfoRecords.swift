@@ -9,8 +9,12 @@ enum RenfoRecords {
     static let hardRPE = 9
     /// Sans effort ressenti noté, délai avant de compter le WOD quand même.
     static let waitForFeedback: TimeInterval = 2 * 3600
-    /// Records enregistrés (remplaçable dans les tests).
-    nonisolated(unsafe) static var stored: () -> [String: RenfoRecord] = { CoachStorage.loadMemory().renfoRecords }
+    /// Records enregistrés (jamais ceux de l'appareil pendant les tests ; remplaçable dans les tests).
+    nonisolated(unsafe) static var stored: () -> [String: RenfoRecord] = {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ? [:] : CoachStorage.loadMemory().renfoRecords
+    }
+    /// Au-delà, un journal n'est plus compté (jamais un vieux résultat sur le record actuel).
+    static let maxAge: TimeInterval = 7 * 24 * 3600
 
     /// Modèle de WOD d'une clé de record (« lower-A.L0.+1|… » → « lower-A »).
     static func templateId(_ recordKey: String) -> String {
@@ -37,16 +41,18 @@ enum RenfoRecords {
                 result: RenfoResult(sec: result.sec, rounds: result.rounds, reps: result.reps, hard: hard),
                 blocksIncrease: blocksIncrease)
         }
-        memory.renfoCountedLogs = Array((memory.renfoCountedLogs + [logId]).suffix(200))
+        memory.renfoCountedLogs = Array((memory.renfoCountedLogs + [logId]).suffix(500))
         return memory
     }
 
     /// Séances de renfo à venir (après `today`, pas faites) refaites avec les records : même longueur, même
-    /// contexte ; seul le WOD change quand son niveau a changé. Une séance sans contexte reste telle quelle.
+    /// contexte ; seul le WOD change quand son niveau a changé. Restent telles quelles : séance sans contexte,
+    /// séance générée (#235) et séance déjà changée par le coach (douleur, forme du jour…).
     static func refreshed(_ sessions: [PlannedSession], records: [String: RenfoRecord], today: String,
                           done: Set<String>) -> [PlannedSession] {
         sessions.map { s in
-            guard s.date > today, !done.contains(s.id), let renfo = s.renfo, let ctx = renfo.context,
+            guard s.date > today, !done.contains(s.id), !s.isGenerated, s.coachNote == nil,
+                  let renfo = s.renfo, let ctx = renfo.context,
                   let builder = RenfoBuilder(context: ctx, length: renfo.length, records: records) else { return s }
             let rebuilt = builder.build()
             guard rebuilt.wod?.recordKey != renfo.wod?.recordKey, !rebuilt.blocks.isEmpty else { return s }

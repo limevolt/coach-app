@@ -52,6 +52,7 @@ extension PlannedSession {
         s.type = .strength
         s.run = nil
         s.circuit = nil
+        s.renfo = nil   // plus une séance de renfo en trois parties (#219)
         let all: [(Exercise, Set<String>)] = [
             (Exercise(name: "Mobilité des hanches", sets: 2, durationSec: 60, restSec: 20), ["hip", "knee"]),
             (Exercise(name: "Chat-vache", sets: 2, durationSec: 45, restSec: 20), ["back", "wrist", "shoulder"]),

@@ -425,6 +425,7 @@ enum ReplacementPlanner {
             restored.title = original.title
             restored.run = original.run
             restored.strength = original.strength
+            restored.renfo = original.renfo
             restored.circuit = original.circuit
             restored.notes = original.notes
             restored.coachNote = original.coachNote

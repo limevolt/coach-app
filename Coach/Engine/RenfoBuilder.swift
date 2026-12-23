@@ -254,6 +254,8 @@ struct RenfoBuilder {
 
     private func has(_ e: Equipment) -> Bool { equipment.contains(e) }
     private var weights: Bool { has(.dumbbells) || has(.kettlebell) }
+    /// Le tirage change avec le matériel : chaque version du WOD du haut a son propre record.
+    private var pullTag: String { has(.pullUpBar) ? "-barre" : (has(.dumbbells) ? "-halteres" : "") }
     private var pull: String { has(.pullUpBar) ? "Tractions" : (has(.dumbbells) ? "Rowing haltères" : "Rowing inversé sous une table") }
 
     /// Exercice fait d'un côté puis de l'autre (temps compté deux fois).
@@ -378,8 +380,8 @@ struct RenfoBuilder {
             return [WodTemplate(id: "lower-A", format: .forTime, moves: [("Squat sauté", 1), ("Fentes alternées", 1), ("Mountain climbers", 2)]),
                     WodTemplate(id: "lower-B", format: .amrap, moves: [("Squat", 15), ("Pont fessier", 15), ("Burpees", 6), ("Mountain climbers", 20)])]
         case .upper:
-            return [WodTemplate(id: "upper-A", format: .forTime, moves: [("Pompes", 1), (pull, 1), ("Burpees", 1), ("Crunch", 1)]),
-                    WodTemplate(id: "upper-B", format: .amrap, moves: [("Pompes", 10), (pull, pullReps), ("Crunch", 15), ("Superman", 12)])]
+            return [WodTemplate(id: "upper-A" + pullTag, format: .forTime, moves: [("Pompes", 1), (pull, 1), ("Burpees", 1), ("Crunch", 1)]),
+                    WodTemplate(id: "upper-B" + pullTag, format: .amrap, moves: [("Pompes", 10), (pull, pullReps), ("Crunch", 15), ("Superman", 12)])]
         case .full:
             return [WodTemplate(id: "full-A", format: .forTime, moves: [("Burpees", 1), ("Squat", 1), ("Pompes", 1), ("Superman", 1)]),
                     WodTemplate(id: "full-B", format: .amrap, moves: [("Squat sauté", 10), ("Pompes", 10), ("Fentes alternées", 10), ("Mountain climbers", 20)])]
@@ -398,13 +400,15 @@ struct RenfoBuilder {
     ]
 
     /// Remplaçants d'un exercice interdit par une zone à ménager, dans cet ordre.
+    /// Répétitions ajoutées par tour, au plus.
+    static let maxWodIncrease = 5
+
     static let safeFallbacks = ["Pont fessier", "Superman", "Crunch", "Pompes inclinées", "Mollets debout", "Squat"]
 
     func wodBlock() -> RenfoBlock {
         let templates = wodTemplates()
         let t = templates[abs(weekIndex + sessionIndex) % templates.count]
         let record = records[t.id]
-        let increase = record?.increase ?? 0
         var moves = t.moves
         // Zones à ménager : remplaçants sûrs, sans doublon (un remplaçant n'est jamais explosif).
         for i in moves.indices where !allowed(moves[i].name) {
@@ -428,6 +432,10 @@ struct RenfoBuilder {
             moves[i].name = h
             applied += 1
         }
+        // Plus de variante possible (déjà toutes faites, ou interdites par une zone à ménager) : les répétitions
+        // continuent de monter au lieu de retomber, jusqu'au plafond.
+        let missing = max(0, (record?.level ?? 0) - applied)
+        let increase = min(Self.maxWodIncrease, (record?.increase ?? 0) + missing * RenfoProgress.maxIncreasesBeforeVariant)
         let names = moves.map { $0.name }
         switch t.format {
         case .forTime:

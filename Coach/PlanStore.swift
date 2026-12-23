@@ -2131,6 +2131,7 @@ final class PlanStore {
     private func countRenfoRecords(_ log: SessionLog, now: Date) {
         guard connectsToWatch, !DemoMode.isOn, log.chrono?.isEmpty == false,
               log.rpe != nil || now.timeIntervalSince(log.completedAt) >= RenfoRecords.waitForFeedback,
+              now.timeIntervalSince(log.completedAt) < RenfoRecords.maxAge,
               let session = plan?.sessions.first(where: { $0.id == log.sessionId }) else { return }
         let memory = CoachStorage.loadMemory()
         guard !memory.renfoCountedLogs.contains(log.id.uuidString) else { return }
@@ -2138,7 +2139,8 @@ final class PlanStore {
                                          blocksIncrease: currentRecovery(now: .now).blocksIncrease)
         guard updated != memory else { return }
         try? CoachStorage.save(memory: updated)
-        Task { await refreshRenfoSessions(records: updated.renfoRecords) }
+        // Même file que l'adaptation après retour : aucune des deux n'écrase l'autre.
+        Task { await enqueueAdaptation { await self.refreshRenfoSessions(records: updated.renfoRecords) } }
     }
 
     private func refreshRenfoSessions(records: [String: RenfoRecord]) async {
