@@ -86,6 +86,15 @@ final class WatchStore {
         bridge.sendGuided(data)
     }
 
+    /// « Commencer » d'une course touché sur la montre : l'iPhone affiche « Course en cours » (#152).
+    /// Envoyé à l'ouverture de l'aperçu d'Apple, qui ne dit pas ensuite si la course est partie ou annulée : dans ce
+    /// dernier cas, « Course terminée » la retire de l'iPhone.
+    func runStarted(_ sessionId: String) {
+        if DemoMode.isOn { return }
+        guard let data = try? JSONEncoder().encode(RunStart(sessionId: sessionId, startedAt: .now)) else { return }
+        bridge.sendRunStart(data)
+    }
+
     func applySessions(_ data: Data) {
         guard let decoded = try? Coding.decoder.decode([PlannedSession].self, from: data) else { return }
         sessions = decoded.sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
@@ -204,6 +213,17 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else { return }
         session.sendMessage([GuidedSync.messageKey: data], replyHandler: nil, errorHandler: nil)
+    }
+
+    /// Course lancée sur la montre : tout de suite si l'iPhone est ouvert, et toujours par la file d'attente
+    /// (iPhone fermé ou hors de portée). Reçue deux fois, elle ne compte qu'une fois.
+    func sendRunStart(_ data: Data) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        if session.activationState == .activated, session.isReachable {
+            session.sendMessage([RunStart.messageKey: data], replyHandler: nil, errorHandler: nil)
+        }
+        send([RunStart.messageKey: data])
     }
 
     /// File d'attente garantie : arrive sur l'iPhone même si l'app y est fermée.

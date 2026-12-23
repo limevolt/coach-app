@@ -94,8 +94,11 @@ struct ContentView: View {
             if let pending = mirrorSession, shownMirror != pending.id { mirrorSession = nil }
             presentMirrorIfNeeded()
         }
-        // Course lancée depuis l'iPhone, bandeau ou « En cours sur ta montre » (#152) : la page s'ouvre.
-        .onChange(of: RunInProgress.shared.openToken) { _, _ in presentRun() }
+        // Course lancée depuis l'iPhone ou la montre, bandeau ou « En cours sur ta montre » (#152) : la page s'ouvre.
+        // `initial` : départ reçu de la montre avant que l'écran existe (app fermée, réveillée par le message).
+        .onChange(of: RunInProgress.shared.openToken, initial: true) { _, token in
+            if token > 0 { presentRun() }
+        }
         // Hauteur mesurée du bandeau (0 quand il n'est pas affiché).
         .environment(\.tabAccessoryHeight, bannerHeight)
         // Captures (#146) : une séance de renfo « tourne sur la montre », en repos.
