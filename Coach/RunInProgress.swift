@@ -92,7 +92,7 @@ final class RunInProgress {
 }
 
 extension PlanStore {
-    /// Course lancée depuis l'iPhone, encore dans le plan et pas encore notée faite (#152).
+    /// Course lancée depuis l'iPhone ou la montre, encore dans le plan et pas encore notée faite (#152).
     func runInProgress(at now: Date = .now) -> PlannedSession? {
         runInProgress(at: now, tracker: RunInProgress.shared)
     }
@@ -110,7 +110,7 @@ extension PlanStore {
 struct WatchRunningState {
     /// Renfo ou circuit qui tourne sur la montre (suivi par l'iPhone).
     let guided: Bool
-    /// Course lancée depuis l'iPhone, en cours dans l'app Exercice.
+    /// Course lancée depuis l'iPhone ou la montre, en cours dans l'app Exercice.
     let run: Bool
     let reopen: (() -> Void)?
 

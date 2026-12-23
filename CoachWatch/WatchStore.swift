@@ -87,6 +87,8 @@ final class WatchStore {
     }
 
     /// « Commencer » d'une course touché sur la montre : l'iPhone affiche « Course en cours » (#152).
+    /// Envoyé à l'ouverture de l'aperçu d'Apple, qui ne dit pas ensuite si la course est partie ou annulée : dans ce
+    /// dernier cas, « Course terminée » la retire de l'iPhone.
     func runStarted(_ sessionId: String) {
         if DemoMode.isOn { return }
         guard let data = try? JSONEncoder().encode(RunStart(sessionId: sessionId, startedAt: .now)) else { return }
