@@ -1,0 +1,279 @@
+// RunProgressTests.swift — #230 : le plan de course progresse vraiment, semaine après semaine.
+// Escaliers et côtes qui montent, sortie longue plus longue que les autres, autre sport qui ne bloque pas tout.
+// Sportifs fictifs uniquement.
+
+import XCTest
+@testable import Coach
+
+final class RunProgressTests: XCTestCase {
+    private let cal = Calendar.current
+    private var monday: Date { cal.date(from: DateComponents(year: 2030, month: 3, day: 4))! }
+    private var now: Date { cal.date(from: DateComponents(year: 2030, month: 3, day: 5, hour: 8))! }  // mardi
+    private var week: DateInterval { DateInterval(start: monday, duration: 7 * 86_400) }
+
+    private func key(_ day: Int) -> String { Day.key(cal.date(byAdding: .day, value: day, to: monday)!) }
+
+    private func step(_ sec: Double, _ purpose: String, zone: Int? = nil) -> RunStep {
+        RunStep(purpose: purpose, goal: StepGoal(type: "time", value: sec, unit: "s"),
+                alert: zone.map { StepAlert(type: "hrZone", zone: $0) })
+    }
+
+    private func warm(_ minutes: Double) -> RunStep {
+        RunStep(purpose: nil, goal: StepGoal(type: "time", value: minutes, unit: "min"), alert: StepAlert(type: "hrZone", zone: 2))
+    }
+
+    /// Escalier long du plan : 10 min d'échauffement, montées au temps, 5 min de retour au calme.
+    private func stairs(_ id: String, _ day: Int, reps: Int = 6, sec: Double = 60, zone: Int = 4) -> PlannedSession {
+        PlannedSession(id: id, date: key(day), type: .run, title: SessionKind.hillsOrStairs.label,
+                       notes: "Grand escalier : \(reps) × \(Int(sec)) s de montée rapide, puis redescends en marchant.",
+                       run: RunWorkout(warmup: warm(10), blocks: [RunBlock(iterations: reps, steps: [
+                           step(sec, "work", zone: zone), step(sec * 1.5, "recovery")])], cooldown: warm(5)))
+    }
+
+    /// Escalier court : montées complètes, sans durée.
+    private func freeStairs(_ id: String, _ day: Int, reps: Int) -> PlannedSession {
+        var s = stairs(id, day)
+        s.notes = "Petit escalier : \(reps) montées rapides, redescends en marchant."
+        s.run?.blocks = [RunBlock(iterations: reps, steps: [
+            RunStep(purpose: "work", goal: StepGoal(type: "open", value: nil, unit: nil), alert: nil), step(60, "recovery")])]
+        return s
+    }
+
+    private func easy(_ id: String, _ day: Int, minutes: Double, title: String = "Endurance fondamentale",
+                      note: String? = nil) -> PlannedSession {
+        PlannedSession(id: id, date: key(day), type: .run, title: title,
+                       run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [
+                           RunStep(purpose: "work", goal: StepGoal(type: "time", value: minutes, unit: "min"),
+                                   alert: StepAlert(type: "hrZone", zone: 2))])]), coachNote: note)
+    }
+
+    private func result(of s: PlannedSession, rpe: Int? = 8, daysAgo: Double = 6, pain: Bool = false) -> IntervalResult {
+        let f = IntervalFamily.of(s)!
+        return IntervalResult(date: now.addingTimeInterval(-daysAgo * 86_400), family: f,
+                              workMinutes: IntervalPlanner.workMinutes(of: s)!, rung: IntervalPlanner.exactRung(f, of: s),
+                              rpe: rpe, doneFraction: nil, anyPain: pain, zone: IntervalPlanner.climbZone(of: s))
+    }
+
+    private func adjust(_ s: PlannedSession, after done: IntervalResult, others: [PlannedSession]? = nil,
+                        signals: IntervalSignals = IntervalSignals(sessionMinutes: 45)) -> PlannedSession? {
+        let sessions = [s] + (others ?? [easy("a", 4, minutes: 40), easy("b", 6, minutes: 60)])
+        return IntervalPlanner.adjusted(sessions: sessions, history: [done], signals: signals, isDone: { _ in false },
+                                        declined: [], week: week, firstDay: cal.startOfDay(for: now), untouchable: [],
+                                        now: now)[s.id]
+    }
+
+    // MARK: Escaliers et côtes
+
+    func testFamillesDesMontees() {
+        XCTAssertEqual(IntervalFamily.of(stairs("q", 3)), .climbs)
+        XCTAssertEqual(IntervalFamily.of(freeStairs("q", 3, reps: 6)), .freeClimbs)
+        var hills = stairs("q", 3)
+        hills.run?.blocks = [RunBlock(iterations: 8, steps: [step(30, "work", zone: 4), step(60, "recovery")])]
+        XCTAssertEqual(IntervalFamily.of(hills), .hills)
+        XCTAssertNil(IntervalFamily.of(easy("a", 1, minutes: 40, title: "Escaliers en continu")))
+    }
+
+    func testEscaliersReussisMontentEtLaConsigneSuit() {
+        let next = adjust(stairs("q", 3, reps: 4), after: result(of: stairs("p", -4, reps: 4)))
+        XCTAssertEqual(next?.run?.blocks.last?.iterations, 5)
+        XCTAssertEqual(next?.notes, "Grand escalier : 5 × 60 s de montée rapide, puis redescends en marchant.")
+        XCTAssertEqual(next?.coachNote, IntervalPlanner.upNote)
+        XCTAssertEqual(next?.run?.warmup, warm(10), "échauffement gardé")
+    }
+
+    func testEscaliersProgressentCinqSemainesDeSuiteAvecUnPlanPlat() {
+        // Le plan demande 6 × 60 s chaque semaine : chaque réussite doit quand même mener plus haut.
+        var last = stairs("p", -4)
+        var levels: [Double] = []
+        for _ in 0..<3 {
+            let next = adjust(stairs("q", 3), after: result(of: last))
+            guard let next else { return XCTFail("pas de progression après \(levels)") }
+            let core = next.run!.blocks.last!
+            levels.append(Double(core.iterations) * core.steps[0].goal.value! * core.steps[0].goal.value!)
+            last = next
+        }
+        XCTAssertEqual(levels, levels.sorted())
+        XCTAssertEqual(Set(levels).count, 3, "trois semaines, trois niveaux différents")
+        XCTAssertEqual(last.run?.blocks.last?.steps.first?.goal.value, 90, "des montées plus longues")
+    }
+
+    func testEscaliersDansUneSeanceDeTrenteMinutes() {
+        // 6 × 60 s remplissent déjà 30 min : 4 × 90 s tiennent dans la même durée.
+        let next = adjust(stairs("q", 3), after: result(of: stairs("p", -4)), signals: IntervalSignals(sessionMinutes: 30))
+        XCTAssertEqual(next?.run?.blocks.last?.iterations, 4)
+        XCTAssertEqual(next?.run?.blocks.last?.steps.map(\.goal.value), [90, 135])
+    }
+
+    func testEscaliersJusteGardentLeNiveauAtteint() {
+        let done = stairs("p", -4, reps: 5, sec: 90)
+        XCTAssertEqual(adjust(stairs("q", 3), after: result(of: done, rpe: 10))?.run?.blocks.last?.iterations, 5)
+        XCTAssertNil(adjust(stairs("q", 3), after: result(of: done, rpe: 10),
+                            signals: IntervalSignals(noIncrease: true, sessionMinutes: 45)), "frein : la séance du plan")
+    }
+
+    func testEscaliersRatesOuDouloureuxRedescendent() {
+        let next = adjust(stairs("q", 3), after: result(of: stairs("p", -4), pain: true))
+        XCTAssertEqual(next?.run?.blocks.last?.iterations, 5)
+        XCTAssertEqual(next?.coachNote, IntervalPlanner.downNote)
+    }
+
+    func testEscaliersPlafonnesEnPhaseDeBase() {
+        // Zone 4 : jamais plus d'environ 10 min de montée ; zone 5 : davantage.
+        let done = stairs("p", -4, reps: 7, sec: 90)
+        XCTAssertEqual(adjust(stairs("q", 3), after: result(of: done), signals: IntervalSignals(sessionMinutes: 90))?
+            .run?.blocks.last?.iterations, 7)
+        let hard = stairs("p", -4, reps: 7, sec: 90, zone: 5)
+        let long = [easy("a", 4, minutes: 60), easy("b", 6, minutes: 90)]
+        XCTAssertEqual(adjust(stairs("q", 3, reps: 4, sec: 90, zone: 5), after: result(of: hard), others: long,
+                              signals: IntervalSignals(sessionMinutes: 90))?.run?.blocks.last?.iterations, 8)
+    }
+
+    func testZonePlusHauteSansMonteeEnPlus() {
+        XCTAssertNil(adjust(stairs("q", 3, reps: 4, sec: 90, zone: 5), after: result(of: stairs("p", -4, reps: 6, sec: 90))))
+    }
+
+    func testSemaineAllegeeGardeLesEscaliersDuPlan() {
+        let before = [easy("x", -5, minutes: 60), easy("y", -2, minutes: 90)]
+        let light = [easy("a", 4, minutes: 25), easy("b", 6, minutes: 40)]
+        XCTAssertNil(adjust(stairs("q", 3), after: result(of: stairs("p", -4)), others: before + light))
+    }
+
+    func testEscalierCourtUneMonteeDePlus() {
+        let next = adjust(freeStairs("q", 3, reps: 6), after: result(of: freeStairs("p", -4, reps: 6)))
+        XCTAssertEqual(next?.run?.blocks.last?.iterations, 7)
+        XCTAssertEqual(next?.run?.blocks.last?.steps.first?.goal.type, "open")
+        XCTAssertEqual(next?.notes, "Petit escalier : 7 montées rapides, redescends en marchant.")
+    }
+
+    func testMonteeChronometreeGardee() {
+        var s = stairs("q", 3, reps: 4)
+        let timed = freeStairs("t", 3, reps: 1).run!.blocks[0]
+        s.run?.blocks.insert(timed, at: 0)
+        let next = adjust(s, after: result(of: stairs("p", -4, reps: 4)))
+        XCTAssertEqual(next?.run?.blocks.first, timed)
+        XCTAssertEqual(next?.run?.blocks.last?.iterations, 5)
+    }
+
+    func testEscaliersJamaisAUneAllureAPlat() {
+        XCTAssertNil(RunTest.withPace(stairs("q", 3), paces: RunTest.paces(seconds: 900)))
+    }
+
+    // MARK: Test 3 km en phase de base
+
+    func testLeTestPeutPrendreLaPlaceDesEscaliers() {
+        func pick(_ sessions: [PlannedSession]) -> PlannedSession? {
+            RunTest.pick(sessions: sessions, week: week, firstDay: monday, isDone: { _ in false }, declined: [],
+                         lastTest: nil, goals: [], blocked: false, cal: cal)
+        }
+        XCTAssertEqual(pick([stairs("q", 1), easy("a", 3, minutes: 40)])?.id, "q")
+        var flat = stairs("r", 4)
+        flat.title = "Intervalles longs"
+        XCTAssertEqual(pick([stairs("q", 1), flat])?.id, "r", "les intervalles à plat d'abord")
+        var timed = stairs("q", 1)
+        timed.run?.blocks.insert(freeStairs("t", 1, reps: 1).run!.blocks[0], at: 0)
+        XCTAssertNil(pick([timed]), "une montée chronométrée est déjà un test")
+    }
+
+    // MARK: Le plan entier
+
+    private func plan(minutes: Int, stairs: Bool = false, days: Set<Int> = [2, 4, 7]) throws -> GeneratedPlan {
+        var profile = AthleteProfile()
+        if stairs { profile.staircases = [Staircase(id: "s1", name: "Grand escalier", steps: 300, climbSec: nil)] }
+        let s = PlanSettings(id: "demo", name: "Plan de démo", description: "Note fictive",
+                             objective: .event(name: "Course fictive", date: "2030-06-09"),
+                             modules: [ModuleChoice(module: .run, variants: stairs ? [.urban, .stairs] : [.urban])],
+                             principal: .run, trainingDays: days, sessionMinutes: minutes, gymDays: [],
+                             startLevel: .test, startDate: "2030-01-07")
+        let today = cal.date(from: DateComponents(year: 2030, month: 1, day: 7, hour: 12))!
+        return try PlanGenerator(settings: s, profile: profile, start: .unknown).generate(today: today)
+    }
+
+    private func isLong(_ s: GeneratedSession) -> Bool { s.kind == .longRunEasy || s.kind == .longRunProgressive }
+
+    /// Le défaut signalé dans #230 : 30 min partout, semaine après semaine.
+    func testLaSortieLongueDevientVraimentLongue() throws {
+        for minutes in [30, 45] {
+            let g = try plan(minutes: minutes)
+            let build = g.weeks.filter { !$0.week.isDeload && $0.week.phase != .taper && !$0.isPartial }
+            let longs = build.map { w in w.sessions.filter(isLong).map(\.minutes).max() ?? 0 }
+            XCTAssertGreaterThanOrEqual(longs[5], longs[0] + 15, "\(minutes) min : après six semaines de progression \(longs)")
+            for (a, b) in zip(longs, longs.dropFirst()) {
+                XCTAssertLessThanOrEqual(b, max(a + 5, Int(Double(a) * 1.10)), "jamais de saut")
+            }
+            for w in build.dropFirst(3) {
+                let other = w.sessions.filter { !isLong($0) }.map(\.minutes).max() ?? 0
+                let long = w.sessions.filter(isLong).map(\.minutes).max() ?? 0
+                XCTAssertGreaterThanOrEqual(long, other + 10, "semaine \(w.week.index + 1) : plus longue que les autres")
+            }
+        }
+    }
+
+    func testSemaineAllegeeSansSortieLongueRecord() throws {
+        for days in [Set([2, 7]), Set([2, 4, 7])] {
+            var last = 0
+            for w in try plan(minutes: 30, days: days).weeks where w.week.phase != .taper {
+                let long = w.sessions.filter(isLong).map(\.minutes).max() ?? 0
+                if w.week.isDeload { XCTAssertLessThanOrEqual(long, last) } else { last = long }
+            }
+        }
+    }
+
+    func testEscaliersPresentsDansChaquePhase() throws {
+        let g = try plan(minutes: 45, stairs: true)
+        for phase in [TrainingPhase.base, .development, .specific] {
+            XCTAssertTrue(g.weeks.filter { $0.week.phase == phase }.flatMap(\.sessions)
+                .contains { $0.kind == .hillsOrStairs || $0.kind == .stairsEndurance }, phase.label)
+        }
+        XCTAssertFalse(try plan(minutes: 45).weeks.filter { $0.week.phase == .development }.flatMap(\.sessions)
+            .contains { $0.kind == .hillsOrStairs }, "sans escalier : programme inchangé")
+    }
+
+    // MARK: Autre sport
+
+    /// Trois semaines à 3 × 40 min, plus la semaine dernière selon `last`.
+    private func history(last: [Double] = [40, 40, 40]) -> [LoadItem] {
+        (2...4).flatMap { w in [0, 2, 4].map { item(-7 * w + $0, 40) } } + last.enumerated().map { item(-7 + 2 * $0, $1) }
+    }
+
+    private func item(_ day: Int, _ minutes: Double) -> LoadItem {
+        LoadItem(date: cal.date(byAdding: .day, value: day, to: monday)!.addingTimeInterval(43_200),
+                 minutes: minutes, effort: 4, isRun: true)
+    }
+
+    private let sportNote = "Allégée par le coach (squash la veille)"
+
+    func testNoteDUnAutreSport() {
+        XCTAssertTrue(ReplacementPlanner.isSportLightNote(sportNote))
+        XCTAssertTrue(ReplacementPlanner.isSportLightNote("Allégée par le coach (vélo plus tôt)"))
+        XCTAssertFalse(ReplacementPlanner.isSportLightNote(FeedbackPlanner.tiredNote), "la fatigue bloque toujours")
+        XCTAssertFalse(ReplacementPlanner.isSportLightNote(LoadPlanner.heavyWeekNote))
+    }
+
+    func testUnAutreSportNeBloquePlusLesAutresCourses() {
+        // 40 min ramenées à 28 par le squash : les 12 min perdues ne sont pas rattrapées, mais la hausse reste.
+        let sessions = [easy("a", 1, minutes: 28, note: sportNote), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]
+        let d = LoadPlanner.decide(items: history(), sessions: sessions, isDone: { _ in false }, progression: 1.10, now: now)
+        XCTAssertNil(d.changed["a"], "la séance allégée ne bouge pas")
+        XCTAssertGreaterThan(d.changed["b"]?.plannedMinutes ?? 0, 40)
+        let total = 40 + [("b"), ("c")].reduce(0) { $0 + (d.changed[$1]?.plannedMinutes ?? 40) }
+        XCTAssertLessThanOrEqual(total, 132, "+10 % au plus, sans rattrapage")
+    }
+
+    func testFatigueBloqueToujours() {
+        let sessions = [easy("a", 1, minutes: 28, note: FeedbackPlanner.tiredNote), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]
+        XCTAssertTrue(LoadPlanner.decide(items: history(), sessions: sessions, isDone: { _ in false }, progression: 1.10, now: now)
+            .changed.isEmpty)
+    }
+
+    func testCourseRemplaceeNeFaitPasRaccourcirLaSemaineSuivante() {
+        let last = [easy("l1", -7, minutes: 40), easy("l2", -5, minutes: 40), easy("l3", -3, minutes: 40)]
+        let next = [easy("a", 1, minutes: 40), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]
+        func changed(_ done: [Double], _ factor: Double) -> [String: PlannedSession] {
+            LoadPlanner.decide(items: history(last: done), sessions: last + next, isDone: { $0.hasPrefix("l") },
+                               progression: factor, now: now).changed
+        }
+        XCTAssertTrue(changed([40, 40], 1.10).isEmpty, "une course en moins la semaine dernière : le plan reste")
+        XCTAssertFalse(changed([40], 1.10).isEmpty, "moins de la moitié courue : reprise plus douce")
+        XCTAssertFalse(changed([40, 40], 0.90).isEmpty, "fatigue : la baisse reste")
+    }
+}

@@ -144,7 +144,11 @@ enum RunTest {
             else { return false }
             return isDue(lastTest: lastTest, on: day, cal: cal) && !nearGoal(day, goals: goals, cal: cal)
         }.sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
-        return candidates.first.map { testVersion($0, sessionMinutes: sessionMinutes) }
+        // Intervalles à plat d'abord. En phase de base, la seule séance dure est « Côtes ou escaliers » : elle laisse
+        // sa place au test (#230), sauf si elle contient déjà une montée chronométrée.
+        let flat = candidates.first { !(IntervalFamily.of($0)?.isClimb ?? false) }
+        let climb = candidates.first { s in (IntervalFamily.of(s)?.isClimb ?? false) && s.run?.blocks.count == 1 }
+        return (flat ?? climb).map { testVersion($0, sessionMinutes: sessionMinutes) }
     }
 
     /// La séance devenue test : même jour, même heure, même lieu. Séances courtes (réglages sous 40 min) :
@@ -259,7 +263,7 @@ enum RunTest {
     /// Allure cible d'un effort de `seconds` dans une famille d'intervalles ; nil : la zone cardiaque reste.
     static func target(_ f: IntervalFamily, seconds: Double, paces: RunPaces) -> Double? {
         switch f {
-        case .short: return nil
+        case .short, .climbs, .hills, .freeClimbs: return nil
         case .long: return paces.testPace * (seconds <= shortRepSeconds ? shortRepRatio : longRepRatio)
         case .threshold: return seconds >= thresholdHeartRateSeconds ? nil : paces.threshold
         }
@@ -276,7 +280,7 @@ enum RunTest {
     /// Séance d'intervalles longs ou au seuil avec une alerte d'allure sur chaque effort ; nil si rien ne change
     /// (intervalles courts, tapis, effort au km, seuil de 8 min et plus, déjà la bonne alerte).
     static func withPace(_ s: PlannedSession, paces: RunPaces) -> PlannedSession? {
-        guard let f = IntervalFamily.of(s), f != .short, var run = s.run, run.location != "indoor" else { return nil }
+        guard let f = IntervalFamily.of(s), f != .short, !f.isClimb, var run = s.run, run.location != "indoor" else { return nil }
         var changed = false
         run.blocks = run.blocks.map { b in
             var b = b

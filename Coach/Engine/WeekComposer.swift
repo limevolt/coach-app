@@ -95,7 +95,9 @@ enum WeekComposer {
         var quality: [SessionKind]
         switch week.phase {
         case .base: quality = [.hillsOrStairs]
-        case .development: quality = [.longIntervals, .tempo]
+        // Escaliers cochés (et un escalier encodé) : ils restent au programme en développement, une semaine sur deux
+        // quand il n'y a qu'une séance dure (#230). Avant, ils disparaissaient entre la base et la fin du plan.
+        case .development: quality = [.longIntervals, stairs ? .hillsOrStairs : .tempo]
         case .specific: quality = [.shortIntervals, stairs ? .stairsEndurance : .hillsOrStairs]
         case .taper: quality = [.shortIntervals]
         case .maintenance: quality = [.tempo]

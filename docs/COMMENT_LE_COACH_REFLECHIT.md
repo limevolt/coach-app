@@ -26,6 +26,12 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
 - Rien qui fatigue les jambes la veille d'une séance clé (fractionné, escaliers, sortie longue).
 - Le volume ne monte jamais de plus de 10 % par semaine dans le plan de départ, avec affûtage avant l'épreuve.
 - Sans données de départ, le plan commence prudemment, avec une séance test.
+- **La sortie longue est vraiment la plus longue (#230)** : 60 % du temps de course avec 2 courses par semaine, 45 %
+  avec 3, un tiers à partir de 4. Elle gagne au plus 10 % (ou 5 min) par semaine ; le total de la semaine, lui, ne
+  monte pas plus vite qu'avant : les autres courses sont un peu plus courtes. Semaine allégée : jamais plus longue que
+  la précédente.
+- **Escaliers cochés (#230)** : ils restent au programme en phase de développement, en alternance avec les intervalles
+  longs, à la place du tempo.
 
 ## 2. Après chaque séance : le retour rapide (#44)
 
@@ -75,6 +81,11 @@ Puis il ajuste footings et sorties longues, avec ces garde-fous :
 - reprise en douceur après une vraie coupure ;
 - une semaine volontairement plus légère dans le plan reste légère.
 
+**Un autre sport ne bloque plus toute la semaine (#230).** Une séance allégée ou déplacée à cause d'un autre sport reste
+telle quelle, et ses minutes perdues ne sont pas rattrapées ; mais les autres courses peuvent s'allonger, sous le plafond
+de fatigue. Et si des courses ont été manquées ou remplacées la semaine dernière alors que le coach veut pousser, il garde
+le plan au lieu de le raccourcir (à condition qu'au moins la moitié ait été courue).
+
 ## 5. Entre deux lundis (#168)
 
 Le coach n'attend plus le lundi pour réagir :
@@ -119,6 +130,15 @@ et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
 - Une semaine voulue légère par le plan reste légère ; la séance test, les sorties longues et les séances au km
   ne sont jamais modifiées. Échauffement, retour au calme et consignes du plan restent, avec une phrase
   d'intensité en plus.
+
+**Escaliers et côtes aussi (#230).** Avant, ces séances restaient les mêmes pendant des semaines. Elles suivent maintenant
+les mêmes règles, avec leur propre échelle :
+
+- **Escalier long** : de 4 × 60 s à 6 × 60 s, puis des montées plus longues (4 × 90 s, 5 × 90 s… jusqu'à 10). **Côtes** : de
+  6 × 30 s à 10 × 60 s. **Escalier court** : une montée complète de plus. La récupération reste le temps de redescendre.
+- Leur plan ne monte presque pas tout seul : une séance « juste » garde donc le niveau atteint, même au-dessus du plan.
+- Au plus environ 10 min de montée en zone 4, 18 min en zone 5. Quand le plan passe à une zone plus haute, le nombre de
+  montées n'augmente pas en même temps.
 
 ## 7. La récupération du matin (#186)
 
@@ -226,6 +246,8 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 - **Toutes les 4 semaines**, la première séance d'intervalles de la semaine devient un **test 3 km** : 15 min
   d'échauffement, 3 km le plus vite possible, 10 min de retour au calme. Il se lance comme les autres courses,
   dans l'app Exercice ; le bloc de 3 km s'arrête seul.
+- Sans intervalles à plat dans la semaine (phase de base), le test prend la place de la séance d'escaliers ou de côtes,
+  sauf si elle contient déjà une montée chronométrée (#230).
 - **Pas de test** : semaine voulue plus légère par le plan, dans les **10 jours avant un objectif**, risque de
   blessure élevé, frein, récupération nettement en baisse. Récupération en baisse le matin du test : footing
   facile, et le test revient un autre jour.
@@ -300,3 +322,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #168 (lot 3) | Séance test 3 km toutes les 4 semaines, allures des intervalles recalées |
 | 12/2026 | #235 | Une séance générée n'est plus jamais modifiée par le coach |
 | 12/2026 | #219 (étape 1) | Règles de la séance renfo en trois parties (Force, WOD, Finisher), longueur variable et records |
+| 12/2026 | #230 (lot 1) | Escaliers et côtes qui progressent, sortie longue plus longue, un autre sport ne bloque plus la semaine, test 3 km possible en phase de base |
