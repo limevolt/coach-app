@@ -1,0 +1,72 @@
+// RenfoRecords.swift — records des WOD (#219, étape 3b) : après une séance guidée, le temps (pyramide) ou les
+// tours (max de tours) du WOD mettent à jour son record ; une réussite fait monter les répétitions (ou passer
+// à la variante), et les séances de renfo à venir avec ce WOD sont refaites avec ce nouveau niveau.
+
+import Foundation
+
+enum RenfoRecords {
+    /// Effort ressenti à partir duquel la séance compte comme « dure » : record gardé, pas de montée.
+    static let hardRPE = 9
+    /// Sans effort ressenti noté, délai avant de compter le WOD quand même.
+    static let waitForFeedback: TimeInterval = 2 * 3600
+    /// Records enregistrés (remplaçable dans les tests).
+    nonisolated(unsafe) static var stored: () -> [String: RenfoRecord] = { CoachStorage.loadMemory().renfoRecords }
+
+    /// Modèle de WOD d'une clé de record (« lower-A.L0.+1|… » → « lower-A »).
+    static func templateId(_ recordKey: String) -> String {
+        String(recordKey.split(separator: ".", maxSplits: 1).first ?? Substring(recordKey))
+    }
+
+    /// Records après une séance faite. `log.chrono` vide, déjà compté ou séance sans WOD : rien ne change.
+    static func after(_ log: SessionLog, session: PlannedSession, memory: CoachMemory,
+                      blocksIncrease: Bool) -> CoachMemory {
+        let logId = log.id.uuidString
+        guard let renfo = session.renfo, let results = log.chrono, !results.isEmpty,
+              !memory.renfoCountedLogs.contains(logId) else { return memory }
+        var memory = memory
+        let hard = (log.rpe ?? 0) >= hardRPE || log.fatigued == true || log.pain?.marked == true
+        for block in renfo.blocks {
+            guard let key = block.recordKey,
+                  let result = results.first(where: { $0.kind == block.kind && $0.format == block.format }) else { continue }
+            // Max de tours arrêté avant la fin : pas de résultat ; pyramide pas finie : pas de temps.
+            if block.format == .amrap && result.rounds == nil { continue }
+            if block.format != .amrap && result.sec == nil { continue }
+            let id = templateId(key)
+            memory.renfoRecords[id] = RenfoProgress.after(
+                memory.renfoRecords[id], block: block,
+                result: RenfoResult(sec: result.sec, rounds: result.rounds, reps: result.reps, hard: hard),
+                blocksIncrease: blocksIncrease)
+        }
+        memory.renfoCountedLogs = Array((memory.renfoCountedLogs + [logId]).suffix(200))
+        return memory
+    }
+
+    /// Séances de renfo à venir (après `today`, pas faites) refaites avec les records : même longueur, même
+    /// contexte ; seul le WOD change quand son niveau a changé. Une séance sans contexte reste telle quelle.
+    static func refreshed(_ sessions: [PlannedSession], records: [String: RenfoRecord], today: String,
+                          done: Set<String>) -> [PlannedSession] {
+        sessions.map { s in
+            guard s.date > today, !done.contains(s.id), let renfo = s.renfo, let ctx = renfo.context,
+                  let builder = RenfoBuilder(context: ctx, length: renfo.length, records: records) else { return s }
+            let rebuilt = builder.build()
+            guard rebuilt.wod?.recordKey != renfo.wod?.recordKey, !rebuilt.blocks.isEmpty else { return s }
+            var s = s
+            s.renfo = rebuilt
+            s.strength = rebuilt.flattened
+            return s
+        }
+    }
+
+    /// Record à montrer pour un WOD (même contenu seulement : après une montée, l'ancien record ne compte plus).
+    static func record(for block: RenfoBlock, in records: [String: RenfoRecord]) -> RenfoRecord? {
+        guard let key = block.recordKey, let r = records[templateId(key)], r.key == key else { return nil }
+        return r.bestSec != nil || r.bestRounds != nil ? r : nil
+    }
+
+    /// Objectif après une montée (temps à ne pas dépasser ou répétitions à atteindre), si ce WOD vient de monter.
+    static func target(for block: RenfoBlock, in records: [String: RenfoRecord]) -> RenfoRecord? {
+        guard let key = block.recordKey, let r = records[templateId(key)], r.key != key,
+              r.targetSec != nil || r.targetReps != nil else { return nil }
+        return r
+    }
+}

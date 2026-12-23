@@ -91,6 +91,8 @@ struct SessionGenerator {
     var doneIds: Set<String> = []
     /// Zones avec une douleur marquée deux fois de suite (#44).
     var painZones: Set<BodyZone> = []
+    /// Records des WOD (#219).
+    var renfoRecords: [String: RenfoRecord] = [:]
 
     static let idPrefix = "gen-"
     /// Durées de départ (min) quand le plan n'en donne pas.
@@ -283,7 +285,7 @@ struct SessionGenerator {
             var planWeek = self.week(of: date)
             // Autre circuit : ateliers tirés d'un autre départ (rotation par semaine du moteur).
             if kind.module == .martialCross { planWeek.index += variant }
-            let builder = SessionBuilder(settings: settings, profile: effectiveProfile, week: planWeek)
+            let builder = SessionBuilder(settings: settings, profile: effectiveProfile, week: planWeek, renfoRecords: renfoRecords)
             var composed = ComposedSession(kind: kind, minutes: length)
             // Renfo (#219) : longueur selon la durée ; avis « doux » : version calme (sans WOD ni sauts).
             if kind.module == .strength { composed.renfoLength = gentle ? .calm : RenfoLength.forMinutes(chosen ?? length) }

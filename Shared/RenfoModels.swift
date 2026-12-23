@@ -301,7 +301,7 @@ struct ChronoSegment: Codable, Equatable {
 }
 
 /// Résultat d'un bloc chronométré : temps (pyramide) ou tours et répétitions (max de tours).
-struct ChronoResult: Codable, Equatable {
+struct ChronoResult: Codable, Hashable {
     var kind: RenfoBlockKind
     var format: RenfoFormat
     var sec: Int?

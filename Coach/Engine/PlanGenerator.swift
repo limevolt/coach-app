@@ -382,11 +382,11 @@ struct PlanGenerator {
             if placed.isEmpty && !weekDays.isEmpty { weekNote("aucune séance possible avec ces jours.") }
 
             var weekSessions: [GeneratedSession] = []
-            let builder = SessionBuilder(settings: gen.settings, profile: profile, week: week)
+            let builder = SessionBuilder(settings: gen.settings, profile: profile, week: week, renfoRecords: gen.memory.renfoRecords)
             // D : une discipline ajoutée commence par une semaine de phase de base (mise en route).
             var baseWeek = week
             baseWeek.phase = .base
-            let starter = SessionBuilder(settings: gen.settings, profile: profile, week: baseWeek)
+            let starter = SessionBuilder(settings: gen.settings, profile: profile, week: baseWeek, renfoRecords: gen.memory.renfoRecords)
             let settling = !settledIn && rampWeek >= 0 && !(ramp?.newModules.isEmpty ?? true)
             var n = 0
             // Renfo (#219) : longueur selon le rang dans la semaine, la semaine allégée et une autre séance dure le

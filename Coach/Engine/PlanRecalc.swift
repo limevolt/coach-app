@@ -13,7 +13,7 @@ import Foundation
 /// 4 = test de niveau marqué comme test (#168, lot 3).
 /// 5 = renfo en trois parties : échauffement, Force, WOD, Finisher, étirements (#219).
 enum CoachEngine {
-    static let version = 5
+    static let version = 6
 }
 
 extension PlanChangePlanner {

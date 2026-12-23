@@ -473,7 +473,8 @@ struct StrengthRunView: View {
             note: nil,
             sets: clock.done,
             title: plan.title,
-            kind: nil
+            kind: nil,
+            chrono: clock.chronoResults
         ))
         workout.sessionInProgress = false
         dismiss()

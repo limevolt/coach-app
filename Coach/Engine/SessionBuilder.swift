@@ -7,6 +7,8 @@ struct SessionBuilder {
     var settings: PlanSettings
     var profile: AthleteProfile
     var week: PlanWeek
+    /// Records des WOD (#219) : niveau de chaque WOD (répétitions ajoutées, variante).
+    var renfoRecords: [String: RenfoRecord] = [:]
 
     /// Durée d'un cours collectif (repère pour la charge de la semaine).
     static let groupClassMinutes = 60
@@ -29,6 +31,7 @@ struct SessionBuilder {
                                      equipment: home ? profile.homeEquipment : profile.gymEquipment,
                                      sparedZones: profile.sparedZones, goals: profile.strengthGoals,
                                      weekIndex: week.index, sessionIndex: session.renfoIndex, phase: week.phase,
+                                     records: renfoRecords,
                                      lighterWeek: session.renfoLighterWeek, hardSameDay: session.renfoHardSameDay).build()
             if renfo.blocks.allSatisfy({ $0.exercises.isEmpty }) { renfo.blocks = [] }
             if renfo.blocks.isEmpty {

@@ -484,8 +484,10 @@ struct RenfoBuilder {
 
 // Hors du corps de la structure : l'initialiseur par membre reste disponible.
 extension RenfoBuilder {
-    /// Refait la séance décrite par `context`, à la longueur voulue (par défaut celle du plan).
-    init?(context c: RenfoContext, length: RenfoLength? = nil, records: [String: RenfoRecord] = [:]) {
+    /// Refait la séance décrite par `context`, à la longueur voulue (par défaut celle du plan). Sans records
+    /// donnés : ceux enregistrés, pour que le WOD garde son niveau (répétitions ajoutées, variante).
+    init?(context c: RenfoContext, length: RenfoLength? = nil, records given: [String: RenfoRecord]? = nil) {
+        let records = given ?? RenfoRecords.stored()
         guard let zone = RenfoZone(rawValue: c.zone) else { return nil }
         let goals = Set(c.goals.compactMap(StrengthGoal.init(rawValue:)))
         self.init(zone: zone, length: length ?? c.plannedLength,
