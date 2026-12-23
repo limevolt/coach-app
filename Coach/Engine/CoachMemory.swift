@@ -31,6 +31,8 @@ struct CoachMemory: Codable, Equatable {
     var renfoRecords: [String: RenfoRecord] = [:]
     /// Séances dont le WOD a déjà été compté (identifiants des journaux) : jamais compté deux fois.
     var renfoCountedLogs: [String] = []
+    /// Effort ressenti de la dernière séance de WOD comptée (9 deux fois de suite : pas de montée).
+    var renfoLastRPE: Int?
 
     // MARK: Réactions de l'utilisateur
 
@@ -80,6 +82,7 @@ struct CoachMemory: Codable, Equatable {
         runTests = (try? c.decodeIfPresent([RunTestResult].self, forKey: .runTests)) ?? []
         renfoRecords = (try? c.decodeIfPresent([String: RenfoRecord].self, forKey: .renfoRecords)) ?? [:]
         renfoCountedLogs = (try? c.decodeIfPresent([String].self, forKey: .renfoCountedLogs)) ?? []
+        renfoLastRPE = try? c.decodeIfPresent(Int.self, forKey: .renfoLastRPE)
         // Les valeurs relues passent par les mêmes bornes que le moteur.
         setWeeklyIncreaseLimit(try c.decodeIfPresent(Double.self, forKey: .weeklyIncreaseLimit) ?? Self.maxWeeklyIncrease)
         setRecoveryHoursAfterHard(try c.decodeIfPresent(Double.self, forKey: .recoveryHoursAfterHard) ?? Self.defaultRecoveryHours)

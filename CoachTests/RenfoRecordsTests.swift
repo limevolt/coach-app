@@ -88,16 +88,28 @@ final class RenfoRecordsTests: XCTestCase {
         XCTAssertNotNil(RenfoRecords.target(for: newWod, in: memory.renfoRecords))
     }
 
-    func testSeanceTresDurePasDeMontee() throws {
+    /// Record battu à l'effort `rpe`, après une première séance notée `firstRPE` : montées obtenues.
+    private func increaseAfterRecord(firstRPE: Int, rpe: Int) throws -> Int? {
         let s = session()
         let wod = try XCTUnwrap(s.renfo?.wod)
         let amrap = wod.format == .amrap
-        var memory = RenfoRecords.after(log(for: s, sec: 600, rounds: 5), session: s, memory: CoachMemory(),
-                                        blocksIncrease: false)
-        memory = RenfoRecords.after(log(for: s, sec: amrap ? nil : 560, rounds: amrap ? 6 : nil, rpe: 9), session: s,
+        var memory = RenfoRecords.after(log(for: s, sec: 600, rounds: 5, rpe: firstRPE), session: s,
+                                        memory: CoachMemory(), blocksIncrease: false)
+        memory = RenfoRecords.after(log(for: s, sec: amrap ? nil : 560, rounds: amrap ? 6 : nil, rpe: rpe), session: s,
                                     memory: memory, blocksIncrease: false)
-        let id = RenfoRecords.templateId(try XCTUnwrap(wod.recordKey))
-        XCTAssertEqual(memory.renfoRecords[id]?.increase, 0)
+        return memory.renfoRecords[RenfoRecords.templateId(try XCTUnwrap(wod.recordKey))]?.increase
+    }
+
+    func testEffort10PasDeMontee() throws {
+        XCTAssertEqual(try increaseAfterRecord(firstRPE: 6, rpe: 10), 0)
+    }
+
+    func testEffort9UneFoisMonteQuandMeme() throws {
+        XCTAssertEqual(try increaseAfterRecord(firstRPE: 6, rpe: 9), 1)
+    }
+
+    func testEffort9DeuxSeancesDeSuitePasDeMontee() throws {
+        XCTAssertEqual(try increaseAfterRecord(firstRPE: 9, rpe: 9), 0)
     }
 
     func testSansResultatChronoRienNeChange() {

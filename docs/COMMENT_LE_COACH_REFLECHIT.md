@@ -306,8 +306,8 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   cible. Après 3 montées, un exercice passe à sa version plus dure et un nouveau record commence. Le record ne
   compare que des WOD identiques.
 - **Quand le record compte** : à la fin d'une séance guidée (iPhone ou montre), une seule fois par séance. Le
-  coach attend ton effort ressenti (2 h au plus) : 9 ou 10, « fatigué » ou douleur marquée = séance très dure,
-  pas de montée. Après une montée, les séances de renfo à venir avec ce WOD sont refaites au nouveau niveau,
+  coach attend ton effort ressenti (2 h au plus) : 10, 9 deux séances de WOD de suite, « fatigué » ou douleur
+  marquée = séance très dure, pas de montée. Un WOD se fait à fond : un 9 isolé ne bloque pas la montée. Après une montée, les séances de renfo à venir avec ce WOD sont refaites au nouveau niveau,
   sauf une séance que tu as créée toi-même ou que le coach a déjà changée (douleur, forme du jour).
 - **Plus de variante plus dure possible** (toutes faites, ou interdites par une zone à ménager) : les répétitions
   continuent de monter, jusqu'à +5 par tour, au lieu de retomber.

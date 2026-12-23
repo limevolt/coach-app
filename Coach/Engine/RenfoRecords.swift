@@ -5,8 +5,10 @@
 import Foundation
 
 enum RenfoRecords {
-    /// Effort ressenti à partir duquel la séance compte comme « dure » : record gardé, pas de montée.
-    static let hardRPE = 9
+    /// Effort ressenti qui bloque la montée : 10, ou 9 deux séances de WOD de suite (un WOD se fait à fond, 9 est
+    /// fréquent ; décision du 23/12/2026, #219).
+    static let hardRPE = 10
+    static let repeatedRPE = 9
     /// Sans effort ressenti noté, délai avant de compter le WOD quand même.
     static let waitForFeedback: TimeInterval = 2 * 3600
     /// Records enregistrés (jamais ceux de l'appareil pendant les tests ; remplaçable dans les tests).
@@ -28,7 +30,9 @@ enum RenfoRecords {
         guard let renfo = session.renfo, let results = log.chrono, !results.isEmpty,
               !memory.renfoCountedLogs.contains(logId) else { return memory }
         var memory = memory
-        let hard = (log.rpe ?? 0) >= hardRPE || log.fatigued == true || log.pain?.marked == true
+        let rpe = log.rpe ?? 0
+        let repeated = rpe >= repeatedRPE && (memory.renfoLastRPE ?? 0) >= repeatedRPE
+        let hard = rpe >= hardRPE || repeated || log.fatigued == true || log.pain?.marked == true
         for block in renfo.blocks {
             guard let key = block.recordKey,
                   let result = results.first(where: { $0.kind == block.kind && $0.format == block.format }) else { continue }
@@ -43,6 +47,7 @@ enum RenfoRecords {
                 blocksIncrease: blocksIncrease)
         }
         memory.renfoCountedLogs = Array((memory.renfoCountedLogs + [logId]).suffix(500))
+        memory.renfoLastRPE = log.rpe
         return memory
     }
 
