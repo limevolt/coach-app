@@ -358,9 +358,9 @@ enum IntervalPlanner {
             return ClimbLevel(index: i, best: i, held: true, succeeded: false)
         }
         let failure = results.last(where: { outcome($0) == .failure })
-        // Séances tenues avant (ou depuis) le dernier échec, dans les 28 jours qui précèdent la dernière séance.
+        // Séances tenues dans les 28 derniers jours.
         func bestHeld(_ list: [IntervalResult]) -> Int? {
-            list.filter { last.date.timeIntervalSince($0.date) / 86_400 <= climbStaleDays }.map(level).max()
+            list.filter { age($0) <= climbStaleDays }.map(level).max()
         }
         if outcome(last) == .failure {
             // Séance avec montée chronométrée : l'échec se compte depuis le niveau d'avant, pas depuis son contenu.
@@ -369,6 +369,10 @@ enum IntervalPlanner {
             return ClimbLevel(index: i, best: i, held: held, succeeded: false)
         }
         let best = bestHeld(results.filter { r in failure.map { r.date > $0.date } ?? true }) ?? level(last)
+        // Ressentie très dure (« Max ») : on reste à son contenu, pas au meilleur niveau d'avant.
+        if outcome(last) == .same, last.rpe != nil, !last.timedClimb {
+            return ClimbLevel(index: level(last), best: level(last), held: held, succeeded: false)
+        }
         guard outcome(last) == .success, !held else {
             return ClimbLevel(index: best, best: best, held: held, succeeded: outcome(last) == .success)
         }

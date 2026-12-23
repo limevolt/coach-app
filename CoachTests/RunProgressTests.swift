@@ -143,6 +143,26 @@ final class RunProgressTests: XCTestCase {
         XCTAssertEqual(after?.run?.blocks.last?.steps.first?.goal.value, 60)
     }
 
+    func testSeanceAuMaximumNeRemontePasAuNiveauDAvant() {
+        // 6 × 90 s réussi, puis 6 × 60 s ressenti au maximum : pas de retour à 6 × 90 s.
+        let before = result(of: stairs("o", -11, reps: 6, sec: 90), daysAgo: 13)
+        XCTAssertNil(adjust(stairs("q", 3), after: before, result(of: stairs("p", -4), rpe: 10)))
+    }
+
+    func testDeuxSeancesDuresGardentIntervallesLongsEtEscaliers() {
+        // La première est celle qui reste quand la semaine a trop de séances dures : elle change d'une semaine à l'autre.
+        var profile = AthleteProfile()
+        profile.staircases = [Staircase(id: "s1", name: "Grand escalier", steps: 300, climbSec: nil)]
+        let choice = ModuleChoice(module: .run, variants: [.urban, .stairs])
+        let first = [8, 9].map { i -> SessionKind? in
+            let w = PlanWeek(index: i, monday: monday, phase: .development, isDeload: false)
+            let kinds = WeekComposer.runKinds(count: 3, week: w, choice: choice, profile: profile, intensity: .firm)
+            XCTAssertTrue(kinds.contains(.hillsOrStairs), "escaliers chaque semaine")
+            return kinds.first
+        }
+        XCTAssertEqual(first, [.longIntervals, .hillsOrStairs])
+    }
+
     func testEnFormeJamaisPlusDeTrentePourCentDEffort() {
         let done = result(of: stairs("p", -4, reps: 4, sec: 90))
         let next = adjust(stairs("q", 3), after: done, signals: IntervalSignals(formAhead: true, sessionMinutes: 60))

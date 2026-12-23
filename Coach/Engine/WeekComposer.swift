@@ -115,9 +115,10 @@ enum WeekComposer {
         if week.isDeload { qualityCount -= 1 }
         qualityCount = max(0, min(qualityCount, quality.count, n - 1))
 
-        // Deux séances dures : escaliers chaque semaine, intervalles longs et tempo en alternance.
+        // Deux séances dures : escaliers chaque semaine, intervalles longs et tempo en alternance. La seconde devient un
+        // footing si la semaine a trop de séances dures (`capIntensity`) : les escaliers ne sont donc pas toujours premiers.
         if week.phase == .development, stairs, qualityCount == 2 {
-            quality = [.hillsOrStairs, rank % 2 == 0 ? .longIntervals : .tempo]
+            quality = rank % 2 == 0 ? [.longIntervals, .hillsOrStairs] : [.hillsOrStairs, .tempo]
         }
 
         var kinds = Array(quality.prefix(qualityCount)) + [long]
