@@ -322,7 +322,27 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   un exercice explosif, deux fois pour un exercice « par jambe »), en fourchette ± 10 %. Trop long : le
   Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le WOD.
 
-## 14. Ce qui vient ensuite
+## 14. L'épreuve visée fixe les priorités (#177, lot 1)
+
+Pour un plan avec une date, tu décris l'épreuve par des choix : disciplines (course, escaliers, renfo, combat),
+distance, parcours (plat, vallonné, montagne, escaliers) et ambition (finir à l'aise ou viser un temps). Le titre
+n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
+
+- **Seulement ce que tu as coché** : le coach ne propose jamais une discipline que tu n'as pas cochée dans le plan.
+  Si une autre aiderait, il te le conseille (« Conseil : cocher Renfo aiderait pour les marches »), sans l'ajouter.
+- **La séance clé dépend du parcours** et passe en premier chaque semaine :
+  - escaliers : côtes ou escaliers en base ; puis côtes ou escaliers et intervalles longs ; près de l'épreuve,
+    escaliers en continu (si un escalier est encodé) et côtes ou escaliers ;
+  - vallonné ou montagne : côtes ; puis côtes et intervalles longs ; près de l'épreuve, côtes et allure soutenue.
+    En montagne, un trail chaque semaine (au lieu d'une sur deux) si Trail est coché ;
+  - plat : intervalles longs ; puis intervalles longs et allure soutenue ; près de l'épreuve, allure soutenue et
+    intervalles courts.
+  L'affûtage et l'entretien ne changent pas.
+- **Finir à l'aise** : une séance de qualité de moins dans les semaines qui en ont deux ou plus.
+- **Renfo**, s'il est coché : sur un parcours qui monte, jambes et gainage d'abord.
+- **Sortie longue** (si tu n'en as pas choisi) : 5 km → 60 min, 10 km → 75 min, semi → 1 h 45, marathon → 2 h 30.
+
+## 15. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
@@ -350,3 +370,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #230 (lot 1) | Escaliers et côtes qui progressent, sortie longue plus longue, un autre sport ne bloque plus la semaine, test 3 km possible en phase de base |
 | 12/2026 | Suite de #191 | Après une mise à jour de l'app, le plan se met à jour tout seul, dès lundi prochain |
 | 12/2026 | #223 | Martial cross : atelier cardio en course ou rameur, vitesse ou puissance qui monte de tour en tour |
+| 12/2026 | #177 (lot 1) | L'épreuve visée (parcours, distance, ambition) choisit la séance clé, le renfo de soutien et la sortie longue |

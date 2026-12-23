@@ -383,6 +383,11 @@ struct DisciplinesStep: View {
                         }
                     }
                     if module == .martialCross && draft.modules[.martialCross]?.hasClass == true { classRows }
+                    // Matériel du martial cross seul (#224) : toujours dans l'assistant ; dans « Modifier le plan »,
+                    // seulement s'il manque une machine.
+                    if module == .martialCross && draft.martialSolo && (showsPrincipal || !draft.hasCardioMachine) {
+                        InfoLine(text: "Sac de frappe indispensable, tapis de course ou rameur conseillé.")
+                    }
                 }
                 .padding(.leading, Theme.dayDot + 8)
                 .padding(.bottom, Space.l)
@@ -549,6 +554,10 @@ struct EquipmentStep: View {
                 WizardSection(title: "À la salle", footer: "Décoche ce qui manque dans ta salle.") {
                     ChipFlow { ForEach(Self.gym, id: \.self) { chip($0, in: \.gymEquipment) } }
                 }
+            }
+            // #224 : après la dernière liste ; masquée tant que le sac de frappe bloque (jours à la salle, en haut).
+            if let note = draft.cardioFallbackNote, !(draft.missingGymDay && !draft.trainingDays.isEmpty) {
+                InfoLine(text: note)
             }
             if draft.usesStairs {
                 StaircasesSection(draft: draft)

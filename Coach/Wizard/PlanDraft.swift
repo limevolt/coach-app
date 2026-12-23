@@ -171,6 +171,25 @@ final class PlanDraft {
 
     var usesStairs: Bool { modules[.run]?.variants.contains(.stairs) == true }
 
+    // MARK: Matériel du martial cross seul (#224, maquette validée le 23/12/2026)
+
+    var martialSolo: Bool { modules[.martialCross]?.hasSolo == true }
+
+    /// Un tapis de course ou un rameur, à la maison ou à la salle (si un jour à la salle est choisi).
+    var hasCardioMachine: Bool {
+        let machines: Set<Equipment> = [.treadmill, .rower]
+        return !machines.isDisjoint(with: profile.homeEquipment)
+            || (!gymDays.isEmpty && !machines.isDisjoint(with: profile.gymEquipment))
+    }
+
+    /// Sans tapis ni rameur : par quoi l'atelier cardio est remplacé (corde si on en a une, sinon course dehors).
+    var cardioFallbackNote: String? {
+        guard martialSolo, !hasCardioMachine else { return nil }
+        return profile.homeEquipment.contains(.jumpRope)
+            ? "Sans tapis ni rameur, le cardio du martial cross se fera à la corde."
+            : "Sans tapis ni rameur, le cardio du martial cross se fera en courant dehors."
+    }
+
     // MARK: Réglages
 
     var suggestedName: String { settings(name: "").suggestedName }
