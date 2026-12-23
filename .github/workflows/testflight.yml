@@ -17,8 +17,9 @@ on:
       - "docs/PLAN_FORMAT.md"
   workflow_dispatch:
 
+# Une file par branche : une version de test (branche lancée à la main) n'annule jamais l'envoi de main en attente.
 concurrency:
-  group: testflight
+  group: testflight-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
