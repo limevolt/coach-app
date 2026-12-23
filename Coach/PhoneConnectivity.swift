@@ -207,7 +207,15 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     /// Demande « needData » de la montre (à son ouverture, #107), ou état de la séance guidée (#130).
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         if let guided = message[GuidedSync.messageKey] as? Data {
-            Task { @MainActor in GuidedMirror.shared.receive(guided) }
+            Task { @MainActor in
+                GuidedMirror.shared.receive(guided)
+                // Renfo ou circuit lancé sur la montre : la course d'avant (annulée dans Exercice) n'est plus en cours.
+                if GuidedMirror.shared.live != nil, RunInProgress.shared.state != nil { RunInProgress.shared.end() }
+            }
+            return
+        }
+        if let run = message[RunStart.messageKey] as? Data {
+            Task { @MainActor in RunInProgress.shared.receive(run) }
             return
         }
         guard message["needData"] != nil else { return }
@@ -232,9 +240,11 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         let log = userInfo["log"] as? Data
         let template = userInfo["template"] as? Data
+        let run = userInfo[RunStart.messageKey] as? Data
         Task { @MainActor in
             if let log { self.onLog?(log) }
             if let template { self.onTemplate?(template) }
+            if let run { RunInProgress.shared.receive(run) }
         }
     }
 }

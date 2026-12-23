@@ -1,4 +1,4 @@
-// RunInProgress.swift — course lancée depuis l'iPhone (#152). Elle tourne dans l'app Exercice de la
+// RunInProgress.swift — course lancée depuis l'iPhone ou la montre (#152). Elle tourne dans l'app Exercice de la
 // montre, qui ne renvoie rien à Coach pendant la séance. L'iPhone retient seulement qu'une course est
 // en cours, pour se comporter comme pour le renfo et le circuit : page « Course en cours » qui s'ouvre
 // au départ, bandeau en bas quand on la ferme, « En cours sur ta montre » à la place de « Démarrer ».
@@ -24,6 +24,9 @@ final class RunInProgress {
     /// Une course abandonnée sur la montre n'envoie rien : passé ce délai, elle n'est plus « en cours ».
     static let lifetime: TimeInterval = 3 * 3600
     private static let key = "runInProgress"
+    private static let endedKey = "runInProgressEndedAt"
+    /// Fin de la dernière course : un départ plus ancien, reçu en retard de la montre, ne la rouvre pas.
+    private var endedAt: Date?
 
     @ObservationIgnored private let defaults: UserDefaults?
 
@@ -33,6 +36,7 @@ final class RunInProgress {
         if let data = defaults?.data(forKey: Self.key) {
             state = try? JSONDecoder().decode(State.self, from: data)
         }
+        endedAt = defaults?.object(forKey: Self.endedKey) as? Date
     }
 
     /// Course envoyée à la montre : elle est en cours, et sa page s'ouvre.
@@ -42,6 +46,21 @@ final class RunInProgress {
         openToken += 1
     }
 
+    /// « Commencer » touché sur la montre (`RunStart`) : même effet que « Démarrer » sur l'iPhone. Ignoré si le
+    /// message arrive deux fois, si la course est finie depuis, ou si elle est trop ancienne.
+    func receive(_ data: Data, now: Date = .now) {
+        guard let run = try? JSONDecoder().decode(RunStart.self, from: data),
+              now.timeIntervalSince(run.startedAt) < Self.lifetime,
+              endedAt.map({ run.startedAt > $0 }) ?? true,
+              state.map({ run.startedAt > $0.startedAt }) ?? true else { return }
+        // Même course relancée (départ annulé, puis « Commencer » de nouveau) : nouvelle heure, sans rouvrir la page.
+        if sessionId(at: now) == run.sessionId {
+            state = State(sessionId: run.sessionId, startedAt: run.startedAt)
+            return save()
+        }
+        start(run.sessionId, at: run.startedAt)
+    }
+
     /// Rouvre la page d'une course en cours.
     func open() {
         guard state != nil else { return }
@@ -49,8 +68,10 @@ final class RunInProgress {
     }
 
     /// « Course terminée » : plus de page ni de bandeau, « Démarrer » revient.
-    func end() {
+    func end(at now: Date = .now) {
         state = nil
+        endedAt = now
+        defaults?.set(now, forKey: Self.endedKey)
         save()
     }
 
@@ -71,7 +92,7 @@ final class RunInProgress {
 }
 
 extension PlanStore {
-    /// Course lancée depuis l'iPhone, encore dans le plan et pas encore notée faite (#152).
+    /// Course lancée depuis l'iPhone ou la montre, encore dans le plan et pas encore notée faite (#152).
     func runInProgress(at now: Date = .now) -> PlannedSession? {
         runInProgress(at: now, tracker: RunInProgress.shared)
     }
@@ -89,7 +110,7 @@ extension PlanStore {
 struct WatchRunningState {
     /// Renfo ou circuit qui tourne sur la montre (suivi par l'iPhone).
     let guided: Bool
-    /// Course lancée depuis l'iPhone, en cours dans l'app Exercice.
+    /// Course lancée depuis l'iPhone ou la montre, en cours dans l'app Exercice.
     let run: Bool
     let reopen: (() -> Void)?
 

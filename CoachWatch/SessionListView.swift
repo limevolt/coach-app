@@ -254,6 +254,7 @@ private struct RunReadyView: View {
 private struct RunLauncher<Content: View>: View {
     let session: PlannedSession
     let content: () -> Content
+    @Environment(WatchStore.self) private var store
     @State private var showPreview = false
 
     private var plan: WorkoutPlan? {
@@ -265,7 +266,10 @@ private struct RunLauncher<Content: View>: View {
     var body: some View {
         if let plan {
             if #available(watchOS 11.0, *) {
-                Button(action: { showPreview = true }, label: content)
+                Button(action: {
+                    showPreview = true
+                    store.runStarted(session.id)
+                }, label: content)
                     .workoutPreview(plan, isPresented: $showPreview)
             } else {
                 // watchOS 10 : la séance est déjà programmée dans l'app Exercice par l'iPhone.
