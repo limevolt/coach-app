@@ -191,9 +191,16 @@ cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorit
 ## 9. Recalculer le plan (#191)
 
 Quand l'app est mise à jour, le coach peut savoir faire mieux qu'au moment où ton plan a été créé (par exemple,
-des exercices différents à chaque tour de martial cross). Les séances déjà écrites ne changent pas toutes seules :
-dans « Réglages du plan », la ligne **Recalculer** porte l'étiquette « Nouveau » quand le coach a changé depuis
-le dernier calcul de ton plan.
+des exercices différents à chaque tour de martial cross). **Le plan se met à jour tout seul** à la première
+ouverture après la mise à jour, une seule fois, et un message dit combien de séances changent et à partir de quand.
+
+- Les séances que tu as modifiées, déplacées ou générées restent, comme celles que le coach a déplacées ou allégées à
+  cause d'un autre sport.
+- Jamais pendant une séance (ce sera à l'ouverture suivante), ni pour un plan importé ou terminé.
+- Très ancien plan, sans point de départ enregistré : la ligne **Recalculer** de « Modifier le plan » porte l'étiquette
+  « Nouveau », et c'est toi qui valides.
+
+La ligne **Recalculer** reste là pour le faire toi-même. Dans les deux cas :
 
 - Le coach refait les semaines à partir de lundi prochain, comme à la création du plan : mêmes réglages (jours,
   intensité, disciplines), même point de départ, et ce qu'il a retenu de toi. Une baisse passagère de cette semaine
@@ -202,7 +209,7 @@ le dernier calcul de ton plan.
 - La semaine en cours ne bouge pas (sa charge est décidée, une séance est peut-être déjà sur la montre), ni le passé,
   ni les séances faites. Avec la même version du coach et les mêmes réglages, rien ne change.
 - Un « Ne pas changer » que tu avais choisi sur une séance refaite est oublié : la nouvelle séance n'est plus la même.
-- Rien ne change avant « Appliquer » : il montre d'abord combien de séances changent, et quoi
+- Avec « Recalculer », rien ne change avant « Appliquer » : il montre d'abord combien de séances changent, et quoi
   (« Exercices différents à chaque tour », « 1 h 05 → 1 h 10 »). « Annuler » ne touche à rien.
 
 ## 10. Un jour sans séance : en ajouter une (#159)
@@ -330,3 +337,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #235 | Une séance générée n'est plus jamais modifiée par le coach |
 | 12/2026 | #219 (étape 1) | Règles de la séance renfo en trois parties (Force, WOD, Finisher), longueur variable et records |
 | 12/2026 | #230 (lot 1) | Escaliers et côtes qui progressent, sortie longue plus longue, un autre sport ne bloque plus la semaine, test 3 km possible en phase de base |
+| 12/2026 | Suite de #191 | Après une mise à jour de l'app, le plan se met à jour tout seul, dès lundi prochain |

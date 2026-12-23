@@ -1844,6 +1844,8 @@ final class PlanStore {
 
     /// Une adaptation à la fois : chaque demande attend la précédente (pas de séances en double).
     @ObservationIgnored private var adaptationChain: Task<Void, Never>?
+    /// Mise à jour automatique du plan en cours de calcul.
+    @ObservationIgnored private var planUpdateRunning = false
     /// Point de départ relu dans Santé pour un ancien plan (#46), par plan.
     @ObservationIgnored private var startCache: [String: StartingPoint] = [:]
 
@@ -2256,12 +2258,15 @@ extension PlanStore {
     /// Enregistre le changement (réglages d'abord, comme à la création), puis le plan recalculé.
     /// Les jours de l'app (Réglages, « Déplacer à un jour libre ») suivent les réglages du plan (#106).
     func applyPlanChange(_ result: PlanChangeResult) async throws {
-        if let profile = result.profile {
-            try CoachStorage.save(settings: result.settings, profile: profile)
-        } else {
-            try CoachStorage.save(settings: result.settings)
+        // Magasins de test : jamais les réglages de l'app (#80).
+        if connectsToWatch {
+            if let profile = result.profile {
+                try CoachStorage.save(settings: result.settings, profile: profile)
+            } else {
+                try CoachStorage.save(settings: result.settings)
+            }
+            if !DemoMode.isOn { TrainingDays.adopt(result.settings) }
         }
-        if !DemoMode.isOn { TrainingDays.adopt(result.settings) }
         try await applyUpcoming(result.plan, keeping: result.keptIds)
         // Les séances qui restent viennent maintenant de cette version du moteur (#191).
         markEngineVersion(planId: result.plan.planId)
@@ -2280,6 +2285,65 @@ extension PlanStore {
     func markEngineVersion(planId: String) {
         engineVersions[planId] = CoachEngine.version
         defaults.set(engineVersions, forKey: Self.engineVersionsKey)
+    }
+
+    // MARK: Plan mis à jour tout seul après une mise à jour de l'app
+
+    /// À chaque retour dans l'app : si le coach a changé depuis le dernier calcul, le plan est refait une fois, avec
+    /// les règles de « Recalculer » (dès lundi prochain). Rien pour un plan importé, terminé, ou pendant une séance.
+    func updatePlanAfterAppUpdate(now: Date = .now) async {
+        guard connectsToWatch, !DemoMode.isOn, !planUpdateRunning, let plan, coachHasNews(planId: plan.planId),
+              runningIds.isEmpty, let planner = await planChangePlanner() else { return }
+        await updatePlan(with: planner, now: now)
+    }
+
+    /// Le calcul, puis l'écriture seulement si rien n'a bougé entre-temps (sinon : à la prochaine ouverture).
+    func updatePlan(with planner: PlanChangePlanner, now: Date = .now) async {
+        guard !planUpdateRunning, let plan, planner.matches(plan), coachHasNews(planId: plan.planId),
+              runningIds.isEmpty, planner.effectWeek(today: planner.recalcStart(today: now)) != nil else { return }
+        // Très ancien plan : son point de départ serait relu dans Santé. Si la lecture échouait, tout le plan
+        // baisserait en silence : « Recalculer » reste à faire à la main, avec son aperçu.
+        if planner.settings.startingPoint == nil && planner.settings.startLevel == .health { return }
+        planUpdateRunning = true
+        defer { planUpdateRunning = false }
+        let base = planBeforeAdaptations() ?? plan
+        let done = doneSessionIds
+        let protected = protectedSessions(in: plan)
+        let outcome = await Task.detached(priority: .utility) {
+            Result { try planner.recalculateAll(plan: plan, done: done, protected: protected, today: now) }
+        }.value
+        guard case .success(let result) = outcome, self.plan == plan, doneSessionIds == done, runningIds.isEmpty,
+              protectedSessions(in: plan) == protected else { return }
+        let changes = PlanDiff.changes(from: base.sessions, to: result.plan.sessions, keptIds: result.keptIds)
+        guard !changes.isEmpty else { return markEngineVersion(planId: plan.planId) }
+        do { try await applyPlanChange(result) } catch { return }
+        let day = PlanDate.label(PlanCalendar.string(planner.recalcStart(today: now)))
+        let count = changes.count > 1 ? "\(changes.count) séances changent" : "1 séance change"
+        // Un message déjà affiché (import…) n'est pas remplacé.
+        if alertMessage == nil {
+            alertMessage = "Ton plan est à jour avec la nouvelle version du coach : \(count) à partir du \(day).\n\n"
+                + "Tes séances faites et celles que tu as modifiées ne bougent pas."
+        }
+    }
+
+    /// Séances que le recalcul automatique ne touche pas : modifiées par l'utilisateur (« Adapter », échange,
+    /// déplacement), refaites un autre jour ou allégées à cause d'un autre sport. Personne n'a vu d'aperçu :
+    /// ces choix ne doivent pas disparaître sans prévenir.
+    func protectedSessions(in plan: TrainingPlan) -> [ProtectedSession] {
+        let ids = Set(plan.sessions.map(\.id))
+        var result: [String: ProtectedSession] = [:]
+        for a in activityChoices.adaptations.values {
+            for id in a.created where ids.contains(id) { result[id] = ProtectedSession(id: id, slot: nil) }
+            for o in a.originals {
+                guard let s = plan.sessions.first(where: { $0.id == o.id }), s.coachNote == a.lightNotes[o.id] else { continue }
+                result[o.id] = ProtectedSession(id: o.id, slot: o)
+            }
+        }
+        // (Refaite un autre jour puis modifiée : elle ne prend toujours la place de personne.)
+        for (id, o) in originals where ids.contains(id) && result[id] == nil {
+            result[id] = ProtectedSession(id: id, slot: o.session)
+        }
+        return result.values.sorted { $0.id < $1.id }
     }
 
     /// Le plan tel que le moteur l'avait écrit : sans les changements du coach (retours, charge de la

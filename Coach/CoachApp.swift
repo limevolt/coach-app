@@ -27,7 +27,11 @@ struct CoachApp: App {
         .onChange(of: scenePhase) { _, phase in
             // Une fois par jour : reprogramme les prochaines séances sur la montre
             if phase == .active {
-                Task { await store.sync(force: false) }
+                // App mise à jour avec un coach qui a changé : le plan suit tout seul, avant la synchro.
+                Task {
+                    await store.updatePlanAfterAppUpdate()
+                    await store.sync(force: false)
+                }
             }
         }
     }

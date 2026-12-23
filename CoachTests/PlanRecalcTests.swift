@@ -151,6 +151,91 @@ final class PlanRecalcTests: XCTestCase {
         }
     }
 
+    // MARK: Mise à jour automatique après une mise à jour de l'app
+
+    /// Plan « ancienne version » : les séances de course à venir ont un autre titre.
+    private func oldPlan(_ s: PlanSettings) throws -> TrainingPlan {
+        var old = try plan(s)
+        for i in old.sessions.indices where old.sessions[i].date >= nextMonday && old.sessions[i].type == .run {
+            old.sessions[i].title += " (ancien)"
+        }
+        return old
+    }
+
+    private func store(with plan: TrainingPlan) async throws -> PlanStore {
+        let store = try IsolatedStore(self).store
+        store.runSync = { _ in "ok" }
+        store.runRemoveAll = {}
+        try await store.apply(plan)
+        return store
+    }
+
+    func testPlanSuitLaMiseAJourUneSeuleFois() async throws {
+        let s = settings()
+        let store = try await store(with: try oldPlan(s))
+        let before = try XCTUnwrap(store.plan)
+        await store.updatePlan(with: planner(s), now: midPlan)
+        let after = try XCTUnwrap(store.plan)
+        XCTAssertFalse(after.sessions.contains { $0.title.hasSuffix("(ancien)") }, "séances à venir refaites")
+        XCTAssertEqual(after.sessions.filter { $0.date < nextMonday }, before.sessions.filter { $0.date < nextMonday },
+                       "passé et semaine en cours gardés")
+        XCTAssertFalse(store.coachHasNews(planId: s.id))
+        XCTAssertNotNil(store.alertMessage, "l'utilisateur est prévenu")
+        store.alertMessage = nil
+        await store.updatePlan(with: planner(s), now: midPlan)
+        XCTAssertEqual(store.plan?.version, after.version, "une seule fois par version du coach")
+        XCTAssertNil(store.alertMessage)
+    }
+
+    func testRienAChangerSansMessage() async throws {
+        let s = settings()
+        let store = try await store(with: try plan(s))
+        let version = store.plan?.version
+        await store.updatePlan(with: planner(s), now: midPlan)
+        XCTAssertEqual(store.plan?.version, version)
+        XCTAssertNil(store.alertMessage)
+        XCTAssertFalse(store.coachHasNews(planId: s.id))
+    }
+
+    func testLesSeancesModifieesRestent() async throws {
+        let s = settings()
+        let store = try await store(with: try oldPlan(s))
+        let sessions = try XCTUnwrap(store.plan?.sessions)
+        let moved = try XCTUnwrap(sessions.first { $0.date >= "2030-02-18" && $0.type == .run })
+        let count = sessions.filter { $0.date >= "2030-02-18" && $0.date < "2030-02-25" }.count
+        // Déplacée au vendredi 22 février, un jour sans entraînement.
+        await store.move(moved.id, to: "2030-02-22")
+        await store.updatePlan(with: planner(s), now: midPlan)
+        let after = try XCTUnwrap(store.plan?.sessions)
+        let kept = try XCTUnwrap(after.first { $0.id == moved.id })
+        XCTAssertEqual(kept.date, "2030-02-22")
+        XCTAssertEqual(kept.title, moved.title, "gardée telle quelle")
+        XCTAssertEqual(after.filter { $0.date >= "2030-02-18" && $0.date < "2030-02-25" }.count, count, "pas de doublon")
+        XCTAssertNotNil(store.original(for: moved.id), "« Revenir » reste possible")
+    }
+
+    func testPlanImporteTermineOuSansPointDeDepart() async throws {
+        let s = settings()
+        let old = try oldPlan(s)
+        // Importé : pas le plan des réglages.
+        var other = s
+        other.id = "autre"
+        let imported = try await store(with: old)
+        await imported.updatePlan(with: planner(other), now: midPlan)
+        XCTAssertEqual(imported.plan?.version, old.version)
+        // Terminé.
+        let over = try await store(with: old)
+        await over.updatePlan(with: planner(s), now: Calendar.current.date(from: DateComponents(year: 2030, month: 6, day: 20, hour: 12))!)
+        XCTAssertEqual(over.plan?.version, old.version)
+        // Très ancien plan : point de départ jamais enregistré, « Recalculer » à la main.
+        var noStart = s
+        noStart.startingPoint = nil
+        let ancient = try await store(with: old)
+        await ancient.updatePlan(with: planner(noStart), now: midPlan)
+        XCTAssertEqual(ancient.plan?.version, old.version)
+        XCTAssertTrue(ancient.coachHasNews(planId: s.id), "« Nouveau » reste affiché")
+    }
+
     // Plan créé avant #191 : « Nouveau » ; une fois calculé par cette version, plus rien.
     func testEngineVersionMark() throws {
         let isolated = try IsolatedStore(self)
