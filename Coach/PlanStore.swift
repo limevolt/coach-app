@@ -1002,6 +1002,8 @@ final class PlanStore {
         // Sports faits ailleurs et charge de la semaine : le plan s'ajuste (#115), même sans accès à Santé
         // (la charge compte aussi les séances Coach). Sans effet si rien n'a changé.
         await enqueueAdaptation { await self.readaptExtras(now: now) }
+        // App mise à jour avec un coach qui a changé : le plan suit, une fois Santé lue et la semaine décidée.
+        await updatePlanAfterAppUpdate(now: now)
     }
 
     @ObservationIgnored private var refreshGeneration = 0
@@ -1846,6 +1848,8 @@ final class PlanStore {
     @ObservationIgnored private var adaptationChain: Task<Void, Never>?
     /// Mise à jour automatique du plan en cours de calcul.
     @ObservationIgnored private var planUpdateRunning = false
+    /// Calcul impossible (réglages devenus invalides) : un seul essai par lancement, « Nouveau » reste affiché.
+    @ObservationIgnored private var planUpdateFailed = false
     /// Point de départ relu dans Santé pour un ancien plan (#46), par plan.
     @ObservationIgnored private var startCache: [String: StartingPoint] = [:]
 
@@ -2257,9 +2261,10 @@ extension PlanStore {
 
     /// Enregistre le changement (réglages d'abord, comme à la création), puis le plan recalculé.
     /// Les jours de l'app (Réglages, « Déplacer à un jour libre ») suivent les réglages du plan (#106).
-    func applyPlanChange(_ result: PlanChangeResult) async throws {
+    /// `savingSettings` : faux quand seuls le plan et le coach changent (mise à jour de l'app).
+    func applyPlanChange(_ result: PlanChangeResult, savingSettings: Bool = true) async throws {
         // Magasins de test : jamais les réglages de l'app (#80).
-        if connectsToWatch {
+        if savingSettings, connectsToWatch {
             if let profile = result.profile {
                 try CoachStorage.save(settings: result.settings, profile: profile)
             } else {
@@ -2289,11 +2294,15 @@ extension PlanStore {
 
     // MARK: Plan mis à jour tout seul après une mise à jour de l'app
 
-    /// À chaque retour dans l'app : si le coach a changé depuis le dernier calcul, le plan est refait une fois, avec
+    /// Après chaque lecture de Santé : si le coach a changé depuis le dernier calcul, le plan est refait une fois, avec
     /// les règles de « Recalculer » (dès lundi prochain). Rien pour un plan importé, terminé, ou pendant une séance.
     func updatePlanAfterAppUpdate(now: Date = .now) async {
-        guard connectsToWatch, !DemoMode.isOn, !planUpdateRunning, let plan, coachHasNews(planId: plan.planId),
-              runningIds.isEmpty, let planner = await planChangePlanner() else { return }
+        guard connectsToWatch, !DemoMode.isOn, !planUpdateRunning, !planUpdateFailed, let plan,
+              coachHasNews(planId: plan.planId), runningIds.isEmpty,
+              // Très ancien plan : resté manuel (voir `updatePlan`), inutile de relire Santé.
+              let settings = CoachStorage.loadSettings(), settings.id == plan.planId,
+              settings.startingPoint != nil || settings.startLevel != .health,
+              let planner = await planChangePlanner() else { return }
         await updatePlan(with: planner, now: now)
     }
 
@@ -2304,6 +2313,9 @@ extension PlanStore {
         // Très ancien plan : son point de départ serait relu dans Santé. Si la lecture échouait, tout le plan
         // baisserait en silence : « Recalculer » reste à faire à la main, avec son aperçu.
         if planner.settings.startingPoint == nil && planner.settings.startLevel == .health { return }
+        // Sorties longues plafonnées après un autre sport : le plafond se calcule sur l'ancien plan. Le refaire en
+        // silence ferait sauter la durée d'une semaine à l'autre : « Recalculer » reste proposé, avec son aperçu.
+        guard !hasCappedLongRuns(in: plan, from: PlanCalendar.string(planner.recalcStart(today: now))) else { return }
         planUpdateRunning = true
         defer { planUpdateRunning = false }
         let base = planBeforeAdaptations() ?? plan
@@ -2312,17 +2324,32 @@ extension PlanStore {
         let outcome = await Task.detached(priority: .utility) {
             Result { try planner.recalculateAll(plan: plan, done: done, protected: protected, today: now) }
         }.value
+        if case .failure = outcome { planUpdateFailed = true }
         guard case .success(let result) = outcome, self.plan == plan, doneSessionIds == done, runningIds.isEmpty,
-              protectedSessions(in: plan) == protected else { return }
+              protectedSessions(in: plan) == protected,
+              // Deux séances le même jour ou deux jours durs collés autour d'une séance gardée : à l'utilisateur de voir.
+              !PlanChangePlanner.clashes(around: Set(protected.map(\.id)), from: plan.sessions, to: result.plan.sessions)
+        else { return }
         let changes = PlanDiff.changes(from: base.sessions, to: result.plan.sessions, keptIds: result.keptIds)
         guard !changes.isEmpty else { return markEngineVersion(planId: plan.planId) }
-        do { try await applyPlanChange(result) } catch { return }
+        do { try await applyPlanChange(result, savingSettings: false) } catch { return }
         let day = PlanDate.label(PlanCalendar.string(planner.recalcStart(today: now)))
         let count = changes.count > 1 ? "\(changes.count) séances changent" : "1 séance change"
         // Un message déjà affiché (import…) n'est pas remplacé.
         if alertMessage == nil {
             alertMessage = "Ton plan est à jour avec la nouvelle version du coach : \(count) à partir du \(day).\n\n"
                 + "Tes séances faites et celles que tu as modifiées ne bougent pas."
+        }
+    }
+
+    /// Des sorties longues à venir (dès `cutKey`) sont-elles raccourcies parce qu'une précédente a été remplacée ?
+    private func hasCappedLongRuns(in plan: TrainingPlan, from cutKey: String) -> Bool {
+        activityChoices.adaptations.values.contains { a in
+            a.originals.contains { o in
+                o.role == .longRun && plan.sessions.contains { s in
+                    s.id == o.id && s.date >= cutKey && s.coachNote != nil && s.coachNote == a.lightNotes[o.id]
+                }
+            }
         }
     }
 
@@ -2338,6 +2365,12 @@ extension PlanStore {
                 guard let s = plan.sessions.first(where: { $0.id == o.id }), s.coachNote == a.lightNotes[o.id] else { continue }
                 result[o.id] = ProtectedSession(id: o.id, slot: o)
             }
+        }
+        // « Annuler ce changement » : l'utilisateur a refusé un allègement, la séance reste comme il l'a voulue.
+        for pair in activityChoices.feedbackDeclined {
+            guard let id = pair.split(separator: "|", maxSplits: 1).last.map(String.init), result[id] == nil,
+                  let s = plan.sessions.first(where: { $0.id == id }) else { continue }
+            result[id] = ProtectedSession(id: id, slot: s)
         }
         // (Refaite un autre jour puis modifiée : elle ne prend toujours la place de personne.)
         for (id, o) in originals where ids.contains(id) && result[id] == nil {

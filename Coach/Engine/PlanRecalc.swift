@@ -23,6 +23,22 @@ struct ProtectedSession: Equatable {
 }
 
 extension PlanChangePlanner {
+    /// Le nouveau plan crée-t-il, autour d'une séance gardée, un doublon le même jour ou deux jours durs collés qui
+    /// n'existaient pas ? Le moteur place ses séances sans connaître celles que l'utilisateur a déplacées.
+    static func clashes(around ids: Set<String>, from old: [PlannedSession], to new: [PlannedSession],
+                        cal: Calendar = .current) -> Bool {
+        func others(_ list: [PlannedSession], _ s: PlannedSession, offset: Int, hardOnly: Bool) -> Int {
+            guard let day = s.dayStart, let date = cal.date(byAdding: .day, value: offset, to: day) else { return 0 }
+            return list.filter { $0.id != s.id && $0.dayStart == date && (!hardOnly || $0.countsAsHard) }.count
+        }
+        return new.contains { s in
+            guard ids.contains(s.id) else { return false }
+            if others(new, s, offset: 0, hardOnly: false) > others(old, s, offset: 0, hardOnly: false) { return true }
+            guard s.countsAsHard else { return false }
+            return [-1, 1].contains { others(new, s, offset: $0, hardOnly: true) > others(old, s, offset: $0, hardOnly: true) }
+        }
+    }
+
     /// Premier jour recalculé : lundi prochain (ou le début du plan s'il n'a pas commencé). La semaine en cours ne
     /// bouge pas : elle a sa charge, ses ajustements, et peut-être une séance déjà sur la montre.
     func recalcStart(today: Date) -> Date {

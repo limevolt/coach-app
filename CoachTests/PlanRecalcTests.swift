@@ -236,6 +236,37 @@ final class PlanRecalcTests: XCTestCase {
         XCTAssertTrue(ancient.coachHasNews(planId: s.id), "« Nouveau » reste affiché")
     }
 
+    // Autour d'une séance gardée : pas de doublon ni de jours durs collés qui n'existaient pas.
+    func testConflitAutourDUneSeanceGardee() {
+        func run(_ id: String, _ date: String, hard: Bool) -> PlannedSession {
+            let step = RunStep(purpose: "work", goal: StepGoal(type: "time", value: 40, unit: "min"),
+                               alert: StepAlert(type: "hrZone", zone: hard ? 4 : 2))
+            return PlannedSession(id: id, date: date, type: .run, title: hard ? "Intervalles longs" : "Endurance fondamentale",
+                                  run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [step])]))
+        }
+        let kept = run("kept", "2030-02-22", hard: true)
+        let easySaturday = run("a", "2030-02-23", hard: false), hardSaturday = run("b", "2030-02-23", hard: true)
+        func clash(_ old: [PlannedSession], _ new: [PlannedSession]) -> Bool {
+            PlanChangePlanner.clashes(around: ["kept"], from: old, to: new)
+        }
+        XCTAssertFalse(clash([kept, easySaturday], [kept, easySaturday]))
+        XCTAssertTrue(clash([kept, easySaturday], [kept, hardSaturday]), "deux jours durs collés")
+        XCTAssertFalse(clash([kept, hardSaturday], [kept, hardSaturday]), "déjà voulu ainsi")
+        XCTAssertTrue(clash([kept], [kept, run("c", "2030-02-22", hard: false)]), "doublon")
+    }
+
+    func testUneSeanceEnCoursAttend() async throws {
+        let s = settings()
+        let store = try await store(with: try oldPlan(s))
+        let version = store.plan?.version
+        let run = try XCTUnwrap(store.plan?.sessions.first { $0.type == .run && !store.isDone($0.id) })
+        RunInProgress.shared.start(run.id)
+        defer { RunInProgress.shared.end() }
+        await store.updatePlan(with: planner(s), now: midPlan)
+        XCTAssertEqual(store.plan?.version, version, "rien pendant une course")
+        XCTAssertTrue(store.coachHasNews(planId: s.id))
+    }
+
     // Plan créé avant #191 : « Nouveau » ; une fois calculé par cette version, plus rien.
     func testEngineVersionMark() throws {
         let isolated = try IsolatedStore(self)

@@ -196,8 +196,10 @@ ouverture après la mise à jour, une seule fois, et un message dit combien de s
 
 - Les séances que tu as modifiées, déplacées ou générées restent, comme celles que le coach a déplacées ou allégées à
   cause d'un autre sport.
-- Jamais pendant une séance (ce sera à l'ouverture suivante), ni pour un plan importé ou terminé.
-- Très ancien plan, sans point de départ enregistré : la ligne **Recalculer** de « Modifier le plan » porte l'étiquette
+- Pas pendant une séance que l'iPhone suit (ce sera à l'ouverture suivante), ni pour un plan importé ou terminé.
+- Le coach préfère te laisser décider dans trois cas : très ancien plan sans point de départ enregistré, sorties
+  longues encore raccourcies après un autre sport, ou nouvelle séance qui tomberait mal autour d'une séance que tu
+  as déplacée. La ligne **Recalculer** de « Modifier le plan » porte l'étiquette
   « Nouveau », et c'est toi qui valides.
 
 La ligne **Recalculer** reste là pour le faire toi-même. Dans les deux cas :
