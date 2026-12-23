@@ -53,13 +53,13 @@ final class IntervalPlannerTests: XCTestCase {
     // MARK: Règles
 
     func testChaqueEchelleMonteParPetitsCransJusquAuPlafond() {
-        let caps: [IntervalFamily: Double] = [.short: 24, .long: 25, .threshold: 40]
+        let caps: [IntervalFamily: Double] = [.short: 24, .long: 25, .threshold: 40, .climbs: 15, .hills: 10, .freeClimbs: 14]
         for f in IntervalFamily.allCases {
             let l = IntervalPlanner.ladder(f)
             XCTAssertEqual(l.last?.workMinutes ?? 0, caps[f]!, accuracy: 0.01, "\(f)")
             for (a, b) in zip(l, l.dropFirst()) {
                 XCTAssertGreaterThanOrEqual(b.workMinutes, a.workMinutes, "\(f) : jamais moins d'effort au cran suivant")
-                XCTAssertLessThanOrEqual(b.workMinutes, a.workMinutes * 1.30, "\(f) : cran trop grand")
+                XCTAssertLessThanOrEqual(b.workMinutes, a.workMinutes * (f == .freeClimbs ? 1.34 : 1.30), "\(f) : cran trop grand")
             }
         }
     }

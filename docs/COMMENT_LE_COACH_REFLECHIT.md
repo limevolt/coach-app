@@ -26,6 +26,13 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
 - Rien qui fatigue les jambes la veille d'une séance clé (fractionné, escaliers, sortie longue).
 - Le volume ne monte jamais de plus de 10 % par semaine dans le plan de départ, avec affûtage avant l'épreuve.
 - Sans données de départ, le plan commence prudemment, avec une séance test.
+- **La sortie longue est vraiment la plus longue (#230)** : 60 % du temps de course avec 2 courses par semaine, 45 %
+  avec 3, un tiers à partir de 4. Elle gagne au plus 10 % (ou 5 min) par semaine ; le total de la semaine reste
+  limité à +10 % : au départ, les autres courses sont un peu plus courtes. Semaine allégée : jamais plus longue que
+  la précédente.
+- **Escaliers cochés (#230)** : ils restent au programme en phase de développement, en alternance avec les intervalles
+  longs, à la place du tempo ; avec deux séances dures par semaine, escaliers chaque semaine, et intervalles longs ou
+  tempo en alternance.
 
 ## 2. Après chaque séance : le retour rapide (#44)
 
@@ -75,6 +82,12 @@ Puis il ajuste footings et sorties longues, avec ces garde-fous :
 - reprise en douceur après une vraie coupure ;
 - une semaine volontairement plus légère dans le plan reste légère.
 
+**Un autre sport ne bloque plus toute la semaine (#230).** Une séance allégée ou déplacée à cause d'un autre sport reste
+telle quelle, et ses minutes perdues ne sont pas rattrapées ; mais les autres courses peuvent s'allonger, sous le plafond
+de fatigue. Et si des courses ont été manquées ou remplacées la semaine dernière alors que le coach veut pousser, il garde
+le plan au lieu de le raccourcir (si au moins la moitié a été courue, et si le plan
+ne dépasse pas 1,3 fois ce qui a vraiment été couru en moyenne sur 4 semaines).
+
 ## 5. Entre deux lundis (#168)
 
 Le coach n'attend plus le lundi pour réagir :
@@ -120,6 +133,20 @@ et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
   ne sont jamais modifiées. Échauffement, retour au calme et consignes du plan restent, avec une phrase
   d'intensité en plus.
 
+**Escaliers et côtes aussi (#230).** Avant, ces séances restaient les mêmes pendant des semaines. Elles suivent maintenant
+les mêmes règles, avec leur propre échelle :
+
+- **Escalier long** : de 4 × 60 s à 6 × 60 s, puis des montées plus longues (4 × 90 s, 5 × 90 s… jusqu'à 10). **Côtes** : de
+  6 × 30 s à 10 × 60 s. **Escalier court** : une montée complète de plus. La récupération reste le temps de redescendre.
+- Leur plan ne monte presque pas tout seul : une séance « juste » garde donc le niveau atteint, même au-dessus du plan.
+- **Le niveau atteint n'est pas oublié** : une semaine retenue (fatigue, sommeil) ou raccourcie par une montée
+  chronométrée ne fait pas repartir de zéro ; la fois suivante, on retrouve le meilleur niveau des 28 derniers jours.
+  Après un échec ou une douleur, on repart un cran plus bas.
+- **Deux crans d'un coup** seulement si l'effort total ne monte pas de plus de 30 %.
+- Limite : la séance reste dans la durée choisie dans les réglages. À 30 min, le maximum est vite atteint (4 × 90 s).
+- Au plus environ 10 min de montée en zone 4, 18 min en zone 5. Quand le plan passe à une zone plus haute, le nombre de
+  montées n'augmente pas en même temps.
+
 ## 7. La récupération du matin (#186)
 
 Chaque nuit, la montre mesure la variabilité cardiaque (VFC), le cœur au repos et le sommeil. Le coach les
@@ -164,9 +191,18 @@ cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorit
 ## 9. Recalculer le plan (#191)
 
 Quand l'app est mise à jour, le coach peut savoir faire mieux qu'au moment où ton plan a été créé (par exemple,
-des exercices différents à chaque tour de martial cross). Les séances déjà écrites ne changent pas toutes seules :
-dans « Réglages du plan », la ligne **Recalculer** porte l'étiquette « Nouveau » quand le coach a changé depuis
-le dernier calcul de ton plan.
+des exercices différents à chaque tour de martial cross). **Le plan se met à jour tout seul** à la première
+ouverture après la mise à jour, une seule fois, et un message dit combien de séances changent et à partir de quand.
+
+- Les séances que tu as modifiées, déplacées ou générées restent, comme celles que le coach a déplacées ou allégées à
+  cause d'un autre sport.
+- Pas pendant une séance que l'iPhone suit (ce sera à l'ouverture suivante), ni pour un plan importé ou terminé.
+- Le coach préfère te laisser décider dans trois cas : très ancien plan sans point de départ enregistré, sorties
+  longues encore raccourcies après un autre sport, ou nouvelle séance qui tomberait mal autour d'une séance que tu
+  as déplacée. La ligne **Recalculer** de « Modifier le plan » porte l'étiquette
+  « Nouveau », et c'est toi qui valides.
+
+La ligne **Recalculer** reste là pour le faire toi-même. Dans les deux cas :
 
 - Le coach refait les semaines à partir de lundi prochain, comme à la création du plan : mêmes réglages (jours,
   intensité, disciplines), même point de départ, et ce qu'il a retenu de toi. Une baisse passagère de cette semaine
@@ -175,7 +211,7 @@ le dernier calcul de ton plan.
 - La semaine en cours ne bouge pas (sa charge est décidée, une séance est peut-être déjà sur la montre), ni le passé,
   ni les séances faites. Avec la même version du coach et les mêmes réglages, rien ne change.
 - Un « Ne pas changer » que tu avais choisi sur une séance refaite est oublié : la nouvelle séance n'est plus la même.
-- Rien ne change avant « Appliquer » : il montre d'abord combien de séances changent, et quoi
+- Avec « Recalculer », rien ne change avant « Appliquer » : il montre d'abord combien de séances changent, et quoi
   (« Exercices différents à chaque tour », « 1 h 05 → 1 h 10 »). « Annuler » ne touche à rien.
 
 ## 10. Un jour sans séance : en ajouter une (#159)
@@ -226,6 +262,8 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 - **Toutes les 4 semaines**, la première séance d'intervalles de la semaine devient un **test 3 km** : 15 min
   d'échauffement, 3 km le plus vite possible, 10 min de retour au calme. Il se lance comme les autres courses,
   dans l'app Exercice ; le bloc de 3 km s'arrête seul.
+- Sans intervalles à plat dans la semaine (phase de base), le test prend la place de la séance d'escaliers ou de côtes,
+  sauf si elle contient déjà une montée chronométrée (#230).
 - **Pas de test** : semaine voulue plus légère par le plan, dans les **10 jours avant un objectif**, risque de
   blessure élevé, frein, récupération nettement en baisse. Récupération en baisse le matin du test : footing
   facile, et le test revient un autre jour.
@@ -300,3 +338,5 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #168 (lot 3) | Séance test 3 km toutes les 4 semaines, allures des intervalles recalées |
 | 12/2026 | #235 | Une séance générée n'est plus jamais modifiée par le coach |
 | 12/2026 | #219 (étape 1) | Règles de la séance renfo en trois parties (Force, WOD, Finisher), longueur variable et records |
+| 12/2026 | #230 (lot 1) | Escaliers et côtes qui progressent, sortie longue plus longue, un autre sport ne bloque plus la semaine, test 3 km possible en phase de base |
+| 12/2026 | Suite de #191 | Après une mise à jour de l'app, le plan se met à jour tout seul, dès lundi prochain |

@@ -258,6 +258,8 @@ propriétaire le signale.
   date, changement en gris) puis « N autres séances » dépliable, `InfoLine` en bas (« À partir de lundi prochain… »). Chargement seulement après
   0,4 s. Déjà à jour : « Rien à changer », « Appliquer » grisé. Après « Appliquer » : la feuille se ferme sans
   message, avec un retour haptique de réussite.
+  Après une mise à jour de l'app, le plan suit tout seul (demande du propriétaire, 23/12/2026) : pas de feuille,
+  l'alerte « Coach » habituelle dit combien de séances changent et à partir de quand.
 - **Séance test (#168, lot 3, maquette « Coach — séances test (#168) », validée le 13/12/2026)** : carte du jour
   « Aujourd'hui · Test », déroulé sur une ligne (« 15′ + 3 km à fond + 10′ »), tuile `card2` du record à battre
   (trophée, temps `.number`, allure `.unit`) avant « Démarrer ». Le test de course se lance dans l'app Exercice,
