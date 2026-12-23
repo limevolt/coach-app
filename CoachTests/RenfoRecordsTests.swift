@@ -112,6 +112,33 @@ final class RenfoRecordsTests: XCTestCase {
         XCTAssertEqual(try increaseAfterRecord(firstRPE: 9, rpe: 9), 0)
     }
 
+    /// 9, puis une autre séance de WOD (`middle`), puis record battu à 9 : montées obtenues.
+    private func increaseAfter9(then middle: SessionLog?) throws -> Int? {
+        let s = session()
+        let wod = try XCTUnwrap(s.renfo?.wod)
+        let amrap = wod.format == .amrap
+        var memory = RenfoRecords.after(log(for: s, sec: 600, rounds: 5, rpe: 9), session: s, memory: CoachMemory(),
+                                        blocksIncrease: false)
+        if let middle { memory = RenfoRecords.after(middle, session: s, memory: memory, blocksIncrease: false) }
+        memory = RenfoRecords.after(log(for: s, sec: amrap ? nil : 560, rounds: amrap ? 6 : nil, rpe: 9), session: s,
+                                    memory: memory, blocksIncrease: false)
+        return memory.renfoRecords[RenfoRecords.templateId(try XCTUnwrap(wod.recordKey))]?.increase
+    }
+
+    func testEffort9Puis8Puis9Monte() throws {
+        XCTAssertEqual(try increaseAfter9(then: log(for: session(), sec: 600, rounds: 5, rpe: 8)), 1)
+    }
+
+    func testEffortNonNoteNeCassePasLaSerieDe9() throws {
+        XCTAssertEqual(try increaseAfter9(then: log(for: session(), sec: 600, rounds: 5, rpe: nil)), 0)
+    }
+
+    func testSeanceSansChronoNeCassePasLaSerieDe9() throws {
+        var noChrono = log(for: session(), rpe: 4)
+        noChrono.chrono = nil
+        XCTAssertEqual(try increaseAfter9(then: noChrono), 0)
+    }
+
     func testSansResultatChronoRienNeChange() {
         let s = session()
         var l = log(for: s)

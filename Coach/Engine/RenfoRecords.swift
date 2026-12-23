@@ -47,7 +47,8 @@ enum RenfoRecords {
                 blocksIncrease: blocksIncrease)
         }
         memory.renfoCountedLogs = Array((memory.renfoCountedLogs + [logId]).suffix(500))
-        memory.renfoLastRPE = log.rpe
+        // Effort non noté : la série de 9 continue (oublier de noter ne fait pas sauter le garde-fou).
+        if let rpe = log.rpe { memory.renfoLastRPE = rpe }
         return memory
     }
 
