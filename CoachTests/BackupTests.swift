@@ -127,4 +127,52 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(summary.appVersion, "1.0")
         XCTAssertNil(summary.planName)
     }
+
+    func testEchecDEcritureRemetLesDonneesDAvant() throws {
+        var archive = try sampleArchive()
+        archive.files["zz.json"] = Data("{}".utf8)
+        write("logs.json", "[1]", in: target)
+        write("activities.json", "{\"avant\":1}", in: target)
+        // Un dossier au nom du dernier fichier : son écriture échoue après celle des autres.
+        try FileManager.default.createDirectory(at: target.appending(path: "zz.json"), withIntermediateDirectories: false)
+        UserDefaults().setPersistentDomain(["trainingDays": "2,4"], forName: targetDomain)
+
+        XCTAssertThrowsError(try Backup.restore(archive, directory: target, defaults: UserDefaults(), domain: targetDomain))
+        XCTAssertEqual(read("logs.json", in: target), "[1]")
+        XCTAssertEqual(read("activities.json", in: target), "{\"avant\":1}")
+        XCTAssertEqual(UserDefaults().persistentDomain(forName: targetDomain)?["trainingDays"] as? String, "2,4")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.appending(path: Backup.safetyFolder).path))
+    }
+
+    func testRestaurationInterrompueEstAnnuleeAvantTout() throws {
+        let safety = target.appending(path: Backup.safetyFolder)
+        try FileManager.default.createDirectory(at: safety, withIntermediateDirectories: true)
+        write("logs.json", "[\"avant\"]", in: safety)
+        write("logs.json", "[\"moitie\"]", in: target)
+        try Backup.recoverIfInterrupted(directory: target)
+        XCTAssertEqual(read("logs.json", in: target), "[\"avant\"]")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: safety.path))
+    }
+
+    func testSauvegardeSansPlanNiJournalRefusee() {
+        let empty = Backup.Archive(formatVersion: 1, createdAt: .now, appVersion: "1.0", files: [:], defaults: nil)
+        XCTAssertThrowsError(try Backup.validate(empty)) { XCTAssertEqual($0 as? Backup.Failure, .notABackup) }
+    }
+
+    func testSansReglagesDansLaSauvegardeLesReglagesRestent() throws {
+        var archive = try sampleArchive()
+        archive.defaults = nil
+        UserDefaults().setPersistentDomain(["trainingDays": "2,4"], forName: targetDomain)
+        try Backup.restore(archive, directory: target, defaults: UserDefaults(), domain: targetDomain)
+        XCTAssertEqual(UserDefaults().persistentDomain(forName: targetDomain)?["trainingDays"] as? String, "2,4")
+    }
+
+    func testReglagesDAppleNiSauvegardesNiRemplaces() throws {
+        UserDefaults().setPersistentDomain(["AppleLanguages": ["fr"], "trainingDays": "1"], forName: domain)
+        write("logs.json", "[]", in: source)
+        let archive = try Backup.collect(directory: source, defaults: UserDefaults(), domain: domain, now: .now, appVersion: "1.0")
+        let values = try XCTUnwrap(PropertyListSerialization.propertyList(from: archive.defaults!, format: nil) as? [String: Any])
+        XCTAssertNil(values["AppleLanguages"])
+        XCTAssertEqual(values["trainingDays"] as? String, "1")
+    }
 }

@@ -17,13 +17,21 @@ import Foundation
 enum Backup {
     static let formatVersion = 1
     static let magic = Data("COACHBK1".utf8)
-    static let iterations: UInt32 = 200_000
+    static let iterations: UInt32 = 600_000
     static let saltLength = 16
     static let minPasswordLength = 8
     /// Extension du fichier partagé.
     static let fileExtension = "coachsave"
-    /// Réglage qui n'a pas de sens sur un autre appareil ou plus tard : la course en cours.
-    static let excludedDefaults: Set<String> = ["runInProgress"]
+    /// Réglages propres à cet appareil et à ce moment (course en cours, synchronisation) : jamais sauvegardés
+    /// ni remplacés. Les réglages d'Apple (préfixes Apple, NS, com.apple, WebKit) non plus.
+    static let excludedDefaults: Set<String> = ["runInProgress", "lastSyncDay", "lastReset"]
+    static let systemPrefixes = ["Apple", "NS", "com.apple", "WebKit", "AK", "PK"]
+    /// Copie de secours pendant une restauration.
+    static let safetyFolder = ".avant-restauration"
+
+    static func isAppSetting(_ key: String) -> Bool {
+        !excludedDefaults.contains(key) && !systemPrefixes.contains { key.hasPrefix($0) }
+    }
 
     struct Archive: Codable, Equatable {
         var formatVersion: Int
@@ -79,8 +87,8 @@ enum Backup {
             files[name] = try Data(contentsOf: directory.appending(path: name))
         }
         var settings: Data?
-        if let domain, var values = defaults.persistentDomain(forName: domain) {
-            for key in excludedDefaults { values.removeValue(forKey: key) }
+        if let domain, let all = defaults.persistentDomain(forName: domain) {
+            let values = all.filter { isAppSetting($0.key) }
             settings = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
         }
         return Archive(formatVersion: formatVersion, createdAt: now, appVersion: appVersion, files: files,
@@ -91,7 +99,8 @@ enum Backup {
     static func seal(_ archive: Archive, password: String) throws -> Data {
         guard password.count >= minPasswordLength else { throw Failure.passwordTooShort }
         var salt = Data(count: saltLength)
-        _ = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, saltLength, $0.baseAddress!) }
+        let random = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, saltLength, $0.baseAddress!) }
+        guard random == errSecSuccess else { throw Failure.notABackup }
         let key = try deriveKey(password, salt: salt)
         let json = try Coding.encoder.encode(archive)
         let box = try AES.GCM.seal(json, using: key)
@@ -112,22 +121,28 @@ enum Backup {
         } catch {
             throw Failure.wrongPassword
         }
+        // Version lue d'abord : un format plus récent peut avoir une autre structure.
+        struct Header: Decodable { var formatVersion: Int }
+        guard let header = try? Coding.decoder.decode(Header.self, from: json) else { throw Failure.notABackup }
+        guard header.formatVersion <= formatVersion else { throw Failure.newerFormat(header.formatVersion) }
         guard let archive = try? Coding.decoder.decode(Archive.self, from: json) else { throw Failure.notABackup }
-        guard archive.formatVersion <= formatVersion else { throw Failure.newerFormat(archive.formatVersion) }
         return archive
     }
 
     static func summary(_ archive: Archive) -> Summary {
-        let logs = archive.files["logs.json"].flatMap { try? Coding.decoder.decode([SessionLog].self, from: $0) } ?? []
+        let logs = (archive.files["logs.json"].flatMap { try? Coding.decoder.decode([SessionLog].self, from: $0) } ?? [])
+            .filter { $0.archivedAt == nil && $0.kind == nil }
         let plan = archive.files["plan.json"].flatMap { try? Coding.decoder.decode(TrainingPlan.self, from: $0) }
         return Summary(createdAt: archive.createdAt, appVersion: archive.appVersion, sessionsDone: logs.count,
-                       planName: plan?.name)
+                       planName: plan?.title)
     }
 
     // MARK: Restaurer
 
     /// Chaque fichier doit se lire avec son modèle (les autres : JSON valide). Sinon rien n'est remplacé.
     static func validate(_ archive: Archive) throws {
+        // Ni plan ni journal : rien à restaurer, on n'efface pas tout pour rien.
+        guard archive.files["plan.json"] != nil || archive.files["logs.json"] != nil else { throw Failure.notABackup }
         for (name, data) in archive.files {
             guard isIncluded(name), !name.contains("/"), !name.hasPrefix(".") else { throw Failure.unreadable(name) }
             let ok: Bool
@@ -154,58 +169,77 @@ enum Backup {
         }
     }
 
-    /// Remplace tout par la sauvegarde, tout ou rien : les données d'avant sont mises de côté et remises si une
-    /// écriture échoue ; supprimées seulement quand tout a réussi.
+    /// Remplace tout par la sauvegarde, tout ou rien : les données d'avant vont dans une copie de secours, et
+    /// reviennent si une écriture échoue ; la copie n'est supprimée qu'une fois tout réussi. Une restauration
+    /// interrompue (app fermée en route) est d'abord annulée (`recoverIfInterrupted`).
     static func restore(_ archive: Archive, directory: URL, defaults: UserDefaults, domain: String?) throws {
         try validate(archive)
+        try recoverIfInterrupted(directory: directory)
         let fm = FileManager.default
-        let safety = directory.appending(path: ".avant-restauration")
-        try? fm.removeItem(at: safety)
+        let safety = directory.appending(path: safetyFolder)
         try fm.createDirectory(at: safety, withIntermediateDirectories: true)
         let existing = ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []).filter(isIncluded)
-        let oldDefaults = domain.flatMap { defaults.persistentDomain(forName: $0) }
+        var written: [String] = []
 
         func rollback() {
-            for name in ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []).filter(isIncluded) {
-                try? fm.removeItem(at: directory.appending(path: name))
-            }
-            for name in existing {
-                try? fm.moveItem(at: safety.appending(path: name), to: directory.appending(path: name))
-            }
-            if let domain { defaults.setPersistentDomain(oldDefaults ?? [:], forName: domain) }
-            try? fm.removeItem(at: safety)
+            for name in written where !existing.contains(name) { try? fm.removeItem(at: directory.appending(path: name)) }
+            try? recoverIfInterrupted(directory: directory)
         }
 
-        do {
-            for name in existing {
+        for name in existing {
+            do {
                 try fm.moveItem(at: directory.appending(path: name), to: safety.appending(path: name))
+            } catch {
+                rollback()
+                throw Failure.writeFailed("la copie de secours")
             }
-        } catch {
-            rollback()
-            throw Failure.writeFailed("la copie de secours")
         }
         for (name, data) in archive.files.sorted(by: { $0.key < $1.key }) {
             do {
-                try data.write(to: directory.appending(path: name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                try data.write(to: directory.appending(path: name),
+                               options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                written.append(name)
             } catch {
                 rollback()
                 throw Failure.writeFailed(name)
             }
         }
-        if let domain {
-            var values = archive.defaults
-                .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] } ?? [:]
-            // La course en cours de cet appareil reste.
-            for key in excludedDefaults { values[key] = oldDefaults?[key] }
-            defaults.setPersistentDomain(values, forName: domain)
+        // Réglages : seulement ceux de l'app, et seulement si la sauvegarde en contient.
+        if let domain, let settings = archive.defaults,
+           let values = try? PropertyListSerialization.propertyList(from: settings, format: nil) as? [String: Any] {
+            var merged = (defaults.persistentDomain(forName: domain) ?? [:]).filter { !isAppSetting($0.key) }
+            for (key, value) in values where isAppSetting(key) { merged[key] = value }
+            defaults.setPersistentDomain(merged, forName: domain)
         }
+        try? fm.removeItem(at: safety)
+    }
+
+    /// Copie de secours présente (restauration interrompue ou ratée) : les données d'avant sont remises à leur
+    /// place, puis la copie est supprimée, seulement si tout est revenu.
+    static func recoverIfInterrupted(directory: URL) throws {
+        let fm = FileManager.default
+        let safety = directory.appending(path: safetyFolder)
+        guard fm.fileExists(atPath: safety.path) else { return }
+        let saved = ((try? fm.contentsOfDirectory(atPath: safety.path)) ?? []).filter(isIncluded)
+        var failed = false
+        for name in saved {
+            let target = directory.appending(path: name)
+            do {
+                if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                try fm.moveItem(at: safety.appending(path: name), to: target)
+            } catch {
+                failed = true
+            }
+        }
+        guard !failed else { throw Failure.writeFailed("la copie de secours") }
         try? fm.removeItem(at: safety)
     }
 
     // MARK: Clé
 
     private static func deriveKey(_ password: String, salt: Data) throws -> SymmetricKey {
-        let pass = Array(password.utf8)
+        // Même mot de passe tapé autrement (é composé ou non) : même clé.
+        let pass = Array(password.precomposedStringWithCanonicalMapping.utf8)
         var key = [UInt8](repeating: 0, count: 32)
         let status = salt.withUnsafeBytes { saltBytes in
             CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), pass.map { Int8(bitPattern: $0) }, pass.count,
