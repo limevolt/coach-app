@@ -198,6 +198,12 @@ enum ReplacementPlanner {
     /// Endurance qui charge les jambes : au-delà, pas de séance clé le lendemain.
     static let legsEnduranceMinutes = 60
     static let movedPrefix = "Déplacée par le coach"
+    /// Séance allégée à cause d'un autre sport (« … (squash la veille) », « … (vélo plus tôt) ») : une adaptation
+    /// d'un jour, pas un signe de fatigue de la semaine (#230).
+    static func isSportLightNote(_ note: String) -> Bool {
+        note.hasPrefix("Allégée par le coach (") && note != FeedbackPlanner.tiredNote
+            && (note.hasSuffix(" la veille)") || note.hasSuffix(" plus tôt)"))
+    }
     static let legWords = ["squat", "fente", "lunge", "souleve", "deadlift", "step", "saut", "jump", "burpee",
                            "chaise", "mollet", "pistol", "box"]
     static let explosiveWords = ["saut", "jump", "burpee", "sprint", "skater", "plyo", "box jump", "mountain climber"]

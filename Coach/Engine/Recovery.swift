@@ -186,15 +186,15 @@ enum Recovery {
         // Nettement en baisse : version facile (zone 2), comme les études (séance facile si la VFC est basse).
         if state == .veryLow { return easy(s, note: veryLowNote) }
         if s.isRunTest { return easy(s, note: RunTest.postponedNote) }
-        if let f = IntervalFamily.of(s), IntervalPlanner.isFullyTimed(s), let work = IntervalPlanner.workMinutes(of: s), work > 0 {
+        if let f = IntervalFamily.of(s), IntervalPlanner.canRewrite(s, family: f), let work = IntervalPlanner.workMinutes(of: s), work > 0 {
             let current = IntervalPlanner.exactRung(f, of: s) ?? IntervalPlanner.rungIndex(f, workMinutes: work)
             let target = current + (harder ? 1 : -1)
-            let ladder = IntervalPlanner.ladder(f)
+            let ladder = IntervalPlanner.ladder(f, for: s)
             guard ladder.indices.contains(target) else { return harder ? nil : easy(s, note: note) }
             let rung = ladder[target]
+            if harder, f.isClimb, rung.workMinutes > IntervalPlanner.climbCap(s) { return nil }
             if harder, let limit = sessionMinutes {
-                let overhead = [s.run?.warmup, s.run?.cooldown].compactMap { $0?.goal.seconds }.reduce(0, +) / 60
-                guard overhead + rung.totalMinutes <= limit else { return nil }
+                guard IntervalPlanner.overheadMinutes(of: s) + rung.totalMinutes <= limit else { return nil }
             }
             return IntervalPlanner.rewritten(s, family: f, rung: rung, note: note)
         }
@@ -238,7 +238,8 @@ enum Recovery {
     static func changeSummary(from original: PlannedSession, to new: PlannedSession) -> String {
         func intervals(_ s: PlannedSession) -> String? {
             guard let f = IntervalFamily.of(s), let i = IntervalPlanner.exactRung(f, of: s) else { return nil }
-            let r = IntervalPlanner.ladder(f)[i]
+            let r = IntervalPlanner.ladder(f, for: s)[i]
+            if f == .freeClimbs { return "\(r.reps) montées" }
             let reps = r.sets > 1 ? "\(r.sets) × \(r.reps)" : "\(r.reps)"
             return "\(reps) × \(Durations.label(Int(r.workSec)))"
         }

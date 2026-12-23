@@ -208,6 +208,14 @@ struct GuidedClock: Codable, Equatable {
 
 // MARK: - Montre et iPhone ensemble (#130, étape 3)
 
+/// « Commencer » d'une course touché sur la montre (#152). Elle tourne ensuite dans l'app Exercice, qui ne renvoie rien :
+/// l'iPhone sait seulement quelle course est partie, et quand.
+struct RunStart: Codable, Equatable {
+    static let messageKey = "runStart"
+    var sessionId: String
+    var startedAt: Date
+}
+
 /// État de la séance guidée envoyé par la montre à l'iPhone à chaque changement (étape, pause, fin).
 /// L'iPhone affiche la même séance ; un seul chrono, celui de la montre.
 struct GuidedSync: Codable, Equatable {
