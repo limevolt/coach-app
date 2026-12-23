@@ -501,8 +501,10 @@ enum LoadPlanner {
         let scale = min(1 + progressionUpStep, max(1 - progressionStep, wanted))
         // Des courses manquées ou remplacées par un autre sport la semaine dernière ne font pas raccourcir celle-ci
         // quand le modèle veut pousser (#230) : le plan reste. Seulement si au moins la moitié a été courue et si la
-        // semaine en cours ne dépasse pas ce qui était prévu.
+        // semaine en cours ne dépasse pas ce qui était prévu, et si le plan ne s'éloigne pas de ce qui est vraiment
+        // couru (au plus 1,3 × la moyenne des 4 dernières semaines).
         let missedSome = plannedBefore > 0 && doneBefore < plannedBefore && doneBefore >= plannedBefore * 0.5
+            && plannedNow <= runDone(from: week.start.addingTimeInterval(-28 * 86_400), to: week.start) / 4 * noProgressionRatio
         let aheadNow = doneNow > thisWeek.filter { $0.type == .run && isDone($0.id) }.reduce(0) { $0 + minutes(of: $1) } + 5
         if !restart, scale < 1, (factor ?? 0) >= 1, missedSome, !aheadNow { return [:] }
         let longest = longestRecentRun(items, now: now)  // progression : référence d'aujourd'hui

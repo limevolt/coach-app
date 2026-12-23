@@ -1556,7 +1556,8 @@ final class PlanStore {
                   let work = IntervalPlanner.workMinutes(of: s), work > 0 else { return nil }
             return IntervalResult(date: date, family: f, workMinutes: work, rung: IntervalPlanner.exactRung(f, of: s),
                                   rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil,
-                                  zone: IntervalPlanner.climbZone(of: s))
+                                  zone: IntervalPlanner.climbZone(of: s),
+                                  timedClimb: f.isClimb && (s.run?.blocks.count ?? 1) > 1)
         }
         var results: [String: IntervalResult] = [:]
         // Plusieurs retours pour une séance : le plus récent.

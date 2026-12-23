@@ -51,13 +51,14 @@ final class RunProgressTests: XCTestCase {
         let f = IntervalFamily.of(s)!
         return IntervalResult(date: now.addingTimeInterval(-daysAgo * 86_400), family: f,
                               workMinutes: IntervalPlanner.workMinutes(of: s)!, rung: IntervalPlanner.exactRung(f, of: s),
-                              rpe: rpe, doneFraction: nil, anyPain: pain, zone: IntervalPlanner.climbZone(of: s))
+                              rpe: rpe, doneFraction: nil, anyPain: pain, zone: IntervalPlanner.climbZone(of: s),
+                              timedClimb: (s.run?.blocks.count ?? 1) > 1)
     }
 
-    private func adjust(_ s: PlannedSession, after done: IntervalResult, others: [PlannedSession]? = nil,
+    private func adjust(_ s: PlannedSession, after done: IntervalResult..., others: [PlannedSession]? = nil,
                         signals: IntervalSignals = IntervalSignals(sessionMinutes: 45)) -> PlannedSession? {
         let sessions = [s] + (others ?? [easy("a", 4, minutes: 40), easy("b", 6, minutes: 60)])
-        return IntervalPlanner.adjusted(sessions: sessions, history: [done], signals: signals, isDone: { _ in false },
+        return IntervalPlanner.adjusted(sessions: sessions, history: done, signals: signals, isDone: { _ in false },
                                         declined: [], week: week, firstDay: cal.startOfDay(for: now), untouchable: [],
                                         now: now)[s.id]
     }
@@ -81,13 +82,12 @@ final class RunProgressTests: XCTestCase {
         XCTAssertEqual(next?.run?.warmup, warm(10), "échauffement gardé")
     }
 
-    func testEscaliersProgressentCinqSemainesDeSuiteAvecUnPlanPlat() {
+    func testEscaliersProgressentChaqueSemaineAvecUnPlanPlat() {
         // Le plan demande 6 × 60 s chaque semaine : chaque réussite doit quand même mener plus haut.
         var last = stairs("p", -4)
         var levels: [Double] = []
         for _ in 0..<3 {
-            let next = adjust(stairs("q", 3), after: result(of: last))
-            guard let next else { return XCTFail("pas de progression après \(levels)") }
+            guard let next = adjust(stairs("q", 3), after: result(of: last)) else { return XCTFail("pas de progression après \(levels)") }
             let core = next.run!.blocks.last!
             levels.append(Double(core.iterations) * core.steps[0].goal.value! * core.steps[0].goal.value!)
             last = next
@@ -115,6 +115,56 @@ final class RunProgressTests: XCTestCase {
         let next = adjust(stairs("q", 3), after: result(of: stairs("p", -4), pain: true))
         XCTAssertEqual(next?.run?.blocks.last?.iterations, 5)
         XCTAssertEqual(next?.coachNote, IntervalPlanner.downNote)
+    }
+
+    private func withTimedClimb(_ s: PlannedSession) -> PlannedSession {
+        var s = s
+        s.run?.blocks.insert(freeStairs("t", 0, reps: 1).run!.blocks[0], at: 0)
+        return s
+    }
+
+    func testLaMonteeChronometreeNeFaitPasRedescendre() {
+        // 4 × 90 s réussi, puis chrono + 3 × 60 s réussi (moins de place) : au moins 4 × 90 s ensuite.
+        let next = adjust(stairs("q", 3), after: result(of: stairs("o", -11, reps: 4, sec: 90), daysAgo: 13),
+                          result(of: withTimedClimb(stairs("p", -4, reps: 3))), signals: IntervalSignals(sessionMinutes: 30))
+        XCTAssertEqual(next?.run?.blocks.last?.iterations, 4)
+        XCTAssertEqual(next?.run?.blocks.last?.steps.first?.goal.value, 90)
+        XCTAssertEqual(next?.coachNote, IntervalPlanner.sameNote, "pas « montés » : même niveau")
+    }
+
+    func testUneSemaineRetenueNEffacePasLeNiveau() {
+        let before = result(of: stairs("o", -11, reps: 6, sec: 90), daysAgo: 13)
+        let next = adjust(stairs("q", 3), after: before, result(of: stairs("p", -4)))
+        XCTAssertEqual(next?.run?.blocks.last?.iterations, 6, "le niveau d'avant, sans cran de plus")
+        XCTAssertEqual(next?.run?.blocks.last?.steps.first?.goal.value, 90)
+        // Après une douleur, l'ancien niveau ne revient pas d'un coup.
+        let after = adjust(stairs("q", 3), after: before, result(of: stairs("p", -4), pain: true))
+        XCTAssertEqual(after?.run?.blocks.last?.iterations, 5)
+        XCTAssertEqual(after?.run?.blocks.last?.steps.first?.goal.value, 60)
+    }
+
+    func testEnFormeJamaisPlusDeTrentePourCentDEffort() {
+        let done = result(of: stairs("p", -4, reps: 4, sec: 90))
+        let next = adjust(stairs("q", 3), after: done, signals: IntervalSignals(formAhead: true, sessionMinutes: 60))
+        XCTAssertEqual(next?.run?.blocks.last?.iterations, 5, "4 → 6 × 90 s ferait +50 %")
+    }
+
+    func testCotesDeQuaranteCinqSecondes() {
+        var hills = stairs("q", 3)
+        hills.run?.blocks = [RunBlock(iterations: 6, steps: [step(45, "work", zone: 5), step(90, "recovery")])]
+        let next = adjust(hills, after: result(of: hills))
+        XCTAssertEqual(next?.run?.blocks.last?.iterations, 7)
+        XCTAssertEqual(next?.run?.blocks.last?.steps.first?.goal.value, 45)
+    }
+
+    func testEscaliersMontentAussiQuandLesCoursesSAllongent() {
+        // Même semaine : footing et sortie longue allongés par la progression, escaliers au cran suivant.
+        let last = [stairs("l1", -6), easy("l2", -4, minutes: 40), easy("l3", -2, minutes: 40)]
+        let next = [stairs("q", 2), easy("b", 4, minutes: 40), easy("c", 6, minutes: 40)]
+        let d = LoadPlanner.decide(items: history(), sessions: last + next, isDone: { $0.hasPrefix("l") }, progression: 1.10,
+                                   intervals: [result(of: last[0])], now: now)
+        XCTAssertEqual(d.changed["b"]?.coachNote, LoadPlanner.progressionUpNote)
+        XCTAssertEqual(d.changed["q"]?.coachNote, IntervalPlanner.upNote)
     }
 
     func testEscaliersPlafonnesEnPhaseDeBase() {
@@ -224,6 +274,12 @@ final class RunProgressTests: XCTestCase {
             XCTAssertTrue(g.weeks.filter { $0.week.phase == phase }.flatMap(\.sessions)
                 .contains { $0.kind == .hillsOrStairs || $0.kind == .stairsEndurance }, phase.label)
         }
+        let early = g.weeks.filter { $0.week.phase == .base || $0.week.phase == .development }
+        let climbs = early.flatMap(\.sessions).filter { $0.kind == .hillsOrStairs }
+        let days: [Date] = climbs.map(\.date).sorted()
+        for (a, b) in zip(days, days.dropFirst()) {
+            XCTAssertLessThanOrEqual(cal.dateComponents([.day], from: a, to: b).day ?? 99, 21, "assez rapprochés pour progresser")
+        }
         XCTAssertFalse(try plan(minutes: 45).weeks.filter { $0.week.phase == .development }.flatMap(\.sessions)
             .contains { $0.kind == .hillsOrStairs }, "sans escalier : programme inchangé")
     }
@@ -232,7 +288,12 @@ final class RunProgressTests: XCTestCase {
 
     /// Trois semaines à 3 × 40 min, plus la semaine dernière selon `last`.
     private func history(last: [Double] = [40, 40, 40]) -> [LoadItem] {
-        (2...4).flatMap { w in [0, 2, 4].map { item(-7 * w + $0, 40) } } + last.enumerated().map { item(-7 + 2 * $0, $1) }
+        var items: [LoadItem] = []
+        for w in 2...4 {
+            for d in [0, 2, 4] { items.append(item(-7 * w + d, 40)) }
+        }
+        for (i, minutes) in last.enumerated() { items.append(item(-7 + 2 * i, minutes)) }
+        return items
     }
 
     private func item(_ day: Int, _ minutes: Double) -> LoadItem {
@@ -255,7 +316,7 @@ final class RunProgressTests: XCTestCase {
         let d = LoadPlanner.decide(items: history(), sessions: sessions, isDone: { _ in false }, progression: 1.10, now: now)
         XCTAssertNil(d.changed["a"], "la séance allégée ne bouge pas")
         XCTAssertGreaterThan(d.changed["b"]?.plannedMinutes ?? 0, 40)
-        let total = 40 + [("b"), ("c")].reduce(0) { $0 + (d.changed[$1]?.plannedMinutes ?? 40) }
+        let total: Int = 40 + (d.changed["b"]?.plannedMinutes ?? 40) + (d.changed["c"]?.plannedMinutes ?? 40)
         XCTAssertLessThanOrEqual(total, 132, "+10 % au plus, sans rattrapage")
     }
 

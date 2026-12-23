@@ -139,7 +139,7 @@ enum RunTest {
         }
         let candidates = sessions.filter { s in
             guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end,
-                  !isDone(s.id), !declined.contains(s.id), IntervalFamily.of(s) != nil,
+                  !isDone(s.id), !declined.contains(s.id), !s.isGenerated, IntervalFamily.of(s) != nil,
                   s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == paceNote
             else { return false }
             return isDue(lastTest: lastTest, on: day, cal: cal) && !nearGoal(day, goals: goals, cal: cal)

@@ -105,6 +105,8 @@ struct IntervalResult: Equatable {
     var anyPain: Bool
     /// Zone cardiaque des montées faites (escaliers, côtes) ; nil sinon.
     var zone: Int? = nil
+    /// La séance commençait par une montée chronométrée : moins de répétitions, mais pas un niveau plus bas.
+    var timedClimb = false
 }
 
 struct IntervalSignals: Equatable {
@@ -167,6 +169,10 @@ enum IntervalPlanner {
     /// Échelle de la séance : pour les montées libres, la durée d'une montée vient de l'escalier.
     static func ladder(_ f: IntervalFamily, for s: PlannedSession) -> [IntervalRung] {
         if f == .freeClimbs, let rest = s.run?.blocks.last?.steps.last?.goal.seconds { return freeLadder(restSec: rest) }
+        // Côtes de 45 s (zone 5, après la phase de base) : une montée de plus, même durée d'effort.
+        if f == .hills, s.run?.blocks.last?.steps.first?.goal.seconds == 45 {
+            return (5...16).map { IntervalRung(reps: $0, workSec: 45, restSec: 90, zone: 5) }
+        }
         return ladder(f)
     }
 
@@ -183,16 +189,17 @@ enum IntervalPlanner {
         return s.run?.blocks.last?.steps.first?.alert?.zone
     }
 
-    /// Montées : volume de course prévu la semaine de `s` sous 90 % de celui de la semaine d'avant (semaine allégée,
-    /// affûtage). Une course allongée par la progression compte pour sa durée d'origine au plus bas.
+    /// Montées : volume de course prévu cette semaine sous 90 % de celui de la semaine d'avant (semaine allégée,
+    /// affûtage). La semaine d'avant, une course allongée par la progression compte pour sa durée d'origine ; cette
+    /// semaine, sa durée réelle (sinon une semaine allongée paraîtrait légère).
     private static func isLighterWeek(_ sessions: [PlannedSession], week: DateInterval) -> Bool {
         let before = DateInterval(start: week.start.addingTimeInterval(-7 * 86_400), end: week.start)
-        func planned(_ w: DateInterval) -> Double {
+        func runs(_ w: DateInterval) -> [PlannedSession] {
             sessions.filter { s in s.type == .run && (s.dayStart.map { $0 >= w.start && $0 < w.end } ?? false) }
-                .reduce(0) { $0 + LoadPlanner.plannedRunMinutes(of: $1) }
         }
-        let previous = planned(before)
-        return previous > 0 && planned(week) < previous * lighterThanPreviousRatio
+        let previous = runs(before).reduce(0.0) { $0 + LoadPlanner.plannedRunMinutes(of: $1) }
+        let current = runs(week).reduce(0.0) { $0 + max(LoadPlanner.minutes(of: $1), LoadPlanner.plannedRunMinutes(of: $1)) }
+        return previous > 0 && current < previous * lighterThanPreviousRatio
     }
 
     /// Temps d'effort (étapes « work », répétitions comprises), en minutes ; nil si une étape d'effort n'est pas
@@ -315,10 +322,64 @@ enum IntervalPlanner {
         return (min(ladder(f).count - 1, max(0, current + step)), step > 0)
     }
 
-    /// La hausse est-elle interdite (frein, fatigue, douleur, forte hausse de volume, dernière séance trop ancienne) ?
-    private static func isHeld(_ f: IntervalFamily, history: [IntervalResult], signals: IntervalSignals, now: Date) -> Bool {
-        let last = history.filter { $0.family == f && $0.date < now }.map(\.date).max() ?? .distantPast
-        return signals.noIncrease || signals.volumeFactor >= noRiseFactor || now.timeIntervalSince(last) / 86_400 > staleDays
+    /// Montées : 28 jours au lieu de 21. En développement, les escaliers reviennent toutes les 2 à 3 semaines.
+    static let climbStaleDays = 28.0
+    /// Deux crans d'un coup seulement si l'effort total ne monte pas de plus de 30 % (les descentes chargent les jambes).
+    static let climbDoubleRise = 1.30
+
+    struct ClimbLevel: Equatable {
+        var index: Int
+        /// Meilleur niveau tenu récemment.
+        var best: Int
+        /// Hausse interdite : la séance du plan au plus.
+        var held: Bool
+        /// Dernière séance réussie : jamais sous la séance du plan.
+        var succeeded: Bool
+    }
+
+    /// Niveau voulu pour les prochaines montées (nil : pas encore de séance de la même famille et de la même zone ;
+    /// quand le plan passe à une zone plus haute, l'intensité monte donc seule, au contenu du plan).
+    /// Le niveau est le meilleur tenu depuis le dernier échec, sur 28 jours : une semaine retenue ou une séance
+    /// raccourcie par une montée chronométrée ne l'efface pas.
+    static func climbLevel(_ f: IntervalFamily, for s: PlannedSession, history: [IntervalResult], signals: IntervalSignals,
+                           now: Date) -> ClimbLevel? {
+        let zone = climbZone(of: s)
+        let results = history.filter { $0.family == f && $0.zone == zone && $0.date < now }.sorted { $0.date < $1.date }
+        guard let last = results.last else { return nil }
+        let rungs = ladder(f, for: s)
+        func level(_ r: IntervalResult) -> Int {
+            let i = r.rung ?? rungs.indices.last(where: { rungs[$0].workMinutes <= r.workMinutes * 1.05 }) ?? 0
+            return min(i, rungs.count - 1)
+        }
+        func age(_ r: IntervalResult) -> Double { now.timeIntervalSince(r.date) / 86_400 }
+        let held = signals.noIncrease || signals.volumeFactor >= noRiseFactor || age(last) > climbStaleDays
+        if age(last) > veryStaleDays {
+            let i = max(0, level(last) - 1)
+            return ClimbLevel(index: i, best: i, held: true, succeeded: false)
+        }
+        let failure = results.last(where: { outcome($0) == .failure })
+        // Séances tenues avant (ou depuis) le dernier échec, dans les 28 jours qui précèdent la dernière séance.
+        func bestHeld(_ list: [IntervalResult]) -> Int? {
+            list.filter { last.date.timeIntervalSince($0.date) / 86_400 <= climbStaleDays }.map(level).max()
+        }
+        if outcome(last) == .failure {
+            // Séance avec montée chronométrée : l'échec se compte depuis le niveau d'avant, pas depuis son contenu.
+            let from = last.timedClimb ? max(level(last), bestHeld(results.dropLast()) ?? 0) : level(last)
+            let i = max(0, from - 1)
+            return ClimbLevel(index: i, best: i, held: held, succeeded: false)
+        }
+        let best = bestHeld(results.filter { r in failure.map { r.date > $0.date } ?? true }) ?? level(last)
+        guard outcome(last) == .success, !held else {
+            return ClimbLevel(index: best, best: best, held: held, succeeded: outcome(last) == .success)
+        }
+        // Séance faite sous le niveau (semaine retenue) : on retrouve d'abord le niveau, sans cran de plus.
+        guard last.timedClimb || level(last) >= best else {
+            return ClimbLevel(index: best, best: best, held: false, succeeded: true)
+        }
+        var target = min(rungs.count - 1, best + 1)
+        if signals.formAhead, signals.volumeFactor < singleRungFactor, best + 2 < rungs.count,
+           rungs[best + 2].workMinutes <= rungs[best].workMinutes * climbDoubleRise { target = best + 2 }
+        return ClimbLevel(index: target, best: best, held: false, succeeded: true)
     }
 
     /// Montées réécrites : seul le bloc de répétitions change (la zone et la montée chronométrée restent), et le
@@ -379,12 +440,14 @@ enum IntervalPlanner {
         var changed: [String: PlannedSession] = [:]
         let upcoming = weekSessions.filter { s in
             guard let day = s.dayStart, day >= firstDay, !isDone(s.id), !declined.contains(s.id),
-                  !untouchable.contains(s.id), s.coachNote == nil else { return false }
+                  !untouchable.contains(s.id), !s.isGenerated, s.coachNote == nil else { return false }
             return IntervalFamily.of(s) != nil
         }.sorted { start($0) < start($1) }
         for s in upcoming {
-            guard let f = IntervalFamily.of(s), canRewrite(s, family: f), let planned = workMinutes(of: s), planned > 0,
-                  let next = nextRung(f, history: history, signals: signals, now: now) else { continue }
+            guard let f = IntervalFamily.of(s), canRewrite(s, family: f), let planned = workMinutes(of: s), planned > 0 else { continue }
+            let climb = f.isClimb ? climbLevel(f, for: s, history: history, signals: signals, now: now) : nil
+            let interval = f.isClimb ? nil : nextRung(f, history: history, signals: signals, now: now)
+            guard let wanted = climb?.index ?? interval?.index else { continue }
             // Semaine voulue légère par le plan (récupération, affûtage) : la séance du plan reste.
             let lastDone = history.filter { $0.family == f }.max { $0.date < $1.date }?.workMinutes ?? 0
             if f.isClimb {
@@ -395,17 +458,16 @@ enum IntervalPlanner {
             if !f.isClimb, let previousPlanned, planned < previousPlanned * lighterThanPreviousRatio { continue }
 
             let plannedIndex = exactRung(f, of: s) ?? rungIndex(f, workMinutes: planned)
-            var index = next.index
+            var index = wanted
             // Sans réussite (ou hausse bloquée) : jamais au-dessus de la séance du plan. Montées : le plan ne monte
             // presque pas tout seul, le niveau atteint reste tant que rien n'interdit la hausse.
-            if !next.rises, !f.isClimb || isHeld(f, history: history, signals: signals, now: now) {
+            if let climb {
+                if climb.held { index = min(index, plannedIndex) }
+                if climb.succeeded { index = max(index, plannedIndex) }
+            } else if !(interval?.rises ?? false) {
                 index = min(index, plannedIndex)
             }
             // ≥ 75 % du temps de course en facile, durée de séance des réglages : le cran redescend (pas sous le plan).
-            // Montées : quand le plan passe à une zone plus haute, l'intensité monte seule, pas le nombre de montées.
-            if f.isClimb, let zone = climbZone(of: s),
-               let before = history.filter({ $0.family == f && $0.date < now }).max(by: { $0.date < $1.date })?.zone,
-               zone > before { index = min(index, plannedIndex) }
             let planHard = f.isClimb ? planned : hardMinutes(of: s), overhead = overheadMinutes(of: s)
             let rungs = ladder(f, for: s)
             let cap = f.isClimb ? climbCap(s) : .infinity
@@ -423,7 +485,9 @@ enum IntervalPlanner {
             // des réglages : la séance du plan reste.
             let total = overhead + rung.totalMinutes, plannedTotal = LoadPlanner.minutes(of: s)
             if index < plannedIndex, let limit = signals.sessionMinutes, total > limit, total > plannedTotal { continue }
-            let note = index > plannedIndex ? (next.rises ? upNote : sameNote) : downNote
+            // Montées : « montés » seulement au-dessus du niveau déjà tenu.
+            let rises = climb.map { index > $0.best } ?? true
+            let note = index > plannedIndex ? (rises ? upNote : sameNote) : downNote
             changed[s.id] = rewritten(s, family: f, rung: rung, note: note)
             hard += rung.workMinutes - planHard
             runMinutes += total - plannedTotal
