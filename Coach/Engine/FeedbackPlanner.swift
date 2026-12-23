@@ -118,6 +118,7 @@ struct FeedbackDecision: Equatable {
 
 enum FeedbackPlanner {
     static let painDays = 3
+    static let tiredNote = "Allégée par le coach (fatigue la veille)"
     static let windowDays = 14
 
     /// Ce que le coach change après le retour `log` sur `session`.
@@ -186,7 +187,7 @@ enum FeedbackPlanner {
         if log.fatigued == true, let next = cal.date(byAdding: .day, value: 1, to: day) {
             for s in future where (s.dayStart.map { cal.isDate($0, inSameDayAs: next) } ?? false) && (s.countsAsHard || s.isKey) {
                 fatigueHandled = true
-                change(s, s.lightened(note: "Allégée par le coach (fatigue la veille)"))
+                change(s, s.lightened(note: tiredNote))
             }
         }
 

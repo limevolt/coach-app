@@ -1555,7 +1555,9 @@ final class PlanStore {
                   let f = IntervalFamily.of(s),
                   let work = IntervalPlanner.workMinutes(of: s), work > 0 else { return nil }
             return IntervalResult(date: date, family: f, workMinutes: work, rung: IntervalPlanner.exactRung(f, of: s),
-                                  rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil)
+                                  rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil,
+                                  zone: IntervalPlanner.climbZone(of: s),
+                                  timedClimb: f.isClimb && (s.run?.blocks.count ?? 1) > 1)
         }
         var results: [String: IntervalResult] = [:]
         // Plusieurs retours pour une séance : le plus récent.
@@ -1644,6 +1646,10 @@ final class PlanStore {
             defaults.set(true, forKey: decidedKey)
             // Récupération du matin (#186) : nettement en baisse → frein ; en baisse → pas de hausse ;
             // frais → cran double possible pour les intervalles.
+            let sportLightened = current.sessions.contains { s in
+                (s.dayStart.map { PlanWeeks.start(of: $0) == monday } ?? false)
+                    && (s.isCoachCopy || ReplacementPlanner.isSportLightNote(s.coachNote ?? ""))
+            }
             let d = LoadPlanner.decide(items: loadItems(), sessions: current.sessions, isDone: isDone,
                                        declined: declined, risk: injuryRiskLevel(now: now),
                                        // Récupération en baisse : pas de hausse de volume non plus (#186).
@@ -1657,7 +1663,9 @@ final class PlanStore {
                                            formAhead: signals.formAhead || currentRecovery(now: now).allowsPush,
                                            noIncrease: recentPain(now: now) || fatigueAboveCeiling(now: now)
                                                || currentRecovery(now: now).blocksIncrease),
-                                       noVolumeIncrease: currentRecovery(now: now).blocksIncrease,
+                                       // Autre sport dur cette semaine : hausse permise, mais sous le plafond de fatigue (#230).
+                                       noVolumeIncrease: currentRecovery(now: now).blocksIncrease
+                                           || (sportLightened && fatigueAboveCeiling(now: now)),
                                        now: now)
             // Séance test de course toutes les 4 semaines, puis allures recalées sur les intervalles (#168, lot 3).
             let changes = runTestChanges(d.changed, in: current.sessions, declined: declined, risk: d.risk,
