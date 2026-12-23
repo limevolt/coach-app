@@ -124,11 +124,11 @@ Deux endroits, chacun mis à jour sans effort manuel.
 8. **Version de test sur TestFlight, avant la fusion** (décidé le 23/12/2026) : quand le propriétaire doit sentir le changement
    (écran, séance, montre), Claude envoie la branche sur TestFlight (`gh workflow run testflight.yml --ref <branche>`) et le
    prévient : numéro de version, quoi tester, sur quelle issue répondre. Le propriétaire teste où qu'il soit, puis dit
-   « c'est bon » ou ce qui ne va pas. Chaque branche a sa propre file d'envoi (`testflight.yml`) : une version
-   de test n'annule jamais l'envoi de `main` en attente. Les corrections repartent sur la même branche, puis sur TestFlight. Une seule version
+   « c'est bon » ou ce qui ne va pas. Les envois passent un par un dans une seule file (`testflight.yml`) : une version
+   de test n'annule jamais l'envoi de `main` en attente. Une branche plus ancienne que ce réglage récupère d'abord `main`. Les corrections repartent sur la même branche, puis sur TestFlight. Une seule version
    est installée à la fois : si une version de test gêne avant une séance, TestFlight permet de réinstaller la précédente.
    Changement sans effet visible (doc, réglages, interne) : pas de version de test.
-9. **Fusion sur `main` par Claude** (il ne relit pas le code, choix du 25/11/2026), dès que la compilation est verte, que les remarques bloquantes des relectures (agents et CodeRabbit) sont corrigées, que chaque remarque CodeRabbit a une réponse et, s'il y a eu une version de test, que le propriétaire l'a validée. On attend aussi le propriétaire pour un écran dont la maquette n'a pas été validée, ou un doute sur la vie privée. Les issues passent en `à retester` (retirer `en cours`) ; celles déjà testées sur la version de test peuvent être fermées.
+9. **Fusion sur `main` par Claude** (il ne relit pas le code, choix du 25/11/2026), dès que la compilation est verte, que les remarques bloquantes des relectures (agents et CodeRabbit) sont corrigées, que chaque remarque CodeRabbit a une réponse et, s'il y a eu une version de test, que le propriétaire a validé la dernière (son « c'est bon » porte sur le numéro de version qui correspond au dernier commit de code de la branche). On attend aussi le propriétaire pour un écran dont la maquette n'a pas été validée, ou un doute sur la vie privée. Les issues passent en `à retester` (retirer `en cours`) ; celles déjà testées sur la version de test peuvent être fermées.
 10. **Prévenir le propriétaire** quand la version de `main` est sur TestFlight (workflow « TestFlight », #89) : c'est la version de séance.
     Toujours donner le numéro de version (« build 57 ») d'une version de test comme d'une version de séance.
 
@@ -143,9 +143,9 @@ Deux endroits, chacun mis à jour sans effort manuel.
 
 ## Avant le sport : vérification en deux minutes [Coach]
 
-1. Installer la version de séance : app TestFlight › Coach › « Mettre à jour » (la montre suit). Si la plus récente
-   est une version de test pas encore validée, prendre dans « Builds précédents » le numéro de la dernière version
-   de séance annoncé par Claude.
+1. Installer la version de séance : dans l'app TestFlight › Coach, comparer le numéro proposé avec celui de la dernière
+   version de séance annoncé par Claude. Même numéro : « Mettre à jour » (la montre suit). Sinon, prendre ce numéro
+   dans « Builds précédents ».
 2. Sur l'iPhone, ouvrir la semaine, choisir la séance du jour et appuyer sur « Démarrer ».
 3. Sur la montre, vérifier que la séance arrive prête et ne démarre qu'après un seul « Commencer ».
 4. Si ça bloque, noter ce qu'on voit (photo de l'écran si possible) pour le retour d'après séance.
