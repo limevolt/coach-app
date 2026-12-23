@@ -309,4 +309,6 @@ struct ChronoResult: Codable, Hashable {
     var reps: Int?
     /// Temps à la fin de chaque tour (pyramide), pour comparer au record en cours de route.
     var splits: [Int]
+    /// Faux : bloc incomplet (séries passées, ou max de tours arrêté avant la fin) ; il ne compte pas pour le record.
+    var complete: Bool? = nil
 }

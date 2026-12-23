@@ -5,8 +5,21 @@ import XCTest
 
 final class RenfoRecordsTests: XCTestCase {
 
+    private let original = RenfoRecords.stored
+
     override func setUp() {
         RenfoRecords.stored = { [:] }
+    }
+
+    override func tearDown() {
+        RenfoRecords.stored = original
+    }
+
+    func testBlocIncompletNeComptePas() {
+        let s = session()
+        var l = log(for: s)
+        l.chrono = l.chrono?.map { var r = $0; r.complete = false; return r }
+        XCTAssertTrue(RenfoRecords.after(l, session: s, memory: CoachMemory(), blocksIncrease: false).renfoRecords.isEmpty)
     }
 
     private func session(id: String = "w01-1", date: String = "2030-01-07", records: [String: RenfoRecord] = [:]) -> PlannedSession {

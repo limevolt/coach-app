@@ -337,10 +337,12 @@ struct StrengthClock: Codable, Equatable {
         case .amrap:
             let perRound = Double(max(1, seg.perRound))
             result = ChronoResult(kind: seg.kind, format: .amrap, sec: Int(elapsed.rounded()),
-                                  rounds: Double(done) / perRound, reps: nil, splits: chronoSplits ?? [])
+                                  rounds: Double(done) / perRound, reps: nil, splits: chronoSplits ?? [],
+                                  complete: elapsed + 1 >= Double(seg.capSec ?? 0))
         default:
+            // Pyramide : une série par tour et par exercice ; toutes notées pour que le temps compte.
             result = ChronoResult(kind: seg.kind, format: seg.format, sec: Int(elapsed.rounded()), rounds: nil,
-                                  reps: nil, splits: chronoSplits ?? [])
+                                  reps: nil, splits: chronoSplits ?? [], complete: done >= seg.upper - seg.lower)
         }
         chronoResults = (chronoResults ?? []) + [result]
         chronoStart = nil

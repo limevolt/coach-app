@@ -32,7 +32,8 @@ enum RenfoRecords {
         for block in renfo.blocks {
             guard let key = block.recordKey,
                   let result = results.first(where: { $0.kind == block.kind && $0.format == block.format }) else { continue }
-            // Max de tours arrêté avant la fin : pas de résultat ; pyramide pas finie : pas de temps.
+            // Séries passées ou max de tours arrêté avant la fin : le résultat ne compte pas.
+            if result.complete == false { continue }
             if block.format == .amrap && result.rounds == nil { continue }
             if block.format != .amrap && result.sec == nil { continue }
             let id = templateId(key)

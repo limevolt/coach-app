@@ -12,6 +12,7 @@ import Foundation
 /// Historique : 2 = tours de martial cross (#157) ; 3 = semaines allégées et affûtage plafonnés (#196) ;
 /// 4 = test de niveau marqué comme test (#168, lot 3).
 /// 5 = renfo en trois parties : échauffement, Force, WOD, Finisher, étirements (#219).
+/// 6 = records des WOD : séances à venir au niveau atteint (#219).
 enum CoachEngine {
     static let version = 6
 }
