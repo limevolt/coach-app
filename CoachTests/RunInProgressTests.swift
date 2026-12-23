@@ -50,6 +50,37 @@ final class RunInProgressTests: XCTestCase {
         XCTAssertNil(RunInProgress(defaults: store).sessionId())
     }
 
+    // Course lancée sur la montre : l'iPhone reçoit son départ.
+
+    private func message(_ id: String, _ date: Date) throws -> Data {
+        try JSONEncoder().encode(RunStart(sessionId: id, startedAt: date))
+    }
+
+    func testDepartDepuisLaMontre() throws {
+        let run = RunInProgress(defaults: nil)
+        let now = Date(timeIntervalSinceReferenceDate: 900_000_000)
+        try run.receive(message("demo-run", now), now: now.addingTimeInterval(60))
+        XCTAssertEqual(run.sessionId(at: now.addingTimeInterval(60)), "demo-run")
+        XCTAssertEqual(run.state?.startedAt, now, "l'heure du départ, pas celle de la réception")
+        XCTAssertEqual(run.openToken, 1)
+        // Reçu une deuxième fois par la file d'attente : la page ne se rouvre pas.
+        try run.receive(message("demo-run", now), now: now.addingTimeInterval(90))
+        XCTAssertEqual(run.openToken, 1)
+    }
+
+    func testDepartDeLaMontreRecuTropTard() throws {
+        let now = Date(timeIntervalSinceReferenceDate: 900_000_000)
+        let old = RunInProgress(defaults: nil)
+        try old.receive(message("demo-run", now), now: now.addingTimeInterval(RunInProgress.lifetime + 1))
+        XCTAssertNil(old.state, "trop ancien")
+        let ended = RunInProgress(defaults: nil)
+        ended.end(at: now.addingTimeInterval(1800))
+        try ended.receive(message("demo-run", now), now: now.addingTimeInterval(1900))
+        XCTAssertNil(ended.state, "course déjà terminée")
+        try ended.receive(message("demo-run-2", now.addingTimeInterval(3600)), now: now.addingTimeInterval(3600))
+        XCTAssertEqual(ended.state?.sessionId, "demo-run-2", "la suivante compte")
+    }
+
     // PlanStore.runInProgress : seulement une course du plan, pas encore faite.
     private func session(_ id: String, _ type: SessionType) -> PlannedSession {
         PlannedSession(id: id, date: "2030-01-07", time: nil, type: type, title: "Séance démo", notes: nil,

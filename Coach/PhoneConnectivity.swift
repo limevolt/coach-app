@@ -210,6 +210,10 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
             Task { @MainActor in GuidedMirror.shared.receive(guided) }
             return
         }
+        if let run = message[RunStart.messageKey] as? Data {
+            Task { @MainActor in RunInProgress.shared.receive(run) }
+            return
+        }
         guard message["needData"] != nil else { return }
         Task { @MainActor in self.onNeedsData?() }
     }
@@ -232,9 +236,11 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         let log = userInfo["log"] as? Data
         let template = userInfo["template"] as? Data
+        let run = userInfo[RunStart.messageKey] as? Data
         Task { @MainActor in
             if let log { self.onLog?(log) }
             if let template { self.onTemplate?(template) }
+            if let run { RunInProgress.shared.receive(run) }
         }
     }
 }
