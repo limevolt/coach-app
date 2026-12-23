@@ -542,7 +542,7 @@ final class CoachCaptures: XCTestCase {
     @MainActor
     func testCapturesRenfoTroisParties() {
         let plan = DemoPlan.json { sessions in
-            guard let i = sessions.firstIndex(where: { ($0["title"] as? String) == "Renfo A" }) else { return }
+            guard let i = sessions.firstIndex(where: { ($0["title"] as? String)?.hasPrefix("Renfo A") == true }) else { return }
             sessions[i]["renfo"] = Self.demoRenfo
         }
         var app = launchDemo(plan: plan)
