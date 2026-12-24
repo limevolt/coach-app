@@ -249,7 +249,7 @@ struct DraftPlanSheet: View {
             // Ce qu'une discipline ajoutée demande, sans changer de feuille : jours de salle, escaliers.
             if showsGymDays && draft.needsGymDays && !draft.trainingDays.isEmpty {
                 WizardSection(title: "Jours à la salle") {
-                    DayGrid(selection: $draft.gymDays, days: draft.trainingDays.sorted())
+                    DayGrid(selection: $draft.gymDays, days: draft.gymDayChoices)
                 }
             }
             if showsStairs && draft.usesStairs { StaircasesSection(draft: draft) }
@@ -258,7 +258,7 @@ struct DraftPlanSheet: View {
         case .duration:
             SessionDurationFields(draft: draft)
         case .gymDays:
-            DayGrid(selection: $draft.gymDays, days: draft.trainingDays.sorted())
+            DayGrid(selection: $draft.gymDays, days: draft.gymDayChoices)
                 .sensoryFeedback(.selection, trigger: draft.gymDays)
         }
     }

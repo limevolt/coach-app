@@ -33,6 +33,13 @@ struct PlanWeek: Equatable {
     var phase: TrainingPhase
     /// Semaine allégée (volume réduit de 30 à 40 %).
     var isDeload: Bool
+
+    /// La même semaine en phase de base : mise en route d'une discipline ajoutée en cours de plan (#196, D).
+    var asBase: PlanWeek {
+        var copy = self
+        copy.phase = .base
+        return copy
+    }
 }
 
 enum PlanCalendar {

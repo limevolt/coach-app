@@ -164,6 +164,16 @@ final class PlanDraft {
         modules[.strength]?.variants.contains(.gym) == true || modules[.martialCross]?.hasSolo == true
     }
 
+    /// Jours proposés pour la salle : les jours possibles et le jour d'un cours collectif, que le moteur accepte
+    /// aussi comme jour de salle (#200).
+    var gymDayChoices: [Int] {
+        var days = trainingDays.filter { (1...7).contains($0) }
+        for choice in modules.values where choice.hasClass {
+            if let day = choice.classDay, (1...7).contains(day) { days.insert(day) }
+        }
+        return days.sorted()
+    }
+
     /// Une séance demande la salle mais aucun jour à la salle n'est choisi (affiché aussi à l'étape Matériel).
     var missingGymDay: Bool {
         issues().contains { if case .gymNeededWithoutGymDay = $0 { return true } else { return false } }
@@ -191,7 +201,7 @@ final class PlanDraft {
                              principal: principal ?? activeModules.first ?? .run,
                              trainingDays: trainingDays,
                              sessionMinutes: sessionMinutes,
-                             gymDays: gymDays.intersection(trainingDays),
+                             gymDays: gymDays.intersection(gymDayChoices),
                              startLevel: startLevel,
                              intensity: intensity,
                              startDate: PlanCalendar.string(today))

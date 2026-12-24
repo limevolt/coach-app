@@ -344,6 +344,81 @@ final class PlanChangeTests: XCTestCase {
         XCTAssertNil(store.original(for: "b"), "séance recalculée : plus d'ancienne version")
     }
 
+    // #200 : une séance faite arrivée pendant le calcul (journal de la montre) n'est jamais régénérée :
+    // le calcul est refait avec elle avant d'enregistrer.
+    func testSessionDoneDuringTheCalculationIsKept() async throws {
+        let isolated = try IsolatedStore(self)
+        let store = isolated.store
+        let s = settings(.moderate)
+        try await store.apply(try plan(s))
+        let first = try XCTUnwrap(store.plan?.sessions.first)
+        let calls = CallLog()
+        let message = await applyChange(store: store, planner: planner(s)) { planner, plan, done, now in
+            if calls.record(done) == 1 {
+                // Le journal de la montre arrive pendant le premier calcul.
+                DispatchQueue.main.sync {
+                    MainActor.assumeIsolated {
+                        store.logs.append(SessionLog(id: UUID(), sessionId: first.id, completedAt: .now, rpe: 6))
+                    }
+                }
+            }
+            return try planner.change(days: [1, 3, 5, 7], plan: plan, done: done, today: now)
+        }
+        XCTAssertNil(message)
+        XCTAssertEqual(calls.dones, [[], [first.id]], "recalculé avec la séance faite")
+        XCTAssertEqual(store.plan?.sessions.first { $0.id == first.id }, first, "la séance faite ne bouge pas")
+        XCTAssertEqual(store.plan?.version, 2)
+    }
+
+    // #200 : profil, réglages et plan d'un seul bloc. Si une écriture échoue, les autres fichiers reviennent
+    // à leur état d'avant.
+    func testFilesAreWrittenTogetherOrNotAtAll() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "CoachTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let settingsURL = folder.appending(path: "coach-settings.json")
+        let profileURL = folder.appending(path: "coach-profile.json")
+        let planURL = folder.appending(path: "plan.json")
+        try Data("anciens réglages".utf8).write(to: settingsURL)
+        // Le plan ne peut pas être écrit : un dossier porte son nom.
+        try FileManager.default.createDirectory(at: planURL, withIntermediateDirectories: true)
+        let writes = [FileWrite(url: settingsURL, data: Data("nouveaux réglages".utf8), options: .atomic),
+                      FileWrite(url: profileURL, data: Data("nouveau profil".utf8), options: .atomic),
+                      FileWrite(url: planURL, data: Data("nouveau plan".utf8), options: .atomic)]
+        XCTAssertThrowsError(try FileTransaction.write(writes))
+        XCTAssertEqual(try Data(contentsOf: settingsURL), Data("anciens réglages".utf8), "réglages remis")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: profileURL.path), "profil absent avant : retiré")
+
+        try FileManager.default.removeItem(at: planURL)
+        try FileTransaction.write(writes)
+        XCTAssertEqual(try Data(contentsOf: settingsURL), Data("nouveaux réglages".utf8))
+        XCTAssertEqual(try Data(contentsOf: profileURL), Data("nouveau profil".utf8))
+        XCTAssertEqual(try Data(contentsOf: planURL), Data("nouveau plan".utf8))
+    }
+
+    // #200 : écriture refusée (réglages ou profil) : le plan affiché et plan.json restent ceux d'avant.
+    func testFailedSaveKeepsThePlan() async throws {
+        let isolated = try IsolatedStore(self)
+        let store = isolated.store
+        let s = settings(.moderate)
+        try await store.apply(try plan(s))
+        let before = try XCTUnwrap(store.plan)
+        let planURL = isolated.directory.appending(path: "plan.json")
+        let fileBefore = try Data(contentsOf: planURL)
+        let result = try planner(s).change(days: [1, 3, 5, 7], plan: before, today: midPlan)
+        let blocked = isolated.directory.appending(path: "bloque")
+        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+        do {
+            try await store.applyUpcoming(result.plan, keeping: result.keptIds) { planWrite in
+                // Réglages impossibles à écrire (un dossier porte leur nom) : le plan revient en arrière.
+                try FileTransaction.write([planWrite, FileWrite(url: blocked, data: Data("x".utf8), options: .atomic)])
+            }
+            XCTFail("l'écriture devait échouer")
+        } catch {}
+        XCTAssertEqual(store.plan, before)
+        XCTAssertEqual(try Data(contentsOf: planURL), fileBefore, "plan.json remis")
+    }
+
     func testRealWeekendIsReadFromSessions() throws {
         let s = settings(.moderate)
         var sessions = try plan(s).sessions
@@ -363,5 +438,18 @@ final class PlanChangeTests: XCTestCase {
         var same = s
         same.intensityChanges = [IntensityChange(from: "2030-01-07", level: .moderate)]
         XCTAssertEqual(try plan(s).sessions, try plan(same).sessions)
+    }
+}
+
+/// Séances faites vues par chaque calcul (appelé hors du fil principal).
+private final class CallLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var dones: [Set<String>] = []
+
+    /// Note un calcul et renvoie son numéro (1 pour le premier).
+    func record(_ done: Set<String>) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        dones.append(done)
+        return dones.count
     }
 }

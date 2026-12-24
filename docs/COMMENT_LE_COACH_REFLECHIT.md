@@ -210,7 +210,12 @@ cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorit
 - Le coach se souvient de la montée en cours : un second changement (jours, matériel…) ou « Recalculer » repart du
   palier atteint, sans sauter d'un coup à la durée visée.
 - Une longue pause se mesure depuis la dernière course du plan, même plus de 8 semaines avant.
-- Discipline ajoutée : sa première semaine est une semaine de mise en route (contenu de la phase de base).
+- Discipline ajoutée : sa première semaine est une semaine de mise en route : le choix des séances (sortie longue
+  facile plutôt que progressive, côtes plutôt que fractionné court) et leur contenu suivent la phase de base (#200).
+
+Le jour d'un cours collectif peut aussi être un jour de salle (#200). Une séance faite pendant que le coach calcule
+(journal de la montre arrivé entre-temps) n'est jamais refaite : le calcul recommence avec elle. Tes réglages, ton
+matériel et le plan sont enregistrés ensemble : si l'un n'a pas pu l'être, rien ne change.
 
 ## 9. Recalculer le plan (#191)
 
@@ -366,3 +371,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | Suite de #191 | Après une mise à jour de l'app, le plan se met à jour tout seul, dès lundi prochain |
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
+| 12/2026 | #200 | Mise en route composée en phase de base, jour du cours comme jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc |

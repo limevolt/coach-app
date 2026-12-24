@@ -119,6 +119,26 @@ final class PlanRampTests: XCTestCase {
         XCTAssertEqual(p.ramp(from: old, newSettings: new, today: midPlan).newModules, [.martialCross])
     }
 
+    // D (#200) : la semaine de mise en route d'une discipline ajoutée est aussi COMPOSÉE en phase de base :
+    // une course ajoutée en phase spécifique commence par une sortie longue facile, pas progressive.
+    func testAddedRunIsComposedAsBaseWeek() throws {
+        let s = settings()
+        let gen = PlanGenerator(settings: s, profile: profile, start: s.startingPoint ?? .unknown)
+        // Semaine spécifique paire, sans allègement : d'ordinaire, sortie longue progressive.
+        let week = PlanWeek(index: 14, monday: PlanCalendar.monday(of: midPlan), phase: .specific, isDeload: false)
+        func runs(_ settling: Set<CoachModuleID>) -> [SessionKind] {
+            gen.compose(week: week, counts: [.run: 3], runVolume: 200, withTest: false, isEventWeek: false,
+                        maxLong: 90, intensity: .moderate, settlingModules: settling)
+                .filter { $0.kind.module == .run }.map(\.kind)
+        }
+        XCTAssertTrue(runs([]).contains(.longRunProgressive), "phase réelle : \(runs([]))")
+        let settling = runs([.run])
+        XCTAssertTrue(settling.contains(.longRunEasy), "mise en route : sortie longue facile (\(settling))")
+        XCTAssertFalse(settling.contains(.longRunProgressive))
+        XCTAssertFalse(settling.contains(.shortIntervals), "qualité de la phase de base")
+        XCTAssertEqual(runs([.strength]), runs([]), "seule la discipline ajoutée passe en phase de base")
+    }
+
     // B : changement un dimanche, il ne reste rien cette semaine : lundi, premier palier seulement (55 min).
     func testSundayChangeTakesOneStep() throws {
         let s = settings()

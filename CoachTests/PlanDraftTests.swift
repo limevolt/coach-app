@@ -95,6 +95,20 @@ final class PlanDraftTests: XCTestCase {
         XCTAssertFalse(d.missingGymDay, "sac de frappe à la maison : pas besoin de salle")
     }
 
+    // #200 : le jour d'un cours collectif est proposé comme jour de salle (le moteur l'accepte), et gardé.
+    func testGroupClassDayCanBeAGymDay() {
+        let d = draft()
+        d.toggle(.martialCross)
+        d.toggle(.group)
+        d.trainingDays = [2, 6]
+        XCTAssertEqual(d.modules[.martialCross]?.classDay, 4)
+        XCTAssertEqual(d.gymDayChoices, [2, 4, 6], "jour du cours ajouté à la grille")
+        d.gymDays = [4]
+        let s = d.settings(today: today)
+        XCTAssertEqual(s.gymDays, [4], "jour du cours gardé comme jour de salle")
+        XCTAssertFalse(s.validationIssues(profile: d.profile, today: today).contains(.gymNeededWithoutGymDay(.martialCross)))
+    }
+
     func testHealthLevelFallsBackToTheTestWhenNothingIsFound() {
         let d = draft()
         d.startLevel = .health
