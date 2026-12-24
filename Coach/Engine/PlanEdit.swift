@@ -17,6 +17,7 @@ extension PlanChangePlanner {
                 done: Set<String> = [], today: Date = .now) throws -> PlanChangeResult {
         guard matches(plan) else { throw PlanChangeError.notCoachPlan }
         guard effectWeek(today: today) != nil else { throw PlanChangeError.notAllowed(.planOver) }
+        try checkProfile()
         if let issue = issues(for: newSettings, profile: newProfile).first { throw PlanChangeError.invalidSettings([issue]) }
         var planner = self
         if let newProfile { planner.profile = newProfile }

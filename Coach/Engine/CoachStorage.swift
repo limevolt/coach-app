@@ -38,6 +38,19 @@ enum CoachStorage {
         return load(AthleteProfile.self, from: profileURL) ?? AthleteProfile()
     }
 
+    /// Profil pour un calcul du plan (#200) : nil s'il existe mais ne se lit pas (iPhone pas encore déverrouillé),
+    /// pour ne pas calculer avec le profil par défaut (zones à ménager perdues).
+    static func loadProfileForPlanChange() -> AthleteProfile? {
+        guard !DemoMode.isOn else { return demoProfile }
+        return readableProfile(at: profileURL)
+    }
+
+    /// Profil enregistré à cette adresse ; le profil par défaut s'il n'y en a pas, nil s'il ne se lit pas.
+    static func readableProfile(at url: URL) -> AthleteProfile? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return AthleteProfile() }
+        return load(AthleteProfile.self, from: url)
+    }
+
     static func loadMemory() -> CoachMemory {
         guard !DemoMode.isOn else { return demoMemory }
         return load(CoachMemory.self, from: memoryURL) ?? CoachMemory()

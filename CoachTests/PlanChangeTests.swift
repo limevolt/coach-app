@@ -53,6 +53,36 @@ final class PlanChangeTests: XCTestCase {
 
     // MARK: Réglages
 
+    // #200 : profil présent mais illisible (iPhone pas encore déverrouillé) : aucun calcul avec le profil par défaut.
+    func testUnreadableProfileRefusesEveryCalculation() throws {
+        let s = settings(.moderate)
+        let current = try plan(s)
+        var p = planner(s)
+        p.profileUnreadable = true
+        XCTAssertThrowsError(try p.change(days: [1, 2, 4, 6], plan: current, today: midPlan)) {
+            XCTAssertEqual($0 as? PlanChangeError, .profileUnreadable)
+        }
+        XCTAssertThrowsError(try p.change(to: s, plan: current, today: midPlan)) {
+            XCTAssertEqual($0 as? PlanChangeError, .profileUnreadable)
+        }
+        XCTAssertThrowsError(try p.recalculateAll(plan: current, today: midPlan)) {
+            XCTAssertEqual($0 as? PlanChangeError, .profileUnreadable)
+        }
+        XCTAssertEqual(planChangeMessage(for: PlanChangeError.profileUnreadable),
+                       "Ton profil n'a pas pu être lu : réessaie après avoir déverrouillé l'iPhone.")
+
+        // Fichier du profil : absent → profil par défaut ; présent mais illisible → rien.
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "coach-profile.json")
+        XCTAssertNotNil(CoachStorage.readableProfile(at: url))
+        try Data("illisible".utf8).write(to: url)
+        XCTAssertNil(CoachStorage.readableProfile(at: url))
+        try Coding.encoder.encode(AthleteProfile()).write(to: url)
+        XCTAssertNotNil(CoachStorage.readableProfile(at: url))
+    }
+
     func testIntensityByWeekFollowsChanges() {
         var s = settings(.moderate)
         XCTAssertEqual(s.currentIntensity, .moderate)

@@ -132,6 +132,7 @@ func planChangeMessage(for error: Error) -> String {
     case .notAllowed: return "Ce changement n'est plus possible. Ferme et rouvre cette page."
     case .invalidSettings(let issues): return issues.first?.message ?? "Réglages du plan incomplets."
     case .invalidPlan: return generic
+    case .profileUnreadable: return "Ton profil n'a pas pu être lu : réessaie après avoir déverrouillé l'iPhone."
     }
 }
 

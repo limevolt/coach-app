@@ -56,6 +56,7 @@ extension PlanChangePlanner {
     func recalculateAll(plan: TrainingPlan, done: Set<String> = [], protected: [ProtectedSession] = [],
                         today: Date = .now) throws -> PlanChangeResult {
         guard matches(plan) else { throw PlanChangeError.notCoachPlan }
+        try checkProfile()
         guard let startDay = StrictDate.date(settings.startDate) else { throw PlanChangeError.invalidPlan }
         let cut = recalcStart(today: today)
         guard effectWeek(today: cut) != nil else { throw PlanChangeError.notAllowed(.planOver) }

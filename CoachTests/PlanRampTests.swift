@@ -139,6 +139,41 @@ final class PlanRampTests: XCTestCase {
         XCTAssertEqual(runs([.strength]), runs([]), "seule la discipline ajoutée passe en phase de base")
     }
 
+    // D (#200) : renfo ajouté pendant l'affûtage. La mise en route compose en phase de base mais garde la légèreté
+    // de la vraie semaine : une seule séance de renfo, pas 2 ou 3 séances de force avant la course.
+    func testStrengthAddedDuringTaperStaysLight() throws {
+        let s = settings()
+        let gen = PlanGenerator(settings: s, profile: profile, start: s.startingPoint ?? .unknown)
+        let monday = Calendar.current.date(from: DateComponents(year: 2030, month: 6, day: 3, hour: 12))!
+        let taper = PlanWeek(index: 21, monday: PlanCalendar.monday(of: monday), phase: .taper, isDeload: false)
+        XCTAssertTrue(taper.asBase.tapers, "mise en route en affûtage : toujours une semaine d'affûtage")
+        XCTAssertEqual(taper.asBase.phase, .base)
+        let strength = gen.compose(week: taper, counts: [.strength: 3], runVolume: 150, withTest: false,
+                                   isEventWeek: false, maxLong: 60, intensity: .moderate, settlingModules: [.strength])
+            .filter { $0.kind.module == .strength }
+        XCTAssertEqual(strength.count, 1, "affûtage : une seule séance de renfo (\(strength.map(\.kind)))")
+
+        // Tout le plan : renfo ajouté deux semaines avant la course.
+        let plan = try generate(s).plan
+        let p = planner(s)
+        var new = p.settingsWith(modules: s.modules + [ModuleChoice(module: .strength)])
+        new.gymDays = s.gymDays
+        let changed = try p.change(to: new, plan: plan, today: monday)
+        let weeks = try PlanGenerator(settings: changed.settings, profile: profile, start: s.startingPoint ?? .unknown)
+            .generate(today: startDay).weeks
+        let taperMondays = Set(weeks.filter { $0.week.phase == .taper }.map { PlanCalendar.string($0.week.monday) })
+        XCTAssertFalse(taperMondays.isEmpty)
+        var perWeek: [String: Int] = [:]
+        for session in changed.plan.sessions where session.type == .strength && session.date >= "2030-06-03" {
+            guard let day = session.dayStart else { continue }
+            perWeek[PlanCalendar.string(PlanCalendar.monday(of: day)), default: 0] += 1
+        }
+        XCTAssertFalse(perWeek.isEmpty, "le renfo ajouté est bien au plan")
+        for (week, count) in perWeek where taperMondays.contains(week) {
+            XCTAssertEqual(count, 1, "affûtage, semaine du \(week) : une seule séance de renfo")
+        }
+    }
+
     // B : changement un dimanche, il ne reste rien cette semaine : lundi, premier palier seulement (55 min).
     func testSundayChangeTakesOneStep() throws {
         let s = settings()

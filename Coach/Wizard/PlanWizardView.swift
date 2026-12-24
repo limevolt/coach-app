@@ -449,7 +449,7 @@ private struct AvailabilityStep: View {
                 DayGrid(selection: $draft.trainingDays)
             }
             WizardSection(title: "Durée") { SessionDurationFields(draft: draft) }
-            if draft.needsGymDays && !draft.trainingDays.isEmpty {
+            if draft.needsGymDays && !draft.gymDayChoices.isEmpty {
                 WizardSection(title: "Jours à la salle",
                               footer: "Renfo en salle et martial cross (sac de frappe) ces jours-là.") {
                     DayGrid(selection: $draft.gymDays, days: draft.gymDayChoices)
@@ -537,7 +537,7 @@ struct EquipmentStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-            if draft.missingGymDay && !draft.trainingDays.isEmpty {
+            if draft.missingGymDay && !draft.gymDayChoices.isEmpty {
                 WizardSection(title: "Jours à la salle", footer: "Choisis au moins un jour, ou un sac de frappe à la maison.") {
                     DayGrid(selection: $draft.gymDays, days: draft.gymDayChoices)
                 }

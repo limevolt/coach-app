@@ -173,7 +173,8 @@ final class PlanStore {
                        save: (FileWrite) throws -> Void = { try FileTransaction.write([$0]) }) async throws {
         guard let current = plan, current.planId == newPlan.planId else { throw PlanError.invalid("Autre plan.") }
         let newPlan = withoutRunInPlace(newPlan)
-        try save(FileWrite(url: planURL, data: try Coding.encoder.encode(newPlan), options: .atomic))
+        try save(FileWrite(url: planURL, data: try Coding.encoder.encode(newPlan),
+                           options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]))
         archiveCurrentPlan()
         plan = newPlan
         originals = originals.filter { keptIds.contains($0.key) }
@@ -2176,8 +2177,12 @@ extension PlanStore {
             start = StartingPoint(runMinutesPerWeek: minutes, sessionsPerWeek: perWeek)
             startCache[settings.id] = start
         }
-        return PlanChangePlanner(settings: settings, profile: CoachStorage.loadProfile(),
-                                 memory: CoachStorage.loadMemory(), start: start)
+        // Profil présent mais illisible : le planificateur refuse tout calcul plutôt que d'utiliser le profil par défaut.
+        let profile = CoachStorage.loadProfileForPlanChange()
+        var planner = PlanChangePlanner(settings: settings, profile: profile ?? AthleteProfile(),
+                                        memory: CoachStorage.loadMemory(), start: start)
+        planner.profileUnreadable = profile == nil
+        return planner
     }
 
     // MARK: Générer une séance (#159)
@@ -2287,7 +2292,8 @@ extension PlanStore {
 
     /// Le calcul, puis l'écriture seulement si rien n'a bougé entre-temps (sinon : à la prochaine ouverture).
     func updatePlan(with planner: PlanChangePlanner, now: Date = .now) async {
-        guard !planUpdateRunning, let plan, planner.matches(plan), coachHasNews(planId: plan.planId),
+        // Profil illisible (iPhone pas encore déverrouillé) : réessayé à la prochaine lecture, sans marquer d'échec.
+        guard !planUpdateRunning, !planner.profileUnreadable, let plan, planner.matches(plan), coachHasNews(planId: plan.planId),
               runningIds.isEmpty, planner.effectWeek(today: planner.recalcStart(today: now)) != nil else { return }
         // Très ancien plan : son point de départ serait relu dans Santé. Si la lecture échouait, tout le plan
         // baisserait en silence : « Recalculer » reste à faire à la main, avec son aperçu.

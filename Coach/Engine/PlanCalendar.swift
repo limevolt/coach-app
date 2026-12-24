@@ -34,12 +34,20 @@ struct PlanWeek: Equatable {
     /// Semaine allégée (volume réduit de 30 à 40 %).
     var isDeload: Bool
 
+    /// Phase réelle d'une semaine de mise en route composée en phase de base (`asBase`), sinon nil.
+    var settlingFrom: TrainingPhase? = nil
+
     /// La même semaine en phase de base : mise en route d'une discipline ajoutée en cours de plan (#196, D).
+    /// Elle garde sa légèreté : semaine allégée (`isDeload`) et affûtage (`tapers`) restent allégés (#200).
     var asBase: PlanWeek {
         var copy = self
+        copy.settlingFrom = settlingFrom ?? phase
         copy.phase = .base
         return copy
     }
+
+    /// Semaine d'affûtage, même composée en phase de base pour une discipline ajoutée.
+    var tapers: Bool { phase == .taper || settlingFrom == .taper }
 }
 
 enum PlanCalendar {
