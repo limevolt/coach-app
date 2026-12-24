@@ -313,6 +313,8 @@ final class RunProgressTests: XCTestCase {
         XCTAssertEqual(IntervalPlanner.staircase(of: stairs("q", 3), in: all)?.name, "Grand escalier")
         XCTAssertEqual(IntervalPlanner.staircase(of: continuous("c", 3, minutes: 15), in: all)?.name, "Grand escalier")
         XCTAssertNil(IntervalPlanner.staircase(of: stairs("q", 3), in: [grand(600, name: "Tour")]))
+        // Deux escaliers du même nom : le plus court, par prudence.
+        XCTAssertEqual(IntervalPlanner.staircase(of: stairs("q", 3), in: [grand(600), grand(140)])?.estimatedClimbSec, 140)
     }
 
     func testMonteesPlusLonguesSeulementAEffortEgal() {

@@ -481,14 +481,21 @@ enum IntervalPlanner {
     }
 
     /// Escalier de la séance : son nom ouvre une ligne de la consigne (« Grand escalier : … ») ou suit « Escaliers en continu »
-    /// (« Escaliers en continu (Grand escalier) »). Le nom le plus long l'emporte si plusieurs correspondent.
+    /// (« Escaliers en continu (Grand escalier) »). Le nom le plus long l'emporte si plusieurs correspondent ; deux escaliers
+    /// du même nom : le plus court, par prudence (montées jamais plus longues que l'escalier).
     static func staircase(of s: PlannedSession, in staircases: [Staircase]) -> Staircase? {
         guard let notes = s.notes else { return nil }
         let lines = notes.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-        return staircases.filter { st in
-            let name = st.name.trimmingCharacters(in: .whitespaces)
-            return st.isValid && (lines.contains { $0.hasPrefix(name + " :") } || notes.contains("(\(name))"))
-        }.max { $0.name.count < $1.name.count }
+        let matches = staircases.filter { st in
+            // Nom tel qu'écrit dans la consigne, ou sans ses espaces autour.
+            let names = Set([st.name, st.name.trimmingCharacters(in: .whitespaces)]).filter { !$0.isEmpty }
+            return st.isValid && names.contains { name in
+                lines.contains { $0.hasPrefix(name + " :") } || notes.contains("(\(name))")
+            }
+        }
+        let longest = matches.map { $0.name.trimmingCharacters(in: .whitespaces).count }.max()
+        return matches.filter { $0.name.trimmingCharacters(in: .whitespaces).count == longest }
+            .min { ($0.estimatedClimbSec ?? .max) < ($1.estimatedClimbSec ?? .max) }
     }
 
     /// Montée tranquille complète de l'escalier de la séance, en secondes (nil : escalier inconnu).
