@@ -172,7 +172,7 @@ enum SessionDuration {
         guard !zones.isEmpty else { return ([], nil) }
         let known = zones.compactMap(BodyZone.init(rawValue:))
         guard known.count == zones.count else {
-            return ([], "Douleur notée ces derniers jours : la séance reste calme, jamais plus longue que prévu.")
+            return (Set(known), "Douleur notée ces derniers jours : la séance reste calme, jamais plus longue que prévu.")
         }
         return (Set(known), nil)
     }
@@ -274,6 +274,11 @@ enum SessionDuration {
         var effective = minutes
         // Version calme : 45 min au plus, jamais plus longue que prévu.
         if level == .calm { effective = max(15, min(minutes, calmCapMinutes, planned)) }
+        // 3 jours ou moins avant une course : jamais plus long que prévu (#203).
+        if context.nearGoal, effective > planned {
+            effective = planned
+            guardNote = "Ta course est dans quelques jours : pas plus long que prévu."
+        }
         // Course allongée : pas plus de +10 % de la plus longue sortie des 30 derniers jours (#179).
         if s.type == .run, !s.isStairs, !s.isHillsOrStairs, effective > planned,
            let longest = context.longestRecentRunMinutes {
@@ -366,10 +371,25 @@ enum SessionDuration {
     /// Dit dans les consignes, et relu par `isShortened`.
     static let lessWorkText = "Moins de répétitions que prévu."
 
+    /// Course sans le footing ajouté à la fin par `fitRun` pour remplir la durée : lui ne compte pas comme un effort
+    /// d'intervalles (sinon 10 min de fractionné et 29 min de footing se liraient « 39 min d'effort »).
+    static func withoutFiller(_ s: PlannedSession) -> PlannedSession {
+        guard let run = s.run, run.blocks.count > 1, let last = run.blocks.last, last.iterations <= 1, last.steps.count == 1,
+              last.steps[0].purpose == "work", last.steps[0].alert?.type == "hrZone", last.steps[0].alert?.zone == 2 else { return s }
+        var out = s
+        out.run?.blocks.removeLast()
+        return out
+    }
+
     /// Course dont l'adaptation a retiré du temps d'effort (répétitions en moins).
     private static func losesWork(from s: PlannedSession, to out: PlannedSession) -> Bool {
-        guard let before = IntervalPlanner.workMinutes(of: s), before > 0 else { return false }
-        return (IntervalPlanner.workMinutes(of: out) ?? 0) < before - 0.01
+        // Montées libres ou à la distance : le temps d'effort est inconnu, les répétitions se comparent.
+        func reps(_ s: PlannedSession) -> Int { s.run?.blocks.reduce(0) { $0 + max(1, $1.iterations) } ?? 0 }
+        let a = withoutFiller(s), b = withoutFiller(out)
+        guard s.run != nil else { return false }
+        if reps(b) < reps(a) { return true }
+        guard let before = IntervalPlanner.workMinutes(of: a), before > 0 else { return false }
+        return (IntervalPlanner.workMinutes(of: b) ?? 0) < before - 0.01
     }
 
     /// Séance adaptée qui n'a plus tout le travail prévu : format court, calme ou tonique, ou des répétitions en moins.
@@ -390,9 +410,9 @@ enum SessionDuration {
     /// Mots en plus des filtres du renfo pour une douleur récente (#203) : la hanche et les ischios travaillent aussi
     /// au pont fessier et au hip thrust, les ischios au soulevé de terre et au good morning.
     static let painExtraWords: [BodyZone: [String]] = [
-        .hip: ["pont fessier", "hip thrust", "swing"],
+        .hip: ["pont fessier", "hip thrust", "swing", "releves de jambes", "genoux au sac", "coups de pied"],
         .hamstring: ["nordic", "pont fessier", "hip thrust", "souleve de terre", "good morning", "swing"],
-        .back: ["swing"],
+        .back: ["swing", "releves de jambes"],
         .calf: ["mollet"], .ankle: ["mollet"], .shin: ["mollet"], .foot: ["mollet"],
     ]
 
@@ -404,15 +424,16 @@ enum SessionDuration {
     }
 
     /// Version calme avec une zone à ménager (#203) : ni l'exercice qui la charge, ni aucun explosif. Il en reste
-    /// moins de deux : du gainage doux, permis avec ces zones. Sans zone à ménager, la séance prévue.
+    /// moins de deux : du gainage doux, permis avec ces zones. Sans zone à ménager, la séance prévue sans ses explosifs.
     static func calmExercises(_ list: [Exercise], spared: Set<BodyZone>) -> [Exercise] {
-        guard !spared.isEmpty else { return list }
+        if spared.isEmpty, list.allSatisfy({ SessionBuilder.isExplosive($0.name) }) { return list }
         func ok(_ e: Exercise) -> Bool { spares(e.name, zones: spared) && !SessionBuilder.isExplosive(e.name) }
         var kept = list.filter(ok).map { e in
             var e = e
             e.perRound = e.perRound.map { $0.filter(ok) }.flatMap { $0.isEmpty ? nil : $0 }
             return e
         }
+        guard !spared.isEmpty else { return kept }
         for name in calmMoves where kept.count < 2 && !kept.contains(where: { folded($0.name) == folded(name) }) {
             let e = Exercise(name: name, sets: 2, durationSec: 20, restSec: 40)
             if ok(e) { kept.append(e) }

@@ -507,6 +507,7 @@ final class SessionDurationTests: XCTestCase {
         XCTAssertEqual(SessionDuration.painContext(["shoulder", "shoulder"]).zones, [.shoulder])
         XCTAssertNil(SessionDuration.painContext(["shoulder"]).calmReason)
         XCTAssertNotNil(SessionDuration.painContext(["knee", "other"]).calmReason)
+        XCTAssertEqual(SessionDuration.painContext(["knee", "other"]).zones, [.knee], "la zone connue reste ménagée")
         XCTAssertTrue(SessionDuration.painContext(["other"]).zones.isEmpty)
         XCTAssertTrue(SessionDuration.painContext([]).zones.isEmpty)
         XCTAssertNil(SessionDuration.painContext([]).calmReason)
@@ -615,8 +616,11 @@ final class SessionDurationTests: XCTestCase {
         }
         // Allongée avec toutes ses répétitions : elle compte.
         let longer = try adapt(short, 60).session
-        XCTAssertEqual(IntervalPlanner.workMinutes(of: longer), IntervalPlanner.workMinutes(of: short))
-        XCTAssertNotNil(IntervalPlanner.historyResult(longer, date: date, log: nil))
+        let planned = try XCTUnwrap(IntervalPlanner.historyResult(short, date: date, log: nil))
+        let counted = try XCTUnwrap(IntervalPlanner.historyResult(longer, date: date, log: nil))
+        XCTAssertEqual(counted.workMinutes, planned.workMinutes, "le footing ajouté ne compte pas")
+        XCTAssertEqual(counted.rung, planned.rung)
+        XCTAssertEqual(counted.family, planned.family)
         // Des répétitions en moins : elle ne compte pas.
         var less = longer
         less.notes = SessionDuration.adaptedPrefix + "45 min : normal.** " + SessionDuration.lessWorkText
@@ -628,7 +632,8 @@ final class SessionDurationTests: XCTestCase {
         let list = [Exercise(name: "Nordic curl", sets: 3, reps: 6), Exercise(name: "Pompes", sets: 3, reps: 12),
                     Exercise(name: "Burpees", sets: 3, reps: 10), Exercise(name: "Rowing haltères", sets: 3, reps: 10)]
         XCTAssertEqual(SessionDuration.calmExercises(list, spared: [.hamstring]).map(\.name), ["Pompes", "Rowing haltères"])
-        XCTAssertEqual(SessionDuration.calmExercises(list, spared: []).count, 4, "sans douleur : la séance prévue")
+        XCTAssertEqual(SessionDuration.calmExercises(list, spared: []).map(\.name), ["Nordic curl", "Pompes", "Rowing haltères"],
+                       "sans douleur : la séance prévue, sans l'explosif")
         let soft = SessionDuration.calmExercises([Exercise(name: "Mollets debout", sets: 3, reps: 15)], spared: [.foot])
         XCTAssertEqual(soft.map(\.name), ["Dead bug", "Gainage planche"])
         let names = try adapt(posterior, 45, DurationContext(painZones: [.hamstring])).session.strength?.exercises.map(\.name) ?? []
@@ -639,6 +644,8 @@ final class SessionDurationTests: XCTestCase {
     // #203 (relecture) : 3 jours ou moins avant une course, un jour facile raccourci reste facile.
     func testNearGoalIsTonic() throws {
         XCTAssertEqual(try adapt(easyRun, 30, DurationContext(nearGoal: true)).level, .tonic)
+        let long = try adapt(easyRun, 60, DurationContext(nearGoal: true))
+        XCTAssertLessThanOrEqual(Double(long.session.targetMinutes ?? 0), SessionDuration.baseMinutes(easyRun).rounded())
         XCTAssertEqual(IntervalPlanner.hardMinutes(of: try adapt(easyRun, 30, DurationContext(nearGoal: true)).session), 0)
     }
 

@@ -335,7 +335,9 @@ enum IntervalPlanner {
     /// Séance faite lue par les intervalles : seules comptent les séances au contenu du plan ou des intervalles (une
     /// séance allégée par une autre règle n'est pas un niveau atteint). Une séance raccourcie par l'utilisateur
     /// (« Adapter », #1) n'est ni un niveau atteint ni un échec (#203) : elle ne compte pas.
-    static func historyResult(_ s: PlannedSession, date: Date, log: SessionLog?) -> IntervalResult? {
+    static func historyResult(_ done: PlannedSession, date: Date, log: SessionLog?) -> IntervalResult? {
+        // Adaptée à une durée plus longue : le footing ajouté n'est pas un effort d'intervalles (#203).
+        let s = SessionDuration.isAdapted(done) ? SessionDuration.withoutFiller(done) : done
         guard s.coachNote == nil || notes.contains(s.coachNote ?? "") || Recovery.notes.contains(s.coachNote ?? "")
                 || s.coachNote == RunTest.paceNote,
               !SessionDuration.isShortened(s),
