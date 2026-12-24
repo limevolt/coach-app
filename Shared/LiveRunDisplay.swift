@@ -49,16 +49,21 @@ struct LiveRunDisplay: Equatable {
         }
         if step.kind == .recovery { upcoming = run.next.map(Self.summary) }
         let measure = Self.measure(run, step: step, zone: zone)
-        let needsGPS: Bool
-        if case .zone = step.target { needsGPS = isFrozen } else { needsGPS = true }
-        if gpsLost, needsGPS {
+        let aim = run.aim(zone: zone)
+        var byHeart = false
+        if case .zone = step.target { byHeart = true }
+        if gpsLost, !byHeart {
             line = .gpsLost
             spokenLine = "GPS perdu"
-        } else if let warning = run.warning {
+        } else if let warning = run.warning, aim == .above || aim == .below {
+            // Mesure périmée (plus rien n'arrive) : pas de bandeau, il parlerait du passé.
             let up = warning == .tooSlow || warning == .tooLow
             line = .warning(up: up, "\(up ? "Accélère" : "Ralentis")\(measure.short.map { " · " + $0 } ?? "")")
             spokenLine = "\(up ? "Accélère" : "Ralentis"), \(measure.spoken)"
-        } else if run.aim(zone: zone) == .inside {
+        } else if gpsLost, isFrozen {
+            line = .gpsLost
+            spokenLine = "GPS perdu"
+        } else if aim == .inside, measure.short != nil {
             line = .inside(measure.text)
             spokenLine = "Dans la cible, \(measure.spoken)"
         } else {
@@ -77,7 +82,7 @@ struct LiveRunDisplay: Equatable {
         case .cooldown: return isOpen ? "Retour · écoulé" : "Retour au calme"
         case .recovery: return "Récup" + count + (isOpen ? " · écoulé" : "")
         // Une seule fois : « Course », jamais « Effort 1/1 ».
-        case .work: return isOpen ? "Libre · écoulé" : count.isEmpty ? "Course" : "Effort" + count
+        case .work: return isOpen ? "Libre" + count + " · écoulé" : count.isEmpty ? "Course" : "Effort" + count
         }
     }
 
@@ -88,12 +93,11 @@ struct LiveRunDisplay: Equatable {
         switch step.goal {
         case .seconds(let s): goal = Durations.label(Int(s.rounded()))
         case .meters(let m):
-            let d = distance(m)
-            goal = "\(d.0) \(d.1)"
+            goal = exactDistance(m)
         case .open: goal = "Libre"
         }
         switch step.target {
-        case .speed(let slow, let fast): return "\(goal) à \(pace((slow + fast) / 2))"
+        case .speed(let slow, let fast): return "\(goal) à \(pace(2 / (1 / slow + 1 / fast)))"
         case .zone(let zone): return "\(goal) en zone \(zone)"
         case nil: return goal
         }
@@ -113,6 +117,16 @@ struct LiveRunDisplay: Equatable {
         return ("\(tenths / 10),\(tenths % 10)", "km")
     }
 
+    /// Objectif d'une étape, sans arrondir au-dessus : « 425 m », « 1,25 km ».
+    static func exactDistance(_ meters: Double) -> String {
+        let m = Int(meters.rounded())
+        guard m >= 1000 else { return "\(m) m" }
+        let hundredths = Int((meters / 10).rounded())
+        var decimals = String(format: "%02d", hundredths % 100)
+        while decimals.hasSuffix("0") { decimals.removeLast() }
+        return "\(hundredths / 100)\(decimals.isEmpty ? "" : "," + decimals) km"
+    }
+
     /// « 1:24 », « 1:05:20 » à partir d'une heure.
     static func clock(_ seconds: Double) -> String {
         let s = max(0, Int(seconds))
@@ -129,14 +143,17 @@ struct LiveRunDisplay: Equatable {
     private static func measure(_ run: LiveRun, step: LiveRunStep, zone: (Double) -> Int?)
         -> (text: String, short: String?, spoken: String) {
         if case .zone = step.target {
-            guard let bpm = run.heartRate else { return ("– –", nil, "Pouls pas encore lu") }
+            guard let bpm = run.heartRate else { return ("– –", nil, "pouls pas encore lu") }
             let beats = "\(Int(bpm.rounded()))"
             let name = zone(bpm).map { "Zone \($0)" }
             return ([name, beats].compactMap { $0 }.joined(separator: " · "), beats,
                     [name, "\(beats) battements"].compactMap { $0 }.joined(separator: ", "))
         }
         let pace = pace(run.speed)
-        guard pace != "–:--" else { return (pace + " /km", nil, "Allure pas encore connue") }
+        guard pace != "–:--" else {
+            let spoken = run.speed == nil ? "allure pas encore connue" : run.stopped ? "à l'arrêt" : "allure très lente"
+            return (pace + " /km", nil, spoken)
+        }
         return (pace + " /km", pace, "\(pace) par kilomètre")
     }
 }

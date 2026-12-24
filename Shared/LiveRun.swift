@@ -115,6 +115,8 @@ struct LiveRun: Codable, Equatable {
     static let heartDelay = 15.0
     static let alertPause = 45.0
     static let heartValidity = 10.0
+    /// Les distances arrivent toutes les 1 à 10 s : sans nouvelle depuis 12 s, l'allure n'est plus sûre.
+    static let speedValidity = 12.0
 
     let steps: [LiveRunStep]
     private(set) var index = 0
@@ -137,7 +139,8 @@ struct LiveRun: Codable, Equatable {
     private var changedAt: Double?
     private var outside: Outside?
     private var lastAlert: Double?
-    /// Alerte à l'écran : elle reste jusqu'au retour dans la cible, même quand la vibration se tait.
+    /// Alerte à l'écran : elle reste jusqu'au retour dans la cible, même quand la vibration se tait. À n'afficher que si
+    /// `aim` est encore connu.
     private(set) var warning: Event?
 
     private struct Outside: Codable, Equatable {
@@ -168,7 +171,7 @@ struct LiveRun: Codable, Equatable {
 
     /// Vitesse lissée (m/s) dans l'étape en cours ; 0 à l'arrêt, nil tant qu'elle n'est pas fiable, ou plus de distance reçue.
     var speed: Double? {
-        guard let first = recent.first, let end = recent.last, time - last.time <= Self.window else { return nil }
+        guard let first = recent.first, let end = recent.last, time - last.time <= Self.speedValidity else { return nil }
         if stopped { return 0 }
         guard end.time - first.time >= Self.minWindow else { return nil }
         var kept = stretches.sorted { $0.speed < $1.speed }
@@ -244,7 +247,9 @@ struct LiveRun: Codable, Equatable {
         switch step?.target {
         case .speed(let slow, let fast):
             guard let speed else { return nil }
-            return speed > fast ? .above : speed < slow ? .below : .inside
+            // Comparé à la seconde par kilomètre, comme à l'écran : « 4:00 » est dans une cible qui commence à 4:00.
+            func pace(_ v: Double) -> Double { (1000 / v).rounded() }
+            return pace(speed) < pace(fast) ? .above : pace(speed) > pace(slow) ? .below : .inside
         case .zone(let target):
             guard let now = heartRate.flatMap(zone) else { return nil }
             return now > target ? .above : now < target ? .below : .inside
@@ -340,9 +345,9 @@ struct LiveRun: Codable, Equatable {
             // Les deux derniers tronçons aussi sont hors cible : un arrêt bref ou un saut du GPS n'en touche qu'un ou deux,
             // et le suivant est déjà bon.
             let latest = stretches.suffix(2)
-            if !stopped, sample.time - steadySince >= Self.speedGrace, let speed, latest.count == 2 {
-                if speed > fast, latest.allSatisfy({ $0.speed > fast }) { side = true }
-                if speed < slow, latest.allSatisfy({ $0.speed < slow }) { side = false }
+            if !stopped, sample.time - steadySince >= Self.speedGrace, latest.count == 2 {
+                if aim(zone: zone) == .above, latest.allSatisfy({ $0.speed > fast }) { side = true }
+                if aim(zone: zone) == .below, latest.allSatisfy({ $0.speed < slow }) { side = false }
             }
         case .zone(let target):
             isPace = false
@@ -350,15 +355,25 @@ struct LiveRun: Codable, Equatable {
                 side = now > target ? true : now < target ? false : nil
             }
         }
-        guard let high = side else { outside = nil; warning = nil; return nil }
+        guard let high = side else {
+            outside = nil
+            // Un seul tronçon revenu : pas encore de quoi effacer le bandeau, l'allure affichée est toujours hors cible.
+            let warnedHigh = warning.map { $0 == .tooFast || $0 == .tooHigh }
+            switch aim(zone: zone) {
+            case .above where warnedHigh == true, .below where warnedHigh == false: break
+            default: warning = nil
+            }
+            return nil
+        }
         if outside?.high != high {
             outside = Outside(high: high, since: sample.time)
-            warning = nil
+            if warning.map({ $0 == .tooFast || $0 == .tooHigh }) != high { warning = nil }
         }
-        guard let since = outside?.since, sample.time - since >= (isPace ? Self.speedDelay : Self.heartDelay),
-              lastAlert.map({ sample.time - $0 >= Self.alertPause }) ?? true else { return nil }
-        lastAlert = sample.time
+        guard let since = outside?.since, sample.time - since >= (isPace ? Self.speedDelay : Self.heartDelay) else { return nil }
+        // Le bandeau dit où l'on en est ; le silence ne vaut que pour la vibration.
         warning = isPace ? (high ? .tooFast : .tooSlow) : (high ? .tooHigh : .tooLow)
+        guard lastAlert.map({ sample.time - $0 >= Self.alertPause }) ?? true else { return nil }
+        lastAlert = sample.time
         return warning
     }
 }
