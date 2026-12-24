@@ -875,7 +875,9 @@ final class PlanStore {
         let doneByLog = Set(DoneState.doneIds(plan: plan, logs: logs))
         let logTimes = Dictionary(doneByLog.compactMap { id in log(for: id).map { (id, $0.completedAt) } },
                                   uniquingKeysWith: { a, _ in a })
-        let declared = doneByLog.filter { log(for: $0)?.declared == true }
+        let declared = Dictionary(doneByLog.compactMap { id in
+            log(for: id).flatMap { $0.declared == true ? (id, $0.doneFraction ?? 1) : nil }
+        }, uniquingKeysWith: { a, _ in a })
         let links = HealthLinking.resolve(sessions: sessions, activities: recentActivities, doneByLog: doneByLog,
                                           logTimes: logTimes, declared: declared, choices: activityChoices,
                                           ownBundlePrefix: Bundle.main.bundleIdentifier)
@@ -1499,7 +1501,7 @@ final class PlanStore {
         for a in links.extras where LoadPlanner.countsForLoad(a) && !active.contains(where: { l in
             guard links.absorbedBySession[l.sessionId] == nil, HealthLinking.covers(a, end: l.completedAt) else { return false }
             guard l.declared == true else { return true }
-            return sessions[l.sessionId].map { ActivityCatalog.isCompatible(a.info.family, with: $0.type) } ?? false
+            return sessions[l.sessionId].map { ActivityCatalog.isSameSport(a.kind, as: $0) } ?? false
         }) {
             items.append(health(a, nil, efforts[a.id]))
         }
@@ -1659,7 +1661,7 @@ final class PlanStore {
     /// Séances d'intervalles faites (#168, lot 2) : contenu fait et retour après séance. Seules comptent les séances
     /// au contenu du plan ou des intervalles (une séance allégée par une autre règle n'est pas un niveau atteint).
     /// Une séance rendue faite par Santé (même type, même jour) sans retour compte sans ressenti (même niveau ensuite).
-    private func intervalHistory(sessions: [PlannedSession], now: Date) -> [IntervalResult] {
+    func intervalHistory(sessions: [PlannedSession], now: Date) -> [IntervalResult] {
         let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         func result(_ s: PlannedSession, date: Date, log: SessionLog?) -> IntervalResult? {
             guard s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || Recovery.notes.contains(s.coachNote ?? "")
@@ -1680,7 +1682,10 @@ final class PlanStore {
         }
         // (Faite avec une autre app et marquée « séance du jour » : pareil, si c'est bien cette séance, #236.)
         for (id, link) in healthLinks.bySession where results[id] == nil {
-            guard let s = byId[id], link.kind == .auto || ReplacementPlanner.isSameSession(link.activity, as: s), let date = s.startDate, date < now, let r = result(s, date: date, log: nil) else { continue }
+            guard let s = byId[id], link.kind == .auto || ReplacementPlanner.isSameSession(link.activity, as: s),
+                  let date = s.startDate, date < now, var r = result(s, date: date, log: nil) else { continue }
+            // Ressenti noté sur l'activité : lu comme un retour de séance.
+            r.rpe = activityChoices.efforts[link.activity.id]
             results[id] = r
         }
         return Array(results.values)
@@ -2097,7 +2102,14 @@ final class PlanStore {
                 guard let rpe = activityChoices.efforts[a.id], a.start <= date else { return nil }
                 return LoadPlanner.feedbackEntry(activity: a, rpe: rpe)
             }
-        return (entries + others).sorted { $0.log.completedAt < $1.log.completedAt }
+        // Séance du plan faite avec une autre app, marquée et notée (#236) : comme un retour de séance.
+        let same: [FeedbackEntry] = healthLinks.bySession.compactMap { id, link -> FeedbackEntry? in
+            guard link.kind == .main, link.activity.start <= date, let rpe = activityChoices.efforts[link.activity.id],
+                  let s = sessions[id], ReplacementPlanner.isSameSession(link.activity, as: s) else { return nil }
+            return FeedbackEntry(session: s, log: SessionLog(id: UUID(), sessionId: id, completedAt: link.activity.end,
+                                                             rpe: rpe, note: nil, sets: nil, title: s.title, kind: nil))
+        }
+        return (entries + others + same).sorted { $0.log.completedAt < $1.log.completedAt }
     }
 
     /// Ce que le coach changera avec ce retour (bloc « Ce que le coach va changer », avant d'enregistrer).

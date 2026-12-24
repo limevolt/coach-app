@@ -21,7 +21,7 @@ final class HealthLinkingTests: XCTestCase {
 
     private func resolve(_ sessions: [PlannedSession], _ activities: [HealthActivity],
                          doneByLog: Set<String> = [], logTimes: [String: Date] = [:],
-                         declared: Set<String> = [], choices: ActivityChoices = ActivityChoices()) -> HealthLinks {
+                         declared: [String: Double] = [:], choices: ActivityChoices = ActivityChoices()) -> HealthLinks {
         HealthLinking.resolve(sessions: sessions, activities: activities, doneByLog: doneByLog, logTimes: logTimes,
                               declared: declared, choices: choices, ownBundlePrefix: "app.coach.fictif", calendar: cal)
     }
@@ -164,6 +164,17 @@ final class HealthLinkingTests: XCTestCase {
         XCTAssertEqual(resolve(sessions, runs, choices: choices).bySession["s1"]?.activity.id, "p2")
     }
 
+    /// Relecture : faux départ, relancée 2 min après : la vraie course est reliée aussi.
+    func testFalseStartRelaunchedAtOnceLinksTheRealRun() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 10))
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 10, minute: 3))
+        let links = resolve([session("s1", "2030-03-04", .run)],
+                            [run("false", 10, 1, minutes: 1), run("real", 10, 4, minutes: 40)], choices: choices)
+        XCTAssertEqual(links.links(for: "s1").map(\.activity.id), ["false", "real"])
+        XCTAssertTrue(links.extras.isEmpty)
+    }
+
     /// Relecture : « Démarrer » (iPhone) puis « Commencer » (montre), deux départs pour une seule course.
     func testTwoLaunchesOfOneRunLinkOnlyIt() {
         var choices = ActivityChoices()
@@ -180,11 +191,14 @@ final class HealthLinkingTests: XCTestCase {
         let sessions = [session("s1", "2030-03-04", .run)]   // 45 min par défaut
         let runs = [run("warmup", 9, 0, minutes: 8), run("real", 12, 0, minutes: 42)]
         let evening = ["s1": at("2030-03-04", hour: 18)]
-        let links = resolve(sessions, runs, doneByLog: ["s1"], logTimes: evening, declared: ["s1"])
+        let links = resolve(sessions, runs, doneByLog: ["s1"], logTimes: evening, declared: ["s1": 1])
         XCTAssertEqual(links.absorbedBySession["s1"]?.id, "real")
         XCTAssertEqual(links.extras.map(\.id), ["warmup"])
+        // Séance raccourcie : comparée à la part dite faite.
+        XCTAssertEqual(resolve(sessions, [run("short", 12, 0, minutes: 20)], doneByLog: ["s1"], logTimes: evening,
+                               declared: ["s1": 0.5]).absorbedBySession["s1"]?.id, "short")
         // Trop courte pour être la séance : elle reste en plus.
-        XCTAssertEqual(resolve(sessions, [runs[0]], doneByLog: ["s1"], logTimes: evening, declared: ["s1"]).extras.map(\.id), ["warmup"])
+        XCTAssertEqual(resolve(sessions, [runs[0]], doneByLog: ["s1"], logTimes: evening, declared: ["s1": 1]).extras.map(\.id), ["warmup"])
     }
 
     /// Relecture : séance commencée juste après l'arrêt d'une séance guidée : une autre séance, pas un doublon.

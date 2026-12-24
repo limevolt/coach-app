@@ -225,9 +225,8 @@ enum ReplacementPlanner {
     /// L'activité est la séance prévue elle-même, faite avec une autre app (#236) : même sport (escaliers compris),
     /// au moins 70 % de la durée prévue.
     static func isSameSession(_ activity: HealthActivity, as session: PlannedSession) -> Bool {
-        let sameSport = ActivityCatalog.isCompatible(activity.info.family, with: session.type)
-            || (session.isStairs && activity.kind == "stairClimbing")
-        return sameSport && activity.durationSec / 60 >= LoadPlanner.minutes(of: session) * sameSessionShare
+        ActivityCatalog.isSameSport(activity.kind, as: session)
+            && activity.durationSec / 60 >= LoadPlanner.minutes(of: session) * sameSessionShare
     }
 
     /// Intensité du sport : le ressenti s'il est noté, sinon une valeur par famille.

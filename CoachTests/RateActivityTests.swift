@@ -203,6 +203,27 @@ final class MainSessionStoreTests: XCTestCase {
         XCTAssertEqual(store.loadItems().map(\.effort), [4])
     }
 
+    /// Relecture : fractionné fait avec une autre app, marqué et noté : son ressenti compte pour les intervalles.
+    func testMarkedIntervalsKeepTheirEffort() async throws {
+        let store = try makeStore(.run)
+        func step(_ minutes: Double, _ zone: Int, _ purpose: String) -> RunStep {
+            RunStep(purpose: purpose, goal: StepGoal(type: "time", value: minutes, unit: "min"),
+                    alert: StepAlert(type: "hrZone", zone: zone))
+        }
+        var session = try XCTUnwrap(store.plan?.sessions.first)
+        session.title = "Intervalles longs"
+        session.run = RunWorkout(warmup: step(10, 2, "warmup"),
+                                 blocks: [RunBlock(iterations: 5, steps: [step(3, 4, "work"), step(2, 1, "recovery")])],
+                                 cooldown: step(5, 1, "cooldown"))
+        store.plan?.sessions = [session]
+        let done = activity("i", "running", from: at(18), minutes: 40)
+        store.setHealthActivitiesForTesting([done])
+        await store.markMain(done, replacing: "s")
+        XCTAssertEqual(store.intervalHistory(sessions: [session], now: at(23)).map(\.rpe), [nil], "pas de note : même niveau")
+        await store.setEffort(7, for: done).value
+        XCTAssertEqual(store.intervalHistory(sessions: [session], now: at(23)).map(\.rpe), [7])
+    }
+
     /// Relecture : boxe commencée juste après l'arrêt d'un renfo guidé : elle compte dans la charge.
     func testActivityRightAfterAGuidedSessionCounts() throws {
         let store = try makeStore(.strength)

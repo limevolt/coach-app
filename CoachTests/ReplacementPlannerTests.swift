@@ -75,6 +75,14 @@ final class ReplacementPlannerTests: XCTestCase {
         XCTAssertNotEqual(decide(sport("cycling", day: 9), replacing: "l1", sessions, now: 9).fate, .countedDone)
     }
 
+    /// #221 : un HIIT n'est pas le renfo prévu ; il peut être le circuit prévu.
+    func testHIITIsNotTheStrengthSession() {
+        let hiit = sport("hiit", day: 5)
+        XCTAssertFalse(ReplacementPlanner.isSameSession(hiit, as: strength("r", 5, legs: true)))
+        XCTAssertTrue(ReplacementPlanner.isSameSession(sport("strength", day: 5), as: strength("r", 5, legs: true)))
+        XCTAssertTrue(ReplacementPlanner.isSameSession(hiit, as: PlannedSession(id: "c", date: key(5), type: .circuit, title: "Circuit")))
+    }
+
     func testIntervalsDoneElsewhereAreNotRedone() {
         let sessions = [quality("q", 5)]
         XCTAssertEqual(decide(run(day: 5, minutes: 50), replacing: "q", sessions, now: 5).fate, .countedDone)

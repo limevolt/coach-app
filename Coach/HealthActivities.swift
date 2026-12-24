@@ -148,6 +148,16 @@ enum ActivityCatalog {
         }
     }
 
+    /// L'activité peut être la séance prévue elle-même, faite ou enregistrée avec une autre app (#236). Plus strict que
+    /// la famille : un HIIT n'est pas le renfo prévu (#221).
+    static func isSameSport(_ kind: String, as session: PlannedSession) -> Bool {
+        switch session.type {
+        case .run: return entry(kind).family == .run || (session.isStairs && kind == "stairClimbing")
+        case .strength: return ["strength", "functional"].contains(kind)
+        case .circuit: return ["hiit", "crossTraining", "functional", "mixedCardio"].contains(kind)
+        }
+    }
+
     /// Sports du même type que la séance : une course lancée depuis Coach n'est reliée qu'à une course (#236).
     static func isCompatible(_ family: Family, with type: SessionType) -> Bool {
         switch type {
@@ -312,10 +322,11 @@ enum HealthLinking {
 
     /// Relie les activités Santé aux séances du plan.
     /// - `doneByLog` : séances déjà faites dans Coach (journal), et `logTimes` l'heure de fin de ce journal.
-    /// - `declared` : parmi elles, celles notées après coup (« Je l'ai faite ») : leur heure n'est pas l'heure réelle.
+    /// - `declared` : parmi elles, celles notées après coup (« Je l'ai faite »), avec la part faite (1 : entière) :
+    ///   leur heure n'est pas l'heure réelle.
     /// - `ownBundlePrefix` : séances écrites par Coach lui-même (montre), jamais reprises.
     static func resolve(sessions: [PlannedSession], activities: [HealthActivity], doneByLog: Set<String>,
-                        logTimes: [String: Date] = [:], declared: Set<String> = [],
+                        logTimes: [String: Date] = [:], declared: [String: Double] = [:],
                         choices: ActivityChoices, ownBundlePrefix: String?,
                         calendar: Calendar = .current) -> HealthLinks {
         var links = HealthLinks()
@@ -351,10 +362,11 @@ enum HealthLinking {
 
         // 1. Séance lancée depuis Coach (#236) : chaque activité va au départ le plus récent qui la précède
         // (une course lancée puis abandonnée, puis une autre lancée : c'est la dernière qui compte).
+        // (Tolérance de 5 min avant le départ noté : seulement si aucun départ ne la précède.)
         // Une activité retirée ou marquée à la main garde son départ : il ne sert pas à relier la course suivante.
         var usedLaunches: Set<Int> = []
         for a in list {
-            let launch = choices.launches.indices
+            let near = choices.launches.indices
                 .filter { i in
                     let l = choices.launches[i]
                     guard !usedLaunches.contains(i), let s = byId[l.sessionId] else { return false }
@@ -362,11 +374,14 @@ enum HealthLinking {
                         && a.start >= l.at.addingTimeInterval(-launchBefore)
                         && a.start <= l.at.addingTimeInterval(launchAfter)
                 }
-                .max { choices.launches[$0].at < choices.launches[$1].at }
+            func at(_ i: Int) -> Date { choices.launches[i].at }
+            let launch = near.filter { at($0) <= a.start }.max { at($0) < at($1) } ?? near.min { at($0) < at($1) }
             guard let launch, let s = byId[choices.launches[launch].sessionId] else { continue }
             // « Démarrer » sur l'iPhone puis « Commencer » sur la montre : deux départs notés pour une seule course.
+            // (Un départ noté après la fin de l'activité est une vraie relance : il reste libre.)
+            usedLaunches.insert(launch)
             for (i, l) in choices.launches.enumerated() where l.sessionId == s.id
-                && l.at <= max(a.end, choices.launches[launch].at) && a.start <= l.at.addingTimeInterval(launchAfter) {
+                && l.at <= a.end && a.start <= l.at.addingTimeInterval(launchAfter) {
                 usedLaunches.insert(i)
             }
             if free(a) { attach(a, to: s) }
@@ -388,15 +403,16 @@ enum HealthLinking {
         // 4. Séance faite dans Coach et enregistrée aussi par une autre app au même moment : la même séance.
         // (Une activité commencée après la fin de la séance Coach reste une activité en plus, #236.)
         // « Je l'ai faite » : l'heure du journal ne dit rien ; l'activité du même type et du même jour dont la durée
-        // est la plus proche du prévu (au moins la moitié) est cette séance.
+        // est la plus proche du prévu, ou de la part dite faite (au moins la moitié), est cette séance.
         for s in sessions where doneByLog.contains(s.id) && links.absorbedBySession[s.id] == nil {
-            let candidates = list.filter { a in
-                free(a) && sameDay(a, s) && ActivityCatalog.isCompatible(a.info.family, with: s.type)
-            }
-            if declared.contains(s.id) {
-                let planned = LoadPlanner.minutes(of: s)
+            let sameDayList = list.filter { free($0) && sameDay($0, s) }
+            let candidates = sameDayList.filter { ActivityCatalog.isCompatible($0.info.family, with: s.type) }
+            if let fraction = declared[s.id] {
+                let planned = LoadPlanner.minutes(of: s) * min(1, max(0, fraction))
                 func gap(_ a: HealthActivity) -> Double { abs(a.durationSec / 60 - planned) }
-                if let best = candidates.filter({ $0.durationSec / 60 >= planned / 2 }).min(by: { gap($0) < gap($1) }) {
+                if let best = sameDayList.filter({
+                    ActivityCatalog.isSameSport($0.kind, as: s) && $0.durationSec / 60 >= planned / 2
+                }).min(by: { gap($0) < gap($1) }) {
                     attach(best, to: s)
                 }
                 continue
