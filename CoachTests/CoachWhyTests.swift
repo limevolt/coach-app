@@ -75,4 +75,14 @@ final class CoachWhyTests: XCTestCase {
         XCTAssertEqual(CoachWhy.short(note + " · Déplacée (prévue mardi)", note: note), "Raccourcie par le coach · Déplacée (prévue mardi)")
         XCTAssertEqual(CoachWhy.short("Déplacée (prévue mardi)", note: nil), "Déplacée (prévue mardi)")
     }
+
+    // Une consigne de santé n'est jamais coupée : conseil de repos si on est malade, zone de la douleur.
+    func testShortLabelKeepsHealthAdvice() throws {
+        XCTAssertEqual(CoachWhy.short(Recovery.veryLowNote, note: Recovery.veryLowNote), CoachWhy.sickLabel)
+        let why = try XCTUnwrap(CoachWhy.explain(note: Recovery.veryLowNote))
+        XCTAssertTrue(why.reason.contains("malade, préfère le repos"))
+        for note in ["Sans impact (douleur : genou)", "Allégée par le coach (gêne : mollet)"] {
+            XCTAssertEqual(CoachWhy.short(note, note: note), note)
+        }
+    }
 }
