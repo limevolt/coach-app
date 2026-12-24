@@ -260,7 +260,7 @@ struct GuidedSessionView: View {
             } else {
                 if let next = nextWork(after: clock.index) {
                     Text("Ensuite : \(next.title) · \(Durations.label(next.seconds))")
-                        .font(.detail).foregroundStyle(Theme.muted).lineLimit(1)
+                        .font(.detail).foregroundStyle(Theme.mutedOnTint).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 controls

@@ -545,7 +545,10 @@ final class CoachCaptures: XCTestCase {
             for (name, title) in [("circuit", "Circuit découverte"), ("renfo", "Renfo A")] {
                 let app = launchDemo(plan: DemoPlan.json(), arguments: arguments)
                 _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
-                guard openSession(title, in: app), tap("Sans la montre", in: app) else {
+                let opened = openSession(title, in: app)
+                // Grand texte : le bouton est plus bas que l'écran.
+                for _ in 0..<4 where opened && !app.buttons["Sans la montre"].isHittable { app.swipeUp() }
+                guard opened, tap("Sans la montre", in: app) else {
                     note("Temps écoulé : « Sans la montre » introuvable (\(title))")
                     continue
                 }

@@ -212,10 +212,13 @@ struct WorkoutControlsPage: View {
                     .accessibilityLabel("Fréquence cardiaque \(Int(heartRate))")
             }
             if let activeSince {
-                Text(timerInterval: activeSince...Date.distantFuture, pauseTime: pausedAt, countsDown: false)
+                // Borne à 10 h : la largeur réservée reste celle d'un chrono de séance.
+                let time = Text(timerInterval: activeSince...activeSince.addingTimeInterval(35_999), pauseTime: pausedAt,
+                                countsDown: false)
+                time
                     .monospacedDigit()
                     .foregroundStyle(Theme.muted)
-                    .accessibilityLabel("Durée de la séance")
+                    .accessibilityLabel(Text("Durée de la séance : \(time)"))
             }
         }
         .font(.coach(.footnote, weight: .bold))

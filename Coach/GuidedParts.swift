@@ -86,16 +86,17 @@ struct GuidedHeader: View {
     /// nil : pas de fiche (« Prêt ? », repos).
     var onHelp: (() -> Void)?
 
-    private var time: (shown: String, spoken: String)? { elapsed.map { Self.time(elapsed: $0, left: left) } }
+    private var time: (shown: String, short: String, spoken: String)? { elapsed.map { Self.time(elapsed: $0, left: left) } }
 
-    /// « 12:34 · reste 18 min » ; sans temps restant, « 12:34 depuis le début ».
-    static func time(elapsed: TimeInterval, left: TimeInterval?) -> (shown: String, spoken: String) {
+    /// « 12:34 · reste 18 min » ; sans temps restant, « 12:34 depuis le début ». Place trop
+    /// étroite : « 12:34 ».
+    static func time(elapsed: TimeInterval, left: TimeInterval?) -> (shown: String, short: String, spoken: String) {
         let clock = Durations.clock(Int(elapsed))
         let minutes = Int(elapsed / 60)
         let since = minutes < 1 ? "Moins d'une minute depuis le début" : "\(minutes) min depuis le début"
-        guard let left else { return ("\(clock) depuis le début", since) }
+        guard let left else { return ("\(clock) depuis le début", clock, since) }
         let rest = left < 60 ? "moins d'une minute" : "\(Int((left / 60).rounded(.up))) min"
-        return ("\(clock) · reste \(left < 60 ? "< 1 min" : rest)", "\(since), reste \(rest)")
+        return ("\(clock) · reste \(left < 60 ? "< 1 min" : rest)", clock, "\(since), reste \(rest)")
     }
 
     var body: some View {
@@ -111,12 +112,21 @@ struct GuidedHeader: View {
                     .font(.detail).foregroundStyle(Theme.warm)
             } else {
                 VStack(spacing: Space.hairline) {
-                    Text(position)
-                    if let time { Text(time.shown).accessibilityLabel(time.spoken) }
+                    if !position.isEmpty { Text(position) }
+                    if let time {
+                        // Grand texte ou petit iPhone : le temps seul, sur une ligne.
+                        ViewThatFits(in: .horizontal) {
+                            Text(time.shown).lineLimit(1)
+                            Text(time.short).lineLimit(1)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(time.spoken)
+                    }
                 }
+                .multilineTextAlignment(.center)
                 .font(.detail).foregroundStyle(onTint ? Theme.mutedOnTint : Theme.muted).monospacedDigit()
                 .accessibilityElement(children: .combine)
-                .accessibilityHidden(position.isEmpty)
+                .accessibilityHidden(position.isEmpty && time == nil)
             }
             Spacer()
             if let onHelp {
