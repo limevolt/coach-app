@@ -35,7 +35,7 @@ struct SessionBuilder {
                 planned.circuit = classPlaceholder(minutes: session.minutes)
             } else {
                 planned.circuit = martialCircuit(minutes: session.minutes, atGym: atGym)
-                planned.notes = "Chaque atelier est suivi de 40 s d'abdos, puis 20 s de repos."
+                planned.notes = Self.martialNote
             }
         }
         return planned
@@ -261,6 +261,10 @@ struct SessionBuilder {
     }
 
     // MARK: Martial cross
+
+    /// Consigne du circuit du plan. Sans les chiffres quand le coach les a changés (#188).
+    static let martialNote = "Chaque atelier est suivi de 40 s d'abdos, puis 20 s de repos."
+    static let adjustedMartialNote = "Chaque atelier est suivi d'abdos, puis d'un repos."
 
     static let boxing = ["Jab-cross au sac", "Crochets au sac", "Uppercuts au sac", "Jab-cross-crochet au sac",
                          "Coups de pied bas au sac", "Genoux au sac", "Enchaînement libre au sac"]

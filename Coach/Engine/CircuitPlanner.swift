@@ -1,16 +1,19 @@
 // CircuitPlanner.swift — le martial cross s'adapte d'une séance à l'autre (#188). 100 % local, sans question en plus :
 // le ressenti donné après la séance suffit.
 //
-// Règles (options recommandées, 24/12/2026) :
-// - Le niveau change le partage entre effort et repos, jamais la durée : à chaque cran, 5 s passent du repos à l'effort,
-//   à chaque atelier. Cinq crans : repos de 30, 25, 20 (le plan), 15, puis 10 s.
+// Règles (options recommandées, 24/12/2026, revues après la relecture entraîneur) :
+// - Six crans, sans allonger la séance : repos de 30, 25, 20 s (le plan), 15 s, puis des accélérations (15 s vite, 15 s
+//   normal) au cardio et au sac, aux derniers tours puis à tous les tours sauf le premier. Jamais moins de 15 s de repos :
+//   il faut le temps de changer d'atelier.
+// - Au-dessus du plan, 5 s d'effort en plus, sauf au tour 1 (mise en route) et à l'atelier renfo (déjà long).
 // - Circuit fini avec un ressenti de 8 ou moins, sans douleur : un cran de plus. 9 ou pas de ressenti : même cran.
 //   10, circuit écourté ou douleur : un cran de moins.
-// - Pas de hausse : douleur récente, fatigue au plafond, récupération en baisse, frein, semaine trop chargée, ou plus de
-//   21 jours depuis le dernier circuit. Plus de 42 jours : un cran de moins.
-// - Semaine légère du plan : le circuit du plan reste tel quel.
+// - Un circuit plus facile réussi (semaine légère, séance à la demande) ne fait pas perdre le niveau tenu depuis 28 jours.
+// - Jamais au-dessus du plan : douleur récente, fatigue au plafond, récupération en baisse, frein, semaine trop chargée, ou
+//   plus de 21 jours depuis le dernier circuit. Plus de 42 jours : aussi un cran de moins.
+// - Semaine légère du plan : jamais au-dessus du plan ; plus facile si le dernier circuit était trop dur.
 // - Au dernier cran, c'est la consigne qui fait progresser : plus de coups et de répétitions à chaque atelier.
-// - Jamais touchés : cours collectif, circuit importé, séance générée à la demande, ou déjà changée par une autre règle.
+// - Jamais touchés : cours collectif, circuit d'un autre format, séance générée à la demande, ou déjà changée par une autre règle.
 
 import Foundation
 
@@ -24,9 +27,15 @@ struct CircuitResult: Equatable {
 }
 
 enum CircuitPlanner {
-    static let levels = -2...2
+    static let levels = -2...3
     static let stepSec = 5
     static let planRestSec = 20
+    /// Niveau tenu : le plus haut fini sans échec sur cette période.
+    static let heldDays = 28.0
+    static let surge = "15 s vite, 15 s normal"
+    /// Débuts de phrase qui disent le cran (relus après la séance) : accélérations aux derniers tours, ou à tous sauf le premier.
+    static let lateSurgePrefix = "Pour finir, "
+    static let surgePrefix = "À partir du tour 2, "
     static let stationFormats: Set<Int> = [140, 200]   // effort + repos des circuits du coach : 2 min ou 3 min, 20 s de repos
 
     static let upNote = "Circuit monté par le coach (séance précédente réussie)"
@@ -40,8 +49,21 @@ enum CircuitPlanner {
         guard s.type == .circuit, let c = s.circuit, c.exercises.count > 1,
               stationFormats.contains(c.workSec + c.restSec) else { return nil }
         let gap = planRestSec - c.restSec
-        guard gap % stepSec == 0, levels.contains(gap / stepSec) else { return nil }
-        return gap / stepSec
+        guard gap % stepSec == 0, (levels.lowerBound...1).contains(gap / stepSec) else { return nil }
+        guard gap == stepSec, let notes = s.notes else { return gap / stepSec }
+        return notes.contains(surgePrefix) ? 3 : notes.contains(lateSurgePrefix) ? 2 : 1
+    }
+
+    /// Cran le plus haut possible : pas d'accélérations au tour 1, donc moins de crans quand il y a peu de tours.
+    static func maxLevel(rounds: Int) -> Int { min(levels.upperBound, max(1, rounds)) }
+
+    /// Premier tour avec accélérations ; nil : aucun.
+    static func firstSurgeRound(level: Int, rounds: Int) -> Int? {
+        switch level {
+        case ..<2: nil
+        case 2: rounds - max(1, rounds / 2) + 1
+        default: 2
+        }
     }
 
     /// Circuit fait qui dit quelque chose du niveau : celui du plan ou d'ici, pas une version allégée par une autre règle
@@ -60,55 +82,115 @@ enum CircuitPlanner {
         return rpe <= expected ? .success : (rpe == expected + 1 ? .same : .failure)
     }
 
-    /// Niveau du prochain circuit, et si le dernier l'a fait monter (nil : pas encore de circuit fait).
-    static func next(_ history: [CircuitResult], noIncrease: Bool, now: Date) -> (level: Int, rises: Bool, atMax: Bool)? {
-        guard let last = history.filter({ $0.date < now }).max(by: { $0.date < $1.date }) else { return nil }
+    /// Niveau visé par le prochain circuit, et s'il monte (nil : pas encore de circuit fait). Un cran au-dessus du maximum
+    /// veut dire que le plus haut niveau est réussi : la consigne prend le relais.
+    static func next(_ history: [CircuitResult], noIncrease: Bool, now: Date) -> (level: Int, rises: Bool)? {
+        let past = history.filter { $0.date < now }.sorted { $0.date < $1.date }
+        guard let last = past.last else { return nil }
+        let lower = max(levels.lowerBound, last.level - 1)
         let age = now.timeIntervalSince(last.date) / 86_400
-        func clamped(_ l: Int) -> Int { min(levels.upperBound, max(levels.lowerBound, l)) }
-        if age > IntervalPlanner.veryStaleDays { return (clamped(last.level - 1), false, false) }
+        if age > IntervalPlanner.veryStaleDays { return (min(lower, 0), false) }
         switch outcome(last) {
-        case .failure: return (clamped(last.level - 1), false, false)
-        case .same: return (last.level, false, false)
+        case .failure: return (noIncrease || age > IntervalPlanner.staleDays ? min(lower, 0) : lower, false)
+        // Frein ou longue coupure : jamais au-dessus du plan, comme les intervalles. Le niveau tenu revient ensuite.
+        case _ where noIncrease || age > IntervalPlanner.staleDays: return (min(last.level, 0), false)
+        case .same: return (last.level, false)
         case .success:
-            guard !noIncrease, age <= IntervalPlanner.staleDays else { return (last.level, false, false) }
-            return (clamped(last.level + 1), last.level < levels.upperBound, last.level == levels.upperBound)
+            // Niveau tenu : le plus haut réussi depuis le dernier échec. Un circuit plus facile réussi le retrouve d'abord.
+            let recent = past.filter { last.date.timeIntervalSince($0.date) <= heldDays * 86_400 }
+            let sinceFailure = recent.suffix(from: (recent.lastIndex { outcome($0) == .failure } ?? -1) + 1)
+            let held = sinceFailure.map(\.level).max() ?? last.level
+            return (held > last.level ? held : last.level + 1, true)
         }
     }
 
-    /// Le même circuit, `level` crans au-dessus (ou au-dessous) du plan : 5 s de repos en moins et d'effort en plus par cran.
+    /// Atelier renfo du coach (aussi long que le cardio et le sac) : jamais allongé, jamais accéléré.
+    private static func isStrength(_ e: Exercise, plan: Int) -> Bool {
+        SessionBuilder.strengthMoves.contains(e.name) && (e.durationSec ?? plan) == plan
+    }
+
+    /// Accélérations au sac, au rameur, au tapis et au shadow boxing : jamais sur les sauts, le renfo ou les abdos.
+    private static func canSurge(_ e: Exercise, plan: Int) -> Bool {
+        let name = SessionBuilder.folded(e.name)
+        return (e.durationSec ?? plan) == plan && !SessionBuilder.isExplosive(e.name)
+            && ["au sac", "tapis de course", "rameur", "shadow"].contains { name.contains($0) }
+    }
+
+    /// Le circuit du plan, `level` crans au-dessus (ou au-dessous). Les chiffres écrits remplacent ceux de la consigne du plan.
     static func rewritten(_ s: PlannedSession, level: Int, note: String, atMax: Bool = false) -> PlannedSession {
-        guard var c = s.circuit, let from = self.level(of: s) else { return s }
-        let shift = (level - from) * stepSec
-        func shifted(_ e: Exercise) -> Exercise {
+        guard var c = s.circuit, self.level(of: s) == 0 else { return s }
+        let plan = c.workSec
+        let rounds = max(1, c.rounds)
+        let shift = min(level, 1) * stepSec
+        let surgeFrom = firstSurgeRound(level: level, rounds: rounds)
+        func shifted(_ e: Exercise, round: Int) -> Exercise {
             var e = e
-            e.durationSec = e.durationSec.map { $0 + shift }
-            e.restSec = e.restSec.map { max(0, $0 - shift) }
-            e.noEquipment?.durationSec = e.noEquipment?.durationSec.map { $0 + shift }
-            e.perRound = e.perRound?.map(shifted)
+            e.restSec = c.restSec - shift
+            // Tour 1 = mise en route : ses efforts restent ceux du plan (sauf s'il n'y en a qu'un).
+            if shift < 0 || ((round > 1 || rounds == 1) && !isStrength(e, plan: plan)) {
+                if let from = surgeFrom, round >= from, canSurge(e, plan: plan) {
+                    e.notes = [surge, e.notes].compactMap { $0 }.joined(separator: ". ")
+                }
+                e.durationSec = (e.durationSec ?? plan) + shift
+                e.noEquipment?.durationSec = e.noEquipment?.durationSec.map { $0 + shift }
+            }
+            e.noEquipment?.restSec = e.noEquipment?.restSec.map { max(0, $0 - shift) }
             return e
+        }
+        c.exercises = c.exercises.map { e in
+            let list = (1...rounds).map { shifted(e.forRound($0), round: $0) }
+            var first = list[0]
+            if rounds > 1 { first.perRound = list }
+            return first
         }
         c.workSec += shift
         c.restSec -= shift
         c.roundRestSec = c.roundRestSec.map { max(0, $0 - shift) }
-        c.exercises = c.exercises.map(shifted)
         var copy = s
         copy.circuit = c
         copy.coachNote = note
-        copy.notes = [advice(level: level, atMax: atMax), s.notes].compactMap { $0 }.joined(separator: "\n")
+        copy.notes = [advice(level: level, rounds: rounds, atMax: atMax),
+                      s.notes?.replacingOccurrences(of: SessionBuilder.martialNote, with: SessionBuilder.adjustedMartialNote)]
+            .compactMap { $0 }.joined(separator: "\n")
+        return copy
+    }
+
+    private static let advicePrefix = "Repos de "
+
+    /// Consignes de cran retirées : une autre règle (récupération, durée du jour) réécrit le circuit, elles seraient fausses.
+    static func withoutAdvice(_ s: PlannedSession) -> PlannedSession {
+        guard s.type == .circuit, var c = s.circuit, notes.contains(s.coachNote ?? "") else { return s }
+        func cleaned(_ e: Exercise) -> Exercise {
+            var e = e
+            if let n = e.notes, n.hasPrefix(surge) {
+                let rest = n.dropFirst(surge.count).drop { $0 == "." || $0 == " " }
+                e.notes = rest.isEmpty ? nil : String(rest)
+            }
+            e.perRound = e.perRound?.map(cleaned)
+            return e
+        }
+        c.exercises = c.exercises.map(cleaned)
+        var copy = s
+        copy.circuit = c
+        let kept = (s.notes ?? "").components(separatedBy: "\n").filter { !$0.hasPrefix(advicePrefix) }.joined(separator: "\n")
+        copy.notes = kept.isEmpty ? nil : kept
         return copy
     }
 
     /// Consigne de la séance, avec les vrais chiffres.
-    static func advice(level: Int, atMax: Bool) -> String {
-        let rest = planRestSec - level * stepSec
-        if atMax {
-            return "Repos au plus court (\(rest) s) : vise plus de coups et de répétitions à chaque atelier, sans perdre la technique."
+    static func advice(level: Int, rounds: Int, atMax: Bool) -> String {
+        let rest = planRestSec - min(level, 1) * stepSec
+        var parts = [level < 0
+            ? advicePrefix + "\(rest) s au lieu de \(planRestSec) s, et \(-level * stepSec) s d'effort en moins à chaque atelier. Finis tous les tours sans t'écrouler."
+            : advicePrefix + "\(rest) s au lieu de \(planRestSec) s, et \(stepSec) s d'effort en plus au cardio, au sac et aux abdos"
+                + (rounds > 1 ? " après un tour 1 tranquille." : ".")]
+        if let from = firstSurgeRound(level: level, rounds: rounds) {
+            let late = rounds - from + 1
+            let when = level > 2 ? surgePrefix : lateSurgePrefix + (late > 1 ? "aux \(late) derniers tours, " : "au dernier tour, ")
+            parts.append(when + "au cardio et au sac : \(surge) (pas sur les sauts ; sur tapis, seulement si tu peux changer d'allure sans risque).")
         }
-        if level == 0 { return "Repos de \(rest) s entre les ateliers." }
-        let gap = abs(level) * stepSec
-        return level > 0
-            ? "Repos de \(rest) s au lieu de \(planRestSec) s, et \(gap) s d'effort en plus à chaque atelier. Garde le même rythme jusqu'au dernier tour."
-            : "Repos de \(rest) s au lieu de \(planRestSec) s, et \(gap) s d'effort en moins à chaque atelier. Finis tous les tours sans t'écrouler."
+        if atMax { parts.append("Dernier niveau réussi : vise plus de coups et de répétitions, sans perdre la technique.") }
+        return parts.joined(separator: " ")
     }
 
     /// Semaine allégée ou affûtage : moins de 90 % du temps prévu la semaine d'avant, tous types compris.
@@ -118,7 +200,8 @@ enum CircuitPlanner {
                 sum + (s.type == .run ? LoadPlanner.plannedRunMinutes(of: s) : LoadPlanner.minutes(of: s))
             }
         }
-        let previous = total(from: week.start.addingTimeInterval(-7 * 86_400), to: week.start)
+        let before = Calendar.current.date(byAdding: .day, value: -7, to: week.start) ?? week.start
+        let previous = total(from: before, to: week.start)
         return previous > 0 && total(from: week.start, to: week.end) < previous * IntervalPlanner.lighterThanPreviousRatio
     }
 
@@ -127,16 +210,18 @@ enum CircuitPlanner {
     static func adjusted(sessions: [PlannedSession], history: [CircuitResult], noIncrease: Bool,
                          isDone: (String) -> Bool, declined: Set<String>, week: DateInterval, firstDay: Date,
                          untouchable: Set<String>, now: Date) -> [String: PlannedSession] {
-        guard let wanted = next(history, noIncrease: noIncrease, now: now),
-              wanted.level != 0 || wanted.atMax, !isLighterWeek(sessions, week: week) else { return [:] }
+        guard let wanted = next(history, noIncrease: noIncrease, now: now), wanted.level != 0,
+              wanted.level < 0 || !isLighterWeek(sessions, week: week) else { return [:] }
         var changed: [String: PlannedSession] = [:]
         for s in sessions {
             guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end, !isDone(s.id),
                   !declined.contains(s.id), !untouchable.contains(s.id), !s.isGenerated, s.coachNote == nil,
                   level(of: s) == 0 else { continue }
-            let note = wanted.atMax ? maxNote : wanted.rises ? (wanted.level > 0 ? upNote : sameNote)
-                : wanted.level < 0 ? downNote : sameNote
-            changed[s.id] = rewritten(s, level: wanted.level, note: note, atMax: wanted.atMax)
+            let top = maxLevel(rounds: s.circuit?.rounds ?? 1)
+            let atMax = wanted.rises && wanted.level > top
+            let note = atMax ? maxNote : wanted.level < 0 ? (wanted.rises ? sameNote : downNote)
+                : wanted.rises ? upNote : sameNote
+            changed[s.id] = rewritten(s, level: min(wanted.level, top), note: note, atMax: atMax)
         }
         return changed
     }

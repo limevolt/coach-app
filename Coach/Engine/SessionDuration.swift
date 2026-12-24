@@ -176,6 +176,7 @@ enum SessionDuration {
     static func adapt(_ s: PlannedSession, to minutes: Int, context: DurationContext) -> DurationAdaptation? {
         guard canAdapt(s) else { return nil }
         var s = s
+        s = CircuitPlanner.withoutAdvice(s)
         s.notes = withoutHeader(s.notes)
         let (level, levelNote) = Self.level(s, minutes: minutes, context: context)
         var guardNote = levelNote

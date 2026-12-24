@@ -41,12 +41,14 @@ final class CircuitPlannerTests: XCTestCase {
         XCTAssertEqual(level(result("2030-01-09", rpe: 10)), -1)
         XCTAssertEqual(level(result("2030-01-09", rpe: 5, done: 0.5)), -1)
         XCTAssertEqual(level(result("2030-01-09", rpe: 5, pain: true)), -1)
-        XCTAssertEqual(level(result("2030-01-09", level: 2)), 2, "jamais plus de 2 crans au-dessus")
+        XCTAssertEqual(level(result("2030-01-09", level: 2)), 3)
         XCTAssertEqual(level(result("2030-01-09", level: -2, rpe: 10)), -2)
         XCTAssertEqual(level(result("2029-12-20")), 0, "plus de 21 jours : pas de hausse")
         XCTAssertEqual(level(result("2029-11-20", level: 1)), 0, "plus de 42 jours : un cran de moins")
+        XCTAssertEqual(level(result("2029-12-20", level: 2)), 0, "plus de 21 jours : pas au-dessus du plan")
         XCTAssertNil(CircuitPlanner.next([], noIncrease: false, now: now))
         XCTAssertEqual(CircuitPlanner.next([result("2030-01-09")], noIncrease: true, now: now)?.level, 0)
+        XCTAssertEqual(CircuitPlanner.next([result("2030-01-09", level: 2)], noIncrease: true, now: now)?.level, 0, "frein : retour au plan")
     }
 
     func testMemeDureeMoinsDeRepos() throws {
@@ -57,7 +59,8 @@ final class CircuitPlannerTests: XCTestCase {
         XCTAssertEqual(c.roundRestSec, 15)
         XCTAssertEqual(c.workSec, 125)
         XCTAssertEqual(c.exercises(round: 2).map(\.durationSec), [125, 45], "le contenu de chaque tour aussi")
-        XCTAssertEqual(c.totalSeconds, try XCTUnwrap(plan.circuit).totalSeconds, accuracy: 5)
+        XCTAssertEqual(c.exercises(round: 1).map(\.durationSec), [120, 40], "tour 1 : mise en route")
+        XCTAssertEqual(c.totalSeconds, try XCTUnwrap(plan.circuit).totalSeconds, accuracy: 20)
         XCTAssertEqual(s.coachNote, CircuitPlanner.upNote)
         XCTAssertTrue(try XCTUnwrap(s.notes).hasPrefix("Repos de 15 s au lieu de 20 s, et 5 s d'effort en plus"))
         XCTAssertEqual(CircuitPlanner.level(of: s), 1, "relu après la séance")
@@ -70,11 +73,82 @@ final class CircuitPlannerTests: XCTestCase {
         XCTAssertEqual(s.coachNote, CircuitPlanner.downNote)
     }
 
+    /// Circuit du coach, 4 tours : cardio, renfo, sac.
+    private func fullCircuit(_ date: String, rounds: Int = 4) -> PlannedSession {
+        var s = circuit(date)
+        s.circuit?.rounds = rounds
+        s.circuit?.exercises = [Exercise(name: "Rameur", sets: 1, durationSec: 120, restSec: 20),
+                                Exercise(name: "Pompes", sets: 1, durationSec: 120, restSec: 20),
+                                Exercise(name: "Jab-cross au sac", sets: 1, durationSec: 120, restSec: 20)]
+        return s
+    }
+
+    func testAccelerationsAuCardioEtAuSac() throws {
+        let two = try XCTUnwrap(adjusted([fullCircuit("2030-01-16")], [result("2030-01-09", level: 1)])["2030-01-16"])
+        let c = try XCTUnwrap(two.circuit)
+        XCTAssertEqual(c.restSec, 15, "jamais moins de 15 s : il faut changer d'atelier")
+        func surging(_ c: CircuitWorkout) -> [Int] {
+            (1...c.rounds).map { r in c.exercises(round: r).filter { ($0.notes ?? "").contains(CircuitPlanner.surge) }.count }
+        }
+        XCTAssertEqual(surging(c), [0, 0, 2, 2])
+        XCTAssertEqual(c.exercises(round: 4).map(\.durationSec), [125, 120, 125], "le renfo garde sa durée")
+        XCTAssertEqual(CircuitPlanner.level(of: two), 2)
+        let three = try XCTUnwrap(adjusted([fullCircuit("2030-01-16")], [result("2030-01-09", level: 2)])["2030-01-16"])
+        XCTAssertEqual(surging(try XCTUnwrap(three.circuit)), [0, 2, 2, 2])
+        XCTAssertEqual(CircuitPlanner.level(of: three), 3)
+        XCTAssertEqual(three.coachNote, CircuitPlanner.upNote)
+    }
+
     func testAuPlusHautCestLaConsigneQuiChange() throws {
-        let s = try XCTUnwrap(adjusted([circuit("2030-01-16")], [result("2030-01-09", level: 2)])["2030-01-16"])
-        XCTAssertEqual(s.circuit?.restSec, 10)
+        let s = try XCTUnwrap(adjusted([fullCircuit("2030-01-16")], [result("2030-01-09", level: 3)])["2030-01-16"])
+        XCTAssertEqual(CircuitPlanner.level(of: s), 3)
         XCTAssertEqual(s.coachNote, CircuitPlanner.maxNote)
         XCTAssertTrue(try XCTUnwrap(s.notes).contains("vise plus de coups"))
+        // Peu de tours : pas d'accélérations au tour 1, donc moins de crans.
+        let short = try XCTUnwrap(adjusted([fullCircuit("2030-01-16", rounds: 1)], [result("2030-01-09", level: 1)])["2030-01-16"])
+        XCTAssertEqual(CircuitPlanner.level(of: short), 1)
+        XCTAssertEqual(short.coachNote, CircuitPlanner.maxNote)
+    }
+
+    func testSemaineLegereNeFaitPasPerdreLeNiveau() {
+        let now = d("2030-01-28")
+        func level(_ h: [CircuitResult]) -> Int? { CircuitPlanner.next(h, noIncrease: false, now: now)?.level }
+        XCTAssertEqual(level([result("2030-01-16", level: 2), result("2030-01-23", level: 0)]), 2)
+        XCTAssertEqual(level([result("2030-01-16", level: 2, rpe: 10), result("2030-01-23", level: 0)]), 1, "après un échec, on remonte cran par cran")
+        XCTAssertEqual(level([result("2030-01-16", level: 2), result("2030-01-23", level: 0, rpe: 9)]), 0, "un circuit facile trouvé dur ne remonte pas")
+        XCTAssertEqual(level([result("2029-12-20", level: 2), result("2030-01-23", level: 0)]), 1, "plus de 28 jours")
+    }
+
+    func testSemaineLegereGardeLeCircuitPlusFacile() throws {
+        let week = [circuit("2030-01-08"), circuit("2030-01-10"), circuit("2030-01-16")]
+        let s = try XCTUnwrap(adjusted(week, [result("2030-01-10", rpe: 10)])["2030-01-16"])
+        XCTAssertEqual(s.circuit?.restSec, 25)
+    }
+
+    func testAutreRegleRetireLesConsignes() throws {
+        var plan = fullCircuit("2030-01-16")
+        plan.notes = SessionBuilder.martialNote
+        let s = try XCTUnwrap(adjusted([plan], [result("2030-01-09", level: 2)])["2030-01-16"])
+        XCTAssertFalse(try XCTUnwrap(s.notes).contains("20 s de repos"), "pas deux repos différents")
+        let light = s.lightened(note: "Allégée")
+        XCTAssertEqual(light.notes, SessionBuilder.adjustedMartialNote)
+        for r in 1...4 {
+            XCTAssertFalse(light.circuit?.exercises(round: r).contains { ($0.notes ?? "").contains(CircuitPlanner.surge) } ?? true)
+        }
+    }
+
+    // Un circuit réussi par semaine : on monte cran par cran jusqu'au dernier, sans jamais redescendre.
+    func testHuitSemainesReussies() {
+        var history: [CircuitResult] = []
+        var levels: [Int] = []
+        for w in 0..<8 {
+            let day = d("2030-01-09").addingTimeInterval(Double(w) * 7 * 86_400)
+            let next = CircuitPlanner.next(history, noIncrease: false, now: day)?.level ?? 0
+            let level = w == 3 || w == 7 ? 0 : min(next, 3)   // semaines légères
+            levels.append(level)
+            history.append(CircuitResult(date: day, level: level, rpe: 7, doneFraction: nil, anyPain: false))
+        }
+        XCTAssertEqual(levels, [0, 1, 2, 0, 2, 3, 3, 0])
     }
 
     func testCeQueLeCoachNeToucheJamais() {

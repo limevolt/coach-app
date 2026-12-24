@@ -111,7 +111,7 @@ extension PlannedSession {
 
     /// Version légère (−30 % par défaut, sans intensité). Le titre ne change pas : `coachNote` dit pourquoi.
     func lightened(factor: Double = ReplacementPlanner.lightFactor, note: String) -> PlannedSession {
-        var s = self
+        var s = CircuitPlanner.withoutAdvice(self)
         // Une séance test allégée n'est plus un test (#168, lot 3) : il sera reproposé.
         if s.isRunTest {
             s.test = nil

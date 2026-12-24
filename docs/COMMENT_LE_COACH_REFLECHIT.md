@@ -173,14 +173,18 @@ les mêmes règles, avec leur propre échelle :
 
 ### Le martial cross aussi (#188)
 
-Après chaque circuit, ton ressenti règle le suivant. La durée ne change pas : c'est le partage entre effort et repos.
+Après chaque circuit, ton ressenti règle le suivant. La séance ne devient pas plus longue.
 
-- **Fini avec un ressenti de 8 ou moins** : 5 s de repos en moins et 5 s d'effort en plus à chaque atelier.
-- **9, ou pas de ressenti** : pareil la fois suivante. **10, circuit écourté ou douleur** : 5 s de repos en plus.
-- Cinq niveaux : repos de 30, 25, 20 (le plan), 15, puis 10 s. Au dernier, le coach te demande plus de coups et de
-  répétitions à chaque atelier.
-- Rien ne monte après une douleur (14 jours), avec trop de fatigue, une récupération en baisse, une semaine déjà
-  chargée ou plus de 3 semaines sans circuit. Les semaines légères du plan restent légères.
+- **Fini avec un ressenti de 8 ou moins** : un niveau de plus. **9, ou pas de ressenti** : pareil la fois suivante (sans
+  ressenti, le coach ne peut pas te faire monter). **10, circuit écourté ou douleur** : un niveau de moins.
+- Six niveaux : repos de 30, 25, 20 (le plan), puis 15 s ; ensuite des accélérations au cardio et au sac (15 s vite, 15 s
+  normal), aux derniers tours, puis à tous les tours sauf le premier. Après le dernier, le coach te demande plus de coups
+  et de répétitions.
+- Jamais moins de 15 s de repos : il faut le temps de changer d'atelier. Le tour 1 reste une mise en route, l'atelier renfo
+  n'est pas allongé, et on n'accélère jamais sur les sauts.
+- Un circuit plus facile réussi, par exemple en semaine légère, ne te fait pas perdre ton niveau (28 jours).
+- Après une douleur (14 jours), avec trop de fatigue, une récupération en baisse, une semaine déjà chargée ou plus de
+  3 semaines sans circuit : jamais plus dur que le plan. Pareil en semaine légère.
 - Les cours collectifs ne changent jamais.
 
 ## 7. La récupération du matin (#186)
