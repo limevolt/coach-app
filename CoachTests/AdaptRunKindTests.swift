@@ -80,6 +80,21 @@ final class AdaptRunKindTests: XCTestCase {
         XCTAssertNil(AdaptSessionView.stairsWarning(choice: .stairs, date: until, alert: nil))
     }
 
+    // #82 : même fenêtre que le moteur, 14 jours entiers : l'heure des retours ne compte pas.
+    @MainActor func testPainAlertCountsWholeDays() throws {
+        let store = try IsolatedStore(self).store
+        func log(_ date: String, hour: Double) throws -> SessionLog {
+            let day = try XCTUnwrap(StrictDate.date(date))
+            var l = SessionLog(id: UUID(), sessionId: date, completedAt: day.addingTimeInterval(hour * 3_600), rpe: 6)
+            l.pain = SessionPain(zone: "knee", marked: false)
+            return l
+        }
+        store.logs = [try log("2030-01-02", hour: 10), try log("2030-01-16", hour: 18)]
+        XCTAssertEqual(store.painAlert(now: try XCTUnwrap(StrictDate.date("2030-01-17")))?.zone, "knee")
+        store.logs = [try log("2030-01-01", hour: 23), try log("2030-01-16", hour: 1)]
+        XCTAssertNil(store.painAlert(now: try XCTUnwrap(StrictDate.date("2030-01-17"))), "15 jours avant")
+    }
+
     // #82 : l'alerte dure jusqu'à la date annoncée, même après une autre douleur.
     @MainActor func testPainAlertLastsUntilTheAnnouncedDay() throws {
         let store = try IsolatedStore(self).store
