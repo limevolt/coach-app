@@ -384,10 +384,17 @@ ou sport dur. Le coach libère le jour et te montre ce qu'il change avant de l'a
   ailleurs si possible, sinon il est supprimé ;
 - un cours collectif garde son jour et son heure : il est supprimé, pas déplacé ;
 - un sport dur compte comme un jour dur, et la séance dure ou longue du lendemain est allégée ;
-- une sortie longue supprimée : les suivantes repartent de sa durée, sans bond.
+- une sortie longue supprimée : les suivantes repartent de sa durée, ou de ta plus longue course des 30 derniers jours,
+  sans bond ;
+- avant une course : rien de dur ni de long dans les 3 derniers jours, rien du tout après l'avant-veille ;
+- aujourd'hui après midi, seulement une séance dont l'heure est encore à venir ;
+- un autre sport dur déjà fait compte comme un jour dur. Un sport annoncé dur, puis noté facile ou modéré : la séance du
+  lendemain retrouve son contenu ;
+- les minutes d'une course supprimée ne sont pas données aux autres courses, et la semaine suivante ne baisse pas pour
+  autant.
 
-« Reprendre le plan prévu » annule tout d'un geste. Une séance faite entre-temps reste faite. Si le plan est recalculé,
-les jours libérés le restent.
+« Reprendre le plan prévu » annule tout d'un geste, même avec plusieurs jours libérés. Une séance faite ou en cours ne
+bouge pas. Si le plan est recalculé, les jours libérés le restent. Un nouveau plan les oublie : à redire.
 
 ## 15. Ce qui vient ensuite
 
