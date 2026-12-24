@@ -353,7 +353,7 @@ Le code reste la référence.
 | | `RowChevron`, `.disclosureGroupStyle(RowDisclosureStyle())` | le chevron de toutes les lignes (vers le bas une fois déplié), une ligne dépliable au même style |
 | Données | `Eyebrow` | petit titre en capitales grises |
 | | `StatValue` | chiffre + unité + libellé |
-| | `Chip` | étiquette (muscles, niveau) |
+| | `Chip` | étiquette (muscles, niveau) ; muscles d'un étirement : `Chip` neutre (sans `hot`) sous le titre « Muscles étirés » (#222) |
 | | `IntensityBars`, `DayDot`, `WeekHero`, `WizardProgress` | niveau, jour de la semaine, héros de l'accueil, avancement |
 
 **À unifier (lots suivants, avec maquette, car le rendu change)** : `secondaryActionStyle` et

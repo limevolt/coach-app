@@ -183,7 +183,7 @@ enum ExerciseSteps {
               muscles: [.calves]),
         .init(["chat-vache", "chat vache", "cat-cow", "cat cow"], [
             "À quatre pattes, mains sous les épaules, genoux sous les hanches. Poignets sensibles : sur les poings.",
-            "Inspire : creuse doucement le dos, poitrine en avant, regard devant.",
+            "Inspire : creuse doucement le dos, poitrine en avant, regard vers le sol un peu devant.",
             "Expire : arrondis le dos vers le plafond, menton vers la poitrine.",
             "Enchaîne lentement, au rythme de ta respiration. Plus facile : assis, mains sur les genoux."],
               mistakes: ["Creuser trop fort : reste dans une amplitude confortable.",
