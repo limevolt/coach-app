@@ -112,7 +112,7 @@ struct DayTiles: View {
                                 Text(day.formatted(.dateTime.weekday(.abbreviated)))
                                     .font(.label).foregroundStyle(on ? Theme.text : Theme.muted)
                                 Text(day.formatted(.dateTime.day()))
-                                    .font(.coach(.headline)).foregroundStyle(Theme.text)
+                                    .font(.textStrong).foregroundStyle(Theme.text)
                                 Circle()
                                     .fill(planned ? Theme.accent : Color.clear)
                                     .frame(width: Theme.trainingDayDot, height: Theme.trainingDayDot)
@@ -121,7 +121,7 @@ struct DayTiles: View {
                             .frame(minWidth: Theme.dayTileWidth, minHeight: Theme.dayTileHeight)
                             .overlay(RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous)
                                 .strokeBorder(on ? Theme.accent : Theme.line,
-                                              lineWidth: on ? Theme.quietStroke * 2 : Theme.quietStroke))
+                                              lineWidth: on ? Theme.selectionStroke : Theme.quietStroke))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

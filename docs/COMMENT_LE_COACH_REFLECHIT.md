@@ -371,7 +371,25 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   un exercice explosif, deux fois pour un exercice « par jambe »), en fourchette ± 10 %. Trop long : le
   Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le WOD.
 
-## 14. Ce qui vient ensuite
+## 14. Pas dispo un jour, ou un autre sport (#232)
+
+Tu touches « Pas dispo ce jour-là » (ou « ••• » puis « Pas dispo un jour ») et tu dis pourquoi : pas dispo, sport léger
+ou sport dur. Le coach libère le jour et te montre ce qu'il change avant de l'appliquer :
+
+- il recase d'abord la séance la plus importante : séance test, sortie longue, séance dure, renfo, puis footing ;
+- toujours dans la même semaine, sur un de tes jours d'entraînement libres, le plus proche possible. Rien n'est
+  rattrapé la semaine suivante : ajouter des séances à une semaine déjà pleine augmente le risque de blessure ;
+- une séance dure ou longue n'est jamais collée à un autre jour dur ;
+- pas de jour libre qui convient : la séance importante prend le jour d'un footing, sinon d'un renfo. Celui-ci va
+  ailleurs si possible, sinon il est supprimé ;
+- un cours collectif garde son jour et son heure : il est supprimé, pas déplacé ;
+- un sport dur compte comme un jour dur, et la séance dure ou longue du lendemain est allégée ;
+- une sortie longue supprimée : les suivantes repartent de sa durée, sans bond.
+
+« Reprendre le plan prévu » annule tout d'un geste. Une séance faite entre-temps reste faite. Si le plan est recalculé,
+les jours libérés le restent.
+
+## 15. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
@@ -403,3 +421,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
 | 12/2026 | #236, #221 | Plus de liaison automatique d'une activité Santé : seule une course lancée depuis Coach est reliée d'office ; plusieurs séances du jour (la première seule remplace), toujours retirables ; course en gris pas comptée deux fois dans le volume |
 | 12/2026 | #221 | Type d'activité à corriger (« C'était quoi ? »), escaliers durs par défaut et reliables à la séance d'escaliers de la semaine, longue marche avec du dénivelé lue comme une randonnée |
+| 12/2026 | #232 | Pas dispo un jour ou autre sport : le jour est libéré et la semaine s'arrange, en un geste et annulable |

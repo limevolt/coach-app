@@ -622,6 +622,33 @@ final class CoachCaptures: XCTestCase {
         shot("95-type-corrige", settle: 1.5)
     }
 
+    /// Pas dispo un jour, ou autre sport (#232) : la feuille, puis la carte du jour libéré.
+    @MainActor
+    func testCapturesPasDispo() throws {
+        let app = launchDemo(plan: DemoPlan.json())
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        guard tap("Actions du plan", in: app), tap("Pas dispo un jour", in: app) else { return }
+        shot("98-pas-dispo")
+        _ = tap("Sport dur", in: app)
+        shot("99-pas-dispo-sport-dur")
+        guard tap("Appliquer", in: app) else { return }
+        shot("100-pas-dispo-applique", settle: 1.5)
+        guard tap("Reprendre le plan prévu", in: app) else { return }
+        shot("101-pas-dispo-annule", settle: 1.5)
+    }
+
+    /// Pas dispo en très grand texte (#232).
+    @MainActor
+    func testCapturesPasDispoGrandTexte() throws {
+        let app = launchDemo(plan: DemoPlan.json(),
+                             arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        guard tap("Actions du plan", in: app), tap("Pas dispo un jour", in: app) else { return }
+        shot("102-xl-pas-dispo")
+        app.swipeUp()
+        shot("103-xl-pas-dispo-bas")
+    }
+
     /// Type d'activité en très grand texte (#221).
     @MainActor
     func testCapturesTypeActiviteGrandTexte() throws {

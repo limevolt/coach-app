@@ -247,6 +247,10 @@ propriétaire le signale.
   aujourd'hui… ») ou, en orange, ce qui bloque. Effet dès aujourd'hui : pas d'état « prévu ». Niveau impossible :
   `RadioRow(enabled: false)`, rond, titre et barres atténués (`Theme.unavailableOpacity`), la raison à la place de la
   description. `DayGrid` : espace de 4 entre les pastilles (44 pt de large sur petit iPhone).
+- **Pas dispo un jour (#232)** : menu ••• › « Pas dispo un jour », ou « Pas dispo ce jour-là » sur la carte d'un jour à
+  venir. Feuille `DayOffSheet` (cadre `PlanChangeSheet`) : jours (`DayTiles`, contour citron vert = choisi, point = séance
+  prévue), raison (`SegmentedChoice`), et une ligne par séance qui change. Le jour libéré garde un tiret ; sa carte dit
+  « pas dispo » ou « autre sport », ce qui a bougé, et « Reprendre le plan prévu ».
 - **Modifier le plan (#46, maquette « Coach — modifier le plan (#46) », validée le 12/12/2026)** : page `PlanEditView`,
   ouverte par une seule ligne « Modifier le plan » (sous-titre : l'objectif) sur l'écran Plan et dans Réglages › Mon plan.
   Titre `.screenTitle`, puis 3 blocs de `PlanLine` sans petits titres : Disciplines (icônes des types), Intensité,
