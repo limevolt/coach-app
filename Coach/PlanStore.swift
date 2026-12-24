@@ -1553,7 +1553,6 @@ final class PlanStore {
     /// au contenu du plan ou des intervalles (une séance allégée par une autre règle n'est pas un niveau atteint).
     /// Une séance rendue faite par Santé (même type, même jour) sans retour compte sans ressenti (même niveau ensuite).
     private func intervalHistory(sessions: [PlannedSession], now: Date) -> [IntervalResult] {
-        let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         func result(_ s: PlannedSession, date: Date, log: SessionLog?) -> IntervalResult? {
             guard s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || Recovery.notes.contains(s.coachNote ?? "")
                     || s.coachNote == RunTest.paceNote,
@@ -1565,14 +1564,20 @@ final class PlanStore {
                                   timedClimb: f.isClimb && (s.run?.blocks.count ?? 1) > 1,
                                   climbSec: f == .climbs ? s.run?.blocks.last?.steps.first?.goal.seconds : nil)
         }
-        var results: [String: IntervalResult] = [:]
-        // Plusieurs retours pour une séance : le plus récent.
+        return doneResults(sessions: sessions, now: now, result)
+    }
+
+    /// Une lecture par séance faite : retour le plus récent, sinon séance rendue faite par Santé (sans retour).
+    private func doneResults<R>(sessions: [PlannedSession], now: Date,
+                                _ result: (PlannedSession, Date, SessionLog?) -> R?) -> [R] {
+        let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var results: [String: R] = [:]
         for l in logs.sorted(by: { $0.completedAt < $1.completedAt })
         where l.archivedAt == nil && l.kind == nil && l.completedAt < now {
-            if let s = byId[l.sessionId], let r = result(s, date: l.completedAt, log: l) { results[s.id] = r }
+            if let s = byId[l.sessionId], let r = result(s, l.completedAt, l) { results[s.id] = r }
         }
         for (id, link) in healthLinks.bySession where results[id] == nil && link.kind == .auto {
-            guard let s = byId[id], let date = s.startDate, date < now, let r = result(s, date: date, log: nil) else { continue }
+            guard let s = byId[id], let date = s.startDate, date < now, let r = result(s, date, nil) else { continue }
             results[id] = r
         }
         return Array(results.values)
@@ -1649,6 +1654,9 @@ final class PlanStore {
                                                || currentRecovery(now: now).blocksIncrease,
                                            // Escalier de chaque séance retrouvé par son nom : montées plus longues (#243).
                                            staircases: CoachStorage.loadProfile().staircases),
+                                       circuits: doneResults(sessions: current.sessions, now: now) {
+                                           CircuitPlanner.result($0, date: $1, log: $2)
+                                       },
                                        // Autre sport dur cette semaine : hausse permise, mais sous le plafond de fatigue (#230).
                                        noVolumeIncrease: currentRecovery(now: now).blocksIncrease
                                            || (sportLightened && fatigueAboveCeiling(now: now)),

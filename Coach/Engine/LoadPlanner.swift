@@ -63,7 +63,7 @@ extension PlannedSession {
         return note == LoadPlanner.softNote || note == LoadPlanner.longestRunNote || LoadPlanner.brakeNotes.contains(note)
             || Recovery.notes.contains(note)
             || LoadPlanner.progressionNotes.contains(note) || LoadPlanner.riskNotes.contains(note)
-            || IntervalPlanner.notes.contains(note) || note == RunTest.note || note == RunTest.paceNote
+            || IntervalPlanner.notes.contains(note) || CircuitPlanner.notes.contains(note) || note == RunTest.note || note == RunTest.paceNote
     }
 
     /// Libre pour une règle du coach : pas de changement, ou seulement « Sans progression »,
@@ -220,6 +220,7 @@ enum LoadPlanner {
                        limits: ProgressionLimits = ProgressionLimits(), firstDay: Date? = nil, brake: Bool = false,
                        brakeNote: String = LoadPlanner.heartBrakeNote,
                        intervals: [IntervalResult]? = nil, intervalSignals: IntervalSignals = IntervalSignals(),
+                       circuits: [CircuitResult] = [],
                        noVolumeIncrease: Bool = false, now: Date = .now) -> LoadDecision {
         // Frein (ou récupération en baisse, #186) : pas d'allongement, mais une baisse décidée lundi reste.
         let blocked = brake || noVolumeIncrease
@@ -253,6 +254,15 @@ enum LoadPlanner {
                                                     untouchable: Set(d.changed.keys), now: now) {
                 d.changed[id] = s
             }
+        }
+        // Martial cross (#188) : effort et repos des ateliers selon les circuits déjà faits, mêmes freins que les intervalles.
+        let noCircuitIncrease = intervalSignals.noIncrease || blocked || (progression ?? 1) < 1 || d.risk != .normal
+            || (d.ratio ?? 0) > noProgressionRatio
+        for (id, s) in CircuitPlanner.adjusted(sessions: sessions.map { d.changed[$0.id] ?? $0 }, history: circuits,
+                                               noIncrease: noCircuitIncrease, isDone: isDone, declined: declined, week: week,
+                                               firstDay: cal.startOfDay(for: max(firstDay ?? now, now)),
+                                               untouchable: Set(d.changed.keys), now: now) {
+            d.changed[id] = s
         }
         for (id, capped) in cappedToLongestRun(items: items, sessions: sessions.map { d.changed[$0.id] ?? $0 },
                                                isDone: isDone, declined: declined, week: week, now: now, cal: cal,
@@ -454,7 +464,7 @@ enum LoadPlanner {
         // Une autre règle a changé la semaine : la progression n'ajoute rien. Le frein n'empêche que les hausses
         // (`noIncrease`) : une baisse décidée lundi reste appliquée.
         guard !thisWeek.contains(where: { s in s.coachNote.map { !progressionNotes.contains($0) && !brakeNotes.contains($0)
-            && !IntervalPlanner.notes.contains($0)
+            && !IntervalPlanner.notes.contains($0) && !CircuitPlanner.notes.contains($0)
             // Autre sport (#230) : la séance allégée ou déplacée reste telle quelle, les autres courses progressent.
             && !ReplacementPlanner.isSportLightNote($0) && !$0.hasPrefix(ReplacementPlanner.movedPrefix)
             // Sortie longue ramenée après une sortie longue remplacée (#243) : elle reste, les footings progressent.

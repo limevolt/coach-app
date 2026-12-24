@@ -171,6 +171,18 @@ les mêmes règles, avec leur propre échelle :
 - Au plus environ 10 min de montée en zone 4, 18 min en zone 5. Quand le plan passe à une zone plus haute, le nombre de
   montées n'augmente pas en même temps.
 
+### Le martial cross aussi (#188)
+
+Après chaque circuit, ton ressenti règle le suivant. La durée ne change pas : c'est le partage entre effort et repos.
+
+- **Fini avec un ressenti de 8 ou moins** : 5 s de repos en moins et 5 s d'effort en plus à chaque atelier.
+- **9, ou pas de ressenti** : pareil la fois suivante. **10, circuit écourté ou douleur** : 5 s de repos en plus.
+- Cinq niveaux : repos de 30, 25, 20 (le plan), 15, puis 10 s. Au dernier, le coach te demande plus de coups et de
+  répétitions à chaque atelier.
+- Rien ne monte après une douleur (14 jours), avec trop de fatigue, une récupération en baisse, une semaine déjà
+  chargée ou plus de 3 semaines sans circuit. Les semaines légères du plan restent légères.
+- Les cours collectifs ne changent jamais.
+
 ## 7. La récupération du matin (#186)
 
 Chaque nuit, la montre mesure la variabilité cardiaque (VFC), le cœur au repos et le sommeil. Le coach les
@@ -377,3 +389,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
+| 12/2026 | #188 | Martial cross : effort et repos des ateliers selon le ressenti du circuit d'avant |

@@ -236,7 +236,7 @@ enum SessionDuration {
             return nil
         }
         out.title = title(s, minutes: effective, level: level)
-        let header = "**Adaptée à \(effective) min : \(level.label.lowercased()).**"
+        let header = adaptedPrefix + "\(effective) min : \(level.label.lowercased()).**"
             + (guardNote.map { " " + $0 } ?? "")
         out.notes = [header, out.notes].compactMap { $0 }.joined(separator: "\n")
         let total = Int((Double((warm + cool) * 60) + mainSeconds(out)) / 60 + 0.5)
@@ -246,11 +246,13 @@ enum SessionDuration {
                                   estimatedMinutes: total, mainSummary: summary, guardNote: guardNote)
     }
 
+    static let adaptedPrefix = "**Adaptée à "
+
     /// Consignes sans la ligne « Adaptée à … » d'une adaptation précédente (elles ne s'empilent pas).
     static func withoutHeader(_ notes: String?) -> String? {
         guard let notes else { return nil }
         let kept = notes.split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.hasPrefix("**Adaptée à ") }
+            .filter { !$0.hasPrefix(adaptedPrefix) }
             .joined(separator: "\n")
         return kept.isEmpty ? nil : kept
     }

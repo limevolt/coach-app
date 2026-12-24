@@ -33,6 +33,7 @@
 		1DD64E517674D6B442D43E61 /* Outfit-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EFCD52B3FF61A80EF853190A /* Outfit-Bold.ttf */; };
 		1E20496EC9E94FA4A73CAD8F /* ExerciseGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3819F510E1AE826C638EB6F3 /* ExerciseGuideView.swift */; };
 		20BC221B3BE4F9DA12F0EBC5 /* RisqueBlessure4.mlmodel in Sources */ = {isa = PBXBuildFile; fileRef = 9A525F9E43197A89A01A5EC3 /* RisqueBlessure4.mlmodel */; };
+		22DF36792110D5CBDFABFA51 /* CircuitPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 583039B925C12FF97DF363A5 /* CircuitPlannerTests.swift */; };
 		26E2466C37150EDF5A9B2B4A /* LegacySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6535819649A52831F59E1B7 /* LegacySettings.swift */; };
 		26F64655FC5491630F1F26D0 /* exemple-plan.json in Resources */ = {isa = PBXBuildFile; fileRef = C4C696570245BF16A3413FEB /* exemple-plan.json */; };
 		27E0873184F27FD11300FE3D /* Outfit-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2ED3110F4831A88C21CB891 /* Outfit-SemiBold.ttf */; };
@@ -168,6 +169,7 @@
 		CF888617DC2B3D50A255430A /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE9B13CEEDBF92FBEAEC23A /* Typography.swift */; };
 		D0A89CAF948B13E4DDCA9020 /* ReplacementPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6A4697715F38F491E76EB29 /* ReplacementPlannerTests.swift */; };
 		D5A7F2B738731E74D199738F /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469890DB7F1BA9D23EB804D4 /* Theme.swift */; };
+		D5AB0F7473994D10B4ACBB1B /* CircuitPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9E304D13C73A6EEE2794EDD /* CircuitPlanner.swift */; };
 		D850C7ADB4742224D28B4E7C /* DeadlineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66DFA61A687F2307C03169AA /* DeadlineTests.swift */; };
 		D944B1D716EA7D225C425484 /* WatchPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D918AB6B1BDD554C77ACA4B /* WatchPayload.swift */; };
 		D9FB553C937BC7C3890514F8 /* GoalDetailsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7E0C2F99B88BF3C787D961 /* GoalDetailsTests.swift */; };
@@ -310,6 +312,7 @@
 		55CC634D74040B9A1862DFB4 /* Coach.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Coach.entitlements; sourceTree = "<group>"; };
 		56CB39725F9C911F3E8EB18A /* IntervalPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalPlannerTests.swift; sourceTree = "<group>"; };
 		56FEFFD9C39F28F9938C9D07 /* WorkoutScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutScreens.swift; sourceTree = "<group>"; };
+		583039B925C12FF97DF363A5 /* CircuitPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircuitPlannerTests.swift; sourceTree = "<group>"; };
 		5882F6E03FC13D45929EC377 /* RisqueBlessure5.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = RisqueBlessure5.mlmodel; sourceTree = "<group>"; };
 		5892AB977D256C2F60A00FBB /* RenfoBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenfoBuilder.swift; sourceTree = "<group>"; };
 		59CBCEC04B1895240D53C3F1 /* CoachTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachTabBar.swift; sourceTree = "<group>"; };
@@ -396,6 +399,7 @@
 		C80D13C51B6EC94C7878F23F /* CoachDebriefTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachDebriefTests.swift; sourceTree = "<group>"; };
 		C8267B20E1E74B1EB1864AF5 /* WatchCaptures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCaptures.swift; sourceTree = "<group>"; };
 		C97289243940E2B96242B26A /* ExtraActivityPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtraActivityPlannerTests.swift; sourceTree = "<group>"; };
+		C9E304D13C73A6EEE2794EDD /* CircuitPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircuitPlanner.swift; sourceTree = "<group>"; };
 		CA946F497AD7F3C9D3F61907 /* GuidedRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedRun.swift; sourceTree = "<group>"; };
 		CBD1FAEC2DEACF2FC8226ED6 /* CoachButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachButtons.swift; sourceTree = "<group>"; };
 		CCC82D54E9C04B8E3B043087 /* SessionDetailTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDetailTests.swift; sourceTree = "<group>"; };
@@ -490,6 +494,7 @@
 			isa = PBXGroup;
 			children = (
 				19AAA7125E9D98CC586824A9 /* AdaptRunKindTests.swift */,
+				583039B925C12FF97DF363A5 /* CircuitPlannerTests.swift */,
 				099ACA6C049EF9DB1625C1F7 /* CircuitRoundsTests.swift */,
 				C80D13C51B6EC94C7878F23F /* CoachDebriefTests.swift */,
 				66DFA61A687F2307C03169AA /* DeadlineTests.swift */,
@@ -651,6 +656,7 @@
 		D5BB07C683269676423438E6 /* Engine */ = {
 			isa = PBXGroup;
 			children = (
+				C9E304D13C73A6EEE2794EDD /* CircuitPlanner.swift */,
 				8157CB03D0044B8872D100BA /* CoachDebrief.swift */,
 				0B3EB494C46C4402E73C0E32 /* CoachMemory.swift */,
 				2D82669D91ECEDFA1646C365 /* CoachModules.swift */,
@@ -950,6 +956,7 @@
 				10A31A001DA57AE1B0B5AB33 /* ActivityDetailView.swift in Sources */,
 				7A8243231ABA8AE95DE5175B /* AdaptSessionView.swift in Sources */,
 				00E274653B36D3C1E04B0861 /* BusyButton.swift in Sources */,
+				D5AB0F7473994D10B4ACBB1B /* CircuitPlanner.swift in Sources */,
 				AA8E9E08A816D2DE1F2795BD /* CircuitRounds.swift in Sources */,
 				87993750DF9FB3D9A8CD62CB /* CoachApp.swift in Sources */,
 				72CA453B9DEF66AEEE4851BB /* CoachButtons.swift in Sources */,
@@ -1098,6 +1105,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C3DBDD053EA1A947866AA7A1 /* AdaptRunKindTests.swift in Sources */,
+				22DF36792110D5CBDFABFA51 /* CircuitPlannerTests.swift in Sources */,
 				9C084966137E69EA9BBB0511 /* CircuitRoundsTests.swift in Sources */,
 				C4A73D7260153227C62B04D4 /* CoachDebriefTests.swift in Sources */,
 				D850C7ADB4742224D28B4E7C /* DeadlineTests.swift in Sources */,

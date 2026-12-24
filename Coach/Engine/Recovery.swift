@@ -172,7 +172,8 @@ enum Recovery {
         if s.isRunTest { return !harder }
         // Allure tirée du test : une note d'information, la séance reste celle du plan.
         if harder { return s.coachNote == nil || s.coachNote == RunTest.paceNote }
-        return s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == RunTest.paceNote
+        return s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "")
+            || CircuitPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == RunTest.paceNote
     }
 
     /// Version plus dure ou plus facile de la séance du jour ; nil si rien à proposer. `allowHarder` : aucun
