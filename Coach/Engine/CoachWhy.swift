@@ -37,10 +37,15 @@ struct CoachWhy: Equatable {
     var facts: [Fact] = []
 
     /// Étiquette de la séance quand « Pourquoi ? » donne la raison : « Raccourcie par le coach », sans la parenthèse.
+    /// Une consigne de santé ne se coupe pas : la zone d'une douleur reste, comme le conseil de repos si on est malade.
     static func short(_ label: String, note: String?) -> String {
         guard let note, let open = note.range(of: " ("), note.hasSuffix(")") else { return label }
+        if note == Recovery.veryLowNote { return label.replacingOccurrences(of: note, with: sickLabel) }
+        if ["douleur", "gêne", "alerte"].contains(where: note.contains) { return label }
         return label.replacingOccurrences(of: note, with: String(note[..<open.lowerBound]))
     }
+
+    static let sickLabel = "Séance facile · malade ? Repose-toi"
 
     private enum Kind { case load, longestRun, lastWeekRun, lastSame, test }
 
@@ -81,6 +86,8 @@ struct CoachWhy: Equatable {
             + "Effort de \(e + 2), ou pas noté : pareil. Raccourcie ou avec une douleur : un cran de moins."
     }
 
+    private static let recoveryRule = "Le coach compare ta variabilité cardiaque et ton cœur au repos à tes \(Recovery.baselineDays) derniers jours. Moins de 6 h de sommeil deux nuits de suite compte aussi. En baisse : plus facile."
+
     private static func text(_ note: String, _ facts: CoachFacts) -> (String, String, [Kind])? {
         switch note {
         case LoadPlanner.softNote, LoadPlanner.heavyWeekNote:
@@ -111,9 +118,10 @@ struct CoachWhy: Equatable {
         case LoadPlanner.heartBrakeNote:
             return ("Ton cœur battait plus vite que d'habitude à ton dernier footing, à la même allure.",
                     "C'est souvent un signe de fatigue : la séance dure est allégée, et rien ne monte jusqu'à lundi.", [])
-        case LoadPlanner.recoveryBrakeNote, Recovery.easierNote, Recovery.veryLowNote:
-            return ("Ta récupération est en baisse.",
-                    "Le coach compare ta variabilité cardiaque et ton cœur au repos à tes \(Recovery.baselineDays) derniers jours. Moins de 6 h de sommeil deux nuits de suite compte aussi. En baisse : plus facile.", [])
+        case LoadPlanner.recoveryBrakeNote, Recovery.easierNote:
+            return ("Ta récupération est en baisse.", recoveryRule, [])
+        case Recovery.veryLowNote:
+            return ("Ta récupération est nettement en baisse. Si tu te sens malade, préfère le repos.", recoveryRule, [])
         case Recovery.harderNote:
             return ("Ta variabilité cardiaque des 7 derniers jours est au-dessus de ta normale, et ta dernière nuit le confirme.",
                     "Bonne récupération, sans douleur ni semaine trop chargée : c'est le bon jour pour pousser un peu.", [])
