@@ -304,6 +304,19 @@ final class MartialCardioEngineTests: XCTestCase {
         let rope = builder(home: [.jumpRope]).martialCircuit(minutes: 60, atGym: false)
         let calmRope = SessionBuilder.calmCardio(rope.exercises[0])
         XCTAssertTrue((1...rope.rounds).allSatisfy { calmRope.forRound($0).name == SessionBuilder.outdoorRunName })
+        let ropeSpeed = rope.exercises[0].forRound(1).noEquipment?.targetSpeedKmh
+        XCTAssertNotNil(ropeSpeed)
+        XCTAssertEqual(Set((1...rope.rounds).compactMap { calmRope.forRound($0).targetSpeedKmh }), [ropeSpeed])
+        XCTAssertEqual(Set((1...rope.rounds).compactMap { calmRope.forRound($0).noEquipment?.targetSpeedKmh }), [ropeSpeed])
+        // Rameur : la puissance du tour 1, et la variante « Course dehors » garde la vitesse du tour 1.
+        let rower = builder(home: [.rower]).martialCircuit(minutes: 60, atGym: false)
+        XCTAssertEqual(rower.exercises[0].name, SessionBuilder.rowerName)
+        let firstRower = rower.exercises[0].forRound(1)
+        let calmRower = SessionBuilder.calmCardio(rower.exercises[0])
+        XCTAssertNotNil(firstRower.noEquipment?.targetSpeedKmh)
+        XCTAssertEqual(Set((1...rower.rounds).map { calmRower.forRound($0).noEquipment?.targetSpeedKmh }),
+                       [firstRower.noEquipment?.targetSpeedKmh])
+        XCTAssertEqual(Set((1...rower.rounds).map { calmRower.forRound($0).targetWatts }), [firstRower.targetWatts])
     }
 
     // Affichage : « Tapis de course · 10,5 km/h » pendant la séance guidée.

@@ -89,6 +89,11 @@ struct GoalSheet: View {
                               to: Calendar.current.startOfDay(for: .now)) ?? .now
     }
 
+    /// Borne basse du calendrier : une épreuve déjà à moins de 14 jours garde sa date sélectionnable.
+    private var pickerStart: Date {
+        min(planner.settings.objective.eventDate.map { Calendar.current.startOfDay(for: $0) } ?? earliestDate, earliestDate)
+    }
+
     /// Objectif tel que saisi (km et temps lus dans les champs).
     private var edited: GoalProfile {
         var g = goal
@@ -120,6 +125,7 @@ struct GoalSheet: View {
                 recalculated(changes)
             } else {
                 form(g)
+                    .disabled(working)
                 if let errorMessage {
                     InfoLine(text: errorMessage, isAlert: true)
                 } else if let issue {
@@ -150,7 +156,7 @@ struct GoalSheet: View {
                 .buttonStyle(.plain)
                 .accessibilityHint(showCalendar ? "Masquer le calendrier" : "Choisir la date")
                 if showCalendar {
-                    DatePicker("Date de l'épreuve", selection: $date, in: earliestDate..., displayedComponents: .date)
+                    DatePicker("Date de l'épreuve", selection: $date, in: pickerStart..., displayedComponents: .date)
                         .datePickerStyle(.graphical)
                         .tint(Theme.accent)
                 }
@@ -271,18 +277,22 @@ struct GoalSheet: View {
         working = true
         errorMessage = nil
         let goal = edited, date = date
-        let before = store.plan?.sessions ?? []
-        let done = store.doneSessionIds
         Task {
-            errorMessage = await applyChange(store: store) { planner, plan, done, now in
+            let outcome = await applyChangeResult(store: store) { planner, plan, done, now in
                 try planner.change(to: Self.settings(planner.settings, goal: goal, date: date), plan: plan, done: done,
                                    today: now)
             }
             working = false
-            guard errorMessage == nil else { return }
-            let today = PlanCalendar.string(.now)
-            changes = PlanDiff.changes(from: before, to: store.plan?.sessions ?? [], keptIds: done)
-                .filter { $0.session.date >= today }
+            switch outcome {
+            case .success(let applied):
+                // Le plan passé au calcul contre celui qu'il a produit (pas le plan relu, déjà réadapté peut-être).
+                let today = PlanCalendar.string(.now)
+                changes = PlanDiff.changes(from: applied.before.sessions, to: applied.result.plan.sessions,
+                                           keptIds: applied.result.keptIds)
+                    .filter { $0.session.date >= today }
+            case .failure(let failure):
+                errorMessage = failure.message
+            }
         }
     }
 

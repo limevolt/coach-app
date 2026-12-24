@@ -30,12 +30,13 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   avec 3, un tiers à partir de 4. Elle gagne au plus 10 % (ou 5 min) par semaine ; le total de la semaine reste
   limité à +10 % : au départ, les autres courses sont un peu plus courtes. Semaine allégée : jamais plus longue que
   la précédente.
-- **Escaliers cochés (#230)** : ils restent au programme en phase de développement, en alternance avec les intervalles
+- **Escaliers cochés (#230)**, sans parcours d'objectif (sinon, voir l'objectif plus bas) : ils restent au programme en phase de développement, en alternance avec les intervalles
   longs, à la place du tempo ; avec deux séances dures par semaine, escaliers chaque semaine, et intervalles longs ou
   tempo en alternance.
 - **Martial cross, l'atelier cardio (#223)** : c'est de la course ou du rameur, jamais de la frappe (le sac vient
   au 3e atelier) ni du cardio au poids du corps. Le même à chaque tour : tapis de course s'il y en a un, sinon
   rameur, sinon corde à sauter (pas si le genou est à ménager), sinon course dehors en aller-retour.
+    La corde compte comme un saut : quand c'est elle, les autres ateliers du tour restent sans saut.
   - Course : une **vitesse en km/h**. Tour 1 à l'allure d'endurance (6:00/km tant qu'il n'y a pas de test, puis
     l'allure du test 3 km + 25 %), puis +0,5 à 1 km/h par tour jusqu'à l'avant-dernier tour (2 km/h de plus au
     maximum), et on redescend d'un cran au dernier tour.
@@ -332,13 +333,16 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
   Si une autre aiderait, il te le conseille (« Conseil : cocher Renfo aiderait pour les marches »), sans l'ajouter.
 - **La séance clé dépend du parcours** et passe en premier chaque semaine :
   - escaliers : côtes ou escaliers en base ; puis côtes ou escaliers et intervalles longs ; près de l'épreuve,
-    escaliers en continu (si un escalier est encodé) et côtes ou escaliers ;
+    escaliers en continu et côtes ou escaliers (sans escalier encodé : côtes ou escaliers, puis allure soutenue) ;
   - vallonné ou montagne : côtes ; puis côtes et intervalles longs ; près de l'épreuve, côtes et allure soutenue.
     En montagne, un trail chaque semaine (au lieu d'une sur deux) si Trail est coché ;
   - plat : intervalles longs ; puis intervalles longs et allure soutenue ; près de l'épreuve, allure soutenue et
     intervalles courts.
+  Un parcours choisi remplace la règle des escaliers cochés (#230) : avec un objectif « Plat », par exemple, pas
+  d'escaliers obligatoires chaque semaine même si Escaliers est coché. Sans parcours, cette règle reste la même.
   L'affûtage et l'entretien ne changent pas.
-- **Finir à l'aise** : une séance de qualité de moins dans les semaines qui en ont deux ou plus.
+- **Finir à l'aise** : c'est l'ambition par défaut. Une séance de qualité de moins dans les semaines qui en ont deux
+  ou plus.
 - **Renfo**, s'il est coché : sur un parcours qui monte, jambes et gainage d'abord.
 - **Sortie longue** (si tu n'en as pas choisi) : 5 km → 60 min, 10 km → 75 min, semi → 1 h 45, marathon → 2 h 30.
 

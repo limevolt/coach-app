@@ -445,17 +445,19 @@ struct SessionBuilder {
     /// corde à sauter (des sauts) devient de la course dehors. Les autres exercices ne changent pas.
     static func calmCardio(_ e: Exercise) -> Exercise {
         let first = e.forRound(1)
+        // Au rameur ou à la corde, la vitesse du tour 1 est celle de la variante « Course dehors ».
+        let firstRunSpeed = first.noEquipment?.targetSpeedKmh ?? first.targetSpeedKmh
         func calm(_ x: Exercise) -> Exercise {
             var x = x
             if x.name == jumpRopeName {
                 x.name = outdoorRunName
                 x.instructions = outdoorRunSteps
-                x.targetSpeedKmh = first.targetSpeedKmh ?? cardioBaseSpeedKmh
+                x.targetSpeedKmh = first.targetSpeedKmh ?? firstRunSpeed ?? cardioBaseSpeedKmh
             } else if x.targetSpeedKmh != nil {
                 x.targetSpeedKmh = first.targetSpeedKmh
             }
             if x.targetWatts != nil { x.targetWatts = first.targetWatts }
-            if x.noEquipment?.targetSpeedKmh != nil { x.noEquipment?.targetSpeedKmh = first.targetSpeedKmh }
+            if x.noEquipment?.targetSpeedKmh != nil { x.noEquipment?.targetSpeedKmh = firstRunSpeed }
             return x
         }
         guard e.name == jumpRopeName || e.targetSpeedKmh != nil || e.targetWatts != nil else { return e }

@@ -85,6 +85,19 @@ final class PlanDraftTests: XCTestCase {
         XCTAssertEqual(d.settings(today: today).name, "Mon plan d'hiver")
     }
 
+    // Le profil d'objectif (#177) est repris du plan précédent : sortie longue automatique et « Nouveau plan ».
+    func testGoalIsKeptFromThePreviousPlan() {
+        var previous = PlanSettings(id: "demo", name: "Plan de démo", objective: .event(name: "Course fictive", date: "2030-06-16"),
+                                    modules: [ModuleChoice(module: .run)], principal: .run, trainingDays: [1, 3, 6],
+                                    sessionMinutes: 45, gymDays: [], startLevel: .test, startDate: "2030-01-07")
+        previous.goal = GoalProfile(distance: .half, terrain: .hilly)
+        let d = PlanDraft(today: today, previous: previous, profile: AthleteProfile())
+        XCTAssertEqual(d.goal, previous.goal)
+        XCTAssertEqual(d.settings(today: today).goal, previous.goal)
+        XCTAssertEqual(d.settings(today: today).defaultLongRunMinutes, 105, "sortie longue tirée du semi")
+        XCTAssertNil(draft().settings(today: today).goal, "nouveau plan sans plan précédent : pas d'objectif")
+    }
+
     func testMissingGymDayIsShownAtTheEquipmentStep() {
         let d = draft()
         d.toggle(.martialCross)

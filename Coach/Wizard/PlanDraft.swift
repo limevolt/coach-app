@@ -66,6 +66,8 @@ final class PlanDraft {
     var trainingDays: Set<Int> = []
     var sessionMinutes = 60
     var longRunMinutes: Int?
+    /// Profil d'objectif (#177) : gardé d'un plan à l'autre (sortie longue automatique, séances clés).
+    var goal: GoalProfile?
     var gymDays: Set<Int> = []
     var allowTwoSessionsPerDay = false
     var profile: AthleteProfile
@@ -120,6 +122,7 @@ final class PlanDraft {
         trainingDays = s.trainingDays
         sessionMinutes = s.sessionMinutes
         longRunMinutes = s.longRunMinutes
+        goal = s.goal
         gymDays = s.gymDays
         allowTwoSessionsPerDay = s.allowTwoSessionsPerDay
         startLevel = s.startLevel
@@ -216,6 +219,7 @@ final class PlanDraft {
                              startDate: PlanCalendar.string(today))
         s.longRunMinutes = modules[.run] == nil ? nil : longRunMinutes
         s.allowTwoSessionsPerDay = allowTwoSessionsPerDay
+        s.goal = goal
         if s.name.isEmpty { s.name = s.suggestedName }
         // Gardé pour recalculer plus tard les semaines à venir à l'identique (#46).
         if startLevel == .health { s.startingPoint = startingPoint }

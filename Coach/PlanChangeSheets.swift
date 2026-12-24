@@ -97,22 +97,45 @@ struct InfoLine: View {
 func applyChange(store: PlanStore,
                          _ make: @escaping @Sendable (PlanChangePlanner, TrainingPlan, Set<String>, Date) throws -> PlanChangeResult)
     async -> String? {
+    if case .failure(let failure) = await applyChangeResult(store: store, make) { return failure.message }
+    return nil
+}
+
+/// Changement enregistré : le plan d'avant (celui passé au calcul) et le résultat du calcul, avec ses séances gardées.
+struct AppliedPlanChange {
+    var before: TrainingPlan
+    var result: PlanChangeResult
+}
+
+/// Message à afficher quand le changement n'a pas pu être enregistré.
+struct PlanChangeFailure: Error {
+    var message: String
+}
+
+/// Comme `applyChange`, mais rend aussi le plan d'avant et le résultat (écran « Plan recalculé »).
+@MainActor
+func applyChangeResult(store: PlanStore,
+                       _ make: @escaping @Sendable (PlanChangePlanner, TrainingPlan, Set<String>, Date) throws -> PlanChangeResult)
+    async -> Result<AppliedPlanChange, PlanChangeFailure> {
     // Réglages, profil et mémoire relus maintenant (ils ont pu changer depuis l'ouverture de l'écran).
     guard let plan = store.plan, let planner = await store.planChangePlanner() else {
-        return planChangeMessage(for: PlanChangeError.notCoachPlan)
+        return .failure(PlanChangeFailure(message: planChangeMessage(for: PlanChangeError.notCoachPlan)))
     }
     let done = store.doneSessionIds
     let now = Date.now
-    let result = await Task.detached(priority: .userInitiated) {
+    let computed = await Task.detached(priority: .userInitiated) {
         Result { try make(planner, plan, done, now) }
     }.value
     // Le plan a changé pendant le calcul (adaptation du coach, synchro) : on ne l'écrase pas.
-    guard store.plan?.version == plan.version else { return "Le plan vient d'être mis à jour. Réessaie." }
+    guard store.plan?.version == plan.version else {
+        return .failure(PlanChangeFailure(message: "Le plan vient d'être mis à jour. Réessaie."))
+    }
     do {
-        try await store.applyPlanChange(try result.get())
-        return nil
+        let result = try computed.get()
+        try await store.applyPlanChange(result)
+        return .success(AppliedPlanChange(before: plan, result: result))
     } catch {
-        return planChangeMessage(for: error)
+        return .failure(PlanChangeFailure(message: planChangeMessage(for: error)))
     }
 }
 

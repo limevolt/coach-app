@@ -48,7 +48,8 @@ final class GoalProfileTests: XCTestCase {
     func testEscaliersEnContinuSeulementAvecUnEscalierEncode() {
         let stairs = GoalProfile(distance: .other, otherKm: 6, terrain: .stairs)
         XCTAssertEqual(stairs.runQuality(phase: .specific, stairs: true), [.stairsEndurance, .hillsOrStairs])
-        XCTAssertEqual(stairs.runQuality(phase: .specific, stairs: false), [.hillsOrStairs, .hillsOrStairs])
+        XCTAssertEqual(stairs.runQuality(phase: .specific, stairs: false), [.hillsOrStairs, .tempo],
+                       "sans escalier encodé, jamais deux fois la même séance de côtes")
     }
 
     func testAffutageEtEntretienInchanges() {
@@ -123,12 +124,59 @@ final class GoalProfileTests: XCTestCase {
 
     // MARK: Lecture
 
-    func testAncienPlanSansProfilSeRelit() throws {
+    func testProfilAvecValeursInconnuesSeRelit() throws {
         let json = Data(#"{"disciplines":["run","inconnue"],"terrain":"plage"}"#.utf8)
         let goal = try Coding.decoder.decode(GoalProfile.self, from: json)
         XCTAssertEqual(goal.disciplines, [.run])
         XCTAssertNil(goal.terrain)
         XCTAssertEqual(goal.ambition, .comfortable)
+    }
+
+    func testReglagesAvecObjectifAllerRetourJSON() throws {
+        let s = settings(goal: GoalProfile(disciplines: [.run, .stairs], distance: .other, otherKm: 6.5, terrain: .stairs,
+                                           ambition: .targetTime, targetSeconds: 2520))
+        let decoded = try Coding.decoder.decode(PlanSettings.self, from: try Coding.encoder.encode(s))
+        XCTAssertEqual(decoded.goal, s.goal)
+        XCTAssertEqual(decoded, s)
+    }
+
+    func testAnciensReglagesSansObjectifOuAvecObjectifIllisibleSeRelisent() throws {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: try Coding.encoder.encode(settings(goal: nil)))
+                                 as? [String: Any])
+        json["goal"] = nil
+        let old = try Coding.decoder.decode(PlanSettings.self, from: try JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(old.goal)
+        XCTAssertEqual(old.name, "Plan de démo")
+        for broken: Any in ["plat", 42, ["disciplines", "run"]] {
+            json["goal"] = broken
+            let read = try Coding.decoder.decode(PlanSettings.self, from: try JSONSerialization.data(withJSONObject: json))
+            XCTAssertNil(read.goal, "\(broken)")
+            XCTAssertEqual(read.objective, .event(name: "Course fictive", date: "2030-06-01"), "le reste se relit")
+            XCTAssertEqual(read.modules.map(\.module), [.run])
+        }
+    }
+
+    // MARK: Non-régression #230
+
+    /// Un profil sans parcours (ou en affûtage) ne touche pas à l'alternance des escaliers (#230).
+    func testSansParcoursEtEnAffutageLAlternanceDesEscaliersResteLaMeme() {
+        var profile = AthleteProfile()
+        profile.staircases = [Staircase(id: "s1", name: "Escalier fictif", steps: 300, climbSec: nil)]
+        let choice = ModuleChoice(module: .run, variants: [.urban, .stairs])
+        func kinds(_ goal: GoalProfile?, _ phase: TrainingPhase, index: Int) -> [SessionKind] {
+            WeekComposer.runKinds(count: 4, week: PlanWeek(index: index, monday: monday, phase: phase, isDeload: false),
+                                  choice: choice, profile: profile, intensity: .firm, goal: goal)
+        }
+        let noTerrain = GoalProfile(distance: .k10, ambition: .targetTime, targetSeconds: 2700)
+        let flat = GoalProfile(distance: .k10, terrain: .flat, ambition: .targetTime, targetSeconds: 2700)
+        for index in 1...6 {
+            XCTAssertEqual(kinds(noTerrain, .development, index: index), kinds(nil, .development, index: index),
+                           "semaine \(index)")
+            XCTAssertTrue(kinds(noTerrain, .development, index: index).contains(.hillsOrStairs), "escaliers chaque semaine")
+            XCTAssertEqual(kinds(flat, .taper, index: index), kinds(nil, .taper, index: index), "affûtage, semaine \(index)")
+        }
+        XCTAssertNotEqual(kinds(noTerrain, .development, index: 1), kinds(noTerrain, .development, index: 2),
+                          "intervalles longs et tempo en alternance")
     }
 
     func testTemps() {

@@ -155,8 +155,9 @@ struct GoalProfile: Codable, Hashable {
         case (.stairs?, .development):
             return [.hillsOrStairs, .longIntervals]
         case (.stairs?, .specific):
-            // Plus l'épreuve approche, plus les séances lui ressemblent : marches, puis côtes ou marches.
-            return [climb, .hillsOrStairs]
+            // Plus l'épreuve approche, plus les séances lui ressemblent : marches, puis côtes ou marches. Sans escalier
+            // encodé, jamais deux fois la même séance de côtes : la seconde devient de l'allure (relecture coach).
+            return stairs ? [climb, .hillsOrStairs] : [.hillsOrStairs, .tempo]
         case (.hilly?, .base), (.mountain?, .base):
             return [.hillsOrStairs]
         case (.hilly?, .development), (.mountain?, .development):

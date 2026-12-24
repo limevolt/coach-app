@@ -216,6 +216,9 @@ struct PlanChangePlanner {
 
         var newPlan = plan
         newPlan.version = plan.version + 1
+        // Objectif (date, nom) et titre suivent les nouveaux réglages : J-N et le test de course lisent `goals`.
+        newPlan.title = generated.plan.title
+        newPlan.goals = generated.plan.goals
         newPlan.sessions = (kept + upcoming).enumerated()
             .sorted { ($0.element.date, $0.offset) < ($1.element.date, $1.offset) }
             .map(\.element)
