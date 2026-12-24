@@ -86,8 +86,7 @@ final class ExerciseSheetTests: XCTestCase {
         "Squat lent avec pause": "squat",
         "Gainage sur les avant-bras": "plank",
         "Squat au poids du corps": "squat",
-        // Vus de profil, le même mouvement ; la fiche écrite dit ce qui change (mains, genou croisé, charge).
-        "Squat goblet": "squat",
+        // Vus de profil, le même mouvement ; la fiche écrite dit ce qui change (mains, genou croisé).
         "Pompes diamant": "pushup",
         "Mountain climbers croisés": "mountainClimber"
     ]
@@ -96,8 +95,9 @@ final class ExerciseSheetTests: XCTestCase {
         let animation = ExerciseLibrary.animation(forName: name)
         if let animation {
             if ExerciseSteps.ownsAnimation(Exercise(name: name), animation) { return true }
-            if Self.sameMovement[name] == animation.id { return true }
-            return false   // animation d'un exercice voisin : trompeuse
+            // Animation d'un exercice voisin : trompeuse, sauf si c'est le même mouvement (la fiche écrite dit la différence).
+            guard Self.sameMovement[name] == animation.id else { return false }
+            if name == "Gainage sur les avant-bras" || name == "Squat au poids du corps" { return true }   // simple autre nom
         }
         guard let sheet = ExerciseSteps.sheet(forName: name) else { return false }
         return !sheet.steps.isEmpty && !sheet.mistakes.isEmpty && !sheet.muscles.isEmpty
@@ -198,8 +198,24 @@ final class ExerciseSheetTests: XCTestCase {
             XCTAssertTrue(steps.contains(word), "\(name) : \(steps)")
         }
         XCTAssertNil(ExerciseLibrary.animation(forName: "Squat bulgare"))
+        XCTAssertNil(ExerciseLibrary.animation(forName: "Squat goblet"), "le personnage est bras tendus, sans charge")
         XCTAssertNil(ExerciseLibrary.animation(forName: "Fentes arrière"))
         XCTAssertNil(ExerciseLibrary.animation(forName: "Mollets sur une jambe"))
+    }
+
+    /// Un exercice « sur les genoux » n'est pas un coup de genou, des dips aux barres ne sont pas les dips sur chaise.
+    func testWideNamesDoNotFindAnotherExercise() {
+        for name in ["Pompes sur les genoux", "Gainage sur les genoux", "Dips aux barres parallèles", "Fentes goblet"] {
+            XCTAssertNil(ExerciseSteps.sheet(forName: name), name)
+        }
+        XCTAssertNotNil(ExerciseSteps.sheet(forName: "Genoux au sac"))
+    }
+
+    /// Genou à ménager : l'enchaînement libre reste proposé, donc sans coup de genou ni coup de pied.
+    func testFreeSequenceHasNoKneeStrike() {
+        let steps = ExerciseSteps.steps(forName: "Enchaînement libre au sac")?.joined(separator: " ") ?? ""
+        XCTAssertFalse(steps.isEmpty)
+        XCTAssertFalse(steps.contains("genou") || steps.contains("pied bas"))
     }
 
     /// L'exercice qui a sa propre animation garde les consignes de l'animation.
