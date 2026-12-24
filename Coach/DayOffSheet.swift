@@ -54,7 +54,7 @@ struct DayOffSheet: View {
                                 options: DayOff.Reason.allCases.map { (value: $0, label: $0.label) })
             }
             VStack(alignment: .leading, spacing: Space.m) {
-                Eyebrow(text: "Ce que le coach change").accessibilityAddTraits(.isHeader)
+                Eyebrow(text: "Changements").accessibilityAddTraits(.isHeader)
                 if let preview {
                     DayOffLines(change: preview.change)
                     if preview.rearrangesOthers {
@@ -135,7 +135,7 @@ struct DayTile: View {
                 .fill(hasDot ? Theme.accent : Color.clear)
                 .frame(width: Theme.trainingDayDot, height: Theme.trainingDayDot)
         }
-        .padding(.horizontal, Theme.segmentSpacing)
+        .padding(.horizontal, Space.s)
         .padding(.vertical, Space.s)
         .frame(minWidth: Theme.dayTileWidth, minHeight: Theme.dayTileHeight)
         .background(isOn ? Theme.card2 : Color.clear, in: shape)

@@ -251,6 +251,10 @@ propriétaire le signale.
   venir. Feuille `DayOffSheet` (cadre `PlanChangeSheet`) : jours (`DayTiles`, contour citron vert = choisi, point = séance
   prévue), raison (`SegmentedChoice`), et une ligne par séance qui change. Le jour libéré garde un tiret ; sa carte dit
   « pas dispo » ou « autre sport », ce qui a bougé, et « Reprendre le plan prévu ».
+- **Mini-séance d'un jour de repos (#205)** : une `CoachTile` dans la carte « Jour de repos » (« Mini-séance facultative · 7 min »),
+  bouton discret, jamais citron vert : le repos reste la proposition normale. Feuille `RestDayMiniSheet` : `ExerciseGrid`,
+  « Commencer », séance guidée habituelle, puis « C'était comment ? » (`SegmentedChoice` Facile / Bien / Dur), « Une gêne ? »
+  (`SelectChip`) et, en bas, « Retirer cette mini-séance » en rouge avec confirmation. « Plus tard » ramène à l'accueil.
 - **Modifier le plan (#46, maquette « Coach — modifier le plan (#46) », validée le 12/12/2026)** : page `PlanEditView`,
   ouverte par une seule ligne « Modifier le plan » (sous-titre : l'objectif) sur l'écran Plan et dans Réglages › Mon plan.
   Titre `.screenTitle`, puis 3 blocs de `PlanLine` sans petits titres : Disciplines (icônes des types), Intensité,

@@ -11,7 +11,7 @@ struct RestDayMiniToggle: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: Space.hairline) {
                 Text("Mini-séances les jours de repos").font(.text).foregroundStyle(Theme.text)
-                Text("Moins de 10 min de renfo au poids du corps, jamais obligatoire. Pas d'exercice de jambes.")
+                Text("Moins de 10 min, sans les jambes")
                     .font(.detail).foregroundStyle(Theme.muted)
             }
         }
@@ -25,7 +25,7 @@ extension MiniFeeling {
     var label: String {
         switch self {
         case .easy: return "Facile"
-        case .ok: return "Juste"
+        case .ok: return "Bien"
         case .hard: return "Dur"
         }
     }
@@ -58,7 +58,7 @@ struct RestDayMiniTile: View {
                               open(.rate(done.date))
                           })
             } else if let proposal = store.miniProposal() {
-                CoachTile(text: "Mini-séance si tu veux : \(proposal.minutes) min",
+                CoachTile(text: "Mini-séance facultative · \(proposal.minutes) min",
                           detail: proposal.exercises.map(\.name).joined(separator: " · "),
                           action: .init(label: "Voir la mini-séance") { open(.start(proposal)) })
             }
@@ -79,6 +79,8 @@ struct RestDayMiniSheet: View {
     let proposal: MiniProposal
     @State private var guide: Exercise?
     @State private var running = false
+    /// « Donner mon ressenti » touché à la fin ; « Plus tard » : la feuille se ferme, l'accueil le propose.
+    @State private var wantsFeeling = false
 
     private var isDone: Bool { store.miniMemory.history.contains { $0.date == proposal.date } }
 
@@ -102,8 +104,8 @@ struct RestDayMiniSheet: View {
         }
         .presentationDetents([.large])
         .sheet(item: $guide) { ExerciseGuideView(exercise: $0) }
-        .fullScreenCover(isPresented: $running) {
-            StrengthGuidedView(session: RestDayMini.session(proposal),
+        .fullScreenCover(isPresented: $running, onDismiss: { if isDone && !wantsFeeling { dismiss() } }) {
+            StrengthGuidedView(session: RestDayMini.session(proposal), onFeedback: { wantsFeeling = true },
                                onCompleted: { store.recordMini(proposal, doneFraction: RestDayMini.fraction(proposal, sets: $0),
                                                                 endedAt: .now) })
         }
@@ -112,8 +114,8 @@ struct RestDayMiniSheet: View {
     private var preview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-                Text("\(proposal.minutes) min au poids du corps. Garde de la réserve : tu dois finir sans être fatigué.")
-                    .font(.text).foregroundStyle(Theme.muted)
+                Text("\(proposal.minutes) min · finis sans être fatigué")
+                    .font(.detail).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 ExerciseGrid(exercises: proposal.exercises, detail: \.strengthDetail, onOpen: { guide = $0 })
             }
@@ -149,6 +151,8 @@ private struct MiniFeelingContent: View {
     @Environment(PlanStore.self) private var store
     let date: String
     let onClose: () -> Void
+    @State private var feeling: MiniFeeling?
+    @State private var confirmRemove = false
 
     private var done: MiniDone? { store.miniMemory.history.first { $0.date == date } }
 
@@ -158,10 +162,7 @@ private struct MiniFeelingContent: View {
                 VStack(alignment: .leading, spacing: Space.m) {
                     Text("C'était comment ?").font(.screenTitle).foregroundStyle(Theme.text)
                         .accessibilityAddTraits(.isHeader)
-                    SegmentedChoice("Ressenti", selection: Binding(
-                        get: { done?.feeling },
-                        set: { if let feeling = $0 { store.rateMini(date, feeling: feeling) } }
-                    ), options: MiniFeeling.choices.map { (value: MiniFeeling?.some($0), label: $0.label) })
+                    SegmentedChoice("Ressenti", selection: $feeling, options: MiniFeeling.choices.map { (value: MiniFeeling?.some($0), label: $0.label) })
                     if let done {
                         Text(Self.next(done, progress: store.miniMemory.progress)).font(.detail).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -182,16 +183,26 @@ private struct MiniFeelingContent: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Button("Retirer cette mini-séance", role: .destructive) {
-                    onClose()
-                    store.removeMini(date)
+                Button(role: .destructive) { confirmRemove = true } label: {
+                    Label("Retirer cette mini-séance", systemImage: "trash")
                 }
-                .buttonStyle(.coachQuiet())
-                Text("Si elle est aussi dans Santé, elle y reste.")
-                    .font(.detail).foregroundStyle(Theme.muted)
+                .buttonStyle(.coachQuiet(color: Theme.danger))
             }
             .padding(.horizontal, Theme.screenMargin)
             .padding(.vertical, Theme.blockSpacing)
+        }
+        .onAppear { feeling = done?.feeling }
+        .onChange(of: feeling) { _, new in
+            if let new, new != done?.feeling { store.rateMini(date, feeling: new) }
+        }
+        .confirmationDialog("Retirer cette mini-séance ?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Retirer", role: .destructive) {
+                onClose()
+                store.removeMini(date)
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Si elle est aussi dans Santé, elle y reste.")
         }
         .safeAreaInset(edge: .bottom) {
             BottomBar(fill: Theme.card) {
@@ -219,7 +230,7 @@ private struct MiniFeelingContent: View {
             return p.target >= t.variant(p.level).ceiling
         }
         if top { return "Tu es au niveau le plus haut : on le garde." }
-        return feeling == .easy ? "La prochaine fois, ces exercices seront nettement plus longs ou plus durs."
-            : "La prochaine fois, un petit peu plus."
+        return feeling == .easy ? "La prochaine sera plus dure."
+            : "La prochaine sera un peu plus dure."
     }
 }

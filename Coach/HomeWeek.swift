@@ -266,7 +266,8 @@ struct SelectedDayCard: View {
 
     /// « mardi 18 nov. · repos », « jeudi 20 nov. · course et renfo »
     static func title(for day: WeekOverview.Day) -> String {
-        let date = day.date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
+        let date = Calendar.current.isDateInToday(day.date) ? "Aujourd'hui"
+            : day.date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
         let what = day.sessions.isEmpty ? (day.dayOff?.dayOff.reason.dayLabel ?? "repos")
             : day.sessions.map(\.typeLabel.localizedLowercase).joined(separator: " et ")
         return "\(date) · \(what)"

@@ -646,6 +646,7 @@ final class CoachCaptures: XCTestCase {
         let app = launchDemo(plan: plan, arguments: ["-restDayMini"])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         shot("104-mini-proposee")
+        audit("Mini-séance — accueil", app)
         guard tap("Voir la mini-séance", in: app) else { return }
         shot("105-mini-apercu")
         guard tap("Commencer", in: app) else { return }
@@ -654,8 +655,12 @@ final class CoachCaptures: XCTestCase {
         guard tap("Quitter la séance", in: app), tap("Terminer", in: app) else { return }
         shot("107-mini-finie", settle: 1)
         guard tap("Donner mon ressenti", in: app) else { return }
-        _ = tap("Juste", in: app)
+        _ = tap("Bien", in: app)
+        if !app.buttons["Bien"].firstMatch.isSelected { note("Mini-séance : « Bien » touché mais pas sélectionné") }
+        _ = tap("Épaule", in: app)
+        if !app.buttons["Épaule"].firstMatch.isSelected { note("Mini-séance : « Épaule » touché mais pas sélectionné") }
         shot("108-mini-ressenti", settle: 1)
+        audit("Mini-séance — ressenti", app)
         guard tap("Terminer", in: app) else { return }
         shot("109-mini-faite", settle: 1)
     }
@@ -666,9 +671,14 @@ final class CoachCaptures: XCTestCase {
         let app = launchDemo(plan: plan, arguments: ["-restDayMini", "-UIPreferredContentSizeCategoryName",
                                                      "UICTContentSizeCategoryAccessibilityXL"])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        app.swipeUp()
         shot("110-xl-mini-proposee")
         guard tap("Voir la mini-séance", in: app) else { return }
         shot("111-xl-mini-apercu")
+        guard tap("Commencer", in: app), tap("Série faite", in: app, timeout: 20) else { return }
+        guard tap("Quitter la séance", in: app), tap("Terminer", in: app), tap("Donner mon ressenti", in: app) else { return }
+        shot("112-xl-mini-ressenti", settle: 1)
+        audit("Mini-séance — ressenti, grand texte", app)
     }
 
     /// Pas dispo en très grand texte (#232).

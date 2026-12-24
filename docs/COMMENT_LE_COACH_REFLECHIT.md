@@ -419,7 +419,7 @@ bouge pas. Si le plan est recalculé, les jours libérés le restent. Un nouveau
   dos et hanche = pas de relevés de jambes. Une gêne signalée (« Une gêne ? » à la fin, ou après n'importe quelle séance)
   ménage la zone 14 jours. Douleur « Autre » : pas de mini-séance pendant 14 jours.
 - **Elle progresse** (double progression) : on garde l'exercice et on ajoute des répétitions. Ton ressenti règle le pas :
-  facile → +2 répétitions (+10 s en gainage), et le double dès le deuxième « facile » de suite ; juste → +1 (+5 s) ; dur ou
+  facile → +2 répétitions (+10 s en gainage), et le double dès le deuxième « facile » de suite ; bien → +1 (+5 s) ; dur ou
   pas de réponse → on garde. Pas tout fait → on garde. Deux « dur » de suite → 2 répétitions de moins (10 s en gainage) ; si
   tu es déjà au plus bas, la version plus facile (pompes inclinées…). Au plafond (3 × 15, 3 × 8 en tractions, 3 × 45 s en
   gainage), une version plus dure (pompes pieds surélevés, puis archer, 3 à 8 par côté…).

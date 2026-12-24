@@ -18,12 +18,12 @@
 //   poignet = ni pompes ni dips ; dos et hanche = pas de relevés de jambes.
 // - Rotation : le couple utilisé il y a le plus longtemps, sans exercice commun avec la dernière fois si
 //   possible, jamais le même couple deux fois d'affilée. Moins de 2 couples possibles : pas de mini-séance.
-// - Progression (double progression) : facile → +2 répétitions (+10 s en gainage), juste → +1 (+5 s), dur →
+// - Progression (double progression) : facile → +2 répétitions (+10 s en gainage), bien → +1 (+5 s), dur →
 //   on garde ; pas de réponse → on garde. Deux « facile » de suite → pas doublé. Deux « dur » de suite → −2
 //   répétitions (−10 s), ou la variante d'avant si on est déjà à la base.
 //   Faite au plafond (15 répétitions, 8 en tractions et en archer par côté, 45 s en gainage) sans « dur » → variante plus dure, et
 //   on repart de la base. Dernière variante : on reste au plafond.
-// - Charge : durée × ressenti (comme #115) ; facile 4, juste 5, dur 7, pas de réponse 5.
+// - Charge : durée × ressenti (comme #115) ; facile 4, bien 5, dur 7, pas de réponse 5.
 
 import Foundation
 
