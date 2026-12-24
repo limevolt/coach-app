@@ -90,6 +90,8 @@ struct DayOffSheet: View {
 /// Une ligne par séance qui change ; une phrase quand rien ne bouge.
 struct DayOffLines: View {
     let change: DayOffChange
+    /// Même largeur pour tous les symboles : les textes restent alignés.
+    @ScaledMetric private var iconWidth = Space.xl
 
     var body: some View {
         if change.before.isEmpty {
@@ -103,6 +105,7 @@ struct DayOffLines: View {
                     } icon: {
                         Image(systemName: Theme.icon(for: session.type)).font(.text)
                             .foregroundStyle(Theme.color(for: session.type))
+                            .frame(width: iconWidth)
                     }
                 }
             }
@@ -134,6 +137,7 @@ struct DayTiles: View {
                                     .frame(width: Theme.trainingDayDot, height: Theme.trainingDayDot)
                             }
                             .padding(.horizontal, Theme.segmentSpacing)
+                            .padding(.vertical, Space.s)
                             .frame(minWidth: Theme.dayTileWidth, minHeight: Theme.dayTileHeight)
                             .overlay(RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous)
                                 .strokeBorder(on ? Theme.accent : Theme.line,
