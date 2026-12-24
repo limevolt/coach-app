@@ -1,7 +1,7 @@
 // PlanEditView.swift — page « Modifier le plan » (#46, maquette « Coach — modifier le plan (#46) », validée le
 // 12/12/2026). Tous les réglages du plan au même endroit, une ligne par réglage, chacune avec sa feuille :
 // l'effet, puis « Appliquer ». Ouverte depuis l'écran Plan et depuis Réglages › Mon plan.
-// « Mes objectifs » arrivera avec #177.
+// En haut, l'objectif du plan (#177, lot 1) : sa carte ouvre la feuille « Objectif ».
 
 import SwiftUI
 
@@ -22,6 +22,10 @@ struct PlanEditView: View {
                     .font(.screenTitle)
                     .foregroundStyle(Theme.text)
                     .accessibilityAddTraits(.isHeader)
+                // Objectif daté (#177) : ce que demande l'épreuve fixe les priorités du coach.
+                if current.settings.objective.eventDate != nil && !isOver {
+                    EventGoalCard(settings: current.settings) { sheet = .goal }
+                }
                 rows([
                     line("Disciplines", value: "", types: current.settings.modules.map(\.module.sessionType),
                          a11yValue: current.settings.modules.map(\.module.label).joined(separator: ", "),

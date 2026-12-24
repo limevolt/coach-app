@@ -5,6 +5,8 @@
 // - Six crans, sans allonger la séance : repos de 30, 25, 20 s (le plan), 15 s, puis des accélérations (15 s vite, 15 s
 //   normal) au cardio et au sac, aux derniers tours puis à tous les tours sauf le premier. Jamais moins de 15 s de repos :
 //   il faut le temps de changer d'atelier.
+// - Atelier renfo en intervalles (#49) : cardio et sac s'enchaînent avec les abdos ; ce sont les abdos et le renfo qui
+//   changent (45 s / 15 s au-dessus du plan), et sous le plan on souffle aussi après le cardio et le sac.
 // - Au-dessus du plan, 5 s d'effort en plus, sauf au tour 1 (mise en route) et à l'atelier renfo (déjà long).
 // - Circuit fini avec un ressenti de 8 ou moins, sans douleur : un cran de plus. 9 ou pas de ressenti : même cran.
 //   10, circuit écourté ou douleur : un cran de moins.
@@ -70,7 +72,8 @@ enum CircuitPlanner {
     /// ni une séance dont l'utilisateur a changé la durée.
     static func result(_ s: PlannedSession, date: Date, log: SessionLog?) -> CircuitResult? {
         guard let level = level(of: s),
-              s.coachNote == nil || notes.contains(s.coachNote ?? "") || s.coachNote == Recovery.harderNote,
+              s.coachNote == nil || notes.contains(s.coachNote ?? "") || s.coachNote == Recovery.harderNote
+                || s.coachNote == MartialCardio.note || s.coachNote == RunTest.speedNote,
               !(s.notes ?? "").contains(SessionDuration.adaptedPrefix) else { return nil }
         return CircuitResult(date: date, level: level, rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil)
     }
@@ -120,11 +123,23 @@ enum CircuitPlanner {
     static func rewritten(_ s: PlannedSession, level: Int, note: String, atMax: Bool = false) -> PlannedSession {
         guard var c = s.circuit, self.level(of: s) == 0 else { return s }
         let plan = c.workSec
+        let chained = c.exercises.contains { c.rest(after: $0) == 0 }
         let rounds = max(1, c.rounds)
         let shift = min(level, 1) * stepSec
         let surgeFrom = firstSurgeRound(level: level, rounds: rounds)
         func shifted(_ e: Exercise, round: Int) -> Exercise {
             var e = e
+            // Atelier enchaîné avec les abdos (#49) : jamais allongé, seulement des accélérations ; au-dessous du plan,
+            // un peu de repos est pris sur son effort.
+            if c.rest(after: e) == 0 {
+                if shift < 0 {
+                    e.durationSec = max(-2 * shift, (e.durationSec ?? plan) + 2 * shift)
+                    e.restSec = -2 * shift
+                } else if let from = surgeFrom, round >= from, canSurge(e, plan: plan) {
+                    e.notes = [surge, e.notes].compactMap { $0 }.joined(separator: ". ")
+                }
+                return e
+            }
             e.restSec = c.restSec - shift
             // Tour 1 = mise en route : ses efforts restent ceux du plan (sauf s'il n'y en a qu'un).
             if shift < 0 || ((round > 1 || rounds == 1) && !isStrength(e, plan: plan)) {
@@ -149,8 +164,9 @@ enum CircuitPlanner {
         var copy = s
         copy.circuit = c
         copy.coachNote = note
-        copy.notes = [advice(level: level, rounds: rounds, atMax: atMax),
-                      s.notes?.replacingOccurrences(of: SessionBuilder.martialNote, with: SessionBuilder.adjustedMartialNote)]
+        copy.notes = [advice(level: level, rounds: rounds, atMax: atMax, chained: chained),
+                      s.notes?.replacingOccurrences(of: SessionBuilder.martialNote, with: SessionBuilder.adjustedMartialNote)
+                        .replacingOccurrences(of: SessionBuilder.oldMartialNote, with: SessionBuilder.oldAdjustedMartialNote)]
             .compactMap { $0 }.joined(separator: "\n")
         return copy
     }
@@ -178,11 +194,11 @@ enum CircuitPlanner {
     }
 
     /// Consigne de la séance, avec les vrais chiffres.
-    static func advice(level: Int, rounds: Int, atMax: Bool) -> String {
+    static func advice(level: Int, rounds: Int, atMax: Bool, chained: Bool = false) -> String {
         let rest = planRestSec - min(level, 1) * stepSec
         var parts = [level < 0
-            ? advicePrefix + "\(rest) s au lieu de \(planRestSec) s, et \(-level * stepSec) s d'effort en moins à chaque atelier. Finis tous les tours sans t'écrouler."
-            : advicePrefix + "\(rest) s au lieu de \(planRestSec) s, et \(stepSec) s d'effort en plus au cardio, au sac et aux abdos"
+            ? advicePrefix + "\(rest) s au lieu de \(planRestSec) s, et \(-level * stepSec) s d'effort en moins \(chained ? "aux abdos et au renfo, avec \(-2 * level * stepSec) s pour souffler après le cardio et le sac" : "à chaque atelier"). Finis tous les tours sans t'écrouler."
+            : advicePrefix + "\(rest) s au lieu de \(planRestSec) s, et \(stepSec) s d'effort en plus \(chained ? "aux abdos et au renfo" : "au cardio, au sac et aux abdos")"
                 + (rounds > 1 ? " après un tour 1 tranquille." : ".")]
         if let from = firstSurgeRound(level: level, rounds: rounds) {
             let late = rounds - from + 1

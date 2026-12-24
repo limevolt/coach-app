@@ -138,14 +138,35 @@ extension PlannedSession {
         case .circuit:
             if var c = s.circuit {
                 // Sans intensité : moins de tours, plus de récupération, ni sauts ni sprints.
+                let planned = c.totalSeconds
                 c.rounds = max(1, Int((Double(c.rounds) * factor).rounded()))
-                c.restSec = max(c.restSec, c.workSec)
+                // Autant de repos que d'effort, 1 min au plus, après chaque exercice (repos propres compris, #49).
+                c.restSec = max(c.restSec, min(c.workSec, ReplacementPlanner.lightCircuitMaxRestSec))
+                func rested(_ e: Exercise) -> Exercise {
+                    var e = e
+                    e.restSec = nil
+                    e.noEquipment?.restSec = nil
+                    e.perRound = e.perRound?.map(rested)
+                    return e
+                }
+                c.exercises = c.exercises.map(rested)
+                // Atelier cardio (#223) : vitesse ou puissance du tour 1 à chaque tour, corde à sauter → course dehors.
+                c.exercises = c.exercises.map(SessionBuilder.calmCardio)
                 c.exercises = Self.calmStations(c.exercises, keep: { e in
                     let n = Self.folded(e.name)
                     return !ReplacementPlanner.explosiveWords.contains { n.contains($0) }
                 }) ?? c.exercises
                 // Variante sans matériel avec sauts (burpees, jumping jacks) : version calme, sans saut (#132).
                 func calmAtHome(_ e: Exercise) -> Exercise {
+                    // Machine de cardio du martial cross : sa variante reste de la course (#223), jamais de frappe.
+                    if e.noEquipment?.name == SessionBuilder.jumpRopeName {
+                        var calmer = e
+                        calmer.noEquipment = ExerciseAlternative(name: SessionBuilder.outdoorRunName,
+                                                                 instructions: SessionBuilder.outdoorRunSteps,
+                                                                 targetSpeedKmh: e.targetSpeedKmh)
+                        return calmer
+                    }
+                    if e.noEquipment?.name == SessionBuilder.outdoorRunName { return e }
                     let jumpsAtHome = e.noEquipment.map { alt in
                         ReplacementPlanner.explosiveWords.contains { Self.folded(alt.name).contains($0) }
                     } ?? Bodyweight.isCardioMachine(e.name)
@@ -159,6 +180,8 @@ extension PlannedSession {
                     e.perRound = e.perRound?.map(calmAtHome)
                     return e
                 }
+                // Allégée : jamais plus longue que la séance prévue.
+                while c.rounds > 1, c.totalSeconds > planned { c.rounds -= 1 }
                 s.circuit = c
             }
         }
@@ -189,6 +212,8 @@ struct ReplacementDecision: Equatable {
 enum ReplacementPlanner {
     static let longRunMinutes = 75
     static let lightFactor = 0.7
+    /// Circuit allégé : repos d'1 min au plus entre deux exercices.
+    static let lightCircuitMaxRestSec = 60
     /// Endurance qui charge les jambes : au-delà, pas de séance clé le lendemain.
     static let legsEnduranceMinutes = 60
     static let movedPrefix = "Déplacée par le coach"

@@ -71,6 +71,23 @@ final class PlanEditTests: XCTestCase {
         XCTAssertFalse(p.issues(for: noGym, profile: home).contains { if case .gymNeededWithoutGymDay = $0 { return true } else { return false } })
     }
 
+    // Nouvelle date de l'épreuve (#177) : l'objectif du plan suit (J-N, test de course) ; passé et séances faites intacts.
+    func testNewEventDateUpdatesThePlanGoal() throws {
+        let s = settings()
+        let old = try plan(s)
+        XCTAssertEqual(old.goals?.first?.date, "2030-06-16")
+        let doneAhead = try XCTUnwrap(old.sessions.first { $0.date > "2030-02-06" })
+        var later = s
+        later.objective = .event(name: "Course fictive", date: "2030-06-30")
+        let result = try planner(s).change(to: later, plan: old, done: [doneAhead.id], today: midPlan)
+        XCTAssertEqual(result.plan.goals?.first?.date, "2030-06-30")
+        XCTAssertEqual(result.plan.goals?.first?.title, "Course fictive")
+        XCTAssertEqual(result.plan.title, later.name)
+        for x in old.sessions where x.date < "2030-02-06" { XCTAssertTrue(result.plan.sessions.contains(x)) }
+        XCTAssertTrue(result.plan.sessions.contains(doneAhead), "séance faite en avance gardée telle quelle")
+        XCTAssertTrue(result.keptIds.contains(doneAhead.id))
+    }
+
     // Le matériel changé part avec le résultat, pour être enregistré.
     func testEquipmentIsKeptInTheResult() throws {
         let s = settings()

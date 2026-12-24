@@ -475,7 +475,8 @@ struct PlanGenerator {
         if let run = settings.choice(for: .run), let planned = counts[.run], planned > 0 {
             // Petit volume : moins de courses plutôt que des courses gonflées par les durées minimales.
             let n = max(1, min(planned, Int(runVolume / Self.minVolumePerRun)))
-            var kinds = WeekComposer.runKinds(count: n, week: phaseWeek(for: .run), choice: run, profile: profile, intensity: intensity)
+            var kinds = WeekComposer.runKinds(count: n, week: phaseWeek(for: .run), choice: run, profile: profile,
+                                              intensity: intensity, goal: settings.eventGoal)
             // Semaine de l'événement : pas de sortie longue.
             if isEventWeek { kinds = kinds.map { ($0 == .longRunEasy || $0 == .longRunProgressive) ? .easyRun : $0 } }
             let spared = kinds.map { WeekComposer.spared($0, zones: zones) }
@@ -529,7 +530,8 @@ struct PlanGenerator {
     }
 
     /// On retire d'abord la séance seule de martial cross ajoutée au cours (un bonus), puis on rend facile
-    /// la sortie longue dynamique, puis les séances de qualité de course en trop (en gardant au moins une).
+    /// la sortie longue dynamique, puis les séances de qualité de course en trop (en gardant au moins une ; en
+    /// montagne, le trail passe avant la 2e qualité, #177).
     /// Les séances de renfo et le cours de martial cross ne deviennent pas faciles.
     /// En « Doux », toutes les qualités peuvent devenir faciles si d'autres séances dures remplissent la semaine.
     func capIntensity(_ slots: [ComposedSession], intensity: PlanIntensity = .moderate) -> [ComposedSession] {
@@ -549,13 +551,42 @@ struct PlanGenerator {
         if hardCount() > cap, let i = s.firstIndex(where: { $0.kind == .longRunProgressive }) {
             s[i].kind = .longRunEasy
         }
+        // Objectif en montagne (#177, décisions du 24/12/2026), en « Modéré » ou plus : le trail de la semaine passe
+        // avant la 2e qualité, c'est elle qui devient un footing. Au plus 3 séances dures : 1 qualité, le trail et le
+        // renfo jambes ; les autres renfos (socle coureur d'abord) sautent ces semaines-là. En « Doux » : règle générale.
+        let trailFirst = mountainTrailFirst(intensity) && s.contains { $0.kind == .trailRun }
+        let keepTrail = trailFirst ? 1 : 0
         while hardCount() > cap {
-            let qualities = s.indices.filter { s[$0].kind.module == .run && s[$0].kind.countsAsHard && !s[$0].isTest }
+            var qualities = s.indices.filter { s[$0].kind.module == .run && s[$0].kind.countsAsHard && !s[$0].isTest }
+            if trailFirst, let t = qualities.firstIndex(where: { s[$0].kind == .trailRun }), t > 1 {
+                qualities.insert(qualities.remove(at: t), at: 1)
+            }
             let tests = s.filter(\.isTest).count
-            guard qualities.count + tests > keep, let i = qualities.last else { break }
+            guard qualities.count + tests > keep + keepTrail, let i = qualities.last else { break }
             s[i].kind = .easyRun
         }
+        if trailFirst {
+            let limit = Self.mountainHardCap(cap)
+            while hardCount() > limit, let i = Self.mountainSpare(s) { s.remove(at: i) }
+        }
         return s
+    }
+
+    /// Montagne (#177) : le trail passe en premier en « Modéré » ou plus (en « Doux », règle générale).
+    func mountainTrailFirst(_ intensity: PlanIntensity) -> Bool {
+        settings.eventGoal?.weeklyTrail == true && intensity >= .moderate
+    }
+
+    /// Montagne (#177) : 3 séances dures (1 qualité, le trail, le renfo jambes) ; la règle ne baisse jamais le plafond
+    /// de l'intensité (« Intense » garde 4).
+    static func mountainHardCap(_ cap: Int) -> Int { max(3, cap) }
+
+    /// Montagne (#177) : séance dure à retirer d'abord (renfo autre que jambes, socle coureur en premier, puis martial
+    /// cross seul) ; jamais le trail ni le renfo jambes.
+    static func mountainSpare(_ s: [ComposedSession]) -> Int? {
+        s.lastIndex { $0.kind == .runnerCore && $0.fixedDay == nil }
+            ?? s.lastIndex { $0.kind.module == .strength && $0.kind != .strengthLower && $0.fixedDay == nil }
+            ?? s.lastIndex { $0.kind == .martialCrossSolo && $0.fixedDay == nil }
     }
 
     /// Hausse de volume réelle (#47) : au plus +10 % par rapport à la dernière semaine de progression complète,
@@ -628,10 +659,21 @@ struct PlanGenerator {
             }
         }
         // Plafond de la semaine entière : on retire d'abord les séances dures qui ne sont pas clés.
-        let cap = intensity.hardCap(sessions: s.count + current.consumed.count)
+        // Montagne (#177) : même plafond que `capIntensity` ; socle coureur et martial cross seul partent d'abord, le
+        // trail et le renfo jambes en tout dernier (jamais de dépassement du plafond).
+        var cap = intensity.hardCap(sessions: s.count + current.consumed.count)
+        let trailFirst = mountainTrailFirst(intensity) && (s.contains { $0.kind == .trailRun }
+            || current.consumed.contains { $0.title == SessionKind.trailRun.label })
+        if trailFirst { cap = Self.mountainHardCap(cap) }
+        let protected: Set<SessionKind> = trailFirst ? [.trailRun, .strengthLower] : []
         while s.filter({ $0.kind.countsAsHard }).count + current.keptHard > cap,
-              let i = s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !$0.kind.isKeySession })
-                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil }) {
+              let i = (trailFirst ? Self.mountainSpare(s) : nil)
+                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !$0.kind.isKeySession
+                                        && !protected.contains($0.kind) })
+                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !protected.contains($0.kind) })
+                // Dernier recours (semaine déjà chargée) : le renfo jambes, puis le trail, plutôt que dépasser le plafond.
+                ?? s.lastIndex(where: { $0.kind == .strengthLower && $0.fixedDay == nil })
+                ?? s.lastIndex(where: { $0.kind == .trailRun && $0.fixedDay == nil }) {
             s.remove(at: i)
         }
         // Volume : ce qui reste de la semaine prévue ; footings raccourcis, puis retirés.
@@ -685,8 +727,12 @@ struct PlanGenerator {
             return (s, "une séance de qualité devient un footing, pour bien récupérer.")
         }
         // 2. Un complément en moins (renfo, puis martial cross), jamais la discipline principale ni un cours.
+        // Parcours qui monte (#177) : le renfo jambes reste, un autre renfo part d'abord.
+        let legsFirst = settings.eventGoal?.strengthLegsFirst == true
         for module in [CoachModuleID.strength, .martialCross] where module != settings.principal {
-            if let i = s.lastIndex(where: { $0.kind.module == module && $0.fixedDay == nil }) {
+            let candidates = s.indices.filter { s[$0].kind.module == module && s[$0].fixedDay == nil }
+            let pick = legsFirst ? (candidates.last { s[$0].kind != .strengthLower } ?? candidates.last) : candidates.last
+            if let i = pick {
                 s.remove(at: i)
                 return (s, "\(module.label) : une séance en moins, pour éviter deux jours durs d'affilée.")
             }

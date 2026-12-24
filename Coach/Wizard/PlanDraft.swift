@@ -66,6 +66,8 @@ final class PlanDraft {
     var trainingDays: Set<Int> = []
     var sessionMinutes = 60
     var longRunMinutes: Int?
+    /// Profil d'objectif (#177) : gardé d'un plan à l'autre (sortie longue automatique, séances clés).
+    var goal: GoalProfile?
     var gymDays: Set<Int> = []
     var allowTwoSessionsPerDay = false
     var profile: AthleteProfile
@@ -120,6 +122,7 @@ final class PlanDraft {
         trainingDays = s.trainingDays
         sessionMinutes = s.sessionMinutes
         longRunMinutes = s.longRunMinutes
+        goal = s.goal
         gymDays = s.gymDays
         allowTwoSessionsPerDay = s.allowTwoSessionsPerDay
         startLevel = s.startLevel
@@ -178,6 +181,25 @@ final class PlanDraft {
 
     var usesStairs: Bool { modules[.run]?.variants.contains(.stairs) == true }
 
+    // MARK: Matériel du martial cross seul (#224, maquette validée le 23/12/2026)
+
+    var martialSolo: Bool { modules[.martialCross]?.hasSolo == true }
+
+    /// Un tapis de course ou un rameur, à la maison ou à la salle (si un jour à la salle est choisi).
+    var hasCardioMachine: Bool {
+        let machines: Set<Equipment> = [.treadmill, .rower]
+        return !machines.isDisjoint(with: profile.homeEquipment)
+            || (!gymDays.isEmpty && !machines.isDisjoint(with: profile.gymEquipment))
+    }
+
+    /// Sans tapis ni rameur : par quoi l'atelier cardio est remplacé (corde si on en a une, sinon course dehors).
+    var cardioFallbackNote: String? {
+        guard martialSolo, !hasCardioMachine else { return nil }
+        return profile.homeEquipment.contains(.jumpRope)
+            ? "Sans tapis ni rameur, le cardio du martial cross se fera à la corde."
+            : "Sans tapis ni rameur, le cardio du martial cross se fera en courant dehors."
+    }
+
     // MARK: Réglages
 
     var suggestedName: String { settings(name: "").suggestedName }
@@ -204,6 +226,7 @@ final class PlanDraft {
                              startDate: PlanCalendar.string(today))
         s.longRunMinutes = modules[.run] == nil ? nil : longRunMinutes
         s.allowTwoSessionsPerDay = allowTwoSessionsPerDay
+        s.goal = goal
         if s.name.isEmpty { s.name = s.suggestedName }
         // Gardé pour recalculer plus tard les semaines à venir à l'identique (#46).
         if startLevel == .health { s.startingPoint = startingPoint }

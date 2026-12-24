@@ -1719,14 +1719,49 @@ final class PlanStore {
                                    sessionMinutes: progressionLimits().sessionMinutes) {
             changes[test.id] = test
         }
-        guard let paces = runPaces(now: now) else { return changes }
+        let paces = runPaces(now: now)
+        // Cardio du martial cross (#223) : le test 3 km garde la priorité pour la vitesse ; sinon le niveau appris
+        // sur le ressenti (puissance du rameur dans tous les cas).
+        // Un seul réglage à la fois : la vitesse ne monte pas la semaine où le circuit monte déjà d'un cran (#188).
+        let circuitRises = changes.values.contains { $0.coachNote == CircuitPlanner.upNote }
+        let cardio = martialCardioLevel(sessions: sessions, monday: monday, now: now, noIncrease: circuitRises)
+        guard paces != nil || cardio != nil else { return changes }
         for s in sessions.map({ changes[$0.id] ?? $0 }) {
             guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end, !isDone(s.id),
-                  !declined.contains(s.id), s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? ""),
-                  let paced = RunTest.withPace(s, paces: paces) else { continue }
-            changes[s.id] = paced
+                  !declined.contains(s.id), s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "")
+                    || CircuitPlanner.notes.contains(s.coachNote ?? "") else { continue }
+            if let paces, let paced = RunTest.withPace(s, paces: paces) {
+                changes[s.id] = paced
+                continue
+            }
+            if let out = MartialCardio.apply(s, paces: paces, level: cardio) { changes[s.id] = out }
         }
         return changes
+    }
+
+    /// Niveau du cardio du martial cross (#223) : recalé d'un cran au plus par semaine (n'importe quel jour, à la mise
+    /// à jour du plan), sur l'effort ressenti des 2 derniers martial cross seuls faits, puis gardé dans la mémoire du
+    /// coach (lue et écrite d'un coup, sans attente entre les deux). nil : valeurs de départ.
+    private func martialCardioLevel(sessions: [PlannedSession], monday: Date, now: Date, noIncrease: Bool) -> MartialCardioLevel? {
+        var memory = CoachStorage.loadMemory()
+        let done = sessions.filter { $0.isMartial && SessionBuilder.hasCardioTargets($0) && isDone($0.id) }
+            .compactMap { s -> MartialCardio.Done? in
+                guard let effort = doneEffort(for: s.id),
+                      let date = log(for: s.id)?.completedAt ?? doneActivity(for: s.id)?.start ?? s.startDate else { return nil }
+                return MartialCardio.Done(date: date, effort: effort, pain: log(for: s.id)?.pain != nil)
+            }
+        let fatigue = noIncrease || recentPain(now: now) || fatigueAboveCeiling(now: now) || currentRecovery(now: now).blocksIncrease
+        if let next = MartialCardio.next(memory.martialCardio, done: done, monday: Day.key(monday), now: now,
+                                         fatigue: fatigue) {
+            memory.martialCardio = next
+            try? CoachStorage.save(memory: memory)
+        }
+        return memory.martialCardio.map { level in
+            var l = level
+            l.speedKmh = min(MartialCardio.speedRange.upperBound, max(MartialCardio.speedRange.lowerBound, l.speedKmh))
+            l.watts = min(MartialCardio.wattsRange.upperBound, max(MartialCardio.wattsRange.lowerBound, l.watts))
+            return l
+        }
     }
 
     /// Test dont le résultat vient d'être lu : l'écran du résultat s'ouvre seul (une fois).

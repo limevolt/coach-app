@@ -125,6 +125,29 @@ final class CircuitPlannerTests: XCTestCase {
         XCTAssertEqual(s.circuit?.restSec, 25)
     }
 
+    // #49 : cardio et sac enchaînés avec les abdos ; le renfo est en intervalles.
+    func testAtelierEnIntervalles() throws {
+        var plan = circuit("2030-01-16")
+        plan.notes = SessionBuilder.martialNote
+        plan.circuit = CircuitWorkout(rounds: 3, workSec: 120, restSec: 20, roundRestSec: 20, prepareSec: 10, exercises: [
+            Exercise(name: "Tapis de course", durationSec: 120, restSec: 0), Exercise(name: "Crunch", durationSec: 40, restSec: 20),
+            Exercise(name: "Squat", durationSec: 40, restSec: 20), Exercise(name: "Pompes", durationSec: 40, restSec: 20)])
+        let planned = plan.circuit!
+        func check(_ last: CircuitResult, _ work: [Int], _ rests: [Int]) throws {
+            let s = try XCTUnwrap(adjusted([plan], [last])["2030-01-16"])
+            let c = try XCTUnwrap(s.circuit), list = c.exercises(round: 3)
+            XCTAssertEqual(list.map(\.durationSec), work)
+            XCTAssertEqual(list.map { c.rest(after: $0) }, rests)
+            XCTAssertLessThanOrEqual(c.totalSeconds, planned.totalSeconds)
+            XCTAssertFalse(try XCTUnwrap(s.notes).contains("20 s de repos"))
+        }
+        try check(result("2030-01-09"), [120, 45, 45, 45], [0, 15, 15, 15])
+        try check(result("2030-01-09", rpe: 10), [110, 35, 35, 35], [10, 25, 25, 25])
+        let fast = try XCTUnwrap(adjusted([plan], [result("2030-01-09", level: 2)])["2030-01-16"]?.circuit)
+        XCTAssertTrue(fast.exercises(round: 3)[0].notes?.hasPrefix(CircuitPlanner.surge) ?? false)
+        XCTAssertNil(fast.exercises(round: 1)[0].notes)
+    }
+
     func testAutreRegleRetireLesConsignes() throws {
         var plan = fullCircuit("2030-01-16")
         plan.notes = SessionBuilder.martialNote

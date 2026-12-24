@@ -30,9 +30,27 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   avec 3, un tiers à partir de 4. Elle gagne au plus 10 % (ou 5 min) par semaine ; le total de la semaine reste
   limité à +10 % : au départ, les autres courses sont un peu plus courtes. Semaine allégée : jamais plus longue que
   la précédente.
-- **Escaliers cochés (#230)** : ils restent au programme en phase de développement, en alternance avec les intervalles
+- **Escaliers cochés (#230)**, sans parcours d'objectif (sinon, voir l'objectif plus bas) : ils restent au programme en phase de développement, en alternance avec les intervalles
   longs, à la place du tempo ; avec deux séances dures par semaine, escaliers chaque semaine, et intervalles longs ou
   tempo en alternance.
+- **Martial cross, l'atelier cardio (#223)** : c'est de la course ou du rameur, jamais de la frappe (le sac vient
+  au 3e atelier) ni du cardio au poids du corps. Le même à chaque tour : tapis de course s'il y en a un, sinon
+  rameur, sinon corde à sauter (pas si le genou est à ménager), sinon course dehors en aller-retour.
+    La corde compte comme un saut : quand c'est elle, les autres ateliers du tour restent sans saut.
+  - Course : une **vitesse en km/h**. Tour 1 à l'allure d'endurance (6:00/km tant qu'il n'y a pas de test, puis
+    l'allure du test 3 km + 25 %), puis +0,5 à 1 km/h par tour jusqu'à l'avant-dernier tour (2 km/h de plus au
+    maximum), et on redescend d'un cran au dernier tour.
+  - Rameur : une **puissance en watts** sur le même principe (110 W au tour 1, 20 W par km/h de montée).
+  - « Sans matériel » : le tapis ou le rameur devient de la corde à sauter si on en a une, sinon de la course
+    dehors à la même vitesse. Une séance allégée garde la vitesse du tour 1 à chaque tour.
+  - Repère pendant l'atelier : « Baisse de 0,5 km/h si tu ne peux plus dire une phrase. » (au rameur : 10 W).
+  - **Recalé sur ton ressenti** (décision du 24/12/2026) : à chaque mise à jour du plan (n'importe quel jour), le
+    coach regarde l'effort ressenti des 2 derniers martial cross seuls faits (moins de 4 semaines, dont au moins un
+    fait après les séances qui ont décidé le dernier changement : une même séance ne sert jamais deux fois).
+    Moyenne de 9 ou plus : tour 1 plus lent de 0,5 km/h (et 10 W de moins au rameur). Moyenne de 6 ou moins, sans
+    douleur notée sur ces séances ni fatigue (douleur récente, fatigue au plafond, récupération en baisse) :
+    0,5 km/h (et 10 W) de plus. Sinon rien. Jamais plus d'un cran par semaine (du lundi au dimanche) ; tour 1 entre 7 et 14 km/h et entre
+    70 et 200 W ; départ à 10 km/h et 110 W. Le test 3 km garde la priorité pour la vitesse quand il existe.
 
 ## 2. Après chaque séance : le retour rapide (#44)
 
@@ -171,6 +189,16 @@ les mêmes règles, avec leur propre échelle :
 - Au plus environ 10 min de montée en zone 4, 18 min en zone 5. Quand le plan passe à une zone plus haute, le nombre de
   montées n'augmente pas en même temps.
 
+### Un tour de martial cross (#49)
+
+Cardio → abdos 40 s → repos 20 s → renfo → abdos 40 s → repos 20 s → sac → abdos 40 s → repos 20 s. Cinq tours font 45 min
+(ateliers de 2 min) ou 1 h (ateliers de 3 min).
+
+- **Renfo en intervalles** : 40 s d'effort, 20 s de repos, avec 2 exercices (atelier de 2 min) ou 3 (atelier de 3 min).
+  Jambes, puis haut du corps, puis jambes : un muscle récupère pendant que l'autre travaille.
+- **Cardio et sac** : tu enchaînes avec les abdos, sans repos entre les deux.
+- **Séance allégée** : 1 min de repos au plus entre deux exercices, moins de tours, et jamais plus longue que prévu.
+
 ### Le martial cross aussi (#188)
 
 Après chaque circuit, ton ressenti règle le suivant. La séance ne devient pas plus longue.
@@ -180,8 +208,10 @@ Après chaque circuit, ton ressenti règle le suivant. La séance ne devient pas
 - Six niveaux : repos de 30, 25, 20 (le plan), puis 15 s ; ensuite des accélérations au cardio et au sac (15 s vite, 15 s
   normal), aux derniers tours, puis à tous les tours sauf le premier. Après le dernier, le coach te demande plus de coups
   et de répétitions.
-- Jamais moins de 15 s de repos : il faut le temps de changer d'atelier. Le tour 1 reste une mise en route, l'atelier renfo
-  n'est pas allongé, et on n'accélère jamais sur les sauts.
+- Un repos ne descend jamais sous 15 s. Le tour 1 reste une mise en route, et on n'accélère jamais sur les sauts.
+- Les réglages de temps se font sur les abdos et le renfo (45 s / 15 s au-dessus du plan). Le cardio et le sac gardent leur
+  durée ; sous le plan, tu souffles aussi 10 à 20 s après eux.
+- Une seule chose monte à la fois : la semaine où le circuit gagne un niveau, la vitesse du cardio ne bouge pas.
 - Un circuit plus facile réussi, par exemple en semaine légère, ne te fait pas perdre ton niveau (28 jours).
 - Après une douleur (14 jours), avec trop de fatigue, une récupération en baisse, une semaine déjà chargée ou plus de
   3 semaines sans circuit : jamais plus dur que le plan. Pareil en semaine légère.
@@ -363,7 +393,37 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   un exercice explosif, deux fois pour un exercice « par jambe »), en fourchette ± 10 %. Trop long : le
   Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le WOD.
 
-## 14. Ce qui vient ensuite
+## 14. L'épreuve visée fixe les priorités (#177, lot 1)
+
+Pour un plan avec une date, tu décris l'épreuve par des choix : disciplines (course, escaliers, renfo, combat),
+distance, parcours (plat, vallonné, montagne, escaliers) et ambition (finir à l'aise ou viser un temps). Le titre
+n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
+
+- **Seulement ce que tu as coché** : le coach ne propose jamais une discipline que tu n'as pas cochée dans le plan.
+  Si une autre aiderait, il te le conseille (« Conseil : cocher Renfo aiderait pour les marches »), sans l'ajouter.
+- **La séance clé dépend du parcours** et passe en premier chaque semaine :
+  - escaliers : côtes ou escaliers en base ; puis côtes ou escaliers et intervalles longs ; près de l'épreuve,
+    escaliers en continu et côtes ou escaliers (sans escalier encodé : côtes ou escaliers, puis allure soutenue) ;
+  - vallonné ou montagne : côtes ; puis côtes et intervalles longs ; près de l'épreuve, côtes et allure soutenue.
+    En montagne, un trail chaque semaine (au lieu d'une sur deux) si Trail est coché. En intensité « Modéré » ou plus,
+    il passe avant la 2e séance de qualité (décisions du 24/12/2026) : c'est elle qui devient un footing. La semaine
+    garde au plus 3 séances dures : 1 qualité, le trail et le renfo jambes ; le renfo « socle coureur » (et tout autre
+    renfo, puis le martial cross seul) saute ces semaines-là, même avec deux séances par jour. Cette règle n'abaisse
+    jamais le plafond de l'intensité : en « Intense », il reste à 4. Elle vaut aussi quand la semaine en cours est
+    recalculée après un changement de réglages : le trail et le renfo jambes restent, sauf si la semaine a déjà ses
+    séances dures (alors le renfo jambes, puis le trail, partent en dernier recours : jamais plus que le plafond). En « Doux », le trail suit la
+    règle générale (il devient un footing quand la semaine a trop de séances dures) ;
+  - plat : intervalles longs ; puis intervalles longs et allure soutenue ; près de l'épreuve, allure soutenue et
+    intervalles courts.
+  Un parcours choisi remplace la règle des escaliers cochés (#230) : avec un objectif « Plat », par exemple, pas
+  d'escaliers obligatoires chaque semaine même si Escaliers est coché. Sans parcours, cette règle reste la même.
+  L'affûtage et l'entretien ne changent pas.
+- **Finir à l'aise** : c'est l'ambition par défaut. Une séance de qualité de moins dans les semaines qui en ont deux
+  ou plus.
+- **Renfo**, s'il est coché : sur un parcours qui monte, jambes et gainage d'abord.
+- **Sortie longue** (si tu n'en as pas choisi) : 5 km → 60 min, 10 km → 75 min, semi → 1 h 45, marathon → 2 h 30.
+
+## 15. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
@@ -394,3 +454,7 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
 | 12/2026 | #188 | Martial cross : effort et repos des ateliers selon le ressenti du circuit d'avant |
+| 12/2026 | #223 | Martial cross : atelier cardio en course ou rameur, vitesse ou puissance qui monte de tour en tour |
+| 12/2026 | #177 (lot 1) | L'épreuve visée (parcours, distance, ambition) choisit la séance clé, le renfo de soutien et la sortie longue |
+| 12/2026 | #177, #223 | Montagne : le trail passe avant la 2e qualité, 3 séances dures au plus ; martial cross : consigne « une phrase » et vitesse du cardio recalée sur le ressenti |
+| 12/2026 | #49 | Martial cross : renfo en intervalles 40 s / 20 s, cardio et sac enchaînés avec les abdos, séance allégée jamais plus longue |
