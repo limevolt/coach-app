@@ -23,8 +23,13 @@ final class CoachChatTests: XCTestCase {
     }
 
     private func chat(_ sessions: [PlannedSession], locked: Set<String> = [], days: Set<Int> = [],
-                      warning: @escaping (ChatAction) -> String? = { _ in nil }) -> CoachChat {
-        CoachChat(sessions: sessions, trainingDays: days, now: at(4), isLocked: locked.contains, warning: warning)
+                      freed: Set<String> = []) -> CoachChat {
+        CoachChat(sessions: sessions, trainingDays: days, freedDays: freed, now: at(4), isLocked: locked.contains)
+    }
+
+    private func resolve(_ c: CoachChat, _ effect: ChatReply.Effect, shownAt: Date? = nil,
+                         _ preview: ChatPreview?) -> CoachChat.Resolution {
+        c.resolve(effect, shownAt: shownAt ?? at(4), preview: { _ in preview })
     }
 
     private func labels(_ turn: ChatTurn) -> [String] { turn.replies.map(\.label) }
@@ -39,6 +44,15 @@ final class CoachChatTests: XCTestCase {
         let c = chat([run("c", 12), run("a", 5), run("fait", 4), run("hier", 3), run("loin", 25)], locked: ["fait"])
         XCTAssertEqual(labels(c.turn(.pickSession)), ["Demain : Footing", "Mardi 12 : Footing"])
         XCTAssertEqual(c.turn(.pickSession).replies.first?.effect, .step(.session("a")))
+    }
+
+    func testLongListContinues() {
+        let c = chat((4...13).map { run("s\($0)", $0) })
+        let first = c.turn(.pickSession)
+        XCTAssertEqual(first.replies.count, CoachChat.maxReplies + 1)
+        XCTAssertEqual(first.replies.last, ChatReply(label: "Plus tard…", effect: .step(.later(7))))
+        XCTAssertEqual(c.turn(.later(7)).replies.map(\.effect), [.step(.session("s11")), .step(.session("s12")), .step(.session("s13"))])
+        XCTAssertEqual(chat([run("a", 5)]).turn(.later(7)).replies.count, 1, "liste raccourcie entre-temps")
     }
 
     func testSessionQuestions() {
@@ -60,6 +74,9 @@ final class CoachChatTests: XCTestCase {
     func testSportSkipsThePlannedOne() {
         XCTAssertEqual(labels(chat([strength("a", 5)]).turn(.sport("a"))), ["Course", "Martial cross", "Escaliers"])
         XCTAssertEqual(labels(chat([run("a", 5)]).turn(.sport("a"))), ["Renfo", "Martial cross", "Escaliers"])
+        var hills = run("a", 5)
+        hills.title = "Côtes 8 × 1 min"
+        XCTAssertTrue(labels(chat([hills]).turn(.sport("a"))).contains("Course"), "des côtes peuvent devenir une course classique")
     }
 
     func testDayOffersFreeDaysAndTrainingDaysFirst() {
@@ -75,8 +92,15 @@ final class CoachChatTests: XCTestCase {
         XCTAssertEqual(dates, dates.sorted())
     }
 
+    // Un jour déclaré « pas dispo » n'est jamais proposé pour y mettre une séance.
+    func testFreedDayIsNotOffered() {
+        let c = chat([run("a", 4)], freed: [key(7)])
+        XCTAssertFalse(c.turn(.day("a")).replies.contains { $0.effect == .action(.move("a", to: key(7))) })
+        XCTAssertFalse(c.isPossible(.move("a", to: key(7))))
+    }
+
     func testNoFreeDay() {
-        let full = (4...17).map { run("s\($0)", $0) }
+        let full = (4...18).map { run("s\($0)", $0) }
         let c = chat(full)
         XCTAssertFalse(labels(c.turn(.session("s4"))).contains("Le jour"))
         XCTAssertEqual(c.turn(.day("s4")).text, "Aucun jour libre dans les deux semaines à venir.")
@@ -88,46 +112,117 @@ final class CoachChatTests: XCTestCase {
             ChatReply(label: "Demain", effect: .action(.dayOff(DayOff(date: key(5), reason: .unavailable)))),
             ChatReply(label: "Jeudi", effect: .action(.dayOff(DayOff(date: key(7), reason: .unavailable))))
         ], "un jour une seule fois, même avec deux séances")
-        XCTAssertEqual(c.turn(.otherSport).replies.last?.effect, .step(.sportEffort(key(7))))
+        XCTAssertEqual(c.turn(.otherSport).replies.map(\.effect), (4...10).map { .step(.sportEffort(key($0))) },
+                       "même un jour sans séance")
         XCTAssertEqual(c.turn(.sportEffort(key(7))).replies.map(\.effect), [
             .action(.dayOff(DayOff(date: key(7), reason: .easySport))), .action(.dayOff(DayOff(date: key(7), reason: .hardSport)))
         ])
     }
 
-    // Un changement signalé est annoncé, puis confirmé ; « Non » ne change rien.
-    func testWarningAsksFirst() {
-        let c = chat([run("a", 5)]) { action in
-            if case .activity(_, .stairs) = action { return "Genou : je te déconseille les escaliers. Quand même ?" }
-            return nil
+    /// Une séance générée à la demande ou en cours reste : le jour n'est pas proposé, ni annoncé libéré.
+    func testDayWithNothingToFree() {
+        let mine = run(SessionGenerator.idPrefix + "1", 5)
+        XCTAssertTrue(mine.isGenerated)
+        let c = chat([mine, run("b", 6), run("c", 7)], locked: ["b"])
+        XCTAssertEqual(labels(c.turn(.unavailable)), ["Jeudi"])
+        XCTAssertFalse(c.isPossible(.dayOff(DayOff(date: key(5), reason: .unavailable))))
+        XCTAssertFalse(c.isPossible(.dayOff(DayOff(date: key(6), reason: .unavailable))))
+        XCTAssertTrue(c.isPossible(.dayOff(DayOff(date: key(6), reason: .hardSport))))
+        XCTAssertFalse(labels(c.turn(.session(mine.id))).contains("Pas dispo ce jour-là"))
+    }
+
+    // MARK: Au moment de toucher
+
+    func testActionGoesWithItsRealResult() {
+        let action = ChatAction.duration("a", minutes: 30)
+        XCTAssertEqual(resolve(chat([run("a", 5)]), .action(action), ChatPreview(announce: nil, done: "C'est fait.")),
+                       .go(action, done: "C'est fait."))
+        guard case .say(let turn) = resolve(chat([run("a", 5)]), .action(action), nil) else { return XCTFail("rien à faire") }
+        XCTAssertEqual(turn.text, "Rien à changer.")
+    }
+
+    // Annoncé, puis confirmé ; si l'annonce a changé entre-temps, il redemande. « Non » ne change rien.
+    func testAnnouncedChangeAsksFirst() {
+        let c = chat([run("a", 5)]), action = ChatAction.activity("a", .stairs)
+        let first = ChatPreview(announce: "Genou : je te déconseille les escaliers.", done: "C'est fait.")
+        guard case .say(let turn) = resolve(c, .action(action), first) else { return XCTFail("question attendue") }
+        XCTAssertEqual(turn.text, "Genou : je te déconseille les escaliers. On y va ?")
+        XCTAssertEqual(turn.replies.last?.effect, .step(.start))
+        let yes = turn.replies[0].effect
+        XCTAssertEqual(resolve(c, yes, first), .go(action, done: "C'est fait."))
+        guard case .say(let again) = resolve(c, yes, ChatPreview(announce: "« Renfo » saute.", done: "C'est fait.")) else {
+            return XCTFail("l'annonce a changé")
         }
-        let replies = c.turn(.sport("a")).replies
-        XCTAssertEqual(replies.first { $0.label == "Renfo" }?.effect, .action(.activity("a", .strength)))
-        let stairs = ChatAction.activity("a", .stairs)
-        XCTAssertEqual(replies.first { $0.label == "Escaliers" }?.effect, .step(.confirm(stairs)))
-        let confirm = c.turn(.confirm(stairs))
-        XCTAssertEqual(confirm.text, "Genou : je te déconseille les escaliers. Quand même ?")
-        XCTAssertEqual(confirm.replies.map(\.effect), [.action(stairs), .step(.start)])
+        XCTAssertEqual(again.text, "« Renfo » saute. On y va ?")
+    }
+
+    // « Demain » touché après minuit : aucun changement.
+    func testMidnightAsksAgain() {
+        let effect = ChatReply.Effect.action(.dayOff(DayOff(date: key(5), reason: .unavailable)))
+        guard case .say(let turn) = resolve(chat([run("a", 5)]), effect, shownAt: at(3, hour: 23), ChatPreview(done: "Fait.")) else {
+            return XCTFail("rien ne doit changer")
+        }
+        XCTAssertEqual(turn.text, "On a changé de jour, je repose la question.")
     }
 
     // Séance faite, lancée ou disparue pendant la conversation : rien ne change.
     func testLockedSessionIsRefused() {
         let c = chat([run("a", 5), run("b", 7)], locked: ["a"])
-        for step in [ChatStep.session("a"), .duration("a"), .sport("a"), .day("a"), .session("inconnue"),
-                     .confirm(.duration("a", minutes: 30))] {
+        for step in [ChatStep.session("a"), .duration("a"), .sport("a"), .day("a"), .session("inconnue")] {
             XCTAssertEqual(c.turn(step).text, "Je ne peux plus changer cette séance.")
         }
+        guard case .say = resolve(c, .action(.duration("a", minutes: 30)), ChatPreview(done: "Fait.")) else { return XCTFail("séance en cours") }
         XCTAssertFalse(c.isPossible(.move("a", to: key(6))))
         XCTAssertFalse(c.isPossible(.move("b", to: key(5))), "jour déjà pris")
         XCTAssertFalse(c.isPossible(.move("b", to: key(3))), "jour passé")
-        XCTAssertFalse(c.isPossible(.dayOff(DayOff(date: key(3), reason: .unavailable))))
+        XCTAssertFalse(c.isPossible(.dayOff(DayOff(date: key(3), reason: .easySport))))
         XCTAssertTrue(c.isPossible(.move("b", to: key(6))))
     }
 
-    func testDoneSentences() {
-        let c = chat([run("a", 5)])
-        XCTAssertEqual(c.done(.duration("a", minutes: 60)), "C'est fait : 1 h.")
-        XCTAssertEqual(c.done(.move("a", to: key(9))), "C'est fait : samedi.")
-        XCTAssertEqual(c.done(.dayOff(DayOff(date: key(9), reason: .unavailable))), "Samedi libéré.")
+    // Une séance manquée, ou dans plus de deux semaines, se change comme dans « Adapter ».
+    func testMissedOrFarSessionCanChange() {
+        let c = chat([run("hier", 3), run("loin", 28)])
+        XCTAssertTrue(labels(c.turn(.session("hier"))).contains("Le jour"))
+        XCTAssertFalse(labels(c.turn(.session("hier"))).contains("Pas dispo ce jour-là"))
+        XCTAssertTrue(c.isPossible(.activity("loin", .strength)))
+    }
+
+    func testClassAndEmptySessionHaveNoDuration() {
+        let empty = PlannedSession(id: "a", date: key(5), type: .strength, title: "Renfo")
+        XCTAssertFalse(labels(chat([empty]).turn(.session("a"))).contains("La durée"))
+        XCTAssertFalse(chat([empty]).isPossible(.duration("a", minutes: 30)))
+    }
+
+    // MARK: Ce que le coach dit : le résultat réel
+
+    // Une heure demandée pendant une période calme : la séance s'arrête à 45 min, et le coach le dit avant et après.
+    func testCappedDurationIsAnnounced() throws {
+        let c = chat([run("a", 5, minutes: 45)])
+        let calm = DurationContext(calmReason: "Douleur récente : la séance reste calme.")
+        let capped = try XCTUnwrap(SessionDuration.adapt(c.sessions[0], to: 60, context: calm))
+        XCTAssertLessThan(capped.estimatedMinutes, 60)
+        let said = c.preview(capped, asked: 60)
+        XCTAssertTrue(try XCTUnwrap(said.announce).contains("\(capped.estimatedMinutes) min"))
+        XCTAssertTrue(said.done.contains("\(capped.estimatedMinutes) min"))
+    }
+
+    func testSwapIsAnnounced() {
+        let slot = run("a", 5), source = strength("b", 7), c = chat([slot, source])
+        XCTAssertEqual(c.preview(.strength, for: slot, source: source, swap: true).announce,
+                       "Je mets « Renfo » demain, et « Footing » passe jeudi.")
+        XCTAssertNil(c.preview(.strength, for: slot, source: source, swap: false).announce)
+    }
+
+    func testDayOffSaysWhatMoves() {
+        let a = run("a", 5), b = strength("b", 5), c = chat([a, b])
+        var moved = a
+        moved.date = key(6)
+        let off = DayOff(date: key(5), reason: .unavailable)
+        XCTAssertEqual(c.preview(DayOffChange(dayOff: off, before: [a, b], after: [moved])),
+                       ChatPreview(announce: "« Footing » passe mercredi. « Renfo » saute.", done: "Demain libéré."))
+        XCTAssertNil(c.preview(DayOffChange(dayOff: off)), "rien à libérer")
+        XCTAssertEqual(c.preview(DayOffChange(dayOff: DayOff(date: key(9), reason: .hardSport))),
+                       ChatPreview(announce: nil, done: "Noté : autre sport samedi."))
     }
 
     // MARK: Le fil

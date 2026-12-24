@@ -3,8 +3,11 @@
 // Fonctions pures, une règle = un test (CoachChatTests).
 //
 // - Le chat ne décide de rien : chaque réponse finit par une action qui existe déjà (« Adapter », « Pas dispo »…).
-// - Un changement qui touche d'autres séances, ou que le coach déconseille, est annoncé et confirmé avant d'être fait.
-// - Séance faite, en cours ou disparue entre-temps : le coach le dit, il ne change rien.
+// - Au moment de toucher une réponse, tout est revérifié (`resolve`) : heure, séance encore à faire, effet réel.
+// - Un changement qui touche d'autres séances, que le coach déconseille ou qui ne donne pas ce qu'on demande est annoncé et
+//   confirmé avant d'être fait. L'annonce a changé entre-temps : il redemande.
+// - Le coach dit ce qui a vraiment été fait (durée obtenue, séances déplacées), pas ce qu'on a demandé.
+// - Séance faite, en cours ou disparue entre-temps, ou jour passé : le coach le dit, il ne change rien.
 // - Une réponse sans intérêt n'est pas proposée (durée déjà choisie, sport déjà prévu, aucun jour libre).
 // - Un même message automatique n'est jamais posté deux fois.
 
@@ -30,11 +33,17 @@ enum ChatStep: Hashable {
     case unavailable
     /// « Autre sport » : quel jour, puis léger ou dur.
     case otherSport, sportEffort(String)
-    case confirm(ChatAction)
+    /// Suite de la liste des séances.
+    case later(Int)
 }
 
 struct ChatReply: Hashable {
-    enum Effect: Hashable { case step(ChatStep), action(ChatAction) }
+    enum Effect: Hashable {
+        case step(ChatStep)
+        case action(ChatAction)
+        /// « Oui » à cette annonce.
+        case confirmed(ChatAction, announced: String)
+    }
     var label: String
     var effect: Effect
 }
@@ -45,18 +54,32 @@ struct ChatTurn: Hashable {
     var replies: [ChatReply]
 }
 
+/// Ce qu'une action ferait maintenant, calculé avec le moteur au moment du toucher.
+struct ChatPreview: Hashable {
+    /// À dire et à confirmer avant ; nil : rien à signaler.
+    var announce: String?
+    /// À dire une fois que c'est fait.
+    var done: String
+}
+
 struct CoachChat {
+    enum Resolution: Hashable {
+        /// Faire l'action, puis dire cette phrase.
+        case go(ChatAction, done: String)
+        /// Ne rien changer, dire ceci.
+        case say(ChatTurn)
+    }
+
     var sessions: [PlannedSession]
     /// Jours d'entraînement (1 = lundi) ; vide : inconnus.
     var trainingDays: Set<Int> = []
+    /// Jours libérés (« pas dispo », « autre sport », #232) : jamais proposés pour y mettre une séance.
+    var freedDays: Set<String> = []
     var now: Date
     /// Séance faite ou en cours : elle ne change plus.
     var isLocked: (String) -> Bool = { _ in false }
-    /// Ce qu'il faut dire avant de faire (séances déplacées, activité déconseillée) ; nil : rien à signaler.
-    var warning: (ChatAction) -> String? = { _ in nil }
-
-    /// Séances et jours proposés : aujourd'hui et les 13 jours suivants, 7 réponses au plus.
-    static let horizonDays = 14
+    /// Aujourd'hui et les deux semaines suivantes, 7 réponses au plus à la fois.
+    static let horizonDays = 15
     static let maxReplies = 7
 
     private var cal: Calendar { .current }
@@ -71,16 +94,16 @@ struct CoachChat {
             return ChatTurn(text: "Qu'est-ce qu'on change ?", replies: startReplies)
         case .pickSession:
             guard !upcoming.isEmpty else { return nothingPlanned }
-            return ChatTurn(text: "Quelle séance ?", replies: upcoming.prefix(Self.maxReplies).map {
-                reply("\(dayName($0.date)) : \($0.title)", .session($0.id))
-            })
+            return sessionList(from: 0)
+        case .later(let first):
+            return sessionList(from: first < upcoming.count ? first : 0)
         case .session(let id):
             guard let s = editable(id) else { return gone }
             return ChatTurn(text: "\(dayName(s.date)), \(s.title). On change quoi ?", replies: changes(for: s))
         case .duration(let id):
             guard let s = editable(id), !durations(for: s).isEmpty else { return gone }
             return ChatTurn(text: "Tu as combien de temps ?", replies: durations(for: s).map {
-                reply(AdaptSessionView.minutesLabel($0), doing: .duration(id, minutes: $0))
+                reply(SessionDuration.label($0), doing: .duration(id, minutes: $0))
             })
         case .sport(let id):
             guard let s = editable(id) else { return gone }
@@ -93,49 +116,96 @@ struct CoachChat {
             guard !free.isEmpty else { return ChatTurn(text: "Aucun jour libre dans les deux semaines à venir.", replies: startReplies) }
             return ChatTurn(text: "Quel jour t'arrange ?", replies: free.map { reply(dayName($0), doing: .move(id, to: $0)) })
         case .unavailable:
-            guard !plannedDays.isEmpty else { return nothingPlanned }
-            return ChatTurn(text: "Pas de souci. Quel jour ?", replies: plannedDays.map {
+            guard !daysToFree.isEmpty else { return nothingPlanned }
+            return ChatTurn(text: "Pas de souci. Quel jour ?", replies: daysToFree.map {
                 reply(dayName($0), doing: .dayOff(DayOff(date: $0, reason: .unavailable)))
             })
         case .otherSport:
-            guard !plannedDays.isEmpty else { return nothingPlanned }
-            return ChatTurn(text: "Ça compte aussi. Quel jour ?", replies: plannedDays.map { reply(dayName($0), .sportEffort($0)) })
+            // Tous les jours, même sans séance : un sport dur la veille d'une sortie longue compte aussi.
+            return ChatTurn(text: "Ça compte aussi. Quel jour ?", replies: days.prefix(Self.maxReplies).map {
+                reply(dayName(Day.key($0)), .sportEffort(Day.key($0)))
+            })
         case .sportEffort(let date):
             return ChatTurn(text: "Plutôt léger ou dur ?", replies: [
                 reply("Léger", doing: .dayOff(DayOff(date: date, reason: .easySport))),
                 reply("Dur", doing: .dayOff(DayOff(date: date, reason: .hardSport)))
             ])
-        case .confirm(let action):
-            guard isPossible(action) else { return gone }
-            return ChatTurn(text: warning(action) ?? "On fait comme ça ?", replies: [
-                ChatReply(label: "Oui", effect: .action(action)), reply("Non", .start)
-            ])
         }
     }
 
-    /// L'action a encore un sens au moment de la faire (la séance a pu être lancée, la journée finir).
+    /// Une réponse vient d'être touchée. `shownAt` : quand la question a été posée ; `preview` : l'effet réel, calculé
+    /// maintenant (nil : rien ne changerait). À appeler sur un `CoachChat` neuf, avec l'heure et le plan du moment.
+    func resolve(_ effect: ChatReply.Effect, shownAt: Date, preview: (ChatAction) -> ChatPreview?) -> Resolution {
+        let action: ChatAction, accepted: String?
+        switch effect {
+        case .step(let step): return .say(turn(step))
+        case .action(let a): (action, accepted) = (a, nil)
+        case .confirmed(let a, let announced): (action, accepted) = (a, announced)
+        }
+        // « Demain » touché après minuit : ce n'est plus le même jour.
+        guard cal.isDate(shownAt, inSameDayAs: now) else {
+            return .say(ChatTurn(text: "On a changé de jour, je repose la question.", replies: startReplies))
+        }
+        guard isPossible(action) else { return .say(gone) }
+        guard let effect = preview(action) else {
+            return .say(ChatTurn(text: "Rien à changer.", replies: startReplies))
+        }
+        if let announce = effect.announce, announce != accepted {
+            return .say(ChatTurn(text: announce + " On y va ?", replies: [
+                ChatReply(label: "Oui", effect: .confirmed(action, announced: announce)), reply("Non", .start)
+            ]))
+        }
+        return .go(action, done: effect.done)
+    }
+
+    /// L'action a encore un sens (la séance a pu être lancée, la journée finir).
     func isPossible(_ action: ChatAction) -> Bool {
         switch action {
-        case .duration(let id, _), .activity(let id, _): return editable(id) != nil
+        case .duration(let id, _): return editable(id).map(SessionDuration.canAdapt) ?? false
+        case .activity(let id, _): return editable(id) != nil
         case .move(let id, let date):
             guard let s = editable(id) else { return false }
             return isFree(date, for: s) && date >= Day.key(now)
-        case .dayOff(let off): return off.date >= Day.key(now)
+        case .dayOff(let off):
+            guard off.date >= Day.key(now) else { return false }
+            return off.reason != .unavailable || sessions.contains { $0.date == off.date && canFree($0) }
         case .showProgress: return true
         }
     }
 
-    /// Ce que le coach répond une fois que c'est fait.
-    func done(_ action: ChatAction) -> String {
-        switch action {
-        case .duration(_, let minutes): return "C'est fait : \(AdaptSessionView.minutesLabel(minutes))."
-        case .activity(_, let choice): return "C'est fait : \(choice.label)."
-        case .move(_, let date): return "C'est fait : \(dayName(date).lowercased())."
-        case .dayOff(let off):
-            return off.reason == .unavailable ? "\(dayName(off.date)) libéré." : "Noté. \(dayName(off.date)), c'est ton autre sport."
-        case .showProgress: return "Voilà où tu en es."
-        }
+    // MARK: Effet réel, dit simplement
+
+    func preview(_ a: DurationAdaptation, asked minutes: Int) -> ChatPreview {
+        let real = "environ \(SessionDuration.label(a.estimatedMinutes))"
+        let gap = abs(a.estimatedMinutes - minutes) > Int((Double(minutes) * SessionDuration.tolerance).rounded(.up))
+        let announce = a.guardNote.map { "\($0) Ça fera \(real)." } ?? (gap ? "Ça fera plutôt \(real)." : nil)
+        return ChatPreview(announce: announce, done: "C'est fait : \(real).")
     }
+
+    /// `source` : la séance d'où vient le contenu ; `swap` : les deux séances échangent leur jour.
+    func preview(_ choice: ActivityChoice, for slot: PlannedSession, source: PlannedSession?, swap: Bool,
+                 advice: String? = nil) -> ChatPreview {
+        var parts = advice.map { [$0] } ?? []
+        if let source, swap {
+            parts.append("Je mets « \(source.title) » \(onDay(slot.date)), et « \(slot.title) » passe \(onDay(source.date)).")
+        }
+        return ChatPreview(announce: parts.isEmpty ? nil : parts.joined(separator: " "), done: "C'est fait : \(choice.label).")
+    }
+
+    /// nil : la journée n'a rien à libérer.
+    func preview(_ change: DayOffChange) -> ChatPreview? {
+        let off = change.dayOff
+        if off.reason == .unavailable && change.before.isEmpty { return nil }
+        var parts = change.moved.map { "« \($0.title) » passe \(onDay($0.date))." }
+        parts += change.dropped.map { "« \($0.title) » saute." }
+        parts += change.lightened.map { "« \($0.title) » est allégée." }
+        return ChatPreview(announce: parts.isEmpty ? nil : parts.joined(separator: " "),
+                           done: off.reason == .unavailable ? "\(dayName(off.date)) libéré." : "Noté : autre sport \(onDay(off.date)).")
+    }
+
+    func previewMove(to date: String) -> ChatPreview { ChatPreview(announce: nil, done: "C'est fait : \(onDay(date)).") }
+
+    private func onDay(_ key: String) -> String { dayName(key).lowercased() }
 
     // MARK: Réponses
 
@@ -148,21 +218,25 @@ struct CoachChat {
     private var gone: ChatTurn { ChatTurn(text: "Je ne peux plus changer cette séance.", replies: startReplies) }
     private var nothingPlanned: ChatTurn { ChatTurn(text: "Rien de prévu dans les deux semaines à venir.", replies: startReplies) }
 
+    private func sessionList(from first: Int) -> ChatTurn {
+        let list = upcoming.dropFirst(first).prefix(Self.maxReplies)
+        let next = first + list.count
+        return ChatTurn(text: "Quelle séance ?", replies: list.map { reply("\(dayName($0.date)) : \($0.title)", .session($0.id)) }
+            + (next < upcoming.count ? [reply("Plus tard…", .later(next))] : []))
+    }
+
     private func changes(for s: PlannedSession) -> [ChatReply] {
         var list: [ChatReply] = []
         if !durations(for: s).isEmpty { list.append(reply("La durée", .duration(s.id))) }
         list.append(reply("Le sport", .sport(s.id)))
         if !freeDays(for: s).isEmpty { list.append(reply("Le jour", .day(s.id))) }
-        list.append(reply("Pas dispo ce jour-là", doing: .dayOff(DayOff(date: s.date, reason: .unavailable))))
+        if canFree(s) { list.append(reply("Pas dispo ce jour-là", doing: .dayOff(DayOff(date: s.date, reason: .unavailable)))) }
         return list
     }
 
     private func reply(_ label: String, _ step: ChatStep) -> ChatReply { ChatReply(label: label, effect: .step(step)) }
 
-    /// Une action signalée passe par une confirmation ; les autres se font tout de suite, avec « Annuler ».
-    private func reply(_ label: String, doing action: ChatAction) -> ChatReply {
-        ChatReply(label: label, effect: warning(action) == nil ? .action(action) : .step(.confirm(action)))
-    }
+    private func reply(_ label: String, doing action: ChatAction) -> ChatReply { ChatReply(label: label, effect: .action(action)) }
 
     // MARK: Séances et jours
 
@@ -171,10 +245,14 @@ struct CoachChat {
         return sessions.filter { keys.contains($0.date) && !isLocked($0.id) }.sorted { ($0.date, $0.time ?? "") < ($1.date, $1.time ?? "") }
     }
 
-    private func editable(_ id: String) -> PlannedSession? { upcoming.first { $0.id == id } }
+    /// Comme « Adapter » : aussi une séance manquée, ou au-delà de la liste.
+    private func editable(_ id: String) -> PlannedSession? { sessions.first { $0.id == id && !isLocked(id) } }
 
-    private var plannedDays: [String] {
-        Array(Set(upcoming.map(\.date)).sorted().prefix(Self.maxReplies))
+    /// Une séance que « Pas dispo » peut enlever du jour : pas celle qu'on a générée soi-même.
+    private func canFree(_ s: PlannedSession) -> Bool { s.date >= Day.key(now) && !isLocked(s.id) && !s.isGenerated }
+
+    private var daysToFree: [String] {
+        Array(Set(upcoming.filter(canFree).map(\.date)).sorted().prefix(Self.maxReplies))
     }
 
     private func durations(for s: PlannedSession) -> [Int] {
@@ -183,13 +261,13 @@ struct CoachChat {
         return SessionDuration.choices.filter { $0 != SessionDuration.nearestChoice(current) }
     }
 
-    /// Autres activités que celle prévue. « Escaliers » reste à part : il faut un escalier.
+    /// Autres activités que celle prévue, avec la règle d'« Adapter » : des côtes peuvent devenir une course classique.
     private func sports(for s: PlannedSession) -> [ActivityChoice] {
-        (ActivityChoice.tabs + [.stairs]).filter { $0 != s.activity }
+        (ActivityChoice.tabs + [.stairs]).filter { $0.rank(s) == nil }
     }
 
     private func isFree(_ date: String, for s: PlannedSession) -> Bool {
-        date != s.date && !sessions.contains { $0.date == date }
+        date != s.date && !freedDays.contains(date) && !sessions.contains { $0.date == date }
     }
 
     /// Jours sans séance : les jours d'entraînement d'abord s'il y en a trop, puis dans l'ordre du calendrier.
@@ -200,6 +278,7 @@ struct CoachChat {
         return (mine + rest).prefix(Self.maxReplies).map { Day.key($0) }.sorted()
     }
 
+    /// Relu plus tard, un message garde son sens : le fil montre le jour où il a été écrit.
     /// « Aujourd'hui », « Demain », « Samedi », puis « Samedi 16 » au-delà de 6 jours.
     func dayName(_ key: String) -> String {
         guard let day = StrictDate.date(key) else { return key }
