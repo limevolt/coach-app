@@ -36,6 +36,30 @@ final class StrengthClockTests: XCTestCase {
         XCTAssertEqual(clock.step, .work)
     }
 
+    // #187 : temps écoulé sans les pauses, quelle que soit la façon de reprendre ; état ancien toujours lisible.
+    func testElapsedTimeWithoutPauses() throws {
+        var clock = started()                                              // départ à 5 s
+        XCTAssertEqual(clock.elapsed(at: t0.addingTimeInterval(65)) ?? -1, 60, accuracy: 0.001)
+        clock.togglePause(at: t0.addingTimeInterval(65))
+        XCTAssertEqual(clock.elapsed(at: t0.addingTimeInterval(300)) ?? -1, 60, accuracy: 0.001)
+        clock.setDone(exercises, at: t0.addingTimeInterval(365))           // série finie depuis la pause
+        XCTAssertEqual(clock.elapsed(at: t0.addingTimeInterval(375)) ?? -1, 70, accuracy: 0.001)
+        clock.togglePause(at: t0.addingTimeInterval(375))                  // pause pendant le repos
+        clock.previous(exercises, at: t0.addingTimeInterval(475))
+        XCTAssertEqual(clock.elapsed(at: t0.addingTimeInterval(485)) ?? -1, 80, accuracy: 0.001)
+
+        let copy = try JSONDecoder().decode(StrengthClock.self, from: JSONEncoder().encode(clock))
+        XCTAssertEqual(copy, clock)
+        XCTAssertNil(StrengthClock().elapsed(at: t0))
+
+        // État d'une montre pas encore à jour (sans les pauses) : pas de temps affiché plutôt qu'un temps faux.
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(clock)) as? [String: Any])
+        old["pausedTotal"] = nil
+        old["pausedAt"] = nil
+        let decoded = try JSONDecoder().decode(StrengthClock.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(decoded.elapsed(at: t0.addingTimeInterval(500)))
+    }
+
     func testSetDoneRecordsTheSetAndStartsTheRest() {
         var clock = started()
         clock.reps = 8   // réglé à la couronne

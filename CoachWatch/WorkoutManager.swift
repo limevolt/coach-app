@@ -23,6 +23,9 @@ final class WorkoutManager {
     private var discardRequested = false
     /// Début et fin de la séance Santé (pour la durée affichée en fin de séance).
     var startedAt: Date?
+    /// Pauses de la séance (#187) : total des pauses finies, et début de celle en cours.
+    private(set) var pausedTotal: TimeInterval = 0
+    private(set) var pausedAt: Date?
     var endedAt: Date?
     var lastError: String?
 
@@ -87,6 +90,7 @@ final class WorkoutManager {
             // Captures automatiques : séance simulée, avec des valeurs plausibles.
             isActive = true
             startedAt = Date()
+            clearPauses()
             endedAt = nil
             heartRate = 128
             activeCalories = 42
@@ -129,6 +133,7 @@ final class WorkoutManager {
             isActive = true
             activeCalories = 0
             startedAt = startDate
+            clearPauses()
             endedAt = nil
         } catch {
             lastError = error.localizedDescription
@@ -162,8 +167,38 @@ final class WorkoutManager {
         }
     }
 
-    func pause() { session?.pause() }
-    func resume() { session?.resume() }
+    func pause() {
+        session?.pause()
+        if startedAt != nil, pausedAt == nil { pausedAt = .now }
+    }
+
+    func resume() {
+        session?.resume()
+        guard let since = pausedAt else { return }
+        pausedTotal += max(0, Date.now.timeIntervalSince(since))
+        pausedAt = nil
+    }
+
+    /// « Commencer » : les heures de la séance d'avant ne doivent pas s'afficher pendant le « Prêt ? » (#187).
+    func resetTimes() {
+        guard !isActive, !isStarting else { return }
+        startedAt = nil
+        endedAt = nil
+        clearPauses()
+    }
+
+    private func clearPauses() {
+        pausedTotal = 0
+        pausedAt = nil
+    }
+
+    /// Début décalé des pauses : « maintenant − ce début » donne le temps écoulé sans les pauses.
+    var activeSince: Date? { startedAt?.addingTimeInterval(pausedTotal) }
+
+    /// Temps de séance sans les pauses, à la fin ou maintenant ; nil avant le départ.
+    var activeDuration: TimeInterval? {
+        activeSince.map { max(0, (pausedAt ?? endedAt ?? .now).timeIntervalSince($0)) }
+    }
 
     func end() async {
         if DemoMode.isOn, isActive {

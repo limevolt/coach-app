@@ -282,7 +282,8 @@ struct StrengthRunView: View {
             canSkip: timer || clock.step == .work,
             canAddRest: clock.step == .rest,
             heartRate: workout.heartRate,
-            startedAt: workout.startedAt,
+            activeSince: workout.activeSince,
+            pausedAt: workout.pausedAt,
             onPause: { change { $0.togglePause(at: .now) } },
             onSkip: { change { $0.skip(exercises, at: .now) } },
             onAddRest: { change { $0.addRest() } },
@@ -309,6 +310,7 @@ struct StrengthRunView: View {
         starting = true
         running = session
         workout.sessionInProgress = true
+        workout.resetTimes()
         var next = StrengthClock()
         next.begin(exercises, at: .now)
         clock = next

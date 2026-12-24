@@ -771,6 +771,27 @@ final class CoachCaptures: XCTestCase {
         }
     }
 
+    /// Séance guidée : temps écoulé et temps restant sous la position (#187), en taille normale et en grand texte.
+    @MainActor
+    func testCapturesTempsEcoule() {
+        for (suffix, size) in [("", nil), ("-grand-texte", "UICTContentSizeCategoryAccessibilityL")] as [(String, String?)] {
+            let arguments = size.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? []
+            for (name, title) in [("circuit", "Circuit découverte"), ("renfo", "Renfo A")] {
+                let app = launchDemo(plan: DemoPlan.json(), arguments: arguments)
+                _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+                let opened = openSession(title, in: app)
+                // Grand texte : le bouton est plus bas que l'écran.
+                for _ in 0..<4 where opened && !app.buttons["Sans la montre"].isHittable { app.swipeUp() }
+                guard opened, tap("Sans la montre", in: app) else {
+                    note("Temps écoulé : « Sans la montre » introuvable (\(title))")
+                    continue
+                }
+                shot("120-temps-ecoule-\(name)\(suffix)", settle: 14)
+                audit("Séance guidée — temps écoulé, \(name)\(suffix)", app)
+            }
+        }
+    }
+
     /// Création d'un plan puis « Modifier le plan » : un test à part, pour que ces écrans soient capturés
     /// même si une étape plus haut bloque (les captures ne s'arrêtent alors pas au premier écran en échec).
     @MainActor

@@ -37,6 +37,10 @@ struct StrengthClock: Codable, Equatable {
     private(set) var finishedAt: Date?
     /// Fin du « Prêt ? » : début de la séance enregistrée dans Santé, comme sur la montre.
     private(set) var launchedAt: Date?
+    /// Pauses depuis le premier effort (#187) : total des pauses finies, et début de celle en cours.
+    /// Absents des messages d'une montre pas encore à jour.
+    private(set) var pausedTotal: TimeInterval?
+    private(set) var pausedAt: Date?
     var isPaused: Bool { workPaused || (end == nil && pausedRemaining != nil) }
 
     func current(_ exercises: [Exercise]) -> Exercise? {
@@ -49,6 +53,23 @@ struct StrengthClock: Codable, Equatable {
     func remaining(at now: Date) -> TimeInterval {
         if let end { return max(0, end.timeIntervalSince(now)) }
         return pausedRemaining ?? 0
+    }
+
+    /// Temps écoulé depuis le premier effort, sans les pauses (#187) ; nil pendant le « Prêt ? ».
+    func elapsed(at now: Date) -> TimeInterval? {
+        // Montre pas encore à jour : elle ne dit pas ses pauses, le temps serait faux.
+        guard let launchedAt, let pausedTotal else { return nil }
+        return max(0, (pausedAt ?? finishedAt ?? now).timeIntervalSince(launchedAt) - pausedTotal)
+    }
+
+    /// À appeler après tout ce qui peut mettre en pause ou reprendre.
+    private mutating func trackPause(at now: Date) {
+        if isPaused, launchedAt != nil {
+            pausedAt = pausedAt ?? now
+        } else if let since = pausedAt {
+            pausedTotal = (pausedTotal ?? 0) + max(0, now.timeIntervalSince(since))
+            pausedAt = nil
+        }
     }
 
     // MARK: Déroulé
@@ -80,11 +101,13 @@ struct StrengthClock: Codable, Equatable {
     /// « Série faite » (série en répétitions ou chronométrée).
     mutating func setDone(_ exercises: [Exercise], at now: Date) {
         guard step == .work || step == .timed else { return }
+        defer { trackPause(at: now) }
         completeSet(exercises, record: true, at: now)
     }
 
     /// « Passer » : le « Prêt ? » lance la séance ; une série passée n'est pas notée ; le repos s'arrête.
     mutating func skip(_ exercises: [Exercise], at now: Date) {
+        defer { trackPause(at: now) }
         switch step {
         case .prepare: launch(exercises, at: now)
         case .work, .timed: completeSet(exercises, record: false, at: now)
@@ -97,6 +120,7 @@ struct StrengthClock: Codable, Equatable {
     /// Jamais avant la première série, jamais vers le « Prêt ? ».
     mutating func previous(_ exercises: [Exercise], at now: Date) {
         guard started, !finished else { return }
+        defer { trackPause(at: now) }
         var index = exerciseIndex
         var set = setNumber
         // Pendant le repos, la position est déjà sur la série suivante : la série d'avant est donc
@@ -127,6 +151,7 @@ struct StrengthClock: Codable, Equatable {
     }
 
     mutating func togglePause(at now: Date) {
+        defer { trackPause(at: now) }
         switch step {
         case .work:
             workPaused.toggle()
@@ -168,7 +193,10 @@ struct StrengthClock: Codable, Equatable {
 
     private mutating func launch(_ exercises: [Exercise], at now: Date) {
         started = true
-        if launchedAt == nil { launchedAt = now }
+        if launchedAt == nil {
+            launchedAt = now
+            pausedTotal = 0
+        }
         pausedRemaining = nil
         goToSet(exercises, at: now)
     }

@@ -74,6 +74,9 @@ struct GuidedRoundButton: View {
 /// En-tête des séances guidées : fermer, position (ou « Montre injoignable »), « Comment faire ? ».
 struct GuidedHeader: View {
     let position: String
+    /// Temps écoulé et restant, en secondes (#187) ; nil pendant le « Prêt ? ».
+    var elapsed: TimeInterval?
+    var left: TimeInterval?
     let silent: Bool
     /// Fond d'effort teinté : texte secondaire plus clair (contraste 4,5:1).
     var onTint = false
@@ -82,6 +85,19 @@ struct GuidedHeader: View {
     let onClose: () -> Void
     /// nil : pas de fiche (« Prêt ? », repos).
     var onHelp: (() -> Void)?
+
+    private var time: (shown: String, short: String, spoken: String)? { elapsed.map { Self.time(elapsed: $0, left: left) } }
+
+    /// « 12:34 · reste 18 min » ; sans temps restant, « 12:34 depuis le début ». Place trop
+    /// étroite : « 12:34 ».
+    static func time(elapsed: TimeInterval, left: TimeInterval?) -> (shown: String, short: String, spoken: String) {
+        let clock = Durations.clock(Int(elapsed))
+        let minutes = Int(elapsed / 60)
+        let since = minutes < 1 ? "Moins d'une minute depuis le début" : "\(minutes) min depuis le début"
+        guard let left else { return ("\(clock) depuis le début", clock, since) }
+        let rest = left < 60 ? "moins d'une minute" : "\(Int((left / 60).rounded(.up))) min"
+        return ("\(clock) · reste \(left < 60 ? "< 1 min" : rest)", clock, "\(since), reste \(rest)")
+    }
 
     var body: some View {
         HStack {
@@ -95,7 +111,22 @@ struct GuidedHeader: View {
                 Label("Montre injoignable", systemImage: "applewatch.slash")
                     .font(.detail).foregroundStyle(Theme.warm)
             } else {
-                Text(position).font(.detail).foregroundStyle(onTint ? Theme.mutedOnTint : Theme.muted).monospacedDigit()
+                VStack(spacing: Space.hairline) {
+                    if !position.isEmpty { Text(position) }
+                    if let time {
+                        // Grand texte ou petit iPhone : le temps seul, sur une ligne.
+                        ViewThatFits(in: .horizontal) {
+                            Text(time.shown).lineLimit(1)
+                            Text(time.short).lineLimit(1)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(time.spoken)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .font(.detail).foregroundStyle(onTint ? Theme.mutedOnTint : Theme.muted).monospacedDigit()
+                .accessibilityElement(children: .combine)
+                .accessibilityHidden(position.isEmpty && time == nil)
             }
             Spacer()
             if let onHelp {
