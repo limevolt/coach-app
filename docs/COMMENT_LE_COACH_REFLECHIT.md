@@ -59,6 +59,18 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
     douleur notée sur ces séances ni fatigue (douleur récente, fatigue au plafond, récupération en baisse) :
     0,5 km/h (et 10 W) de plus. Sinon rien. Jamais plus d'un cran par semaine (du lundi au dimanche) ; tour 1 entre 7 et 14 km/h et entre
     70 et 200 W ; départ à 10 km/h et 110 W. Le test 3 km garde la priorité pour la vitesse quand il existe.
+- **Échauffement sans alerte cardiaque (#178)** : au départ, le cœur met quelques minutes à monter et le capteur
+  du poignet peut tarder à le capter (surtout par temps froid). Les courses faciles (footing, récupération, sortie
+  longue, sortie progressive, trail) commencent donc par **10 min d'échauffement en aisance, sans alerte**, puis
+  le bloc principal avec son alerte de zone, et finissent par **5 min de retour au calme**, sans alerte. La durée
+  totale ne change pas : le bloc principal est raccourci d'autant. Sous 25 min, l'échauffement passe à 5 min
+  (et sous 15 min, il n'y a plus de retour au calme, pour garder au moins 5 min de bloc principal). Les séances
+  de qualité et la séance test gardent leur échauffement, sans alerte non plus. La même règle vaut pour les
+  **versions faciles décidées par le coach** (séance allégée après un autre sport, une gêne, une récupération en
+  baisse, une semaine trop chargée…), pour le footing proposé par l'app et pour « Adapter » (section 11).
+  Quand le coach ajuste seulement la durée d'une course (plafond de la plus longue sortie, progression), le cadre
+  suit la nouvelle durée ; une séance encadrée plus dure que la zone 2 (un tempo court, par exemple) n'est pas
+  raccourcie telle quelle : elle devient la version facile.
 
 ## 2. Après chaque séance : le retour rapide (#44)
 
@@ -403,6 +415,12 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 - **Une séance raccourcie par toi n'est pas un échec** (#203) : les intervalles ne la comptent ni comme un
   niveau atteint ni comme une séance ratée, ne la réécrivent pas, et le retour rapide ne recopie jamais son
   contenu court sur la séance suivante. Adaptée à 45 min ou 1 h avec toutes ses répétitions, elle compte normalement.
+- **Garde-fous** : genou à ménager = ni saut ni sprint. Séance allégée par le coach, douleur notée ces
+  14 derniers jours, fatigue au plafond, risque de blessure en hausse ou frein demandé = version **calme**
+  seulement, 45 min au plus. L'écran dit toujours pourquoi.
+- **Échauffement sans alerte cardiaque (#178)** : une version calme, ou un footing à 45 min ou 1 h, a le cadre
+  d'une course facile (10 min d'échauffement, 5 sous 25 min ; 5 min de retour au calme), pris dans la durée
+  choisie. Une version plus dure garde son échauffement et son retour au calme, sans alerte non plus.
 - Une nouvelle durée repart toujours de la séance prévue (15 puis 60 min = 60 min directement), sauf si le
   coach a changé la séance entre-temps.
 
@@ -610,3 +628,4 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #170 | « Pourquoi ? » : raison, règle et chiffres d'un changement du coach ; page « Comment le coach décide » |
 | 12/2026 | #220 | Mes progrès : semaines tenues, jalons et records, sans jamais pousser à ignorer une douleur ou le repos |
 | 12/2026 | #169 (suite) | « Générer une séance » tient compte des douleurs récentes, des autres sports durs, de la fatigue et de la charge de la semaine ; part de course facile comptée après le plafond de la plus longue sortie |
+| 12/2026 | #178 | Courses faciles : 10 min d'échauffement sans alerte cardiaque (5 min sous 25 min), 5 min de retour au calme ; plus d'alerte pendant l'échauffement des séances de qualité ; même cadre pour les séances allégées par le coach et dans « Adapter » |

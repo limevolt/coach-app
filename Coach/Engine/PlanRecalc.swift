@@ -16,8 +16,9 @@ import Foundation
 /// 8 = petit volume qui monte par marches de 5 min au lieu de rester bloqué (#210).
 /// 8 = objectif du plan, atelier cardio du martial cross (#177, #223, #224).
 /// 9 = atelier renfo du martial cross en intervalles, repos propre à chaque exercice (#49).
+/// 10 = tout ce qui précède réuni ; 11 = échauffement sans alerte des courses faciles (#178).
 enum CoachEngine {
-    static let version = 10
+    static let version = 11
 }
 
 /// Séance à venir que l'utilisateur a modifiée, ou que le coach a changée pour un autre sport : le recalcul

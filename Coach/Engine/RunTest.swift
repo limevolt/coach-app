@@ -167,8 +167,8 @@ enum RunTest {
         t.targetMinutes = nil
         t.run = RunWorkout(
             location: s.run?.location,
-            warmup: RunStep(purpose: nil, goal: StepGoal(type: "time", value: warm, unit: "min"),
-                            alert: StepAlert(type: "hrZone", zone: 2, min: nil, max: nil)),
+            // Échauffement sans alerte de zone FC, comme toutes les séances de qualité (#178).
+            warmup: RunStep(purpose: nil, goal: StepGoal(type: "time", value: warm, unit: "min"), alert: nil),
             blocks: [RunBlock(iterations: 1, steps: [
                 RunStep(purpose: "work", goal: StepGoal(type: "distance", value: meters, unit: "m"), alert: nil)])],
             cooldown: RunStep(purpose: nil, goal: StepGoal(type: "time", value: cool, unit: "min"), alert: nil))
