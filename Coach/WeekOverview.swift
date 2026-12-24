@@ -97,7 +97,9 @@ struct WeekOverview {
         return WeekOverview(start: start, end: end,
                             days: days.map { day in
                                 var d = day
-                                d.dayOff = daysOff.first { $0.dayOff.date == Day.key(day.date) }
+                                d.dayOff = daysOff.first { off in
+                                    PlanDate.date(off.dayOff.date).map { Calendar.current.isDate($0, inSameDayAs: day.date) } ?? false
+                                }
                                 return d
                             },
                             doneCount: doneCount, plannedCount: plannedCount, weekNumber: weekNumber,

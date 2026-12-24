@@ -332,7 +332,7 @@ struct SelectedDayCard: View {
                     .buttonStyle(.plain)
                 }
             }
-            if let off = day.dayOff, !day.isPast {
+            if let off = day.dayOff, store.canCancel(off) {
                 Button {
                     cancelling = true
                     Task {

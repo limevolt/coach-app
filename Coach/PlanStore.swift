@@ -196,7 +196,9 @@ final class PlanStore {
     func applyUpcoming(_ newPlan: TrainingPlan, keeping keptIds: Set<String>,
                        save: (FileWrite) throws -> Void = { try FileTransaction.write([$0]) }) async throws {
         guard let current = plan, current.planId == newPlan.planId else { throw PlanError.invalid("Autre plan.") }
-        let newPlan = withoutRunInPlace(newPlan)
+        // Jours libérés à venir (#232) : défaits ici, refaits après les autres adaptations.
+        let newPlan = DayOffPlanner.unwound(withoutRunInPlace(newPlan), changes: activityChoices.daysOff,
+                                            keptIds: keptIds, isLocked: lockedCheck)
         try save(FileWrite(url: planURL, data: try Coding.encoder.encode(newPlan),
                            options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]))
         archiveCurrentPlan()
@@ -229,73 +231,116 @@ final class PlanStore {
 
     // MARK: Pas dispo un jour (#232)
 
-    private func dayOffPlanner(without date: String) -> DayOffPlanner {
-        let running = runningIds
+    /// Jours libérés gardés : au-delà, plus aucune règle ne les lit.
+    private static let dayOffKeptDays = 56
+
+    private func dayOffPlanner(now: Date) -> DayOffPlanner {
         // Magasins de test : jamais les réglages de l'app.
         let settings = connectsToWatch && !DemoMode.isOn ? CoachStorage.loadSettings().flatMap { $0.id == plan?.planId ? $0 : nil } : nil
         return DayOffPlanner(trainingDays: connectsToWatch ? TrainingDays.current : [],
                              gymDays: settings?.gymDays ?? [],
                              classDay: settings?.choice(for: .martialCross).flatMap { $0.hasClass ? $0.classDay : nil },
-                             isDone: { [weak self] id in running.contains(id) || self?.isDone(id) == true },
-                             others: activityChoices.daysOff.map(\.dayOff).filter { $0.date != date })
+                             isDone: lockedCheck,
+                             goals: (plan?.goals ?? []).compactMap { PlanDate.date($0.date) },
+                             hardSportDone: Set(otherSports.filter { sportIntensity($0) == .hard }.map { Day.key($0.start) }),
+                             longestRun: LoadPlanner.longestRecentRun(loadItems(), now: now))
+    }
+
+    /// Séance faite ou en cours : elle ne bouge plus.
+    private var lockedCheck: (String) -> Bool {
+        let running = runningIds
+        return { [weak self] id in running.contains(id) || self?.isDone(id) == true }
+    }
+
+    /// Activités de Santé autres que la séance prévue elle-même.
+    private var otherSports: [HealthActivity] {
+        let links = healthLinks
+        return links.extras + links.secondary + links.bySession.values.filter { $0.kind == .main }.map(\.activity)
+    }
+
+    private func sportIntensity(_ a: HealthActivity) -> ReplacementPlanner.Intensity {
+        ReplacementPlanner.intensity(of: a, effort: activityChoices.efforts[a.id])
     }
 
     /// Jour déjà libéré, et ce que le coach a changé.
     func dayOff(on day: Date) -> DayOffChange? { activityChoices.daysOff.first { $0.dayOff.date == Day.key(day) } }
 
+    /// « Reprendre le plan prévu » : tant que le jour ou une séance touchée est à venir.
+    func canCancel(_ change: DayOffChange) -> Bool { DayOffPlanner.canUndo(change, isLocked: lockedCheck) }
+
     /// Jours avec une séance à venir, pas encore faite.
     var plannedDays: Set<String> { Set((plan?.sessions ?? []).filter(isAvailable).map(\.date)) }
 
-    /// Le plan sans ce jour libéré : base d'un nouvel aperçu ou de l'annulation.
-    private func planWithout(dayOff date: String) -> TrainingPlan? {
-        guard let plan else { return nil }
-        guard let old = activityChoices.daysOff.first(where: { $0.dayOff.date == date }) else { return plan }
-        return DayOffPlanner.undo(old, in: plan, isDone: isDone)
-    }
-
     /// Ce que le coach changerait, sans rien enregistrer.
     func dayOffPreview(_ off: DayOff, now: Date = .now) -> DayOffChange {
-        dayOffPlanner(without: off.date).plan(off, sessions: planWithout(dayOff: off.date)?.sessions ?? [], now: now)
+        guard let plan else { return DayOffChange(dayOff: off) }
+        return dayOffPlanner(now: now).edit(off.date, to: off, in: plan, changes: activityChoices.daysOff, now: now).change
     }
 
-    /// Libère le jour et arrange la semaine ; un jour déjà libéré est d'abord remis comme avant.
+    /// Libère le jour et arrange la semaine. Un jour passé (feuille restée ouverte à minuit) est refusé.
     func setDayOff(_ off: DayOff, now: Date = .now) async {
-        await enqueueAdaptation {
-            guard let base = self.planWithout(dayOff: off.date) else { return }
-            let change = self.dayOffPlanner(without: off.date).plan(off, sessions: base.sessions, now: now)
-            self.activityChoices.daysOff.removeAll { $0.dayOff.date == off.date }
-            self.activityChoices.daysOff.append(change)
-            await self.saveDaysOff(DayOffPlanner.apply(change, to: base))
-        }
+        guard off.date >= Day.key(now) else { return }
+        await editDayOff(off.date, to: off, now: now)
     }
 
     /// « Reprendre le plan prévu » : tout revient comme avant, sauf les séances faites entre-temps.
-    func cancelDayOff(_ date: String) async {
+    func cancelDayOff(_ date: String, now: Date = .now) async {
+        guard activityChoices.daysOff.contains(where: { $0.dayOff.date == date }) else { return }
+        await editDayOff(date, to: nil, now: now)
+    }
+
+    private func editDayOff(_ date: String, to new: DayOff?, now: Date) async {
         await enqueueAdaptation {
-            guard let base = self.planWithout(dayOff: date) else { return }
-            self.activityChoices.daysOff.removeAll { $0.dayOff.date == date }
-            await self.saveDaysOff(base)
+            guard let plan = self.plan else { return }
+            let oldest = Calendar.current.date(byAdding: .day, value: -Self.dayOffKeptDays, to: now).map { Day.key($0) } ?? ""
+            let known = self.activityChoices.daysOff.filter { $0.dayOff.date >= oldest }
+            let edited = self.dayOffPlanner(now: now).edit(date, to: new, in: plan, changes: known, now: now)
+            self.activityChoices.daysOff = edited.changes
+            await self.saveDaysOff(edited.plan)
+            // Un autre sport de la veille, la charge de la semaine : relus avec les nouveaux jours.
+            await self.readaptExtras(now: now)
         }
     }
 
     private func saveDaysOff(_ newPlan: TrainingPlan) async {
         if !DemoMode.isOn { persistActivityFile() }
-        guard newPlan != plan else { return }
+        guard let old = plan, newPlan != old else { return }
+        // La version d'origine suit la séance : « Revenir » ne la remet pas sur un jour libéré (#232).
+        let before = Dictionary(old.sessions.map { ($0.id, $0.date) }, uniquingKeysWith: { a, _ in a })
+        var changedOriginals = false
+        for s in newPlan.sessions {
+            guard let was = before[s.id], was != s.date, originals[s.id]?.session.date == was else { continue }
+            originals[s.id]?.session.date = s.date
+            originals[s.id]?.session.originalDate = s.originalDate
+            changedOriginals = true
+        }
+        if changedOriginals && !DemoMode.isOn { persistOriginals() }
         if DemoMode.isOn { plan = newPlan } else { await saveEdits(newPlan) }
     }
 
     /// Plan recalculé : les jours libérés à venir le restent, avec les nouvelles séances. Appelé à l'intérieur
-    /// d'une adaptation.
+    /// d'une adaptation, après `DayOffPlanner.unwound`.
     private func reapplyDaysOff(now: Date = .now) async {
         let today = Day.key(now)
-        guard var current = plan, activityChoices.daysOff.contains(where: { $0.dayOff.date >= today }) else { return }
-        activityChoices.daysOff = activityChoices.daysOff.sorted { $0.dayOff.date < $1.dayOff.date }.map { old in
-            guard old.dayOff.date >= today else { return old }
-            let change = dayOffPlanner(without: old.dayOff.date).plan(old.dayOff, sessions: current.sessions, now: now)
-            current = DayOffPlanner.apply(change, to: current)
-            return change
+        let upcoming = activityChoices.daysOff.filter { $0.dayOff.date >= today }
+        guard let current = plan, !upcoming.isEmpty else { return }
+        let past = activityChoices.daysOff.filter { $0.dayOff.date < today }
+        let replayed = dayOffPlanner(now: now).replay(upcoming.map(\.dayOff), on: current, after: past, now: now)
+        activityChoices.daysOff = past + replayed.changes
+        await saveDaysOff(replayed.plan)
+    }
+
+    /// Sport annoncé dur mais noté facile ou modéré : la séance allégée du lendemain retrouve son contenu.
+    private func settleHardSports() async {
+        guard let current = plan, activityChoices.daysOff.contains(where: { $0.dayOff.reason == .hardSport }) else { return }
+        let byDay = Dictionary(grouping: otherSports) { Day.key($0.start) }
+        let easy = byDay.filter { _, sports in
+            sports.contains { activityChoices.efforts[$0.id] != nil } && !sports.contains { sportIntensity($0) == .hard }
         }
-        await saveDaysOff(current)
+        let settled = DayOffPlanner.settled(activityChoices.daysOff, in: current, easyDays: Set(easy.keys), isLocked: lockedCheck)
+        guard settled.changes != activityChoices.daysOff else { return }
+        activityChoices.daysOff = settled.changes
+        await saveDaysOff(settled.plan)
     }
 
     /// Archive le plan actuel (historique local).
@@ -534,7 +579,8 @@ final class PlanStore {
             let candidates: [Date] = (0..<7).compactMap { offset in
                 guard let d = iso.date(byAdding: .day, value: offset, to: week.start) else { return nil }
                 let start = Calendar.current.startOfDay(for: d)
-                return start >= today && days.contains(TrainingDays.isoWeekday(start)) ? start : nil
+                // (Jamais un jour libéré, #232.)
+                return start >= today && days.contains(TrainingDays.isoWeekday(start)) && dayOff(on: start) == nil ? start : nil
             }
             let occupied = Set(newPlan.sessions.filter { $0.id != session.id }.map(\.date))
             let best = candidates.min { a, b in
@@ -1371,6 +1417,7 @@ final class PlanStore {
     /// Recalcule ce que les sports en plus changent au plan, en une seule écriture.
     /// Appelé à l'intérieur d'une adaptation (jamais via `enqueueAdaptation` depuis une autre).
     private func readaptExtras(now: Date = .now) async {
+        await settleHardSports()
         guard let before = plan else { return }
         // Les séances du jour après la première (#236) fatiguent autant qu'un sport en plus : même allègement.
         let links = healthLinks
@@ -1885,7 +1932,8 @@ final class PlanStore {
         let settings = CoachStorage.loadSettings()
         return ProgressionLimits(weeklyIncrease: CoachStorage.loadMemory().weeklyIncreaseLimit,
                                  sessionMinutes: settings.map { Double($0.sessionMinutes) },
-                                 longRunMinutes: settings.map { Double($0.defaultLongRunMinutes) })
+                                 longRunMinutes: settings.map { Double($0.defaultLongRunMinutes) },
+                                 droppedRuns: activityChoices.daysOff.flatMap(\.dropped).filter { $0.type == .run })
     }
 
     /// Semaine dernière trop chargée : course sans progression cette semaine, première séance dure allégée.
@@ -2135,7 +2183,8 @@ final class PlanStore {
         if isDone(session.id) { return "Déjà faite : celle-ci compte aussi." }
         let d = ReplacementPlanner.decide(activity: activity, effort: activityChoices.efforts[activity.id],
                                           replaced: session, sessions: plan?.sessions ?? [], isDone: isDone,
-                                          trainingDays: TrainingDays.current)
+                                          trainingDays: TrainingDays.current,
+                                          daysOff: activityChoices.daysOff.map(\.dayOff))
         return ReplacementPlanner.sentence(d, replaced: session, sessions: plan?.sessions ?? [])
     }
 
@@ -2161,7 +2210,8 @@ final class PlanStore {
            let replaced = current.sessions.first(where: { $0.id == sessionId }) {
             var d = ReplacementPlanner.decide(activity: activity, effort: activityChoices.efforts[activity.id],
                                               replaced: replaced, sessions: current.sessions, isDone: isDone,
-                                              trainingDays: TrainingDays.current)
+                                              trainingDays: TrainingDays.current,
+                                              daysOff: activityChoices.daysOff.map(\.dayOff))
             if keptCopy != nil {
                 // Déjà refaite : son jour ne change plus, seuls les allègements suivent le ressenti.
                 d = ReplacementDecision(sessionId: d.sessionId, fate: .countedDone, lightened: d.lightened,
@@ -2623,7 +2673,7 @@ extension PlanStore {
         if planner.settings.startingPoint == nil && planner.settings.startLevel == .health { return }
         // Sorties longues plafonnées après un autre sport : le plafond se calcule sur l'ancien plan. Le refaire en
         // silence ferait sauter la durée d'une semaine à l'autre : « Recalculer » reste proposé, avec son aperçu.
-        guard !hasCappedLongRuns(in: plan, from: PlanCalendar.string(planner.recalcStart(today: now))) else { return }
+        guard !hasCappedLongRuns(in: plan, from: PlanCalendar.string(planner.recalcStart(today: now)), now: now) else { return }
         planUpdateRunning = true
         defer { planUpdateRunning = false }
         let base = planBeforeAdaptations() ?? plan
@@ -2651,8 +2701,15 @@ extension PlanStore {
     }
 
     /// Des sorties longues à venir (dès `cutKey`) sont-elles raccourcies parce qu'une précédente a été remplacée ?
-    private func hasCappedLongRuns(in plan: TrainingPlan, from cutKey: String) -> Bool {
-        activityChoices.adaptations.values.contains { a in
+    private func hasCappedLongRuns(in plan: TrainingPlan, from cutKey: String, now: Date = .now) -> Bool {
+        // Sortie longue supprimée un jour libéré déjà passé (#232) ; à venir, le jour est refait après le calcul.
+        let afterDayOff = activityChoices.daysOff.contains { c in
+            c.dayOff.date < Day.key(now) && c.after.contains { a in
+                a.coachNote == DayOffPlanner.longRunNote
+                    && plan.sessions.contains { $0.id == a.id && $0.date >= cutKey && $0.coachNote == a.coachNote }
+            }
+        }
+        return afterDayOff || activityChoices.adaptations.values.contains { a in
             a.originals.contains { o in
                 o.role == .longRun && plan.sessions.contains { s in
                     s.id == o.id && s.date >= cutKey && s.coachNote != nil && s.coachNote == a.lightNotes[o.id]
@@ -2691,6 +2748,8 @@ extension PlanStore {
     /// semaine, sports en plus), qui seront réappliqués après le recalcul. C'est la base de « ce qui change ».
     func planBeforeAdaptations() -> TrainingPlan? {
         guard var current = plan else { return nil }
+        // Les jours libérés d'abord (#232), du dernier au premier.
+        for c in activityChoices.daysOff.reversed() { current = DayOffPlanner.undo(c, in: current, isLocked: lockedCheck) }
         let all = activityChoices.byFeedback.sorted { $0.key < $1.key }.map(\.value)
             + activityChoices.adaptations.sorted { $0.key < $1.key }.map(\.value)
         // Deux changements sur la même séance : chacun ne se défait que si sa note est encore là.
@@ -2706,5 +2765,6 @@ extension PlanStore {
     /// Le coach a-t-il des changements en cours (retours, charge, sport en plus) ? Ils seront remis après un recalcul.
     var hasAdaptations: Bool {
         !activityChoices.byFeedback.isEmpty || !activityChoices.adaptations.isEmpty
+            || activityChoices.daysOff.contains(where: canCancel)
     }
 }

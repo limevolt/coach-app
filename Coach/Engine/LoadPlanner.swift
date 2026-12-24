@@ -80,6 +80,8 @@ struct ProgressionLimits: Equatable {
     var weeklyIncrease: Double = CoachMemory.maxWeeklyIncrease
     var sessionMinutes: Double? = nil
     var longRunMinutes: Double? = nil
+    /// Courses supprimées un jour « pas dispo » (#232), à leur date d'origine.
+    var droppedRuns: [PlannedSession] = []
 }
 
 enum LoadPlanner {
@@ -467,12 +469,17 @@ enum LoadPlanner {
         let lightenedAway = thisWeek.filter { $0.type == .run && ReplacementPlanner.isSportLightNote($0.coachNote ?? "") }
             .reduce(0) { $0 + plannedRunMinutes(of: $1) - minutes(of: $1) }
         func runMinutes(_ list: [PlannedSession]) -> Double { list.filter { $0.type == .run }.reduce(0) { $0 + minutes(of: $1) } }
-        let plannedNow = runMinutes(thisWeek) + lightenedAway
+        // Courses supprimées un jour « pas dispo » (#232) : comptées comme prévues cette semaine et la semaine dernière.
+        // Rien n'est rattrapé, et la semaine suivante ne baisse pas parce que l'utilisateur a prévenu.
+        func dropped(_ w: DateInterval) -> Double {
+            limits.droppedRuns.filter { inWeek($0, w) }.reduce(0) { $0 + plannedRunMinutes(of: $1) }
+        }
+        let plannedNow = runMinutes(thisWeek) + lightenedAway + dropped(week)
         // Semaine d'avant telle que prévue par le plan : une séance allongée par la progression compte pour sa
         // durée d'origine au plus bas (÷ 1,30), sinon la semaine suivante paraîtrait toujours plus légère.
         let plannedBefore = sessions.filter { $0.type == .run && inWeek($0, lastWeekInterval) }.reduce(0) { total, s in
             total + plannedRunMinutes(of: s)
-        }
+        } + dropped(lastWeekInterval)
         // Semaine voulue nettement plus légère par le plan (récupération à 65 %, affûtage) : jamais d'allongement.
         // Sortie longue ramenée après un remplacement (#243) : comparaison sans les sorties longues des deux semaines
         // (la baisse vient du remplacement, pas d'une semaine voulue légère).
@@ -526,7 +533,7 @@ enum LoadPlanner {
             return total + max(0, planned - grey)
         }
         let doneNow = runDone(from: week.start, to: week.end)
-        let weekVolume = doneNow + notDoneRun + lightenedAway
+        let weekVolume = doneNow + notDoneRun + lightenedAway + dropped(week)
         guard plannedNow > 0, adjustableMinutes > 0 else { return [:] }
         let wanted = restart ? 1 - progressionStep : 1 + (target - weekVolume) / adjustableMinutes
         let scale = min(1 + progressionUpStep, max(1 - progressionStep, wanted))
