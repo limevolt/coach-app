@@ -180,10 +180,10 @@ extension PlannedSession {
                     e.perRound = e.perRound?.map(calmAtHome)
                     return e
                 }
+                c.roundRestSec = c.roundRestSec.map { max($0, c.restSec) }
                 // Allégée : jamais plus longue que la séance prévue.
                 while c.rounds > 1, c.totalSeconds > planned { c.rounds -= 1 }
                 while c.restSec > (circuit?.restSec ?? 0), c.totalSeconds > planned { c.restSec -= 5 }
-                c.roundRestSec = c.roundRestSec.map { max($0, c.restSec) }
                 s.circuit = c
                 // Les chiffres de la consigne du plan ne valent plus.
                 s.notes = s.notes?.replacingOccurrences(of: SessionBuilder.martialNote, with: SessionBuilder.adjustedMartialNote)
