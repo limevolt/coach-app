@@ -14,7 +14,8 @@ final class CoachWhyTests: XCTestCase {
          "Allégée par le coach (douleur signalée)", "Sans impact (douleur : genou)", "Allégée par le coach (gêne : genou)",
          "Remplacée par le coach (genou : deuxième alerte)", "Allégée par le coach (deux séances trop dures)",
          "Sans progression (deux séances trop dures)", "Sans progression (séance raccourcie)"]
-            + LoadPlanner.brakeNotes + LoadPlanner.progressionNotes + Recovery.notes + IntervalPlanner.notes
+            + LoadPlanner.brakeNotes + LoadPlanner.progressionNotes + Recovery.notes + IntervalPlanner.notes + CircuitPlanner.notes
+            + [MartialCardio.note, RunTest.speedNote, DayOffPlanner.sportNote, DayOffPlanner.longRunNote]
     }
 
     func testEveryNoteIsExplained() {

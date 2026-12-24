@@ -75,6 +75,13 @@ struct CoachWhy: Equatable {
             + "Effort de \(e + 2), ou pas noté : pareil. Raccourcie ou avec une douleur : un cran de moins."
     }
 
+    /// Règle du martial cross (#188), tirée des seuils de `CircuitPlanner.outcome`.
+    static var circuitRule: String {
+        let e = SessionRole.quality.expectedEffort
+        return "Fini sans douleur, avec un effort de \(e) ou moins : un niveau de plus en général, sauf fatigue, douleur récente ou longue pause. "
+            + "Effort de \(e + 1), ou pas noté : pareil. Raccourci, avec une douleur ou à fond : un niveau de moins."
+    }
+
     private static func text(_ note: String, _ facts: CoachFacts) -> (String, String, [Kind])? {
         switch note {
         case LoadPlanner.softNote, LoadPlanner.heavyWeekNote:
@@ -129,6 +136,24 @@ struct CoachWhy: Equatable {
         case IntervalPlanner.maxNote:
             return ("Tu as atteint le maximum possible dans la durée que tu as choisie.",
                     "L'étape suivante ne tient plus dans cette durée. Si tu peux, choisis une durée plus longue dans « Modifier le plan ».", [.lastSame])
+        case CircuitPlanner.upNote:
+            return ("Tu as réussi ton dernier circuit.", circuitRule, [])
+        case CircuitPlanner.sameNote:
+            return ("Ce circuit est réglé sur ton niveau du moment, pas sur le plan de départ.", circuitRule, [])
+        case CircuitPlanner.downNote:
+            return ("Ton dernier circuit était trop dur, raccourci ou avec une douleur, ou il date un peu.", circuitRule, [])
+        case CircuitPlanner.maxNote:
+            return ("Tu as réussi le niveau le plus haut du circuit.",
+                    "Les temps ne changent plus : vise plus de coups et de répétitions, sans perdre la technique.", [])
+        case MartialCardio.note:
+            return ("La vitesse ou la puissance du cardio suit ton ressenti des 2 derniers martial cross.",
+                    "Faciles tous les deux : un peu plus. Très durs : un peu moins. Un seul changement par semaine.", [])
+        case RunTest.speedNote:
+            return ("La vitesse du cardio vient de ton test 3 km.",
+                    "Elle change quand un nouveau test change tes allures. Trop dure ce jour-là : fie-toi à ton ressenti.", [.test])
+        case DayOffPlanner.longRunNote:
+            return ("Une sortie longue a été supprimée.",
+                    "Les sorties longues suivantes repartent d'une durée plus courte, puis remontent petit à petit.", [])
         case FeedbackPlanner.tiredNote:
             return ("Tu as noté une grosse fatigue la veille de cette séance.",
                     "Une séance dure sur un corps fatigué fait peu progresser. Elle est allégée, pas supprimée.", [])
