@@ -15,7 +15,8 @@ final class RateActivityTests: XCTestCase {
                        run: nil, strength: nil, circuit: nil, equipment: nil, originalDate: nil, replaces: nil)
     }
 
-    /// Deux footings démo, puis une séance dure ; le 2e footing est enregistré par une autre app (reliée seule).
+    /// Deux footings démo, puis une séance dure ; le 2e footing, lancé depuis Coach, est enregistré par l'app Exercice
+    /// (relié d'office, #236).
     private func makeStore() throws -> (PlanStore, HealthActivity) {
         let store = try IsolatedStore(self).store
         store.runSync = { _ in "ok" }
@@ -29,6 +30,7 @@ final class RateActivityTests: XCTestCase {
                                       kind: "running", durationSec: 2400, distanceKm: 6, avgHR: nil,
                                       sourceName: "Exercice", sourceBundleId: "demo.exercice")
         store.setHealthActivitiesForTesting([activity])
+        store.recordLaunch("easy-2", at: day(5).addingTimeInterval(-60))
         return (store, activity)
     }
 
@@ -40,7 +42,7 @@ final class RateActivityTests: XCTestCase {
     func testRatingFromTheActivityPageAdaptsThePlan() async throws {
         let (store, activity) = try makeStore()
         try await firstHardFootingDone(store)
-        XCTAssertEqual(store.healthLinks.bySession["easy-2"]?.kind, .auto, "footing relié tout seul")
+        XCTAssertEqual(store.healthLinks.bySession["easy-2"]?.kind, .auto, "footing lancé depuis Coach : relié d'office")
 
         await store.rateActivity(9, for: activity)
 
@@ -92,6 +94,7 @@ final class RateActivitySyncTests: XCTestCase {
                                       kind: "running", durationSec: 2400, distanceKm: 6, avgHR: nil,
                                       sourceName: "Exercice", sourceBundleId: "demo.exercice")
         store.setHealthActivitiesForTesting([activity])
+        store.recordLaunch("easy", at: start)
 
         await store.rateActivity(4, for: activity)
         XCTAssertEqual(store.absorbedSession(for: activity.id)?.id, "easy", "toujours rattachée après la notation")
@@ -107,5 +110,90 @@ final class RateActivitySyncTests: XCTestCase {
         let start = ContinuousClock.now
         XCTAssertEqual(PlanView.healthRereads(from: start).map { start.duration(to: $0) },
                        [.seconds(15), .seconds(45), .seconds(120)])
+    }
+}
+
+/// #236 : séance principale du jour, de bout en bout dans le PlanStore. Données fictives.
+@MainActor
+final class MainSessionStoreTests: XCTestCase {
+    private func at(_ hour: Int, _ minute: Int = 0) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2030, month: 3, day: 5, hour: hour, minute: minute)) ?? .distantFuture
+    }
+
+    private func activity(_ id: String, _ kind: String, from start: Date, minutes: Double) -> HealthActivity {
+        HealthActivity(id: id, start: start, end: start.addingTimeInterval(minutes * 60), kind: kind,
+                       durationSec: minutes * 60, distanceKm: nil, avgHR: nil,
+                       sourceName: "Exercice", sourceBundleId: "demo.exercice")
+    }
+
+    private func makeStore(_ type: SessionType) throws -> PlanStore {
+        let store = try IsolatedStore(self).store
+        store.runSync = { _ in "ok" }
+        addTeardownBlock { @MainActor in store.cancelScheduledRunSync() }
+        store.plan = TrainingPlan(schemaVersion: 1, planId: "demo-principale", version: 1, title: "Plan de démo",
+                                  notes: nil, goals: nil,
+                                  sessions: [PlannedSession(id: "s", date: "2030-03-05", time: nil, type: type,
+                                                            title: "Séance démo", notes: nil, run: nil, strength: nil,
+                                                            circuit: nil, equipment: nil, originalDate: nil,
+                                                            replaces: nil)])
+        return store
+    }
+
+    /// Course lancée depuis Coach, arrêtée tôt : faite d'office, retirable, puis relancée.
+    func testLaunchedRunCanBeRemovedAndRelaunched() async throws {
+        let store = try makeStore(.run)
+        let short = activity("short", "running", from: at(10, 2), minutes: 6)
+        let full = activity("full", "running", from: at(11, 1), minutes: 40)
+        store.setHealthActivitiesForTesting([short])
+        store.recordLaunch("s", at: at(10))
+        XCTAssertTrue(store.isDone("s"), "lancée depuis Coach : validée d'office, sans seuil de durée")
+
+        await store.unlink(short)
+        XCTAssertFalse(store.isDone("s"), "retirée : la séance redevient à faire")
+        XCTAssertEqual(store.healthLinks.extras.map(\.id), ["short"], "l'activité reste, en gris")
+
+        store.recordLaunch("s", at: at(11))
+        store.setHealthActivitiesForTesting([short, full])
+        XCTAssertEqual(store.healthLinks.bySession["s"]?.activity.id, "full", "relancée : la nouvelle course compte")
+    }
+
+    /// Une activité d'une autre app reste en gris ; marquée deux fois « Séance principale du jour », puis retirée.
+    func testSeveralMainsThenRemoved() async throws {
+        let store = try makeStore(.strength)
+        let warmup = activity("warmup", "strength", from: at(9), minutes: 8)
+        let free = activity("free", "hiit", from: at(9, 30), minutes: 45)
+        store.setHealthActivitiesForTesting([warmup, free])
+        XCTAssertFalse(store.isDone("s"), "rien n'est relié tout seul (#221)")
+
+        await store.markMain(warmup, replacing: "s")
+        let again = try XCTUnwrap(store.replaceable(for: free), "séance déjà faite : encore proposée")
+        await store.markMain(free, replacing: again.id)
+        XCTAssertEqual(store.healthLinks.links(for: "s").count, 2)
+        XCTAssertTrue(store.staysDone("s", without: "free"))
+
+        await store.unlink(free)
+        XCTAssertTrue(store.isDone("s"), "l'autre séance principale reste")
+        XCTAssertFalse(store.staysDone("s", without: "warmup"))
+        await store.unlink(warmup)
+        XCTAssertFalse(store.isDone("s"))
+        XCTAssertEqual(Set(store.healthLinks.extras.map(\.id)), ["warmup", "free"])
+    }
+
+    /// Course lancée depuis Coach et notée (journal) : « Retirer » la rend à faire, l'activité repasse en gris.
+    func testRatedLaunchedRunCanBeRemoved() async throws {
+        let store = try makeStore(.run)
+        let run = activity("run", "running", from: at(10, 1), minutes: 30)
+        store.setHealthActivitiesForTesting([run])
+        store.recordLaunch("s", at: at(10))
+        await store.rateActivity(6, for: run)
+        XCTAssertNotNil(store.log(for: "s"))
+        XCTAssertEqual(store.absorbedSession(for: "run")?.id, "s")
+
+        store.markNotDone("s")
+        for _ in 0..<50 where !store.healthLinks.extras.contains(where: { $0.id == "run" }) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertFalse(store.isDone("s"))
+        XCTAssertEqual(store.healthLinks.extras.map(\.id), ["run"])
     }
 }

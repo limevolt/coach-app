@@ -142,7 +142,8 @@ final class CoachCaptures: XCTestCase {
         shot("10b-accueil-fait")
 
         // 4a bis. Course du jour enregistrée par la montre : chiffres, ressenti d'un appui, mot du coach (#154).
-        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141"])
+        // (Lancée depuis Coach, #236 : reliée d'office ; une course d'une autre app resterait en gris.)
+        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141:\(DemoPlan.sessionIds[0])"])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         shot("10c-accueil-ressenti", settle: 1)
         let soutenu = app.buttons["Soutenu, 6 sur 10"].firstMatch
@@ -154,7 +155,7 @@ final class CoachCaptures: XCTestCase {
             note("Ressenti introuvable sur l'accueil (#154)")
         }
         // Même carte en très grand texte : les 5 boutons passent en colonne.
-        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141"],
+        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141:\(DemoPlan.sessionIds[0])"],
                          arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         app.swipeUp()
@@ -535,6 +536,38 @@ final class CoachCaptures: XCTestCase {
                          arguments: ["-runTestResult", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         _ = app.buttons["Terminer"].waitForExistence(timeout: 30)
         shot("60e-resultat-test-grand-texte", settle: 1.5)
+    }
+
+    /// #236 : une course faite avec une autre app arrive en gris, devient « Séance principale du jour », puis est
+    /// retirée (la course du jour redevient à faire). Un test à part, pour être lancé seul.
+    @MainActor
+    func testCapturesSeancePrincipale() {
+        let app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:12:150"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("70-principale-accueil-gris")
+        app.swipeUp()
+        shot("71-principale-accueil-gris-bas")
+        guard tap("aujourd'hui · 12 min", in: app) else { return }
+        shot("72-principale-activite-grise")
+        guard tap("Séance principale du jour", in: app) else { return }
+        shot("73-principale-marquee", settle: 1.5)
+        audit("Activité — séance principale", app)
+        back(app)
+        app.swipeDown()
+        shot("74-principale-accueil-faite")
+        app.swipeUp()
+        shot("75-principale-accueil-faite-bas")
+        // Retour sur l'activité (« Voir le détail » de la carte du jour), puis « Retirer ».
+        if tap("Voir le détail", in: app) {
+            if !button("Retirer", in: app).waitForExistence(timeout: 3) { _ = tap("Remplacée par", in: app) }
+            shot("76-principale-activite-avant-retrait")
+            if tap("Retirer", in: app) {
+                shot("77-principale-retiree", settle: 1.5)
+                back(app)
+                app.swipeDown()
+                shot("78-principale-accueil-retiree")
+            }
+        }
     }
 
     /// Création d'un plan puis « Modifier le plan » : un test à part, pour que ces écrans soient capturés

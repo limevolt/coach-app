@@ -20,16 +20,23 @@ final class HealthLinkingTests: XCTestCase {
     }
 
     private func resolve(_ sessions: [PlannedSession], _ activities: [HealthActivity],
-                         doneByLog: Set<String> = [], choices: ActivityChoices = ActivityChoices()) -> HealthLinks {
-        HealthLinking.resolve(sessions: sessions, activities: activities, doneByLog: doneByLog, choices: choices,
-                              ownBundlePrefix: "app.coach.fictif", calendar: cal)
+                         doneByLog: Set<String> = [], logTimes: [String: Date] = [:],
+                         choices: ActivityChoices = ActivityChoices()) -> HealthLinks {
+        HealthLinking.resolve(sessions: sessions, activities: activities, doneByLog: doneByLog, logTimes: logTimes,
+                              choices: choices, ownBundlePrefix: "app.coach.fictif", calendar: cal)
     }
 
-    func testSameDayCompatibleMarksSessionDone() {
+    private func at(_ date: String, hour: Int, minute: Int = 0) -> Date {
+        let parts = date.split(separator: "-").compactMap { Int($0) }
+        return cal.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: hour, minute: minute))!
+    }
+
+    // MARK: Règle 1 (#221, #236) : rien n'est relié tout seul
+
+    func testSameDaySameTypeStaysExtra() {
         let links = resolve([session("s1", "2030-03-04", .run)], [activity("a1", "2030-03-04", "running", minutes: 40)])
-        XCTAssertEqual(links.bySession["s1"]?.activity.id, "a1")
-        XCTAssertEqual(links.bySession["s1"]?.kind, .auto)
-        XCTAssertTrue(links.extras.isEmpty)
+        XCTAssertNil(links.bySession["s1"], "une course d'une autre app ne valide plus la course du jour d'elle-même")
+        XCTAssertEqual(links.extras.map(\.id), ["a1"], "elle arrive en gris")
     }
 
     func testOtherTypeStaysExtra() {
@@ -38,18 +45,67 @@ final class HealthLinkingTests: XCTestCase {
         XCTAssertEqual(links.extras.map(\.id), ["a1"])
     }
 
-    func testHIITCountsForCircuitButNotCombat() {
-        let links = resolve([session("s1", "2030-03-04", .circuit)], [activity("a1", "2030-03-04", "hiit", minutes: 45)])
-        XCTAssertEqual(links.bySession["s1"]?.activity.id, "a1")
-        let boxing = resolve([session("s1", "2030-03-04", .circuit)], [activity("b1", "2030-03-04", "boxing", minutes: 45)])
-        XCTAssertNil(boxing.bySession["s1"], "boxe : seulement si choisie comme séance du jour")
+    /// #221 : un HIIT lancé dans l'app Exercice ne valide plus le renfo ni le circuit du jour.
+    func testHIITNoLongerValidatesStrengthOrCircuit() {
+        for type in [SessionType.strength, .circuit] {
+            let links = resolve([session("s1", "2030-03-04", type)], [activity("a1", "2030-03-04", "hiit", minutes: 30)])
+            XCTAssertNil(links.bySession["s1"])
+            XCTAssertEqual(links.extras.map(\.id), ["a1"])
+        }
     }
 
-    /// #115 : une séance HIIT d'une autre app rend le renfo du jour fait.
-    func testHIITCountsForStrength() {
-        let links = resolve([session("s1", "2030-03-04", .strength)], [activity("a1", "2030-03-04", "hiit", minutes: 30)])
-        XCTAssertEqual(links.bySession["s1"]?.activity.id, "a1")
+    // MARK: Règle 2 (#236) : séance lancée depuis Coach, validée d'office
+
+    func testRunLaunchedFromCoachIsLinked() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 11, minute: 50))
+        let links = resolve([session("s1", "2030-03-04", .run)],
+                            [activity("a1", "2030-03-04", "running", minutes: 8)], choices: choices)
+        XCTAssertEqual(links.bySession["s1"]?.activity.id, "a1", "même arrêtée tôt : pas de seuil de durée")
+        XCTAssertEqual(links.bySession["s1"]?.kind, .auto)
         XCTAssertTrue(links.extras.isEmpty)
+    }
+
+    func testLaunchLinksOnlySameTypeStartingSoonAfter() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 9))
+        let s = session("s1", "2030-03-04", .run)
+        // Course 3 h après le départ, squash à l'heure du départ : rien n'est relié.
+        let late = resolve([s], [activity("a1", "2030-03-04", "running", minutes: 40)], choices: choices)
+        XCTAssertNil(late.bySession["s1"])
+        XCTAssertEqual(late.extras.map(\.id), ["a1"])
+        choices.launches = []
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 12))
+        let other = resolve([s], [activity("a2", "2030-03-04", "squash", minutes: 40)], choices: choices)
+        XCTAssertNil(other.bySession["s1"])
+        // Avant le départ (au-delà de 5 min) : pas cette séance.
+        choices.launches = []
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 12, minute: 10))
+        let before = resolve([s], [activity("a3", "2030-03-04", "running", minutes: 40)], choices: choices)
+        XCTAssertNil(before.bySession["s1"])
+    }
+
+    /// Relancée après « Retirer » : la nouvelle course est reliée, l'ancienne reste en gris.
+    func testRelaunchAfterRemovalLinksTheNewRun() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 12))
+        choices.detached.insert("short")
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 13))
+        let short = activity("short", "2030-03-04", "running", minutes: 6)
+        var full = activity("full", "2030-03-04", "running", minutes: 45)
+        full.start = at("2030-03-04", hour: 13, minute: 3)
+        full.end = full.start.addingTimeInterval(45 * 60)
+        let links = resolve([session("s1", "2030-03-04", .run)], [short, full], choices: choices)
+        XCTAssertEqual(links.bySession["s1"]?.activity.id, "full")
+        XCTAssertEqual(links.extras.map(\.id), ["short"])
+    }
+
+    func testRecordLaunchForgetsOldOnes() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("old", at: at("2030-03-01", hour: 9))
+        choices.recordLaunch("new", at: at("2030-03-20", hour: 9))
+        choices.recordLaunch("new", at: at("2030-03-20", hour: 9))
+        XCTAssertEqual(choices.launches.map(\.sessionId), ["new"], "plus de 14 jours : oublié ; pas de doublon")
     }
 
     func testDecoratedShowsReplacementAndExtras() {
@@ -101,14 +157,6 @@ final class HealthLinkingTests: XCTestCase {
         XCTAssertEqual(day.replacement?.id, "a1")
     }
 
-    func testTwoSameDayLongestWins() {
-        let links = resolve([session("s1", "2030-03-04", .run)],
-                            [activity("short", "2030-03-04", "running", minutes: 20),
-                             activity("long", "2030-03-04", "running", minutes: 50)])
-        XCTAssertEqual(links.bySession["s1"]?.activity.id, "long")
-        XCTAssertEqual(links.extras.map(\.id), ["short"])
-    }
-
     func testDifferentDayIsExtra() {
         let links = resolve([session("s1", "2030-03-04", .run)], [activity("a1", "2030-03-05", "running", minutes: 40)])
         XCTAssertNil(links.bySession["s1"])
@@ -116,12 +164,17 @@ final class HealthLinkingTests: XCTestCase {
     }
 
     func testNeverCountedTwice() {
-        // Séance faite dans Coach et course enregistrée le même jour par une autre app : une seule séance.
+        // Séance faite dans Coach et course enregistrée au même moment par une autre app : une seule séance.
+        let end = at("2030-03-04", hour: 12, minute: 40)
         let links = resolve([session("s1", "2030-03-04", .run)], [activity("a1", "2030-03-04", "running", minutes: 40)],
-                            doneByLog: ["s1"])
+                            doneByLog: ["s1"], logTimes: ["s1": end])
         XCTAssertNil(links.bySession["s1"])
         XCTAssertTrue(links.extras.isEmpty)
         XCTAssertEqual(links.absorbed, ["a1"])
+        // #236 : commencée après la fin de la séance Coach (arrêtée tôt) : une autre séance, en gris.
+        let after = resolve([session("s1", "2030-03-04", .run)], [activity("a1", "2030-03-04", "running", minutes: 40)],
+                            doneByLog: ["s1"], logTimes: ["s1": at("2030-03-04", hour: 11)])
+        XCTAssertEqual(after.extras.map(\.id), ["a1"])
         // Séance écrite par Coach lui-même (montre) : jamais reprise.
         let own = resolve([session("s2", "2030-03-04", .strength)],
                           [activity("a2", "2030-03-04", "strength", minutes: 30, bundle: "app.coach.fictif.watch")])
@@ -145,13 +198,109 @@ final class HealthLinkingTests: XCTestCase {
         XCTAssertEqual(undone.extras.map(\.id), ["a1"])
     }
 
-    func testDetachedCompatibleBecomesExtra() {
+    // MARK: Règle 3 (#236) : plusieurs séances principales le même jour
+
+    func testSeveralMainsForTheSameSession() {
         var choices = ActivityChoices()
+        choices.mainFor["warmup"] = "s1"
+        choices.mainFor["free"] = "s1"
+        let links = resolve([session("s1", "2030-03-04", .strength)],
+                            [activity("warmup", "2030-03-04", "strength", minutes: 8),
+                             activity("free", "2030-03-04", "hiit", minutes: 50)], choices: choices)
+        XCTAssertEqual(links.bySession["s1"]?.activity.id, "free", "la plus longue d'abord")
+        XCTAssertEqual(links.others["s1"]?.map(\.activity.id), ["warmup"])
+        XCTAssertEqual(links.links(for: "s1").count, 2)
+        XCTAssertEqual(links.allLinks.count, 2, "toutes comptent dans la charge")
+        XCTAssertEqual(links.session(for: "warmup"), "s1")
+        XCTAssertEqual(links.link(for: "warmup")?.kind, .main)
+        XCTAssertTrue(links.extras.isEmpty)
+    }
+
+    /// #236 : séance commencée dans Coach (journal), puis la vraie séance faite ailleurs : marquable aussi.
+    func testMainAddedToASessionDoneInCoach() {
+        var choices = ActivityChoices()
+        choices.mainFor["free"] = "s1"
+        let links = resolve([session("s1", "2030-03-04", .strength)],
+                            [activity("free", "2030-03-04", "hiit", minutes: 50)], doneByLog: ["s1"], choices: choices)
+        XCTAssertNil(links.bySession["s1"], "faite par son journal")
+        XCTAssertEqual(links.others["s1"]?.map(\.activity.id), ["free"])
+        XCTAssertTrue(links.extras.isEmpty)
+        let sessions = [session("s1", "2030-03-04", .strength)]
+        XCTAssertEqual(HealthLinking.replaceable(for: activity("x", "2030-03-04", "hiit", minutes: 20),
+                                                 sessions: sessions, isDone: { _ in true }, calendar: cal)?.id, "s1",
+                       "une séance déjà faite peut recevoir une autre séance principale")
+    }
+
+    // MARK: Règle 4 (#236) : une séance principale se retire à tout moment
+
+    func testRemovingOneOfTwoMainsKeepsTheSessionDone() {
+        var choices = ActivityChoices()
+        choices.mainFor["a1"] = "s1"
+        choices.mainFor["a2"] = "s1"
+        let s = session("s1", "2030-03-04", .run)
+        let list = [activity("a1", "2030-03-04", "squash", minutes: 30), activity("a2", "2030-03-04", "boxing", minutes: 60)]
+        choices.mainFor["a2"] = nil
+        choices.detached.insert("a2")
+        let links = resolve([s], list, choices: choices)
+        XCTAssertEqual(links.bySession["s1"]?.activity.id, "a1", "l'autre séance principale reste")
+        XCTAssertEqual(links.extras.map(\.id), ["a2"])
+        choices.mainFor["a1"] = nil
         choices.detached.insert("a1")
-        let links = resolve([session("s1", "2030-03-04", .run)], [activity("a1", "2030-03-04", "running", minutes: 40)],
-                            choices: choices)
-        XCTAssertNil(links.bySession["s1"], "« Ce n'était pas cette séance »")
-        XCTAssertEqual(links.extras.map(\.id), ["a1"])
+        XCTAssertNil(resolve([s], list, choices: choices).bySession["s1"], "plus aucune : la séance redevient à faire")
+    }
+
+    func testRemovingALaunchedRunMakesTheSessionToDoAgain() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 12))
+        choices.detached.insert("a1")
+        let links = resolve([session("s1", "2030-03-04", .run)],
+                            [activity("a1", "2030-03-04", "running", minutes: 6)], choices: choices)
+        XCTAssertNil(links.bySession["s1"])
+        XCTAssertEqual(links.extras.map(\.id), ["a1"], "redevient une activité en plus")
+    }
+
+    // MARK: Migration (#236)
+
+    func testOldChoicesFileIsMigratedOnce() throws {
+        let old = try Coding.decoder.decode(ActivityChoices.self, from: Data(#"{"mainFor":{},"detached":["d1"]}"#.utf8))
+        XCTAssertFalse(old.autoLinksMigrated, "fichier d'une version précédente : à migrer")
+        XCTAssertTrue(ActivityChoices().autoLinksMigrated, "nouvelle installation : rien à migrer")
+        let sessions = [session("s1", "2030-03-04", .run), session("s2", "2030-03-05", .strength),
+                        session("s3", "2030-03-06", .run)]
+        let list = [activity("a1", "2030-03-04", "running", minutes: 40),   // reliée d'office avant
+                    activity("a2", "2030-03-05", "boxing", minutes: 40),    // autre sport : resté en plus
+                    activity("d1", "2030-03-06", "running", minutes: 40)]   // « Ce n'était pas cette séance »
+        let migrated = HealthLinking.migrated(old, sessions: sessions, activities: list, doneByLog: [],
+                                              ownBundlePrefix: nil, calendar: cal)
+        XCTAssertEqual(migrated.keptAuto, ["a1": "s1"])
+        XCTAssertTrue(migrated.autoLinksMigrated)
+        let links = resolve(sessions, list, choices: migrated)
+        XCTAssertEqual(links.bySession["s1"]?.activity.id, "a1", "une séance faite ne disparaît pas")
+        XCTAssertEqual(links.bySession["s1"]?.kind, .auto)
+        XCTAssertEqual(Set(links.extras.map(\.id)), ["a2", "d1"])
+        // Une seule fois : une course ajoutée ensuite reste en gris.
+        let later = activity("a3", "2030-03-06", "running", minutes: 30)
+        let again = HealthLinking.migrated(migrated, sessions: sessions, activities: list + [later], doneByLog: [],
+                                           ownBundlePrefix: nil, calendar: cal)
+        XCTAssertEqual(again, migrated)
+        // Retirable ensuite comme les autres.
+        var removed = migrated
+        removed.keptAuto["a1"] = nil
+        removed.detached.insert("a1")
+        XCTAssertNil(resolve(sessions, list, choices: removed).bySession["s1"])
+    }
+
+    /// Ancien doublon d'une séance faite dans Coach : il reste compté avec elle, pas en plus.
+    func testMigrationKeepsOldDuplicatesWithTheirSession() {
+        var old = ActivityChoices()
+        old.autoLinksMigrated = false
+        let sessions = [session("s1", "2030-03-04", .run)]
+        let list = [activity("a1", "2030-03-04", "running", minutes: 40)]
+        let migrated = HealthLinking.migrated(old, sessions: sessions, activities: list, doneByLog: ["s1"],
+                                              ownBundlePrefix: nil, calendar: cal)
+        let links = resolve(sessions, list, doneByLog: ["s1"], choices: migrated)
+        XCTAssertEqual(links.absorbedBySession["s1"]?.id, "a1")
+        XCTAssertTrue(links.extras.isEmpty)
     }
 
     func testShortWalkHiddenFromHome() {
@@ -164,7 +313,9 @@ final class HealthLinkingTests: XCTestCase {
         let sessions = [session("s1", "2030-03-04", .run), session("s2", "2030-03-05", .run)]
         let squash = activity("a1", "2030-03-04", "squash", minutes: 55)
         XCTAssertEqual(HealthLinking.replaceable(for: squash, sessions: sessions, isDone: { _ in false }, calendar: cal)?.id, "s1")
-        XCTAssertNil(HealthLinking.replaceable(for: squash, sessions: sessions, isDone: { $0 == "s1" }, calendar: cal))
+        // Déjà faite : toujours proposée, pour une deuxième séance principale (#236).
+        XCTAssertEqual(HealthLinking.replaceable(for: squash, sessions: sessions, isDone: { $0 == "s1" }, calendar: cal)?.id,
+                       "s1")
     }
 
     func testUnknownSportUsesGenericIcon() {

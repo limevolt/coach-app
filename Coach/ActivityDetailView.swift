@@ -1,5 +1,5 @@
 // ActivityDetailView.swift — détail d'une séance enregistrée avec une autre app (#54) :
-// chiffres de Santé, ressenti, et « Séance principale du jour » (avec retour en arrière).
+// chiffres de Santé, ressenti, et « Séance principale du jour » (avec « Retirer » à tout moment, #236).
 
 import SwiftUI
 
@@ -7,9 +7,8 @@ struct ActivityDetailView: View {
     let activity: HealthActivity
     @Environment(PlanStore.self) private var store
 
-    private var link: HealthLinks.Link? {
-        store.healthLinks.session(for: activity.id).flatMap { store.healthLinks.bySession[$0] }
-    }
+    /// Séance principale (marquée à la main, ou lancée depuis Coach), une ou plusieurs par séance (#236).
+    private var link: HealthLinks.Link? { store.healthLinks.link(for: activity.id) }
 
     private var linkedSession: PlannedSession? {
         store.healthLinks.session(for: activity.id).flatMap { id in store.plan?.sessions.first { $0.id == id } }
@@ -48,27 +47,14 @@ struct ActivityDetailView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let link, link.kind == .auto {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Ce n'était pas cette séance", systemImage: "xmark.circle") {
-                            Task { await store.unlink(activity) }
-                        }
-                    } label: {
-                        BarIcon(systemName: "ellipsis").accessibilityLabel("Actions")
-                    }
-                    // L'app est teintée citron vert : les boutons du haut restent blancs (#64).
-                    .tint(Theme.text)
-                }
-            }
-        }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .sensoryFeedback(.success, trigger: isMain) { _, now in now }
     }
 
-    /// Phrase au-dessus de « Ce n'est plus la séance du jour ».
+    /// Phrase au-dessus de « Retirer ».
     private func undoSentence(_ session: PlannedSession) -> String {
+        // Une autre séance principale, ou la séance faite dans Coach, reste (#236).
+        if store.staysDone(session.id, without: activity.id) { return "« \(session.title) » reste faite." }
         if let copy = store.doneCoachCopy(for: activity) {
             return "« \(copy.title) » a déjà été refaite \(ReplacementPlanner.dayLabel(copy.date)) : elle reste faite. Le reste redevient comme avant."
         }
@@ -147,7 +133,7 @@ struct ActivityDetailView: View {
     }
 
     private func countsAs(_ session: PlannedSession) -> some View {
-        Text("Compte comme « \(session.title) » : même jour, même type de séance.")
+        Text("Compte comme « \(session.title) ».")
             .font(.text).foregroundStyle(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -155,17 +141,24 @@ struct ActivityDetailView: View {
     // MARK: Bas d'écran
 
     @ViewBuilder private var bottomBar: some View {
-        if isMain, let session = linkedSession {
+        // Séance principale, lancée depuis Coach ou faite aussi dans Coach : « Retirer » à tout moment (#236).
+        if let session = linkedSession ?? absorbedSession {
             bar {
                 Text(undoSentence(session))
                     .font(.detail).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Button {
-                    Task { await store.unlink(activity) }
+                    if link == nil {
+                        // Séance faite dans Coach : elle redevient à faire, comme « Marquer comme non faite ».
+                        store.markNotDone(session.id)
+                    } else {
+                        Task { await store.unlink(activity) }
+                    }
                 } label: {
-                    Text("Ce n'est plus la séance du jour")
+                    Text("Retirer")
                 }
                 .buttonStyle(.coachQuiet())
+                .accessibilityHint("N'est plus la séance principale du jour")
             }
         } else if link == nil, absorbedSession == nil, let session = store.replaceable(for: activity) {
             bar {
@@ -214,17 +207,19 @@ struct ExtraActivityLine: View {
     var showsSeparator = true
     /// Dans la carte d'un jour, le jour est déjà dit : durée et distance seulement.
     var showsDay = true
+    /// Séance principale de plus (#236) : icône de la couleur de la séance, nom en blanc.
+    var mainTint: Color? = nil
 
     var body: some View {
         HStack(spacing: Space.m) {
             Image(systemName: activity.info.symbol)
                 .font(Theme.smallIconFont)
-                .foregroundStyle(Theme.muted)
+                .foregroundStyle(mainTint ?? Theme.muted)
                 .frame(width: Theme.minTap / 2)
                 .accessibilityHidden(true)
             Text(activity.info.label)
                 .font(.text)
-                .foregroundStyle(Theme.muted)
+                .foregroundStyle(mainTint == nil ? Theme.muted : Theme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(meta)
                 .font(.coach(.subheadline))
@@ -238,6 +233,8 @@ struct ExtraActivityLine: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        // La couleur ne porte pas seule l'information (DESIGN.md).
+        .accessibilityValue(mainTint == nil ? "" : "Séance principale du jour")
     }
 
     /// « aujourd'hui · 55 min », « mar. · 1 h 40 »

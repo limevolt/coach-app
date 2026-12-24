@@ -69,6 +69,13 @@ final class PlanStore {
             }
             templates = IntervalTemplate.defaults
             healthActivities = Self.demoActivities()
+            // « …:demo-s1 » : séance lancée depuis Coach, reliée d'office (#236).
+            for (i, spec) in DemoMode.activitySpecs.enumerated() {
+                let p = spec.split(separator: ":").map(String.init)
+                if p.count > 4, let a = healthActivities.first(where: { $0.id == "demo-activity-\(i)" }) {
+                    activityChoices.recordLaunch(p[4], at: a.start)
+                }
+            }
             return
         }
         if let data = try? Data(contentsOf: planURL) {
@@ -88,6 +95,7 @@ final class PlanStore {
            let decoded = try? Coding.decoder.decode(ActivityFile.self, from: data) {
             activityChoices = decoded.choices
             healthActivities = decoded.activities
+            migrateAutoLinks()
         }
         if let data = try? Data(contentsOf: templatesURL),
            let decoded = try? Coding.decoder.decode([IntervalTemplate].self, from: data) {
@@ -100,6 +108,11 @@ final class PlanStore {
             guard let self, let log = try? Coding.decoder.decode(SessionLog.self, from: data) else { return }
             // Fait avant une réinitialisation mais arrivé après : il reste à l'ancien plan (#14).
             self.upsert(DoneState.receiving(log, lastReset: self.lastReset))
+        }
+        // « Commencer » d'une course touché sur la montre : séance lancée depuis Coach (#236).
+        PhoneConnectivity.shared.onRunStart = { [weak self] data in
+            guard let run = try? JSONDecoder().decode(RunStart.self, from: data) else { return }
+            self?.recordLaunch(run.sessionId, at: run.startedAt)
         }
         PhoneConnectivity.shared.onTemplate = { [weak self] data in
             guard let template = try? Coding.decoder.decode(IntervalTemplate.self, from: data) else { return }
@@ -759,6 +772,8 @@ final class PlanStore {
         if result.isSent {
             // Une autre séance part : la course d'avant (annulée dans l'app Exercice) n'est plus en cours.
             if isRun { RunInProgress.shared.start(session.id) } else { RunInProgress.shared.end() }
+            // Course lancée depuis Coach (#236) : l'activité enregistrée juste après est la séance faite.
+            if isRun { recordLaunch(session.id) }
         }
         return result
     }
@@ -816,15 +831,17 @@ final class PlanStore {
     /// « Marquer comme non faite » (#13) : le ressenti et les séries sont retirés, la séance
     /// redevient disponible, et la montre reçoit la liste à jour. Une séance Santé éventuelle n'est pas touchée.
     func markNotDone(_ sessionId: String) {
-        // Faite avec une autre app (#54) : la séance Santé redevient une activité en plus.
-        if log(for: sessionId) == nil, let link = healthLinks.bySession[sessionId] {
-            Task { await unlink(link.activity) }
+        // Faite avec une autre app (#54) : ses séances principales (#236 : une ou plusieurs) redeviennent en plus.
+        let linked = healthLinks.links(for: sessionId).map(\.activity)
+        if log(for: sessionId) == nil, !linked.isEmpty {
+            Task { for a in linked { await unlink(a) } }
             return
         }
         // Ressenti noté sur une séance enregistrée par la montre (#154) : l'entraînement est détaché aussi,
         // sinon il rendrait aussitôt la séance « faite ».
-        if let absorbed = healthLinks.absorbedBySession[sessionId] {
-            Task { await unlink(absorbed) }
+        let detach = linked + (healthLinks.absorbedBySession[sessionId].map { [$0] } ?? [])
+        if !detach.isEmpty {
+            Task { for a in detach { await unlink(a) } }
         }
         let removed = logs.filter { $0.sessionId == sessionId && $0.archivedAt == nil }.map(\.id)
         logs = DoneState.removingActive(sessionId, from: logs)
@@ -849,14 +866,37 @@ final class PlanStore {
         if let linksCache { return linksCache }
         let sessions = plan?.sessions ?? []
         let doneByLog = Set(DoneState.doneIds(plan: plan, logs: logs))
-        // Rien d'avant la dernière réinitialisation : un nouveau plan n'hérite pas des anciennes séances.
-        let recent = healthActivities.filter { a in lastReset.map { a.start >= $0 } ?? true }
-        let links = HealthLinking.resolve(sessions: sessions, activities: recent, doneByLog: doneByLog,
-                                          choices: activityChoices, ownBundlePrefix: Bundle.main.bundleIdentifier)
+        let logTimes = Dictionary(doneByLog.compactMap { id in log(for: id).map { (id, $0.completedAt) } },
+                                  uniquingKeysWith: { a, _ in a })
+        let links = HealthLinking.resolve(sessions: sessions, activities: recentActivities, doneByLog: doneByLog,
+                                          logTimes: logTimes, choices: activityChoices,
+                                          ownBundlePrefix: Bundle.main.bundleIdentifier)
         linksCache = links
         return links
     }
     @ObservationIgnored private var linksCache: HealthLinks?
+
+    /// Rien d'avant la dernière réinitialisation : un nouveau plan n'hérite pas des anciennes séances.
+    private var recentActivities: [HealthActivity] {
+        healthActivities.filter { a in lastReset.map { a.start >= $0 } ?? true }
+    }
+
+    /// Migration #236, une fois : les activités reliées d'office par une version précédente le restent.
+    private func migrateAutoLinks() {
+        guard !activityChoices.autoLinksMigrated else { return }
+        activityChoices = HealthLinking.migrated(activityChoices, sessions: plan?.sessions ?? [],
+                                                 activities: recentActivities,
+                                                 doneByLog: Set(DoneState.doneIds(plan: plan, logs: logs)),
+                                                 ownBundlePrefix: Bundle.main.bundleIdentifier)
+        persistActivityFile()
+    }
+
+    /// Course envoyée à la montre par Coach (#236) : l'activité du même type enregistrée juste après est reliée
+    /// d'office à cette séance (retirable).
+    func recordLaunch(_ sessionId: String, at date: Date = .now) {
+        activityChoices.recordLaunch(sessionId, at: date)
+        persistActivityFile()
+    }
 
     #if DEBUG
     /// Tests : séances Santé fictives, sans lire Santé.
@@ -1071,13 +1111,28 @@ final class PlanStore {
         }
     }
 
-    /// « Ce n'est plus la séance du jour » / « Ce n'était pas cette séance » : redevient une activité en plus,
-    /// et ce que le coach avait changé revient comme avant.
+    /// « Retirer » (#236) : la séance principale redevient une activité en plus, et ce que le coach avait changé
+    /// revient comme avant. Si une autre séance principale reste pour cette séance, c'est elle qui compte.
     func unlink(_ activity: HealthActivity) async {
+        let sessionId = healthLinks.session(for: activity.id)
         activityChoices.mainFor[activity.id] = nil
+        activityChoices.keptAuto[activity.id] = nil
         activityChoices.detached.insert(activity.id)
         persistActivityChoices()
-        await enqueueAdaptation { await self.readapt(activity) }
+        await enqueueAdaptation {
+            await self.readapt(activity)
+            // L'autre séance principale devient la première : le coach applique ce qu'elle change.
+            if let sessionId, let next = self.healthLinks.bySession[sessionId], next.kind == .main {
+                await self.readapt(next.activity)
+            }
+        }
+    }
+
+    /// Après « Retirer », la séance reste faite (journal Coach ou autre séance principale).
+    /// (Retirer la séance faite dans Coach elle-même, `absorbed`, la rend à faire : « Marquer comme non faite ».)
+    func staysDone(_ sessionId: String, without activityId: String) -> Bool {
+        if healthLinks.absorbedBySession[sessionId]?.id == activityId { return false }
+        return log(for: sessionId) != nil || healthLinks.links(for: sessionId).contains { $0.activity.id != activityId }
     }
 
     /// Enregistre le ressenti d'une activité ; la tâche rendue se termine quand le plan est adapté.
@@ -1391,7 +1446,8 @@ final class PlanStore {
             return coach(session, l)
         }
         let links = healthLinks
-        for (sessionId, link) in links.bySession where LoadPlanner.countsForLoad(link.activity) {
+        // Toutes les séances principales, plusieurs le même jour comprises (#236) : chacune compte.
+        for (sessionId, link) in links.allLinks where LoadPlanner.countsForLoad(link.activity) {
             items.append(health(link.activity, link.kind == .auto ? sessions[sessionId] : nil, efforts[link.activity.id]))
         }
         // Sport en plus qui recouvre une séance faite dans Coach (faite un autre jour que prévu) : la même séance.
@@ -1844,6 +1900,8 @@ final class PlanStore {
 
     /// Ce que le coach fera si `activity` devient la séance du jour (phrase au-dessus du bouton).
     func replacementSentence(for activity: HealthActivity, replacing session: PlannedSession) -> String {
+        // Déjà faite (#236) : une séance principale de plus, sans rien changer au plan.
+        if isDone(session.id) { return "Déjà faite : celle-ci compte aussi." }
         let d = ReplacementPlanner.decide(activity: activity, effort: activityChoices.efforts[activity.id],
                                           replaced: session, sessions: plan?.sessions ?? [], isDone: isDone,
                                           trainingDays: TrainingDays.current)
@@ -1865,7 +1923,10 @@ final class PlanStore {
         var current = existing.map { ReplacementPlanner.undo($0, in: before, isDone: isDone) } ?? before
         var adaptation = ActivityChoices.Adaptation()
 
+        // Seule la première séance principale change le plan : les suivantes (#236) comptent dans la charge,
+        // mais la séance prévue n'est pas remplacée deux fois.
         if let sessionId = activityChoices.mainFor[activity.id], !activityChoices.frozen.contains(activity.id),
+           healthLinks.bySession[sessionId]?.activity.id == activity.id,
            let replaced = current.sessions.first(where: { $0.id == sessionId }) {
             var d = ReplacementPlanner.decide(activity: activity, effort: activityChoices.efforts[activity.id],
                                               replaced: replaced, sessions: current.sessions, isDone: isDone,

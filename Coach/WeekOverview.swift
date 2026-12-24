@@ -34,6 +34,8 @@ struct WeekOverview {
         var extras: [HealthActivity] = []
         /// Autre sport choisi comme « Séance principale du jour » pour la séance de la pastille.
         var replacement: HealthActivity? = nil
+        /// Séances principales de plus ce jour-là (#236 : plusieurs le même jour).
+        var moreMains: [MoreMain] = []
         /// Jour avant aujourd'hui.
         var isPast = false
 
@@ -45,6 +47,12 @@ struct WeekOverview {
             guard isPast, status == .done else { return nil }
             return sessions.last
         }
+    }
+
+    /// Séance principale de plus (#236) : l'activité, et le type de la séance qu'elle fait (couleur de l'icône).
+    struct MoreMain: Hashable {
+        let activity: HealthActivity
+        let type: SessionType
     }
 
     enum Status: Equatable {
@@ -80,6 +88,8 @@ struct WeekOverview {
     let planEnded: Bool
     /// Séances Santé en plus cette semaine (#54), jusqu'à aujourd'hui.
     var extras: [HealthActivity] = []
+    /// Séances principales de plus cette semaine (#236), jusqu'à aujourd'hui : avec les activités en plus.
+    var moreMains: [MoreMain] = []
 
     /// Ajoute les séances Santé (#54) : activités en plus par jour, sport choisi comme séance du jour.
     func decorated(with links: HealthLinks, now: Date = .now, calendar: Calendar = .current) -> WeekOverview {
@@ -89,10 +99,17 @@ struct WeekOverview {
             let d = cal.startOfDay(for: a.start)
             return d >= start && d <= end && a.start <= now
         }
+        func moreMains(of day: Day) -> [MoreMain] {
+            day.sessions
+                .flatMap { s in (links.others[s.id] ?? []).map { MoreMain(activity: $0.activity, type: s.type) } }
+                .filter { $0.activity.start <= now }
+                .sorted { $0.activity.start < $1.activity.start }
+        }
         copy = WeekOverview(start: start, end: end,
                             days: days.map { day in
                                 var d = day
                                 d.extras = copy.extras.filter { cal.isDate($0.start, inSameDayAs: day.date) }
+                                d.moreMains = moreMains(of: day)
                                 if let main = day.main, let link = links.bySession[main.id], link.kind == .main {
                                     d.replacement = link.activity
                                 }
@@ -100,7 +117,7 @@ struct WeekOverview {
                             },
                             doneCount: doneCount, plannedCount: plannedCount, weekNumber: weekNumber,
                             totalWeeks: totalWeeks, today: today, upcoming: upcoming, planEnded: planEnded,
-                            extras: copy.extras)
+                            extras: copy.extras, moreMains: days.flatMap(moreMains(of:)))
         return copy
     }
 

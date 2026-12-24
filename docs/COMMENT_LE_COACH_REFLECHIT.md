@@ -51,6 +51,12 @@ Après une séance, on note le ressenti (effort de 1 à 10), une douleur éventu
 
 Une séance lue dans Santé (squash, vélo, autre app de course…) :
 
+- n'est jamais reliée toute seule à la séance prévue (#221, #236) : elle arrive en gris, « en plus ». Seule
+  exception : une course lancée depuis Coach (« Démarrer » ou « Commencer » sur la montre) puis enregistrée
+  dans les 30 minutes est la séance faite, même arrêtée tôt ;
+- c'est toi qui la marques « Séance principale du jour », et tu peux en marquer plusieurs le même jour ;
+  « Retirer » la remet en gris à tout moment, et la séance prévue redevient à faire (relancer, régénérer) ;
+- compte toujours dans la charge de la semaine, principale ou non ;
 - remplace la séance du jour si on la choisit ainsi : un footing remplacé est compté fait, un fractionné ou
   une sortie longue est refait plus tard dans la semaine si un jour libre le permet ;
 - un sport dur ou qui charge les jambes allège la séance dure ou clé suivante.
@@ -377,3 +383,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
+| 12/2026 | #236, #221 | Plus de liaison automatique d'une activité Santé : seule une course lancée depuis Coach est reliée d'office ; plusieurs séances principales le même jour, toujours retirables |

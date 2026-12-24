@@ -267,6 +267,8 @@ struct SelectedDayCard: View {
             .first { store.activityChoices.efforts[$0.id] == nil }
     }
 
+    private var moreMains: [WeekOverview.MoreMain] { day.moreMains }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             Eyebrow(text: Self.title(for: day))
@@ -278,7 +280,7 @@ struct SelectedDayCard: View {
             }
             VStack(spacing: 0) {
                 ForEach(Array(day.sessions.enumerated()), id: \.element.id) { i, session in
-                    let last = i == day.sessions.count - 1 && day.extras.isEmpty
+                    let last = i == day.sessions.count - 1 && day.extras.isEmpty && moreMains.isEmpty
                     Group {
                         if let link = store.healthLink(for: session.id), link.kind == .main {
                             NavigationLink(value: link.activity) {
@@ -289,6 +291,15 @@ struct SelectedDayCard: View {
                                 PlanLine(session: session.effective, trailing: trailing(session), showsSeparator: !last)
                             }
                         }
+                    }
+                    .buttonStyle(.plain)
+                }
+                // Séances principales de plus (#236) : même ligne qu'une activité en plus, icône en couleur.
+                ForEach(Array(moreMains.enumerated()), id: \.element.activity.id) { i, item in
+                    NavigationLink(value: item.activity) {
+                        ExtraActivityLine(activity: item.activity,
+                                          showsSeparator: i < moreMains.count - 1 || !day.extras.isEmpty,
+                                          showsDay: false, mainTint: Theme.color(for: item.type))
                     }
                     .buttonStyle(.plain)
                 }

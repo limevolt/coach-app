@@ -222,11 +222,21 @@ struct PlanView: View {
             }
 
             // Séances Santé hors plan (#54), en gris.
-            if current == 0, !week.extras.isEmpty {
+            // Séances principales de plus (#236) : même liste, icône en couleur, pour qu'aucune ne disparaisse.
+            let more = week.moreMains
+            if current == 0, !week.extras.isEmpty || !more.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Eyebrow(text: "En plus cette semaine")
                         .accessibilityAddTraits(.isHeader)
                         .padding(.bottom, Space.xs)
+                    ForEach(Array(more.enumerated()), id: \.element.activity.id) { i, item in
+                        NavigationLink(value: item.activity) {
+                            ExtraActivityLine(activity: item.activity,
+                                              showsSeparator: i < more.count - 1 || !week.extras.isEmpty,
+                                              mainTint: Theme.color(for: item.type))
+                        }
+                        .buttonStyle(.plain)
+                    }
                     ForEach(Array(week.extras.enumerated()), id: \.element.id) { i, activity in
                         NavigationLink(value: activity) {
                             ExtraActivityLine(activity: activity, showsSeparator: i < week.extras.count - 1)
