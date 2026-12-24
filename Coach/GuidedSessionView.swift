@@ -162,7 +162,7 @@ struct GuidedSessionView: View {
             waitingScreen
         } else if let seg = current {
             VStack(alignment: .leading, spacing: Space.l) {
-                header(seg)
+                header(seg, now: now)
                 progress(seg)
                 switch (seg.kind, clock.isPaused) {
                 case (.prepare, false): prepareBody(seg, now: now)
@@ -189,10 +189,11 @@ struct GuidedSessionView: View {
         }
     }
 
-    private func header(_ seg: TimedSegment) -> some View {
+    private func header(_ seg: TimedSegment, now: Date) -> some View {
         let ex = seg.kind != .prepare ? exercise(for: seg) : nil
         // Miroir : fermer l'écran de l'iPhone seulement, la séance continue sur la montre.
-        return GuidedHeader(position: roundLabel(seg), silent: mirrored && mirror.isSilent(at: .now),
+        return GuidedHeader(position: roundLabel(seg), elapsed: clock.elapsed(at: now), left: clock.timeLeft(segments, at: now),
+                            silent: mirrored && mirror.isSilent(at: .now),
                             onTint: seg.kind == .work && !clock.isPaused,
                             onClose: { if mirrored { dismiss() } else { confirmQuit = true } },
                             onHelp: ex.map { ex in {

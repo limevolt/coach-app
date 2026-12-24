@@ -173,7 +173,9 @@ struct WorkoutControlsPage: View {
     var canSkip: Bool
     var canAddRest: Bool
     var heartRate: Double
-    var startedAt: Date?
+    /// Début de la séance, décalé des pauses, et pause en cours : même temps écoulé que sur l'iPhone (#187).
+    var activeSince: Date?
+    var pausedAt: Date?
     let onPause: () -> Void
     let onSkip: () -> Void
     let onAddRest: () -> Void
@@ -209,8 +211,8 @@ struct WorkoutControlsPage: View {
                     .foregroundStyle(Theme.danger)
                     .accessibilityLabel("Fréquence cardiaque \(Int(heartRate))")
             }
-            if let startedAt {
-                Text(startedAt, style: .timer)
+            if let activeSince {
+                Text(timerInterval: activeSince...Date.distantFuture, pauseTime: pausedAt, countsDown: false)
                     .monospacedDigit()
                     .foregroundStyle(Theme.muted)
                     .accessibilityLabel("Durée de la séance")

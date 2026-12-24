@@ -41,6 +41,31 @@ final class GuidedClockTests: XCTestCase {
         XCTAssertEqual(clock.firstWorkAt, t0.addingTimeInterval(10), "Santé commence après « Prêt ? », comme la montre")
     }
 
+    // #187 : temps écoulé sans le « Prêt ? » ni les pauses, et temps restant.
+    func testElapsedTimeWithoutPauses() {
+        var clock = GuidedClock()
+        clock.start(segments, at: t0)
+        XCTAssertNil(clock.elapsed(at: t0.addingTimeInterval(5)), "pendant le « Prêt ? »")
+        clock.togglePause(at: t0.addingTimeInterval(5))
+        clock.togglePause(at: t0.addingTimeInterval(105))              // pause du « Prêt ? » : ne compte pas
+        clock.tick(segments, at: t0.addingTimeInterval(120))           // Squat depuis 10 s
+        XCTAssertEqual(clock.elapsed(at: t0.addingTimeInterval(120)) ?? -1, 10, accuracy: 0.001)
+        XCTAssertEqual(clock.timeLeft(segments, at: t0.addingTimeInterval(120)), 230, accuracy: 0.001)
+        clock.togglePause(at: t0.addingTimeInterval(120))
+        XCTAssertEqual(clock.elapsed(at: t0.addingTimeInterval(500)) ?? -1, 10, accuracy: 0.001)
+        clock.skip(segments, at: t0.addingTimeInterval(520))           // « Passer » reprend aussi la séance
+        XCTAssertEqual(clock.elapsed(at: t0.addingTimeInterval(525)) ?? -1, 15, accuracy: 0.001)
+        // Montre pas encore à jour : pas d'heure de départ, donc rien à afficher.
+        XCTAssertNil(GuidedClock(index: 1, segmentEnd: t0, pausedRemaining: nil, finished: false).elapsed(at: t0))
+    }
+
+    func testElapsedTimeText() {
+        XCTAssertEqual(GuidedHeader.time(elapsed: 754, left: 1_050).shown, "12:34 · reste 18 min")
+        XCTAssertEqual(GuidedHeader.time(elapsed: 754, left: 1_050).spoken, "12 min depuis le début, reste 18 min")
+        XCTAssertEqual(GuidedHeader.time(elapsed: 754, left: 20).shown, "12:34 · reste < 1 min")
+        XCTAssertEqual(GuidedHeader.time(elapsed: 30, left: nil).shown, "0:30 depuis le début")
+    }
+
     func testPauseFreezesTheTime() {
         var clock = GuidedClock()
         clock.start(segments, at: t0)

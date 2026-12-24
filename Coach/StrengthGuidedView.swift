@@ -177,7 +177,7 @@ struct StrengthGuidedView: View {
             GuidedWaitingScreen(mismatch: mismatch, onClose: { dismiss() }, onAlone: onAlone)
         } else {
             VStack(alignment: .leading, spacing: Space.l) {
-                header
+                header(now: now)
                 progress
                 if clock.isPaused {
                     pausedBody
@@ -210,8 +210,9 @@ struct StrengthGuidedView: View {
         }
     }
 
-    private var header: some View {
+    private func header(now: Date) -> some View {
         GuidedHeader(position: "Exercice \(min(clock.exerciseIndex + 1, exercises.count)) sur \(exercises.count)",
+                     elapsed: clock.elapsed(at: now),
                      silent: mirrored && mirror.isSilent(at: .now),
                      onTint: !clock.isPaused && (clock.step == .work || clock.step == .timed),
                      // Miroir : fermer l'écran de l'iPhone seulement, la séance continue sur la montre.

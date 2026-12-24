@@ -171,6 +171,8 @@ propriétaire le signale.
   fréquence cardiaque, enregistrement Santé) ; l'iPhone posé au sol affiche la même séance en grand
   (visuel animé, nom, chrono, exercice suivant pendant le repos). Pause, précédent et suivant agissent sur
   la même séance, des deux côtés. **Sans montre**, l'iPhone mène la séance seul, avec les mêmes écrans.
+  **Temps écoulé (#187)** : sous « Tour 2 sur 4 » en haut de l'iPhone, une ligne discrète « 12:34 · reste 18 min » (renfo en
+  séries : « 12:34 depuis le début », la fin dépend de toi). Les pauses ne comptent pas, comme sur la page de commandes de la montre.
 
 ## iPhone
 

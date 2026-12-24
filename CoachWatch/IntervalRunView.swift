@@ -194,7 +194,8 @@ struct IntervalRunView: View {
             canSkip: current != nil,
             canAddRest: current?.kind == .rest,
             heartRate: workout.heartRate,
-            startedAt: workout.startedAt,
+            activeSince: workout.activeSince,
+            pausedAt: workout.pausedAt,
             onPause: togglePause,
             onSkip: { advance(recordWork: false) },
             onAddRest: addRest,
@@ -290,7 +291,9 @@ struct IntervalRunView: View {
         guard run.kind == nil, phase != .ready || abandoning else { return }
         let clock = GuidedClock(index: index, segmentEnd: segmentEnd,
                                 pausedRemaining: segmentEnd == nil ? (pausedRemaining ?? 0) : nil,
-                                finished: phase == .feedback || abandoning)
+                                finished: phase == .feedback || abandoning,
+                                firstWorkAt: workout.startedAt, pausedTotal: workout.pausedTotal,
+                                pausedAt: workout.pausedAt)
         store.sendGuided(GuidedSync(sessionId: run.sessionId, segmentCount: run.segments.count,
                                     clock: clock, abandoned: abandoning))
     }

@@ -115,18 +115,47 @@ struct GuidedClock: Codable, Equatable {
     private(set) var finishedAt: Date?
     /// Début réel du premier effort (après « Prêt ? ») : début de la séance enregistrée dans Santé, comme sur la montre.
     private(set) var firstWorkAt: Date?
+    /// Pauses depuis le premier effort (#187) : total des pauses finies, et début de celle en cours.
+    /// Absents des messages d'une montre pas encore à jour.
+    private(set) var pausedTotal: TimeInterval?
+    private(set) var pausedAt: Date?
 
     var isPaused: Bool { started && !finished && segmentEnd == nil }
 
     init() {}
 
     /// État recopié d'une autre horloge (la montre mène la séance, l'iPhone la suit).
-    init(index: Int, segmentEnd: Date?, pausedRemaining: TimeInterval?, finished: Bool) {
+    init(index: Int, segmentEnd: Date?, pausedRemaining: TimeInterval?, finished: Bool,
+         firstWorkAt: Date? = nil, pausedTotal: TimeInterval? = nil, pausedAt: Date? = nil) {
         self.index = index
         self.segmentEnd = segmentEnd
         self.pausedRemaining = pausedRemaining
         self.started = true
         self.finished = finished
+        self.firstWorkAt = firstWorkAt
+        self.pausedTotal = pausedTotal
+        self.pausedAt = pausedAt
+    }
+
+    /// Temps écoulé depuis le premier effort, sans les pauses (#187) ; nil pendant le « Prêt ? ».
+    func elapsed(at now: Date) -> TimeInterval? {
+        guard let firstWorkAt else { return nil }
+        return max(0, (pausedAt ?? finishedAt ?? now).timeIntervalSince(firstWorkAt) - (pausedTotal ?? 0))
+    }
+
+    /// À appeler après tout ce qui peut mettre en pause ou reprendre.
+    private mutating func trackPause(at now: Date) {
+        if isPaused, firstWorkAt != nil {
+            pausedAt = pausedAt ?? now
+        } else if let since = pausedAt {
+            pausedTotal = (pausedTotal ?? 0) + max(0, now.timeIntervalSince(since))
+            pausedAt = nil
+        }
+    }
+
+    /// Temps restant jusqu'à la fin de la séance (#187).
+    func timeLeft(_ segments: [TimedSegment], at now: Date) -> TimeInterval {
+        remaining(at: now) + segments.dropFirst(index + 1).reduce(0) { $0 + TimeInterval($1.seconds) }
     }
 
     /// Départ : première étape (« Prêt ? »), le chrono part tout de suite.
@@ -159,6 +188,7 @@ struct GuidedClock: Codable, Equatable {
 
     mutating func togglePause(at now: Date) {
         guard started, !finished else { return }
+        defer { trackPause(at: now) }
         if let end = segmentEnd {
             pausedRemaining = max(0, end.timeIntervalSince(now))
             segmentEnd = nil
@@ -171,6 +201,7 @@ struct GuidedClock: Codable, Equatable {
     /// Étape suivante tout de suite (« Passer »).
     mutating func skip(_ segments: [TimedSegment], at now: Date) {
         guard started, !finished else { return }
+        defer { trackPause(at: now) }
         moveTo(index + 1, segments, startingAt: now)
     }
 
@@ -178,6 +209,7 @@ struct GuidedClock: Codable, Equatable {
     /// passé, on n'y revient jamais (la séance Santé est déjà lancée) : depuis le 1er exercice, il recommence.
     mutating func previous(_ segments: [TimedSegment], at now: Date) {
         guard started, !finished else { return }
+        defer { trackPause(at: now) }
         let first = segments.first?.kind == .prepare && index > 0 ? 1 : 0
         var target = index - 1
         while target > first, segments.indices.contains(target), segments[target].kind == .rest { target -= 1 }
