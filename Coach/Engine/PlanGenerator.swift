@@ -221,8 +221,9 @@ struct PlanGenerator {
         let chosen = settings.intensity
         let history = settings.startLevel == .health ? start.plausibleSessionsPerWeek : nil
         let ceiling = PlanIntensity.startCeiling(sessionsPerWeek: history)
-        func increase(_ level: PlanIntensity) -> Double {
-            min(memory.weeklyIncreaseLimit, level.maxWeeklyIncrease, profile.maxWeeklyIncrease)
+        // Âge donné en cours de plan (#210) : il compte à partir de là, le volume déjà atteint reste.
+        func increase(_ level: PlanIntensity, _ monday: Date) -> Double {
+            min(memory.weeklyIncreaseLimit, level.maxWeeklyIncrease, profile.maxWeeklyIncrease(week: PlanCalendar.string(monday)))
         }
         let weeks = PlanCalendar.weeks(firstDay: firstDay, eventDate: eventDate, deloadEvery: chosen.deloadEvery)
         let chosenByWeek = weeks.map { settings.intensity(forWeek: $0.monday) }
@@ -240,7 +241,7 @@ struct PlanGenerator {
         }
 
         if let age = profile.ageBand, age != .under50 {
-            note("\(age.label) : le volume monte plus doucement, et les jours durs sont plus espacés. Les séances gardent leur intensité.")
+            note("\(age.label) : le volume de course monte un peu plus doucement. L'intensité reste.")
         }
 
         // Volume de course : départ prudent si le niveau est inconnu ou la donnée Santé invraisemblable.
@@ -251,8 +252,8 @@ struct PlanGenerator {
         let known = start.plausibleRunMinutes
         let startVolume = min(capacity, known ?? min(Self.unknownStartMinutes, sessionCap * Double(runCount)))
         let volumes = PlanCalendar.runMinutes(weeks: weeks, start: startVolume,
-                                              weeklyIncrease: increase(chosen), capacity: capacity,
-                                              increaseByWeek: chosenByWeek.map(increase))
+                                              weeklyIncrease: increase(chosen, firstDayStart), capacity: capacity,
+                                              increaseByWeek: zip(chosenByWeek, weeks).map { increase($0, $1.monday) })
         // Séance test : niveau choisi « séance test », ou Santé sans donnée utilisable. Reportée si impossible.
         let wantsTest = runCount > 0 && (settings.startLevel == .test || known == nil)
         // Une seule course par semaine : c'est la sortie longue, pas de séance test.
@@ -338,7 +339,7 @@ struct PlanGenerator {
                 // Doux, ou 60 ans et plus (#210) : le plancher de +5 min une semaine sur deux, pour rester près de +5 %.
                 let floorStep = ((weekChosen == .gentle || profile.ageBand == .sixtyPlus) && week.index % 2 == 1) ? 0 : 5
                 maxLong = min(maxLong, max(lastBuildLong + floorStep,
-                                           Int(Double(lastBuildLong) * (1 + min(weekChosen.maxWeeklyIncrease, profile.maxWeeklyIncrease)) / 5) * 5))
+                                           Int(Double(lastBuildLong) * (1 + min(weekChosen.maxWeeklyIncrease, profile.maxWeeklyIncrease(week: PlanCalendar.string(week.monday)))) / 5) * 5))
             } else if known == nil {
                 maxLong = min(maxLong, settings.sessionMinutes)
             }
@@ -359,7 +360,8 @@ struct PlanGenerator {
             // Hausse réelle : comparée à la dernière semaine complète de progression, ou au point de départ.
             if !week.isDeload && week.phase != .taper && !isPartial {
                 composed = capRunIncrease(composed, last: lastBuildRun ?? Int(startVolume.rounded()),
-                                          noIncrease: afterDeload, increase: increase(weekChosen))
+                                          noIncrease: afterDeload, increase: increase(weekChosen, week.monday),
+                                          wanted: volumes[i])
             }
 
             let nextMonday: DayLoad = (classDay == 1 && i + 1 < weeks.count) ? DayLoad([.martialCrossClass]) : .rest
@@ -567,9 +569,12 @@ struct PlanGenerator {
     /// Hausse de volume réelle (#47) : au plus +10 % par rapport à la dernière semaine de progression complète,
     /// et aucune hausse juste après une semaine allégée. On raccourcit d'abord les footings, puis le reste.
     func capRunIncrease(_ slots: [ComposedSession], last: Int, noIncrease: Bool,
-                        increase allowed: Double? = nil) -> [ComposedSession] {
+                        increase allowed: Double? = nil, wanted: Double = 0) -> [ComposedSession] {
         let increase = noIncrease ? 0 : min(CoachMemory.maxWeeklyIncrease, allowed ?? memory.weeklyIncreaseLimit)
-        let limit = Int((Double(last) * (1 + increase)).rounded(.down))
+        var limit = Int((Double(last) * (1 + increase)).rounded(.down))
+        // Les séances vont de 5 en 5 min : un petit volume ne monterait jamais (+5 % de 90 min = 94). Une marche de 5 min
+        // quand le volume voulu (`wanted`, à la hausse permise) l'a rejointe : la moyenne reste la même (#210).
+        if !noIncrease { limit = max(limit, min(last + 5, Int(wanted.rounded(.down)))) }
         var s = slots
         func total() -> Int { s.filter { $0.kind.module == .run }.reduce(0) { $0 + $1.minutes } }
         func rank(_ k: SessionKind) -> Int { k.countsAsHard ? 1 : (k.isKeySession ? 2 : 0) }

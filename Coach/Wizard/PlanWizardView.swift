@@ -564,7 +564,7 @@ struct EquipmentStep: View {
                 }
             }
             WizardSection(title: "Ton âge (facultatif)",
-                          footer: "À partir de 50 ans, le volume monte plus doucement et les jours durs sont plus espacés.") {
+                          footer: "À partir de 50 ans, le volume de course monte un peu plus doucement. L'intensité ne baisse pas.") {
                 ChipFlow {
                     ForEach(AgeBand.allCases, id: \.self) { age in
                         SelectChip(title: age.label, isOn: draft.profile.ageBand == age) {

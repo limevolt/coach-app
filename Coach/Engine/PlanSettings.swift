@@ -226,6 +226,8 @@ struct AthleteProfile: Codable, Equatable {
     var strengthGoals: Set<StrengthGoal> = [.supportRunning]
     /// Tranche d'âge (#210), facultative : nil = pas donnée, rien ne change.
     var ageBand: AgeBand?
+    /// Jour où l'âge a été donné en cours de plan (« 2030-01-07 ») ; nil : dès le début du plan.
+    var ageBandFrom: String?
 
     init() {}
 
@@ -238,12 +240,16 @@ struct AthleteProfile: Codable, Equatable {
         sparedZones = LossyDecoding.set(BodyZone.self, in: c, forKey: .sparedZones) ?? []
         strengthGoals = LossyDecoding.set(StrengthGoal.self, in: c, forKey: .strengthGoals) ?? [.supportRunning]
         ageBand = (try? c.decodeIfPresent(AgeBand.self, forKey: .ageBand)) ?? nil
+        ageBandFrom = (try? c.decodeIfPresent(String.self, forKey: .ageBandFrom)) ?? nil
     }
 
     // MARK: Règles d'âge (#210)
 
     /// Hausse de volume de course par semaine, au plus.
-    var maxWeeklyIncrease: Double { ageBand?.maxWeeklyIncrease ?? CoachMemory.maxWeeklyIncrease }
+    func maxWeeklyIncrease(week monday: String) -> Double {
+        if let ageBandFrom, monday < ageBandFrom { return CoachMemory.maxWeeklyIncrease }
+        return ageBand?.maxWeeklyIncrease ?? CoachMemory.maxWeeklyIncrease
+    }
     /// Hausse d'une semaine à l'autre quand le modèle appris propose plus (#168).
     var maxLearnedIncrease: Double { ageBand?.maxLearnedIncrease ?? LoadPlanner.progressionMaxIncrease }
     /// Paires de jours durs d'affilée permises, au plus.
@@ -266,8 +272,7 @@ enum AgeBand: String, Codable, CaseIterable, Hashable {
     var maxWeeklyIncrease: Double {
         switch self {
         case .under50: return CoachMemory.maxWeeklyIncrease
-        case .fifties: return 0.08
-        case .sixtyPlus: return 0.05
+        case .fifties, .sixtyPlus: return 0.08
         }
     }
 
@@ -282,8 +287,7 @@ enum AgeBand: String, Codable, CaseIterable, Hashable {
     var maxHardPairs: Int {
         switch self {
         case .under50: return .max
-        case .fifties: return 1
-        case .sixtyPlus: return 0
+        case .fifties, .sixtyPlus: return 1
         }
     }
 }

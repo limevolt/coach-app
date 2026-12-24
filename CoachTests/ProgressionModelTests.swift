@@ -393,6 +393,18 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertEqual(d.changed["c"]?.plannedMinutes, 44)
     }
 
+    // #210 : à partir de 50 ans, la hausse apprise est plafonnée plus bas (120 min la semaine d'avant).
+    func testHausseAprisePlafonneeSelonLAge() {
+        for (age, cap) in [(AgeBand.fifties, 144), (.sixtyPlus, 138)] {
+            // Une sortie de 60 min il y a 2 semaines : la plus longue sortie ne bloque pas.
+            let long = LoadItem(date: cal.date(byAdding: .day, value: -12, to: monday)!, minutes: 60, effort: 5, isRun: true)
+            let d = LoadPlanner.decide(items: history() + [long], sessions: three40, isDone: { _ in false }, progression: 1.30,
+                                       limits: ProgressionLimits(learnedIncrease: age.maxLearnedIncrease), now: now)
+            XCTAssertLessThanOrEqual(runMinutes(d, three40), cap, "\(age)")
+            XCTAssertGreaterThan(runMinutes(d, three40), 120, "\(age)")
+        }
+    }
+
     func testHausseApriseDescendueSApplique() {
         let d = LoadPlanner.decide(items: history(), sessions: three40, isDone: { _ in false }, progression: 1.30,
                                    limits: ProgressionLimits(weeklyIncrease: 0.05), now: now)

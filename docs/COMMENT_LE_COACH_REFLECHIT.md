@@ -25,11 +25,12 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
 - Jamais deux jours durs d'affilée (sauf en intensité « Soutenu » ou « Intense », jamais trois).
 - Rien qui fatigue les jambes la veille d'une séance clé (fractionné, escaliers, sortie longue).
 - Le volume ne monte jamais de plus de 10 % par semaine dans le plan de départ, avec affûtage avant l'épreuve.
-- **Ton âge, si tu le donnes** (#210, « Matériel » dans l'assistant et dans « Modifier le plan ») : de 50 à 59 ans, +8 % par
-  semaine au plus et une seule paire de jours durs d'affilée ; à partir de 60 ans, +5 % et jamais deux jours durs
-  d'affilée. Le modèle appris (partie 5) est limité à +20 %, puis +15 %. Les séances gardent leur intensité : c'est elle qui
-  entretient la forme. Les études ne montrent pas de récupération nettement plus lente avec l'âge, donc ces règles sont une
-  simple prudence. Sans réponse, ou avant 50 ans, rien ne change.
+- Les séances vont de 5 en 5 min : un petit volume monte par marches de 5 min, sans dépasser cette hausse en moyenne.
+- **Ton âge, si tu le donnes** (#210, « Matériel » dans l'assistant et dans « Modifier le plan ») : à partir de 50 ans, +8 %
+  par semaine au plus et une seule paire de jours durs d'affilée, même en « Intense ». Le modèle appris (partie 5) est limité
+  à +20 %, puis +15 % à partir de 60 ans, où la sortie longue s'allonge une semaine sur deux. L'intensité reste : c'est elle
+  qui entretient la forme. Les études ne montrent pas de récupération nettement plus lente avec l'âge, donc ces règles sont
+  une simple prudence. Donné en cours de plan, ton âge compte à partir de ce jour-là. Sans réponse, rien ne change.
 - Sans données de départ, le plan commence prudemment, avec une séance test.
 - **La sortie longue est vraiment la plus longue (#230)** : 60 % du temps de course avec 2 courses par semaine, 45 %
   avec 3, un tiers à partir de 4. Elle gagne au plus 10 % (ou 5 min) par semaine ; le total de la semaine reste
@@ -382,4 +383,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
-| 12/2026 | #210 | Tranche d'âge facultative : à partir de 50 ans, volume qui monte plus doucement et jours durs plus espacés, sans baisser l'intensité |
+| 12/2026 | #210 | Tranche d'âge facultative : à partir de 50 ans, volume qui monte un peu plus doucement, sans baisser l'intensité. Pour tous : un petit volume ne reste plus bloqué à cause des séances de 5 en 5 min |

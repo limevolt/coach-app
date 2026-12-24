@@ -194,7 +194,10 @@ struct DraftPlanSheet: View {
             if let gym { profile.gymEquipment = gym }
             if let staircases { profile.staircases = staircases }
             if let spared { profile.sparedZones = spared }
-            if let age { profile.ageBand = age }
+            if let age {
+                profile.ageBand = age
+                profile.ageBandFrom = age == nil ? nil : Day.key(.now)
+            }
             return profile
         }
     }

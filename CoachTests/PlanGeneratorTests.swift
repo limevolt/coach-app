@@ -189,31 +189,65 @@ final class PlanGeneratorTests: XCTestCase {
                        try generate(s, profile: athlete(.under50), start: start).plan)
     }
 
+    private func runTotals(_ g: GeneratedPlan) -> [Int] {
+        g.weeks.map { $0.sessions.filter { $0.kind.module == .run }.reduce(0) { $0 + $1.minutes } }
+    }
+
     func testOlderAthletesProgressMoreGently() throws {
-        for level in PlanIntensity.allCases {
-            var s = settings(objective: .event(name: "Course de démo", date: "2030-05-26"),
-                             modules: [ModuleChoice(module: .run), ModuleChoice(module: .strength)],
-                             days: [1, 2, 3, 4, 6, 7], minutes: 90)
-            s.intensity = level
-            var totals: [Int] = []
-            for age in [AgeBand.under50, .fifties, .sixtyPlus] {
-                let g = try generate(s, profile: athlete(age), start: StartingPoint(runMinutesPerWeek: 120))
-                XCTAssertTrue(g.weeks.allSatisfy { !$0.sessions.isEmpty }, "\(level), \(age)")
-                totals.append(g.weeks.flatMap(\.sessions).filter { $0.kind.module == .run }.reduce(0) { $0 + $1.minutes })
-                let hard = g.weeks.flatMap { w in (1...7).map { d in w.sessions.contains { $0.isoDay == d && $0.kind.countsAsHard } } }
-                if age == .sixtyPlus {
-                    XCTAssertFalse(zip(hard, hard.dropFirst()).contains { $0 && $1 }, "\(level) : deux jours durs d'affilée")
-                }
-                XCTAssertTrue(hard.contains(true), "\(level), \(age) : l'intensité reste")
-            }
-            XCTAssertGreaterThanOrEqual(totals[0], totals[1], "\(level)")
-            XCTAssertGreaterThanOrEqual(totals[1], totals[2], "\(level)")
+        var s = settings(objective: .event(name: "Course de démo", date: "2030-05-26"),
+                         modules: [ModuleChoice(module: .run), ModuleChoice(module: .strength)],
+                         days: [1, 2, 3, 4, 6, 7], minutes: 90)
+        s.intensity = .intense
+        let start = StartingPoint(runMinutesPerWeek: 120)
+        let young = try generate(s, profile: athlete(.under50), start: start)
+        let older = try generate(s, profile: athlete(.sixtyPlus), start: start)
+        XCTAssertLessThan(runTotals(older).reduce(0, +), runTotals(young).reduce(0, +))
+        // L'intensité reste : autant de séances dures de course dans le plan.
+        func hardRuns(_ g: GeneratedPlan) -> Int { g.weeks.flatMap(\.sessions).filter { $0.kind.module == .run && $0.kind.countsAsHard }.count }
+        XCTAssertEqual(hardRuns(older), hardRuns(young))
+        for w in older.weeks {
+            let hard = (1...7).map { d in w.sessions.contains { $0.isoDay == d && $0.kind.countsAsHard } }
+            XCTAssertLessThanOrEqual(zip(hard, hard.dropFirst()).filter { $0 && $1 }.count, 1)
         }
     }
 
-    func testLearnedIncreaseDependsOnAge() {
+    // Relecture : avec des séances de 5 en 5 min, +5 ou +8 % d'un petit volume ne montait jamais et la sortie longue raccourcissait.
+    func testSmallVolumeStillProgresses() throws {
+        for (age, level) in [(AgeBand.sixtyPlus, PlanIntensity.moderate), (.fifties, .moderate), (.under50, .gentle)] {
+            var s = settings(objective: .event(name: "Course de démo", date: "2030-05-26"), days: [2, 4, 7], minutes: 60)
+            s.intensity = level
+            let g = try generate(s, profile: athlete(age))
+            let build = g.weeks.filter { !$0.week.isDeload && $0.week.phase != .taper }
+            func total(_ w: GeneratedWeek) -> Int { w.sessions.filter { $0.kind.module == .run }.reduce(0) { $0 + $1.minutes } }
+            func long(_ w: GeneratedWeek) -> Int { w.sessions.filter { $0.kind.isKeySession && $0.kind.module == .run && !$0.kind.countsAsHard }.map(\.minutes).max() ?? 0 }
+            let first = try XCTUnwrap(build.dropFirst().first), peak = build.dropFirst().map(total).max() ?? 0
+            XCTAssertGreaterThan(peak, total(first), "\(age), \(level)")
+            XCTAssertGreaterThanOrEqual(build.dropFirst().map(long).max() ?? 0, long(first), "\(age), \(level)")
+        }
+    }
+
+    // Âge donné en cours de plan : les semaines d'avant gardent leur volume, la hausse ralentit ensuite.
+    func testAgeGivenMidPlanCountsFromThatDay() throws {
+        let s = settings(objective: .event(name: "Course de démo", date: "2030-05-26"), days: [2, 3, 4, 6, 7], minutes: 90)
+        let start = StartingPoint(runMinutesPerWeek: 150)
+        let before = runTotals(try generate(s, profile: athlete(nil), start: start))
+        var p = athlete(.sixtyPlus)
+        p.ageBandFrom = "2030-03-04"
+        let g = try generate(s, profile: p, start: start)
+        let after = runTotals(g)
+        for (i, w) in g.weeks.enumerated() where PlanCalendar.string(w.week.monday) < "2030-03-04" {
+            XCTAssertEqual(after[i], before[i], "semaine \(i + 1)")
+        }
+        XCTAssertLessThan(after.reduce(0, +), before.reduce(0, +))
+    }
+
+    func testAgeIsKeptAndCanBeRemoved() throws {
+        var p = athlete(.fifties)
+        p.ageBandFrom = "2030-01-07"
+        let read = try JSONDecoder().decode(AthleteProfile.self, from: JSONEncoder().encode(p))
+        XCTAssertEqual(read, p)
+        XCTAssertEqual(read.maxLearnedIncrease, 0.20)
         XCTAssertEqual(athlete(nil).maxLearnedIncrease, 0.30)
-        XCTAssertEqual(athlete(.fifties).maxLearnedIncrease, 0.20)
         XCTAssertEqual(athlete(.sixtyPlus).maxLearnedIncrease, 0.15)
     }
 
