@@ -184,6 +184,8 @@ struct RenfoBuilder {
     /// Plafond de la semaine, gardé pour la forme du jour.
     var lighterWeek = false
     var hardSameDay = false
+    /// Douleur récente (#203) : aussi sans les exercices de `SessionDuration.painExtraWords`.
+    var acuteZones: Set<BodyZone> = []
 
     static let pyramid = [10, 8, 6, 8, 10]
     static let amrapSec = 12 * 60
@@ -205,7 +207,8 @@ struct RenfoBuilder {
         RenfoContext(zone: zone.rawValue, weekIndex: weekIndex, sessionIndex: sessionIndex, phase: phase.rawValue,
                      equipment: equipment.map(\.rawValue).sorted(), sparedZones: sparedZones.map(\.rawValue).sorted(),
                      goals: goals.map(\.rawValue).sorted(), plannedLength: plannedLength ?? length,
-                     lighterWeek: lighterWeek, hardSameDay: hardSameDay)
+                     lighterWeek: lighterWeek, hardSameDay: hardSameDay,
+                     acuteZones: acuteZones.isEmpty ? nil : acuteZones.map(\.rawValue).sorted())
     }
 
 
@@ -237,7 +240,9 @@ struct RenfoBuilder {
     /// genou = ni sauts ni fentes ; mollet, cheville, tibia, pied = aucun saut ; hanche = ni montées de genoux ni
     /// mountain climbers ni relevés de genoux ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ; épaule = ni poussée
     /// au-dessus de la tête ni dips ; poignet = aucun appui sur les mains.
-    func allowed(_ name: String) -> Bool { Self.allowed(name, sparing: sparedZones) }
+    func allowed(_ name: String) -> Bool {
+        Self.allowed(name, sparing: sparedZones) && SessionDuration.spares(name, zones: acuteZones)
+    }
 
     /// Même filtre, pour des zones données (douleur récente dans « Adapter », #203).
     static func allowed(_ name: String, sparing sparedZones: Set<BodyZone>) -> Bool {
@@ -561,6 +566,7 @@ extension RenfoBuilder {
         plannedLength = c.plannedLength
         lighterWeek = c.lighterWeek ?? false
         hardSameDay = c.hardSameDay ?? false
+        acuteZones = Set((c.acuteZones ?? []).compactMap(BodyZone.init(rawValue:)))
     }
 }
 
@@ -569,6 +575,8 @@ extension RenfoContext {
     func sparing(_ zones: Set<BodyZone>) -> RenfoContext {
         var copy = self
         copy.sparedZones = Set(sparedZones).union(zones.map(\.rawValue)).sorted()
+        let acute = Set(acuteZones ?? []).union(zones.map(\.rawValue)).sorted()
+        copy.acuteZones = acute.isEmpty ? nil : acute
         return copy
     }
 }

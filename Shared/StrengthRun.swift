@@ -76,6 +76,17 @@ struct StrengthClock: Codable, Equatable {
         return max(0, TimeInterval(cap) - elapsed)
     }
 
+    /// Max de tours : heure à laquelle le bloc s'arrête ; nil en pause ou hors d'un max de tours.
+    private var chronoStop: Date? {
+        guard let seg = currentChrono(), seg.format == .amrap, let cap = seg.capSec, let start = chronoStart,
+              chronoPauseBegan == nil else { return nil }
+        return start.addingTimeInterval(TimeInterval(cap) + (chronoPaused ?? 0))
+    }
+
+    /// Prochaine heure à laquelle `tick` change d'étape : fin du minuteur, ou du max de tours (qui s'arrête aussi
+    /// pendant une série en répétitions, sans minuteur).
+    var deadline: Date? { [end, chronoStop].compactMap { $0 }.min() }
+
     /// Tour en cours (1…) et tours faits (max de tours, avec la fraction du tour entamé).
     var chronoRound: Int? {
         guard let seg = currentChrono(), seg.perRound > 0 else { return nil }
@@ -131,9 +142,7 @@ struct StrengthClock: Codable, Equatable {
         var changed = false
         while !finished {
             // Max de tours : à la fin du temps, le bloc s'arrête, même au milieu d'un exercice.
-            if let seg = currentChrono(), seg.format == .amrap, let cap = seg.capSec, let start = chronoStart,
-               chronoPauseBegan == nil {
-                let stop = start.addingTimeInterval(TimeInterval(cap) + (chronoPaused ?? 0))
+            if let seg = currentChrono(), let stop = chronoStop {
                 if stop <= now, end.map({ $0 >= stop }) ?? true {
                     closeChrono(seg, at: stop)
                     exerciseIndex = seg.upper
@@ -226,12 +235,7 @@ struct StrengthClock: Codable, Equatable {
     mutating func togglePause(at now: Date) {
         defer { trackPause(at: now) }
         if chronoStart != nil, step != .finished {
-            if let began = chronoPauseBegan {
-                chronoPaused = (chronoPaused ?? 0) + now.timeIntervalSince(began)
-                chronoPauseBegan = nil
-            } else {
-                chronoPauseBegan = now
-            }
+            if chronoPauseBegan != nil { resumeChrono(at: now) } else { chronoPauseBegan = now }
         }
         switch step {
         case .work:
@@ -276,6 +280,14 @@ struct StrengthClock: Codable, Equatable {
 
     // MARK: Interne
 
+    /// La séance repart autrement que par « Reprendre » (série faite, passer, précédent) : la pause du bloc
+    /// chronométré se termine aussi, sinon son temps resterait figé.
+    private mutating func resumeChrono(at now: Date) {
+        guard let began = chronoPauseBegan else { return }
+        chronoPaused = (chronoPaused ?? 0) + max(0, now.timeIntervalSince(began))
+        chronoPauseBegan = nil
+    }
+
     private mutating func launch(_ exercises: [Exercise], at now: Date) {
         started = true
         if launchedAt == nil {
@@ -288,6 +300,7 @@ struct StrengthClock: Codable, Equatable {
 
     /// Série suivante : un exercice chronométré démarre seul, sinon on attend « Série faite ».
     private mutating func goToSet(_ exercises: [Exercise], at now: Date) {
+        resumeChrono(at: now)
         pausedRemaining = nil
         workPaused = false
         guard let ex = current(exercises) else { finish(); return }
@@ -307,6 +320,7 @@ struct StrengthClock: Codable, Equatable {
     }
 
     private mutating func completeSet(_ exercises: [Exercise], record: Bool, at now: Date) {
+        resumeChrono(at: now)
         workPaused = false
         pausedRemaining = nil
         guard let ex = current(exercises) else { finish(); return }

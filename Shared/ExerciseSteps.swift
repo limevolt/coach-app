@@ -416,6 +416,15 @@ enum ExerciseSteps {
                          "Bassin qui tombe : serre les fessiers.",
                          "Hausser les épaules : garde-les loin des oreilles."],
               muscles: [.back, .biceps, .core]),
+        .init(["releves de genoux suspendu", "releve de genoux suspendu", "hanging knee raise"], [
+            "Suspends-toi à une barre solide, mains à largeur d'épaules, bras tendus, épaules basses.",
+            "Serre les abdos et arrête tout balancement avant de commencer.",
+            "Expire et monte les genoux jusqu'à hauteur de hanches, en enroulant un peu le bassin.",
+            "Redescends lentement, en 2 s, sans te balancer. Plus facile : un genou à la fois, ou relevés de genoux allongé sur le dos."],
+              mistakes: ["Prendre de l'élan : repars d'un corps immobile à chaque répétition.",
+                         "Épaules remontées vers les oreilles : garde-les basses et actives.",
+                         "Descendre de la barre en sautant : pose les pieds, au besoin sur une chaise stable."],
+              muscles: [.core], hidesNameAnimation: true),
         .init(["dips sur chaise", "dips sur une chaise"], [
             "Assis au bord d'une chaise calée contre un mur, mains de chaque côté des hanches.",
             "Avance les fesses devant la chaise, genoux pliés, pieds au sol.",

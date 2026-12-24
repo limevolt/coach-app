@@ -227,6 +227,8 @@ enum Recovery {
     /// baisse → version calme (sans WOD) ; plafond de la semaine respecté. Même séance refaite, autre longueur.
     static func renfoVersion(_ s: PlannedSession, state: RecoveryState, harder: Bool) -> PlannedSession? {
         guard let r = s.renfo, let ctx = r.context, harder || state.blocksIncrease else { return nil }
+        // Séance déjà changée par le coach (gêne, allègement…) : jamais rallongée.
+        if harder, s.coachNote != nil { return nil }
         let target = r.length.adjusted(for: harder ? .fresh : state, lighterWeek: ctx.lighterWeek ?? false,
                                        hardSameDay: ctx.hardSameDay ?? false)
         guard target != r.length, let builder = RenfoBuilder(context: ctx, length: target) else { return nil }

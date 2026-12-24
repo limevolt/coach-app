@@ -86,7 +86,17 @@ extension PlannedSession {
             : "- **Version maison, sans matériel** : les exercices avec charge sont remplacés."
         let home = notes.map(Bodyweight.homeText).map { isMartial ? Bodyweight.shadowText($0) : $0 }
         s.notes = [header, home].compactMap { $0 }.joined(separator: "\n")
-        if var strength = s.strength {
+        if let renfo = s.renfo, var ctx = renfo.context {
+            // Renfo en trois parties (#219) : la même séance refaite sans matériel. Prévue sans matériel : inchangée.
+            if !ctx.equipment.isEmpty {
+                ctx.equipment = []
+                if let home = RenfoBuilder(context: ctx, length: renfo.length)?.build() {
+                    s.renfo = home
+                    s.strength = home.flattened
+                }
+            }
+        } else if var strength = s.strength {
+            s.renfo = nil
             strength.exercises = strength.exercises.map(Bodyweight.convert)
             s.strength = strength
         }

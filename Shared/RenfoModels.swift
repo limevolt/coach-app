@@ -121,6 +121,8 @@ struct RenfoContext: Codable, Hashable {
     /// Plafond de la semaine : semaine allégée (jamais de longue), autre séance dure le même jour (courte).
     var lighterWeek: Bool?
     var hardSameDay: Bool?
+    /// Zones douloureuses ces derniers jours (#203) : ménagées plus largement que `sparedZones`.
+    var acuteZones: [String]?
 }
 
 struct RenfoSession: Codable, Hashable {
