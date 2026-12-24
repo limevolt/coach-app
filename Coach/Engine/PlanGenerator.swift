@@ -265,6 +265,8 @@ struct PlanGenerator {
         var previousSaturday = DayLoad.rest
         var sessions: [PlannedSession] = []
         var lastBuildRun: Int?
+        // Volume voulu, sans l'arrondi des séances de 5 en 5 min : il avance à la hausse permise (#210).
+        var wantedRun: Double?
         var lastBuildLong: Int?
         var afterDeload = false
         // A (#196) : semaines allégées, affûtage et entretien jamais au-dessus du dernier volume vraiment prévu.
@@ -337,7 +339,7 @@ struct PlanGenerator {
             var maxLong = Int(longCap)
             if let lastBuildLong {
                 // Doux, ou 60 ans et plus (#210) : le plancher de +5 min une semaine sur deux, pour rester près de +5 %.
-                let floorStep = ((weekChosen == .gentle || profile.ageBand == .sixtyPlus) && week.index % 2 == 1) ? 0 : 5
+                let floorStep = ((weekChosen == .gentle || profile.ageBand(week: PlanCalendar.string(week.monday)) == .sixtyPlus) && week.index % 2 == 1) ? 0 : 5
                 maxLong = min(maxLong, max(lastBuildLong + floorStep,
                                            Int(Double(lastBuildLong) * (1 + min(weekChosen.maxWeeklyIncrease, profile.maxWeeklyIncrease(week: PlanCalendar.string(week.monday)))) / 5) * 5))
             } else if known == nil {
@@ -359,16 +361,22 @@ struct PlanGenerator {
             composed = trim(composed, toDays: weekDays.count)
             // Hausse réelle : comparée à la dernière semaine complète de progression, ou au point de départ.
             if !week.isDeload && week.phase != .taper && !isPartial {
-                composed = capRunIncrease(composed, last: lastBuildRun ?? Int(startVolume.rounded()),
-                                          noIncrease: afterDeload, increase: increase(weekChosen, week.monday),
-                                          wanted: volumes[i])
+                let last = lastBuildRun ?? Int(startVolume.rounded())
+                let allowed = increase(weekChosen, week.monday)
+                if !afterDeload {
+                    // Repart toujours du volume réel, avec au plus une marche de 5 min d'avance (reprise, plan modifié).
+                    wantedRun = min(max(wantedRun ?? 0, Double(last)), Double(last) + 5) * (1 + allowed)
+                }
+                composed = capRunIncrease(composed, last: last, noIncrease: afterDeload, increase: allowed,
+                                          wanted: wantedRun ?? 0)
             }
 
             let nextMonday: DayLoad = (classDay == 1 && i + 1 < weeks.count) ? DayLoad([.martialCrossClass]) : .rest
             let monday = week.monday
             let placer = DayPlacer(usableDays: weekDays, gymDays: settings.gymDays.intersection(Set(weekDays)),
                                    allowTwoSessionsPerDay: settings.allowTwoSessionsPerDay,
-                                   hardPairs: min(intensity.hardPairsPerWeek, profile.maxHardPairs), legsPairAllowed: intensity.legsPairAllowed,
+                                   hardPairs: min(intensity.hardPairsPerWeek, profile.maxHardPairs(week: PlanCalendar.string(week.monday))),
+                                   legsPairAllowed: intensity.legsPairAllowed,
                                    previousSunday: previousSunday, previousSaturday: previousSaturday,
                                    nextMonday: nextMonday, fixedLoads: current?.keptLoads ?? [:],
                                    allowed: { kind, iso in

@@ -193,7 +193,9 @@ private struct WizardStepView: View {
         creationState = .working
         createError = nil
         let settings = draft.settings()
-        let profile = draft.profile
+        var newProfile = draft.profile
+        newProfile.ageBandFrom = nil   // nouveau plan : l'âge compte dès le début
+        let profile = newProfile
         let start = draft.startingPoint
         let memory = CoachStorage.loadMemory()
         let started = ContinuousClock.now

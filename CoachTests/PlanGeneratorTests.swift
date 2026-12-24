@@ -226,6 +226,33 @@ final class PlanGeneratorTests: XCTestCase {
         }
     }
 
+    // Même calcul qu'à la génération : le volume réel (de 5 en 5 min) ne s'éloigne jamais de plus d'une marche de la hausse permise.
+    func testRepriseAPetitVolumeResteDouce() throws {
+        for (level, rate) in [(PlanIntensity.gentle, 0.05), (.moderate, 0.10)] {
+            var s = settings(objective: .event(name: "Course de démo", date: "2030-05-26"), days: [2, 4, 7], minutes: 60)
+            s.intensity = level
+            let g = try generate(s, profile: athlete(nil), start: StartingPoint(runMinutesPerWeek: 60))
+            let totals = zip(g.weeks, runTotals(g)).filter { !$0.0.week.isDeload && $0.0.week.phase != .taper }.map(\.1)
+            for i in totals.indices.dropFirst(2) where i + 3 < totals.count {
+                let ceiling = Double(totals[i]) * pow(1 + rate, 3) + 10
+                XCTAssertLessThanOrEqual(Double(totals[i + 3]), ceiling, "\(level), semaine \(i + 1)")
+            }
+        }
+    }
+
+    func testChangerDAgeGardeLePasse() {
+        var p = athlete(.fifties)
+        p.ageBandFrom = "2030-01-15"
+        p.changeAge(to: .sixtyPlus, today: "2030-03-04")
+        XCTAssertEqual(p.ageBandFrom, "2030-01-15", "même hausse permise : rien à recalculer")
+        XCTAssertNil(p.ageBand(week: "2030-01-07"))
+        XCTAssertEqual(p.ageBand(week: "2030-01-21"), .sixtyPlus)
+        p.changeAge(to: .under50, today: "2030-03-04")
+        XCTAssertEqual(p.ageBandFrom, "2030-03-04")
+        p.changeAge(to: nil, today: "2030-03-04")
+        XCTAssertNil(p.ageBandFrom)
+    }
+
     // Âge donné en cours de plan : les semaines d'avant gardent leur volume, la hausse ralentit ensuite.
     func testAgeGivenMidPlanCountsFromThatDay() throws {
         let s = settings(objective: .event(name: "Course de démo", date: "2030-05-26"), days: [2, 3, 4, 6, 7], minutes: 90)
