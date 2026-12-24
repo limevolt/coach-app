@@ -85,7 +85,11 @@ final class ExerciseSheetTests: XCTestCase {
     private static let sameMovement: [String: String] = [
         "Squat lent avec pause": "squat",
         "Gainage sur les avant-bras": "plank",
-        "Squat au poids du corps": "squat"
+        "Squat au poids du corps": "squat",
+        // Vus de profil, le même mouvement ; la fiche écrite dit ce qui change (mains, genou croisé, charge).
+        "Squat goblet": "squat",
+        "Pompes diamant": "pushup",
+        "Mountain climbers croisés": "mountainClimber"
     ]
 
     private func hasCompleteSheet(_ name: String) -> Bool {
@@ -99,21 +103,9 @@ final class ExerciseSheetTests: XCTestCase {
         return !sheet.steps.isEmpty && !sheet.mistakes.isEmpty && !sheet.muscles.isEmpty
     }
 
-    /// Exercices encore sans fiche complète, pour les lots suivants de #222. Une fiche ajoutée = un nom en moins ici.
-    private static let remaining: Set<String> = [
-        // Variantes qui reprennent l'animation d'un exercice voisin (animation trompeuse ou consignes génériques).
-        "Squat goblet", "Squat bulgare", "Fentes arrière", "Pompes diamant",
-        "Mountain climbers croisés",
-        // Sans fiche ou avec des étapes seulement.
-        "Superman", "Dips sur chaise", "Pont fessier sur une jambe", "Mollets sur une jambe",
-        "Rowing inversé sous une table", "Rowing inversé pieds surélevés", "Tractions", "Nordic curl", "Crunch",
-        "Crunch bicyclette", "Développé au-dessus de la tête", "Relevés de jambes", "Russian twist", "Hollow hold",
-        "Kettlebell swing", "Rameur", "Tapis de course",
-        "Shadow boxing en déplacement",
-        // Sac de frappe (martial cross).
-        "Jab-cross au sac", "Crochets au sac", "Uppercuts au sac", "Jab-cross-crochet au sac",
-        "Coups de pied bas au sac", "Genoux au sac", "Enchaînement libre au sac"
-    ]
+    /// Exercices encore sans fiche complète : plus aucun depuis le lot 2. Un nouvel exercice du moteur a sa fiche
+    /// dès son ajout.
+    private static let remaining: Set<String> = []
 
     /// Chaque exercice du moteur a sa fiche, ou il est dans la liste des lots suivants ; et la liste ne garde que des
     /// exercices proposés par le moteur et encore sans fiche (une fiche faite = un nom à retirer).
@@ -193,6 +185,21 @@ final class ExerciseSheetTests: XCTestCase {
         XCTAssertEqual(ExerciseSteps.steps(for: e, animation: a), ExerciseSteps.steps(forName: e.name))
         XCTAssertEqual(ExerciseSteps.mistakes(for: e, animation: a).first?.contains("Talons"), true)
         XCTAssertNotEqual(ExerciseSteps.mistakes(for: e, animation: a), a?.mistakes)
+    }
+
+    /// Lot 2 : la fiche la plus précise l'emporte sur l'exercice général.
+    func testPreciseSheetsWinOverGeneralOnes() {
+        for (name, word) in [("Crunch bicyclette", "genou plié"), ("Rowing inversé pieds surélevés", "chaise calée"),
+                             ("Jab-cross-crochet au sac", "trois coups"), ("Shadow boxing en déplacement", "petits pas"),
+                             ("Squat goblet", "contre la poitrine"), ("Pompes diamant", "mains rapprochées"),
+                             ("Mountain climbers croisés", "coude gauche"), ("Mollets sur une jambe", "Debout sur un pied")] {
+            let e = Exercise(name: name)
+            let steps = ExerciseSteps.steps(for: e, animation: ExerciseLibrary.animation(for: e)).joined(separator: " ")
+            XCTAssertTrue(steps.contains(word), "\(name) : \(steps)")
+        }
+        XCTAssertNil(ExerciseLibrary.animation(forName: "Squat bulgare"))
+        XCTAssertNil(ExerciseLibrary.animation(forName: "Fentes arrière"))
+        XCTAssertNil(ExerciseLibrary.animation(forName: "Mollets sur une jambe"))
     }
 
     /// L'exercice qui a sa propre animation garde les consignes de l'animation.
