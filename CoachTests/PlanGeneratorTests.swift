@@ -364,7 +364,7 @@ final class PlanGeneratorTests: XCTestCase {
         XCTAssertTrue(mc.allSatisfy { $0.isoDay == 3 })
         let circuit = g.plan.sessions.first { $0.type == .circuit }?.circuit
         XCTAssertEqual(circuit?.workSec, 120, "45 min : ateliers de 2 min")
-        XCTAssertEqual(circuit?.rounds, 4, "4 tours tant que le repos est commun (#49)")
+        XCTAssertEqual(circuit?.rounds, 5, "5 tours en 45 min (#49)")
         XCTAssertLessThanOrEqual(circuit?.totalSeconds ?? .max, 45 * 60)
     }
 

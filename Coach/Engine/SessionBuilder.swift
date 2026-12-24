@@ -384,7 +384,7 @@ struct SessionBuilder {
                 explosive = explosive || Self.isExplosive(cardio)
                 // Jambes, haut du corps, jambes… : `pick` évite ce que l'atelier a déjà donné aux tours d'avant.
                 let moves = (0..<movesPerStation).map { k in
-                    k % 2 == 0 ? pick(2, legs, 7 * w + r + k, calm: r == 0) : pick(6, upper, w + r, calm: r == 0)
+                    k % 2 == 0 ? pick(2, legs, 2 * w + r + k, calm: r == 0) : pick(6, upper, w + r, calm: r == 0)
                 }
                 let bag = pick(4, boxing, 2 * w + r)
                 let a = [1, 3, 5].enumerated().map { k, slot in pick(slot, abs, w + 2 * k + 3 * r, calm: r == 0) }
