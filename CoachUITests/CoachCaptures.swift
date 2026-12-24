@@ -588,7 +588,9 @@ final class CoachCaptures: XCTestCase {
     @MainActor
     private func openProgress(_ app: XCUIApplication) {
         let row = button("Mes progrès", in: app)
-        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        // Au-dessus de la barre d'onglets : sinon le toucher change d'onglet.
+        let bar = app.buttons["onglet-Plan"].frame.minY
+        for _ in 0..<8 where !(row.exists && row.isHittable && row.frame.maxY < bar - 20) { app.swipeUp(velocity: .slow) }
         if row.exists { row.tap() } else { note("Ligne « Mes progrès » introuvable") }
         Thread.sleep(forTimeInterval: 0.8)
     }
