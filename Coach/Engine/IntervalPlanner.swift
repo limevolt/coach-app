@@ -255,7 +255,8 @@ enum IntervalPlanner {
     /// Minutes d'effort dures (zone 3 et plus, ou répétitions sans zone) : pour la règle des 75 % en facile. Une
     /// étape au km compte pour sa durée estimée, comme dans `LoadPlanner.minutes`.
     static func hardMinutes(of s: PlannedSession) -> Double {
-        guard s.type == .run, let run = s.run else { return 0 }
+        // Version tonique (#203) : 1 à 2 min d'accélérations, un footing facile pour tout le coach.
+        guard s.type == .run, let run = s.run, !SessionDuration.isTonic(s) else { return 0 }
         func minutes(_ g: StepGoal) -> Double {
             if let sec = g.seconds { return sec / 60 }
             if g.type == "distance", let v = g.value { return (g.unit == "m" ? v / 1000 : v) * LoadPlanner.estimatePaceMinPerKm }
@@ -332,12 +333,12 @@ enum IntervalPlanner {
     }
 
     /// Séance faite lue par les intervalles : seules comptent les séances au contenu du plan ou des intervalles (une
-    /// séance allégée par une autre règle n'est pas un niveau atteint). Une séance dont l'utilisateur a choisi la durée
+    /// séance allégée par une autre règle n'est pas un niveau atteint). Une séance raccourcie par l'utilisateur
     /// (« Adapter », #1) n'est ni un niveau atteint ni un échec (#203) : elle ne compte pas.
     static func historyResult(_ s: PlannedSession, date: Date, log: SessionLog?) -> IntervalResult? {
         guard s.coachNote == nil || notes.contains(s.coachNote ?? "") || Recovery.notes.contains(s.coachNote ?? "")
                 || s.coachNote == RunTest.paceNote,
-              !SessionDuration.isAdapted(s),
+              !SessionDuration.isShortened(s),
               let f = IntervalFamily.of(s),
               let work = workMinutes(of: s), work > 0 else { return nil }
         return IntervalResult(date: date, family: f, workMinutes: work, rung: exactRung(f, of: s),

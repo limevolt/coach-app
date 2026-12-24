@@ -47,6 +47,8 @@ struct DurationContext: Hashable {
     var weekRunMinutes: Double? = nil
     /// Minutes dures des autres séances de la semaine (`IntervalPlanner.hardMinutes`) (#203).
     var weekHardMinutes: Double = 0
+    /// Course ou compétition dans 3 jours ou moins (#203) : un jour facile raccourci devient tonique.
+    var nearGoal = false
     /// Zones d'une douleur notée ces 14 derniers jours (#203) : seule la zone gênée est ménagée. Une douleur
     /// sans zone connue (« Autre ») passe par `calmReason`.
     var painZones: Set<BodyZone> = []
@@ -176,7 +178,7 @@ enum SessionDuration {
     }
 
     /// Voisinage de la séance dans le plan (#203) : séance dure ou clé la veille ou le lendemain, temps de course et
-    /// minutes dures des autres séances de la semaine. `sessions` : le plan tel que prévu (durées de départ).
+    /// minutes dures des autres séances de la semaine. `sessions` : le plan actuel (une voisine raccourcie en intense compte).
     static func weekContext(for slot: PlannedSession, sessions: [PlannedSession],
                             calendar: Calendar = .current) -> (hardNeighbor: Bool, runMinutes: Double?, hardMinutes: Double) {
         guard let day = slot.dayStart else { return (false, nil, 0) }
@@ -205,6 +207,9 @@ enum SessionDuration {
     /// Jour facile raccourci qui deviendrait intense (#203) : version tonique si la veille ou le lendemain porte une
     /// séance dure ou clé, ou si la semaine passerait sous 75 % de facile avec la version intense `intense`.
     static func tonicReason(intense: PlannedSession, context: DurationContext) -> String? {
+        if context.nearGoal {
+            return "Ta course est dans quelques jours : version tonique, qui ne fatigue pas les jambes."
+        }
         if context.hardNeighbor {
             return "Séance dure ou clé la veille ou le lendemain : version tonique, qui ne fatigue pas les jambes."
         }
@@ -309,9 +314,10 @@ enum SessionDuration {
                                  warmup: keepPlanFrame ? run.warmup : timeStep(Double(warm * 60), zone: 1, purpose: nil),
                                  blocks: main,
                                  cooldown: keepPlanFrame ? run.cooldown : timeStep(Double(cool * 60), zone: 1, purpose: nil))
-            summary = runSummary(main, fast: level == .explosive || level == .intense || level == .tonic)
+            summary = runSummary(main, fast: level == .explosive || level == .intense || level == .tonic, tonic: level == .tonic)
         } else if let circuit = s.circuit {
-            out.circuit = circuitMain(circuit.exercises, base: circuit, level: level, mainSec: mainSec,
+            let base = level == .calm ? calmCircuit(circuit, spared: spared) : circuit
+            out.circuit = circuitMain(base.exercises, base: base, level: level, mainSec: mainSec,
                                       knee: knee, spared: spared, martial: s.isMartial)
             out.notes = framedNotes(s.notes, warm: warm, cool: cool)
             summary = circuitSummary(out.circuit!)
@@ -330,7 +336,8 @@ enum SessionDuration {
                                           knee: knee, spared: spared, martial: false)
                 summary = circuitSummary(out.circuit!)
             } else {
-                out.strength = StrengthWorkout(exercises: fitSets(strength.exercises, mainSec: mainSec,
+                let list = level == .calm ? calmExercises(strength.exercises, spared: spared) : strength.exercises
+                out.strength = StrengthWorkout(exercises: fitSets(list, mainSec: mainSec,
                                                                   extraSets: level == .calm ? 0 : 1, spared: spared))
                 summary = "\(out.strength!.exercises.count) exercices · \(out.strength!.exercises.map { $0.sets ?? 1 }.reduce(0, +)) séries"
             }
@@ -339,7 +346,8 @@ enum SessionDuration {
             return nil
         }
         out.title = title(s, minutes: effective, level: level)
-        let header = "**Adaptée à \(effective) min : \(level.label.lowercased()).**"
+        let header = adaptedPrefix + "\(effective) min : \(level.label.lowercased()).**"
+            + (Self.losesWork(from: s, to: out) ? " " + lessWorkText : "")
             + (guardNote.map { " " + $0 } ?? "")
         out.notes = [header, out.notes].compactMap { $0 }.joined(separator: "\n")
         let total = Int((Double((warm + cool) * 60) + mainSeconds(out)) / 60 + 0.5)
@@ -355,6 +363,25 @@ enum SessionDuration {
     }
     static let adaptedPrefix = "**Adaptée à "
 
+    /// Dit dans les consignes, et relu par `isShortened`.
+    static let lessWorkText = "Moins de répétitions que prévu."
+
+    /// Course dont l'adaptation a retiré du temps d'effort (répétitions en moins).
+    private static func losesWork(from s: PlannedSession, to out: PlannedSession) -> Bool {
+        guard let before = IntervalPlanner.workMinutes(of: s), before > 0 else { return false }
+        return (IntervalPlanner.workMinutes(of: out) ?? 0) < before - 0.01
+    }
+
+    /// Séance adaptée qui n'a plus tout le travail prévu : format court, calme ou tonique, ou des répétitions en moins.
+    /// Adaptée à une durée proche ou plus longue avec toutes ses répétitions, elle compte comme la séance prévue.
+    static func isShortened(_ s: PlannedSession) -> Bool {
+        let full: [DurationLevel] = [.normal, .volume]
+        return s.notes?.split(separator: "\n").contains { line in
+            line.hasPrefix(adaptedPrefix)
+                && (line.contains(lessWorkText) || !full.contains { line.contains(" : \($0.label.lowercased()).**") })
+        } ?? false
+    }
+
     /// Version tonique (#203) : en-tête « Adaptée à … min : tonique. ».
     static func isTonic(_ s: PlannedSession) -> Bool {
         s.notes?.split(separator: "\n").contains { $0.hasPrefix(adaptedPrefix) && $0.contains(" : tonique.**") } ?? false
@@ -363,8 +390,10 @@ enum SessionDuration {
     /// Mots en plus des filtres du renfo pour une douleur récente (#203) : la hanche et les ischios travaillent aussi
     /// au pont fessier et au hip thrust, les ischios au soulevé de terre et au good morning.
     static let painExtraWords: [BodyZone: [String]] = [
-        .hip: ["pont fessier", "hip thrust"],
-        .hamstring: ["nordic", "pont fessier", "hip thrust", "souleve de terre", "good morning"],
+        .hip: ["pont fessier", "hip thrust", "swing"],
+        .hamstring: ["nordic", "pont fessier", "hip thrust", "souleve de terre", "good morning", "swing"],
+        .back: ["swing"],
+        .calf: ["mollet"], .ankle: ["mollet"], .shin: ["mollet"], .foot: ["mollet"],
     ]
 
     /// Exercice permis avec ces zones à ménager : filtres du renfo, plus `painExtraWords`.
@@ -372,6 +401,31 @@ enum SessionDuration {
         guard RenfoBuilder.allowed(name, sparing: zones) else { return false }
         let n = folded(name)
         return !zones.contains { zone in (painExtraWords[zone] ?? []).contains { n.contains($0) } }
+    }
+
+    /// Version calme avec une zone à ménager (#203) : ni l'exercice qui la charge, ni aucun explosif. Il en reste
+    /// moins de deux : du gainage doux, permis avec ces zones. Sans zone à ménager, la séance prévue.
+    static func calmExercises(_ list: [Exercise], spared: Set<BodyZone>) -> [Exercise] {
+        guard !spared.isEmpty else { return list }
+        func ok(_ e: Exercise) -> Bool { spares(e.name, zones: spared) && !SessionBuilder.isExplosive(e.name) }
+        var kept = list.filter(ok).map { e in
+            var e = e
+            e.perRound = e.perRound.map { $0.filter(ok) }.flatMap { $0.isEmpty ? nil : $0 }
+            return e
+        }
+        for name in calmMoves where kept.count < 2 && !kept.contains(where: { folded($0.name) == folded(name) }) {
+            let e = Exercise(name: name, sets: 2, durationSec: 20, restSec: 40)
+            if ok(e) { kept.append(e) }
+        }
+        return kept
+    }
+    static let calmMoves = ["Dead bug", "Gainage planche", "Gainage latéral"]
+
+    private static func calmCircuit(_ c: CircuitWorkout, spared: Set<BodyZone>) -> CircuitWorkout {
+        var c = c
+        let ids = Set(c.exercises.map(\.name))
+        c.exercises = calmExercises(c.exercises, spared: spared).map { ids.contains($0.name) ? $0 : timed($0) }
+        return c
     }
 
     /// Exercices prévus (renfo, circuit et contenu par tour).
@@ -384,7 +438,7 @@ enum SessionDuration {
     static func withoutHeader(_ notes: String?) -> String? {
         guard let notes else { return nil }
         let kept = notes.split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.hasPrefix("**Adaptée à ") }
+            .filter { !$0.hasPrefix(adaptedPrefix) }
             .joined(separator: "\n")
         return kept.isEmpty ? nil : kept
     }
@@ -553,11 +607,12 @@ enum SessionDuration {
     }
 
     /// `fast` : une étape d'effort sans alerte se lit « vite » (format court, guidé à la sensation).
-    private static func runSummary(_ blocks: [RunBlock], fast: Bool) -> String {
+    private static func runSummary(_ blocks: [RunBlock], fast: Bool, tonic: Bool = false) -> String {
         blocks.map { b in
             let steps = b.steps.map { step in
                 let label = step.goal.seconds.map(durationLabel) ?? step.goal.label
-                return step.purpose == "recovery" ? "\(label) trot" : label + zoneLabel(step.alert, fast: fast)
+                if step.purpose == "recovery" { return "\(label) trot" }
+                return label + (tonic && step.alert == nil ? " en accélérant sans sprinter" : zoneLabel(step.alert, fast: fast))
             }.joined(separator: " · ")
             return b.iterations > 1 ? "\(b.iterations) × (\(steps))" : steps
         }.joined(separator: " + ")

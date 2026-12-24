@@ -350,14 +350,35 @@ final class PlanStore {
         context.longestRecentRunMinutes = LoadPlanner.longestRecentRun(items, now: now, day: slot.dayStart)
         // Les autres séances dans leur version actuelle (une voisine déjà raccourcie en intense compte dure) ;
         // la séance elle-même dans sa version de départ.
-        if let sessions = plan?.sessions {
+        if let day = slot.dayStart {
+            let goals = (plan?.goals ?? []).compactMap { PlanDate.date($0.date) }.map(Calendar.current.startOfDay(for:))
+            context.nearGoal = goals.contains { goal in
+                (0...PlanGenerator.easyDaysBeforeEvent)
+                    .contains(Calendar.current.dateComponents([.day], from: day, to: goal).day ?? -1)
+            }
+        }
+        if let plan {
+            // Une séance passée jamais faite n'a fatigué personne.
+            let sessions = plan.sessions.filter { !isMissed($0) }
             let week = SessionDuration.weekContext(for: durationBase(for: slot), sessions: sessions,
                                                    calendar: PlanWeeks.calendar(timeZone: Calendar.current.timeZone))
-            context.hardNeighbor = week.hardNeighbor
+            context.hardNeighbor = week.hardNeighbor || hardSportAround(slot)
             context.weekRunMinutes = week.runMinutes
             context.weekHardMinutes = week.hardMinutes
         }
         return context
+    }
+
+    /// Autre sport dur, ou qui charge les jambes, fait la veille ou le jour même (Santé, #203).
+    private func hardSportAround(_ slot: PlannedSession) -> Bool {
+        guard let day = slot.dayStart, let before = Calendar.current.date(byAdding: .day, value: -1, to: day) else { return false }
+        let own = Bundle.main.bundleIdentifier ?? ""
+        return healthActivities.contains { a in
+            let d = Calendar.current.startOfDay(for: a.start)
+            guard d == before || d == day, own.isEmpty || !a.sourceBundleId.hasPrefix(own) else { return false }
+            return ExtraActivityPlanner.loadsLegs(a)
+                || ReplacementPlanner.intensity(of: a, effort: activityChoices.efforts[a.id]) == .hard
+        }
     }
 
     /// Semaine voulue plus légère par le plan, comptée sur les séances telles que prévues : une séance que

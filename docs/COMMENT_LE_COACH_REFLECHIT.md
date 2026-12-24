@@ -285,12 +285,13 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   un renfo du haut du corps ne compte pas), telle qu'elle est aujourd'hui (une voisine déjà raccourcie en
   intense compte), ou si la version intense ferait passer la semaine sous 75 % de course facile, le jour facile raccourci devient **tonique** : footing en zone 2 puis
   jusqu'à 6 accélérations de 20 s (1 min de trot entre deux, jamais plus de la moitié du temps). Genou à
-  ménager : le footing seul. Pour le reste du coach, la version tonique reste un footing facile.
+  ménager : le footing seul. Tonique aussi après un autre sport dur fait la veille ou le jour même, et dans les 3 jours
+  avant ta course. Une séance passée pas faite ne compte pas. Pour le reste du coach, la version tonique reste un footing facile.
 - **Format court** : ni charge lourde, et un seul exercice explosif (celui de la séance, sinon des burpees).
   Une séance qui n'a que des exercices avec charge devient un circuit tiré d'une liste au poids du corps
   (squat, pompes, fentes, mountain climbers, gainage, pont fessier, Superman), 4 à 6 exercices, un seul
   explosif, sans saut ni fente si le genou est à ménager (#203).
-- **Renfo court en charge lourde** (option, #203) : au lieu du tabata, les deux exercices principaux en charge
+- **Renfo court en charge lourde** (#203, pas encore proposé dans l'app) : au lieu du tabata, les deux exercices principaux en charge
   lourde, 2 ou 3 séries de 3 à 6 répétitions, au moins 2 min de repos, avec la charge du plan (jamais plus).
 - **45 min** : la séance prévue, avec des répétitions en moins s'il le faut ; **1 h** : plus de volume en
   endurance (zone 2), jamais plus de temps en zone haute que prévu ; renfo : une série de plus au plus.
@@ -304,9 +305,11 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   fessier ou hip thrust pour les ischios et la hanche), version calme, sans série en plus ; sinon (une épaule pour un
   footing, une cheville pour un renfo du haut du corps), la séance peut être plus dure, jamais explosive, sans
   exercice qui charge la zone. Une douleur « Autre » (zone inconnue) garde la version calme partout.
+- **Zone douloureuse, version calme** (#203) : l'exercice qui charge la zone est retiré, comme tout ce qui saute. S'il en
+  reste moins de deux, le coach met du gainage doux.
 - **Une séance raccourcie par toi n'est pas un échec** (#203) : les intervalles ne la comptent ni comme un
   niveau atteint ni comme une séance ratée, ne la réécrivent pas, et le retour rapide ne recopie jamais son
-  contenu court sur la séance suivante.
+  contenu court sur la séance suivante. Adaptée à 45 min ou 1 h avec toutes ses répétitions, elle compte normalement.
 - Une nouvelle durée repart toujours de la séance prévue (15 puis 60 min = 60 min directement), sauf si le
   coach a changé la séance entre-temps.
 

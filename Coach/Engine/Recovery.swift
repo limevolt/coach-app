@@ -179,7 +179,8 @@ enum Recovery {
     /// signal ne bloque une hausse (douleur, fatigue, risque, frein, semaine légère ou forte hausse de volume).
     static func todayVersion(_ s: PlannedSession, state: RecoveryState, allowHarder: Bool = true,
                              sessionMinutes: Double? = nil) -> PlannedSession? {
-        let harder = state.allowsPush && allowHarder
+        // Durée choisie par l'utilisateur (« Adapter », #203) : jamais rallongée, mais toujours allégée si besoin.
+        let harder = state.allowsPush && allowHarder && !SessionDuration.isAdapted(s)
         guard harder || state.blocksIncrease, isEligible(s, harder: harder) else { return nil }
         let note = harder ? harderNote : easierNote
         // Nettement en baisse : version facile (zone 2), comme les études (séance facile si la VFC est basse).
