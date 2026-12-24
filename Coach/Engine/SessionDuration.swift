@@ -138,7 +138,9 @@ enum SessionDuration {
         if let reason = context.calmReason { return (.calm, reason) }
         // Douleur récente sur une zone que la séance sollicite : calme ; ailleurs, seule la zone est ménagée.
         let pain = painLabel(context.painZones)
-        if !context.painZones.isEmpty, !s.stressedZones.isDisjoint(with: context.painZones.map(\.rawValue)) {
+        // Un exercice prévu qui charge la zone compte aussi (Nordic, pont fessier : ischios, hanche).
+        if !context.painZones.isEmpty, !s.stressedZones.isDisjoint(with: context.painZones.map(\.rawValue))
+            || plannedExercises(s).contains(where: { !spares($0.name, zones: context.painZones) }) {
             return (.calm, "Douleur notée ces derniers jours (\(pain)) : la séance reste calme, jamais plus longue que prévu.")
         }
         let planned = baseMinutes(s)
@@ -179,13 +181,16 @@ enum SessionDuration {
                             calendar: Calendar = .current) -> (hardNeighbor: Bool, runMinutes: Double?, hardMinutes: Double) {
         guard let day = slot.dayStart else { return (false, nil, 0) }
         let others = sessions.filter { $0.id != slot.id && folded($0.title) != "repos" }
+        let cal = calendar
         let neighbors = [-1, 1].compactMap { calendar.date(byAdding: .day, value: $0, to: day) }
         let hardNeighbor = others.contains { s in
             guard let d = s.dayStart, neighbors.contains(where: { calendar.isDate($0, inSameDayAs: d) }) else { return false }
-            return s.countsAsHard || s.isKey
+            // Un renfo du haut du corps ne fatigue pas les jambes : seules les séances clés ou dures qui chargent
+            // les jambes comptent.
+            return s.isKey || (s.countsAsHard && s.loadsLegs)
         }
-        let monday = PlanWeeks.start(of: day)
-        let end = monday.addingTimeInterval(7 * 86_400)
+        let monday = PlanWeeks.start(of: day, calendar: cal)
+        let end = cal.date(byAdding: .day, value: 7, to: monday) ?? monday.addingTimeInterval(7 * 86_400)
         let week = others.filter { s in s.dayStart.map { $0 >= monday && $0 < end } ?? false }
         let run = week.filter { $0.type == .run }.reduce(0) { $0 + LoadPlanner.minutes(of: $1) }
         let hard = week.reduce(0) { $0 + IntervalPlanner.hardMinutes(of: $1) }
@@ -326,7 +331,7 @@ enum SessionDuration {
                 summary = circuitSummary(out.circuit!)
             } else {
                 out.strength = StrengthWorkout(exercises: fitSets(strength.exercises, mainSec: mainSec,
-                                                                  extraSets: level == .calm ? 0 : 1))
+                                                                  extraSets: level == .calm ? 0 : 1, spared: spared))
                 summary = "\(out.strength!.exercises.count) exercices · \(out.strength!.exercises.map { $0.sets ?? 1 }.reduce(0, +)) séries"
             }
             out.notes = framedNotes(s.notes, warm: warm, cool: cool)
@@ -349,6 +354,31 @@ enum SessionDuration {
         s.notes?.split(separator: "\n").contains { $0.hasPrefix(adaptedPrefix) } ?? false
     }
     static let adaptedPrefix = "**Adaptée à "
+
+    /// Version tonique (#203) : en-tête « Adaptée à … min : tonique. ».
+    static func isTonic(_ s: PlannedSession) -> Bool {
+        s.notes?.split(separator: "\n").contains { $0.hasPrefix(adaptedPrefix) && $0.contains(" : tonique.**") } ?? false
+    }
+
+    /// Mots en plus des filtres du renfo pour une douleur récente (#203) : la hanche et les ischios travaillent aussi
+    /// au pont fessier et au hip thrust, les ischios au soulevé de terre et au good morning.
+    static let painExtraWords: [BodyZone: [String]] = [
+        .hip: ["pont fessier", "hip thrust"],
+        .hamstring: ["nordic", "pont fessier", "hip thrust", "souleve de terre", "good morning"],
+    ]
+
+    /// Exercice permis avec ces zones à ménager : filtres du renfo, plus `painExtraWords`.
+    static func spares(_ name: String, zones: Set<BodyZone>) -> Bool {
+        guard RenfoBuilder.allowed(name, sparing: zones) else { return false }
+        let n = folded(name)
+        return !zones.contains { zone in (painExtraWords[zone] ?? []).contains { n.contains($0) } }
+    }
+
+    /// Exercices prévus (renfo, circuit et contenu par tour).
+    static func plannedExercises(_ s: PlannedSession) -> [Exercise] {
+        let list = (s.strength?.exercises ?? []) + (s.circuit?.exercises ?? [])
+        return list + list.flatMap { $0.perRound ?? [] }
+    }
 
     /// Consignes sans la ligne « Adaptée à … » d'une adaptation précédente (elles ne s'empilent pas).
     static func withoutHeader(_ notes: String?) -> String? {
@@ -565,7 +595,7 @@ enum SessionDuration {
                 return c
             }
             var list = (knee ? exercises.filter { !SessionBuilder.isKneeLoading($0.name) } : exercises)
-                .filter { $0.weightKg == nil && RenfoBuilder.allowed($0.name, sparing: spared) }
+                .filter { $0.weightKg == nil && spares($0.name, zones: spared) }
             var explosiveSeen = false
             list = list.filter { e in
                 guard SessionBuilder.isExplosive(e.name) else { return true }
@@ -653,7 +683,7 @@ enum SessionDuration {
         var explosiveSeen = false
         let names = bodyweightCircuit.filter { name in
             if knee && SessionBuilder.isKneeLoading(name) { return false }
-            if !RenfoBuilder.allowed(name, sparing: spared) { return false }
+            if !spares(name, zones: spared) { return false }
             if legs, SessionBuilder.isExplosive(name) || ReplacementPlanner.legWords.contains(where: { folded(name).contains($0) }) {
                 return false
             }
@@ -673,7 +703,7 @@ enum SessionDuration {
 
     static func heavyMain(_ exercises: [Exercise], mainSec: Double, spared: Set<BodyZone>) -> [Exercise]? {
         let fit = exercises.filter { e in
-            e.durationSec == nil && !SessionBuilder.isExplosive(e.name) && RenfoBuilder.allowed(e.name, sparing: spared)
+            e.durationSec == nil && !SessionBuilder.isExplosive(e.name) && spares(e.name, zones: spared)
         }
         let picks = Array((fit.filter { $0.weightKg != nil } + fit.filter { $0.weightKg == nil }).prefix(2))
         guard !picks.isEmpty else { return nil }
@@ -711,7 +741,9 @@ enum SessionDuration {
     }
 
     /// Renfo en séries : chaque exercice garde sa part, avec moins de séries pour tenir, ou `extraSets` de plus au plus.
-    static func fitSets(_ exercises: [Exercise], mainSec: Double, extraSets: Int = 1) -> [Exercise] {
+    /// Jamais de série en plus sur un exercice qui charge une zone à ménager (`spared`, #203).
+    static func fitSets(_ exercises: [Exercise], mainSec: Double, extraSets: Int = 1,
+                        spared: Set<BodyZone> = []) -> [Exercise] {
         var list = exercises
         let base = setsSeconds(list)
         guard base > 0 else { return list }
@@ -719,7 +751,8 @@ enum SessionDuration {
         list = list.map { e in
             var e = e
             let planned = e.sets ?? 1
-            e.sets = min(planned + extraSets, max(1, Int((Double(planned) * factor).rounded())))
+            let extra = spares(e.name, zones: spared) ? extraSets : 0
+            e.sets = min(planned + extra, max(1, Int((Double(planned) * factor).rounded())))
             return e
         }
         // Encore trop long : une série de moins à l'exercice qui en a le plus.

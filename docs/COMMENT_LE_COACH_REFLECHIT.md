@@ -280,11 +280,12 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   **explosif** (8 × 30 s vite, montées rapides, tabata 20 s / 10 s) ; à 30 min, **intense** (2 min en zone 4,
   circuit 40 s / 20 s). Un jour facile (footing, sortie longue) ou une semaine plus légère du plan, 15 et 30 min
   restent **intenses**, sans aller jusqu'à l'explosif.
-- **Un jour facile ne doit pas fatiguer les jambes** (#203) : si la veille ou le lendemain porte une séance dure
-  ou une séance clé (fractionné, escaliers, renfo, sortie longue), ou si la version intense ferait passer la
-  semaine sous 75 % de course facile, le jour facile raccourci devient **tonique** : footing en zone 2 puis
+- **Un jour facile ne doit pas fatiguer les jambes** (#203) : si la veille ou le lendemain porte une séance clé
+  (fractionné, escaliers, sortie longue) ou une séance dure qui charge les jambes (circuit, renfo des jambes ;
+  un renfo du haut du corps ne compte pas), telle qu'elle est aujourd'hui (une voisine déjà raccourcie en
+  intense compte), ou si la version intense ferait passer la semaine sous 75 % de course facile, le jour facile raccourci devient **tonique** : footing en zone 2 puis
   jusqu'à 6 accélérations de 20 s (1 min de trot entre deux, jamais plus de la moitié du temps). Genou à
-  ménager : le footing seul.
+  ménager : le footing seul. Pour le reste du coach, la version tonique reste un footing facile.
 - **Format court** : ni charge lourde, et un seul exercice explosif (celui de la séance, sinon des burpees).
   Une séance qui n'a que des exercices avec charge devient un circuit tiré d'une liste au poids du corps
   (squat, pompes, fentes, mountain climbers, gainage, pont fessier, Superman), 4 à 6 exercices, un seul
@@ -299,7 +300,8 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   de blessure en hausse ou frein demandé = version **calme** seulement, 45 min au plus. L'écran dit toujours
   pourquoi.
 - **Douleur notée ces 14 derniers jours** (#203) : seule la zone gênée est ménagée. Si la séance la sollicite
-  (les jambes et le dos pour la course, tout pour un circuit), version calme ; sinon (une épaule pour un
+  (les jambes et le dos pour la course, tout pour un circuit) ou si un exercice prévu la charge (Nordic, pont
+  fessier ou hip thrust pour les ischios et la hanche), version calme, sans série en plus ; sinon (une épaule pour un
   footing, une cheville pour un renfo du haut du corps), la séance peut être plus dure, jamais explosive, sans
   exercice qui charge la zone. Une douleur « Autre » (zone inconnue) garde la version calme partout.
 - **Une séance raccourcie par toi n'est pas un échec** (#203) : les intervalles ne la comptent ni comme un

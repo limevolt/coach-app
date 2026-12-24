@@ -496,7 +496,7 @@ final class SessionDurationTests: XCTestCase {
         XCTAssertEqual(near.hardMinutes, 18, accuracy: 0.5)
         let calm = SessionDuration.weekContext(for: slot, sessions: [slot, far, on(intervals, id: "q2", date: "2030-01-12")])
         XCTAssertFalse(calm.hardNeighbor)
-        // Sortie longue (séance clé) le lendemain : voisine aussi.
+        // Sortie longue (séance clé) la veille : voisine aussi.
         var long = on(easyRun, id: "l", date: "2030-01-07")
         long.title = "Sortie longue"
         XCTAssertTrue(SessionDuration.weekContext(for: slot, sessions: [slot, long]).hardNeighbor)
@@ -614,6 +614,74 @@ final class SessionDurationTests: XCTestCase {
             XCTAssertNil(IntervalPlanner.historyResult(adapted, date: date, log: nil), "\(minutes) min")
         }
     }
+    // #203 (relecture) : la version tonique est un footing facile pour le coach, pas une séance dure.
+    func testTonicCountsAsEasy() throws {
+        let tonic = try adapt(easyRun, 30, DurationContext(hardNeighbor: true)).session
+        XCTAssertTrue(SessionDuration.isTonic(tonic))
+        XCTAssertEqual(tonic.role, .easyRun)
+        XCTAssertFalse(tonic.countsAsHard)
+        XCTAssertFalse(tonic.isKey)
+        XCTAssertFalse(SessionDuration.isTonic(try adapt(easyRun, 30).session), "intense : pas tonique")
+    }
+
+    // #203 (décision par défaut) : un renfo du haut du corps la veille ne rend pas le jour facile tonique ;
+    // un renfo des jambes, si.
+    func testUpperStrengthIsNotAHardNeighbor() {
+        let slot = on(easyRun, id: "slot", date: "2030-01-08")
+        let upper = on(session(.strength, "Renfo haut", strength: StrengthWorkout(exercises: [
+            Exercise(name: "Pompes", sets: 4, reps: 12), Exercise(name: "Rowing haltères", sets: 4, reps: 10)
+        ])), id: "u", date: "2030-01-07")
+        XCTAssertFalse(SessionDuration.weekContext(for: slot, sessions: [slot, upper]).hardNeighbor)
+        XCTAssertTrue(SessionDuration.weekContext(for: slot, sessions: [slot, on(strength, id: "j", date: "2030-01-07")]).hardNeighbor)
+    }
+
+    private var posterior: PlannedSession {
+        session(.strength, "Renfo arrière de la cuisse", strength: StrengthWorkout(exercises: [
+            Exercise(name: "Nordic curl", sets: 3, reps: 6, restSec: 60),
+            Exercise(name: "Pont fessier", sets: 3, reps: 12, restSec: 60)
+        ]))
+    }
+
+    // #203 (relecture, sécurité) : douleur aux ischios ou à la hanche et un exercice prévu qui charge la zone
+    // (Nordic, pont fessier) = version calme, jamais une série de plus, même à 45 min ou 1 h.
+    func testPainOnPlannedExerciseKeepsItCalm() throws {
+        for zone in [BodyZone.hamstring, .hip] {
+            for minutes in SessionDuration.choices {
+                let a = try adapt(posterior, minutes, DurationContext(painZones: [zone]))
+                XCTAssertEqual(a.level, .calm, "\(zone) à \(minutes) min")
+                let planned = posterior.strength!.exercises.map(\.sets)
+                for (e, p) in zip(a.session.strength?.exercises ?? [], planned) {
+                    XCTAssertLessThanOrEqual(e.sets ?? 0, p ?? 0, "\(e.name), \(zone), \(minutes) min")
+                }
+            }
+        }
+        // Douleur ailleurs (épaule) : la séance peut être plus longue.
+        XCTAssertEqual(try adapt(posterior, 60, DurationContext(painZones: [.shoulder])).level, .calm,
+                       "le renfo sollicite toujours l'épaule")
+    }
+
+    // #203 (relecture) : jamais de série en plus sur un exercice qui charge une zone à ménager.
+    func testFitSetsNeverAddsASetOnASparedZone() {
+        let list = [Exercise(name: "Nordic curl", sets: 3, reps: 6, restSec: 60),
+                    Exercise(name: "Pompes", sets: 3, reps: 12, restSec: 60)]
+        let fitted = SessionDuration.fitSets(list, mainSec: 3600, extraSets: 1, spared: [.hamstring])
+        XCTAssertEqual(fitted.map(\.sets), [3, 4])
+        XCTAssertEqual(SessionDuration.fitSets(list, mainSec: 3600, extraSets: 1).map(\.sets), [4, 4])
+    }
+
+    // #203 (relecture) : hanche ou ischios à ménager = ni pont fessier ni hip thrust (circuit, renfo lourd).
+    func testHipAndHamstringSkipBridges() throws {
+        for zone in [BodyZone.hip, .hamstring] {
+            let names = SessionDuration.bodyweightMoves(count: 8, knee: false, spared: [zone]).map(\.name)
+            XCTAssertFalse(names.contains("Pont fessier"), "\(zone) : \(names)")
+            let heavy = try XCTUnwrap(SessionDuration.heavyMain([
+                Exercise(name: "Hip thrust", sets: 4, reps: 8, weightKg: 60, restSec: 120),
+                Exercise(name: "Développé couché", sets: 4, reps: 8, weightKg: 40, restSec: 120),
+                Exercise(name: "Rowing haltères", sets: 4, reps: 8, weightKg: 20, restSec: 120)
+            ], mainSec: 1200, spared: [zone]))
+            XCTAssertEqual(heavy.map(\.name), ["Développé couché", "Rowing haltères"], "\(zone)")
+        }
+    }
 }
 
 @MainActor
@@ -671,5 +739,31 @@ final class SessionDurationStoreTests: XCTestCase {
         let moved = try XCTUnwrap(store.plan?.sessions.first)
         XCTAssertEqual(store.durationBase(for: moved).run, intervals.run)
         XCTAssertEqual(store.durationBase(for: moved).date, "2030-01-10")
+    }
+
+    private func easy(_ id: String, _ date: String) -> PlannedSession {
+        PlannedSession(id: id, date: date, time: nil, type: .run, title: "Footing facile 40 min", notes: nil,
+                       run: RunWorkout(location: nil, warmup: nil,
+                                       blocks: [RunBlock(iterations: 1, steps: [RunStep(
+                                           purpose: "work", goal: StepGoal(type: "time", value: 2400, unit: "s"),
+                                           alert: StepAlert(type: "hrZone", zone: 2))])],
+                                       cooldown: nil),
+                       strength: nil, circuit: nil, equipment: nil, originalDate: nil, replaces: nil)
+    }
+
+    // #203 (relecture, sécurité) : lundi raccourci en intense → mardi raccourci ne devient pas intense lui aussi :
+    // les voisines comptent dans leur version actuelle, pas dans leur version de départ.
+    func testTwoShortenedEasyDaysAreNeverBothIntense() async throws {
+        let isolated = try IsolatedStore(self)
+        let store = isolated.store
+        store.runSync = { _ in "ok" }
+        store.runRemoveAll = {}
+        let monday = easy("lun", "2030-01-07"), tuesday = easy("mar", "2030-01-08")
+        try await store.apply(plan([monday, tuesday]))
+        XCTAssertEqual(store.durationPreview(for: tuesday, minutes: 15)?.level, .intense, "lundi encore facile")
+        await store.adaptDuration(slotId: "lun", minutes: 15)
+        XCTAssertEqual(store.plan?.sessions.first { $0.id == "lun" }?.role, .quality)
+        let next = try XCTUnwrap(store.plan?.sessions.first { $0.id == "mar" })
+        XCTAssertEqual(store.durationPreview(for: next, minutes: 15)?.level, .tonic)
     }
 }

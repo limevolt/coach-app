@@ -348,8 +348,11 @@ final class PlanStore {
         }
         context.lighterWeek = plannedLighterWeek(for: slot, now: slot.dayStart ?? now)
         context.longestRecentRunMinutes = LoadPlanner.longestRecentRun(items, now: now, day: slot.dayStart)
-        if let sessions = plan?.sessions.map(durationBase(for:)) {
-            let week = SessionDuration.weekContext(for: durationBase(for: slot), sessions: sessions)
+        // Les autres séances dans leur version actuelle (une voisine déjà raccourcie en intense compte dure) ;
+        // la séance elle-même dans sa version de départ.
+        if let sessions = plan?.sessions {
+            let week = SessionDuration.weekContext(for: durationBase(for: slot), sessions: sessions,
+                                                   calendar: PlanWeeks.calendar(timeZone: Calendar.current.timeZone))
             context.hardNeighbor = week.hardNeighbor
             context.weekRunMinutes = week.runMinutes
             context.weekHardMinutes = week.hardMinutes
@@ -1596,10 +1599,7 @@ final class PlanStore {
     }
 
     /// Douleur notée sur n'importe quelle séance dans les 14 derniers jours : les intervalles ne montent pas.
-    private func recentPain(now: Date) -> Bool {
-        logs.contains { $0.archivedAt == nil && $0.pain != nil && $0.completedAt <= now
-            && now.timeIntervalSince($0.completedAt) < IntervalPlanner.painWindowDays * 86_400 }
-    }
+    private func recentPain(now: Date) -> Bool { !recentPainZones(now: now).isEmpty }
 
     /// Bornes de la progression : hausse hebdomadaire apprise et durées maximales des réglages.
     private func progressionLimits() -> ProgressionLimits {
