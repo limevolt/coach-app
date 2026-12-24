@@ -83,8 +83,10 @@ struct ProgressionLimits: Equatable {
     var learnedIncrease: Double = LoadPlanner.progressionMaxIncrease
     var sessionMinutes: Double? = nil
     var longRunMinutes: Double? = nil
-    /// Courses supprimées un jour « pas dispo » (#232), à leur date d'origine.
-    var droppedRuns: [PlannedSession] = []
+    /// Courses supprimées un jour « pas dispo » (#232).
+    var droppedRuns: [PlannedSession] { dropped.filter { $0.type == .run } }
+    /// Toutes les séances supprimées un jour « pas dispo », à leur date d'origine.
+    var dropped: [PlannedSession] = []
 }
 
 enum LoadPlanner {
@@ -265,7 +267,7 @@ enum LoadPlanner {
                                                     signals: signals,
                                                     isDone: isDone, declined: declined, week: week,
                                                     firstDay: cal.startOfDay(for: max(firstDay ?? now, now)),
-                                                    untouchable: Set(d.changed.keys), now: now) {
+                                                    untouchable: Set(d.changed.keys), dropped: limits.dropped, now: now) {
                 d.changed[id] = s
             }
         }
@@ -275,7 +277,7 @@ enum LoadPlanner {
         for (id, s) in CircuitPlanner.adjusted(sessions: sessions.map { d.changed[$0.id] ?? $0 }, history: circuits,
                                                noIncrease: noCircuitIncrease, isDone: isDone, declined: declined, week: week,
                                                firstDay: cal.startOfDay(for: max(firstDay ?? now, now)),
-                                               untouchable: Set(d.changed.keys), now: now) {
+                                               untouchable: Set(d.changed.keys), dropped: limits.dropped, now: now) {
             d.changed[id] = s
         }
         for (id, capped) in cappedToLongestRun(items: items, sessions: sessions.map { d.changed[$0.id] ?? $0 },
@@ -477,6 +479,9 @@ enum LoadPlanner {
         // Une autre règle a changé la semaine : la progression n'ajoute rien. Le frein n'empêche que les hausses
         // (`noIncrease`) : une baisse décidée lundi reste appliquée.
         guard !thisWeek.contains(where: { s in s.coachNote.map { !progressionNotes.contains($0) && !brakeNotes.contains($0)
+            // Réglage d'allure ou de vitesse, renfo ou circuit plus dur un matin en forme : le temps de course ne bouge pas.
+            && $0 != RunTest.paceNote && $0 != RunTest.speedNote && $0 != MartialCardio.note
+            && !($0 == Recovery.harderNote && s.type != .run)
             && !IntervalPlanner.notes.contains($0) && !CircuitPlanner.notes.contains($0)
             // Autre sport (#230) : la séance allégée ou déplacée reste telle quelle, les autres courses progressent.
             && !ReplacementPlanner.isSportLightNote($0) && !$0.hasPrefix(ReplacementPlanner.movedPrefix)

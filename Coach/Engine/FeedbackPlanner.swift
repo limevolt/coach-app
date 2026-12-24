@@ -34,6 +34,13 @@ extension SessionRole {
 }
 
 extension PlannedSession {
+    /// Renfo avec un WOD chronométré (#219), fait à fond.
+    var hasWod: Bool { type == .strength && renfo?.wod != nil }
+    /// Effort prévu : 8 avec un WOD (un 9 isolé est normal), sinon celui du genre de séance.
+    var expectedEffort: Int { hasWod ? 8 : role.expectedEffort }
+    /// Ressenti à partir duquel la séance compte dans « deux séances trop dures » : avec un WOD, deux 9 de suite.
+    var tooHardEffort: Int { hasWod ? RenfoRecords.repeatedRPE : expectedEffort + 2 }
+
     /// Zones sollicitées par la séance (douleur signalée, #44).
     var stressedZones: Set<String> {
         let legs: Set<String> = ["knee", "ankle", "calf", "foot", "hip", "hamstring", "shin"]
@@ -90,8 +97,11 @@ extension PlannedSession {
             }
             return s
         }
-        if zone == BodyZone.knee.rawValue, var c = s.circuit {
-            c.exercises = Self.calmStations(c.exercises, keep: { !SessionBuilder.isKneeLoading($0.name) }) ?? c.exercises
+        if let known = zone.flatMap(BodyZone.init(rawValue:)), var c = s.circuit {
+            // Épaule, poignet, dos… (relecture coach) : mêmes mots que « Adapter » et « Générer une séance ».
+            c.exercises = Self.calmStations(c.exercises, keep: { e in
+                known == .knee ? !SessionBuilder.isKneeLoading(e.name) : SessionDuration.spares(e.name, zones: [known])
+            }) ?? c.exercises
             s.circuit = c
         }
         if s.type == .strength, var w = s.strength {
@@ -105,8 +115,8 @@ extension PlannedSession {
     }
 
     /// Escaliers, côtes ou intervalles retirés (deuxième alerte) : footing facile sur le plat.
-    func flatEasy(note: String) -> PlannedSession {
-        guard type == .run else { return painLight(note: note) }
+    func flatEasy(note: String, zone: String? = nil) -> PlannedSession {
+        guard type == .run else { return painLight(note: note, zone: zone) }
         var s = lightened(note: note)
         s.title = "Footing facile sur le plat"
         return s
@@ -156,11 +166,14 @@ enum FeedbackPlanner {
             .sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
         var d = FeedbackDecision()
 
-        func change(_ s: PlannedSession, _ new: PlannedSession) {
+        func change(_ s: PlannedSession, _ new: PlannedSession, overLightened: Bool = false) {
             // Déjà changée par le coach (autre retour, sport à la place) : pas d'allègement par-dessus.
             // Changement annulé à la main : pas refait.
             // « Sans progression (semaine chargée) » est plus faible : il peut être remplacé (#115).
-            guard d.changed[s.id] == nil, s.coachNote == nil || s.hasSoftCoachChange, !declined.contains(s.id) else { return }
+            // Douleur marquée (`overLightened`) : la version sans impact passe devant un simple allègement (autre sport, #232).
+            let light = overLightened && ReplacementPlanner.isSportLightNote(s.coachNote ?? "")
+            guard d.changed[s.id] == nil, s.coachNote == nil || s.hasSoftCoachChange || light,
+                  !declined.contains(s.id) else { return }
             d.changed[s.id] = new
         }
         func within(_ s: PlannedSession, days: Int) -> Bool {
@@ -179,7 +192,8 @@ enum FeedbackPlanner {
             let loading = future.filter { $0.stressedZones.contains(pain.zone) }
             func protect(_ s: PlannedSession) {
                 change(s, pain.marked ? s.noImpact(note: "Sans impact (douleur : \(zone))", sparing: pain.zone)
-                                      : s.painLight(note: "Allégée par le coach (gêne : \(zone))", zone: pain.zone))
+                                      : s.painLight(note: "Allégée par le coach (gêne : \(zone))", zone: pain.zone),
+                       overLightened: pain.marked)
             }
             for s in loading where within(s, days: painDays) { protect(s) }
             // Douleur marquée : la prochaine séance qui sollicite la zone, même au-delà de 3 jours.
@@ -190,8 +204,9 @@ enum FeedbackPlanner {
                 // Escaliers et intervalles retirés jusqu'à la fin de la semaine suivante.
                 let thisWeek = cal.dateInterval(of: .weekOfYear, for: day)
                 let end = thisWeek.flatMap { cal.date(byAdding: .day, value: 7, to: $0.end) } ?? day
-                for s in future where s.role == .quality && (s.dayStart ?? .distantFuture) < end {
-                    change(s, s.flatEasy(note: "Remplacée par le coach (\(zone) : deuxième alerte)"))
+                // Seulement les séances qui sollicitent la zone : une épaule gênée n'enlève pas les fractionnés.
+                for s in future where s.role == .quality && s.stressedZones.contains(pain.zone) && (s.dayStart ?? .distantFuture) < end {
+                    change(s, s.flatEasy(note: "Remplacée par le coach (\(zone) : deuxième alerte)", zone: pain.zone))
                 }
             }
         }
@@ -219,10 +234,12 @@ enum FeedbackPlanner {
         }
 
         // Trop dur (ressenti ou séances raccourcies deux fois de suite).
-        let lastTwo = recent.suffix(2)
-        let tooHard = lastTwo.count == 2 && lastTwo.allSatisfy { e in
+        // Une gêne notée après une mini-séance (#205) n'est pas une séance de plus : elle ne juge pas l'effort.
+        let rated = recent.filter { !RestDayMini.isPainEntry($0.session) }
+        let lastTwo = rated.suffix(2)
+        let tooHard = !RestDayMini.isPainEntry(session) && lastTwo.count == 2 && lastTwo.allSatisfy { e in
             (e.session.coachNote == nil || e.session.hasSoftCoachChange)
-                && ((e.log.rpe ?? 0) >= e.session.role.expectedEffort + 2 || (e.log.doneFraction ?? 1) < 1)
+                && ((e.log.rpe ?? 0) >= e.session.tooHardEffort || (e.log.doneFraction ?? 1) < 1)
         }
         if tooHard {
             if let hard = future.first(where: { $0.countsAsHard || $0.isKey }) {
@@ -244,11 +261,11 @@ enum FeedbackPlanner {
         }
 
         // Trop facile trois fois : proposition seulement.
-        let lastThree = recent.suffix(3)
+        let lastThree = rated.suffix(3)
         // Séances allégées par le coach exclues, et rien dans les 14 jours après une douleur.
         let painRecently = recent.contains { $0.log.pain != nil }
         d.proposeHarder = !painRecently && lastThree.count == 3 && lastThree.allSatisfy { e in
-            (e.session.coachNote == nil || e.session.hasSoftCoachChange) && (e.log.rpe ?? 10) <= e.session.role.expectedEffort - 2
+            (e.session.coachNote == nil || e.session.hasSoftCoachChange) && (e.log.rpe ?? 10) <= e.session.expectedEffort - 2
                 && (e.log.doneFraction ?? 1) >= 1
         }
 

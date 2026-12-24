@@ -232,4 +232,22 @@ final class CircuitPlannerTests: XCTestCase {
         XCTAssertEqual(rest(false), 15)
         XCTAssertNotEqual(rest(true), 15)
     }
+
+    /// Séance supprimée un jour « pas dispo » la semaine d'avant : la semaine légère qui suit reste reconnue.
+    func testJourPasDispoNeCachePasLaSemaineLegere() {
+        func run(_ date: String, _ minutes: Double) -> PlannedSession {
+            PlannedSession(id: "r" + date, date: date, type: .run, title: "Footing", run: RunWorkout(blocks: [
+                RunBlock(iterations: 1, steps: [RunStep(purpose: "work", goal: StepGoal(type: "time", value: minutes, unit: "min"), alert: nil)])]))
+        }
+        let sessions = [run("2030-01-08", 60), circuit("2030-01-10"), run("2030-01-15", 55), circuit("2030-01-17")]
+        let week = DateInterval(start: PlanWeeks.start(of: d("2030-01-14")), duration: 7 * 86_400)
+        func changed(_ dropped: [PlannedSession]) -> [String: PlannedSession] {
+            CircuitPlanner.adjusted(sessions: sessions, history: [result("2030-01-10")], noIncrease: false, isDone: { _ in false },
+                                    declined: [], week: week, firstDay: d("2030-01-14"), untouchable: [], dropped: dropped,
+                                    now: d("2030-01-14"))
+        }
+        XCTAssertFalse(changed([]).isEmpty)
+        XCTAssertTrue(changed([run("2030-01-13", 75)]).isEmpty)
+        XCTAssertEqual(CircuitPlanner.counting([sessions[0]], in: sessions).count, 4, "revenue dans le plan : comptée une fois")
+    }
 }

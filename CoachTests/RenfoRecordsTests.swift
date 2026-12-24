@@ -293,4 +293,25 @@ final class RenfoRecordsTests: XCTestCase {
         let home = RenfoBuilder(zone: .upper, length: .normal, weekIndex: 0).build().wod!
         XCTAssertNotEqual(RenfoRecords.templateId(bar.recordKey!), RenfoRecords.templateId(home.recordKey!))
     }
+
+    /// Frein du plan (douleur récente, charge, semaine allégée) : le record est gardé, la montée attend, avec sa raison.
+    func testFreinDuPlanGardeLeRecordSansMonter() throws {
+        let s = session()
+        let first = RenfoRecords.after(log(for: s), session: s, memory: CoachMemory(), blocksIncrease: false)
+        let better = log(for: s, sec: 500, rounds: 6)
+        let id = RenfoRecords.templateId(try XCTUnwrap(s.renfo?.wod?.recordKey))
+        let held = try XCTUnwrap(RenfoRecords.after(better, session: s, memory: first, blocksIncrease: true,
+                                                    blockedBy: .lighterWeek).renfoRecords[id])
+        XCTAssertEqual(held.increase, 0)
+        XCTAssertEqual(held.held, .lighterWeek)
+        XCTAssertTrue(held.bestSec == 500 || held.bestRounds == 6)
+    }
+
+    /// Renfo du haut : aucun WOD ne charge les jambes (permis la veille d'une séance clé).
+    func testWodDuHautSansBurpees() {
+        for week in 0..<2 {
+            let wod = RenfoBuilder(zone: .upper, length: .normal, weekIndex: week).build().wod
+            XCTAssertFalse(wod?.exercises.contains { $0.name.contains("Burpees") } ?? true)
+        }
+    }
 }

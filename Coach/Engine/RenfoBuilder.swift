@@ -73,6 +73,8 @@ struct RenfoRecord: Codable, Hashable {
 /// Pourquoi un WOD réussi ne fait pas monter les répétitions.
 enum RenfoHold: String, Codable, Hashable {
     case effortMax, effortTwice, tired, pain, recovery
+    /// Mêmes freins que les intervalles et le circuit : douleur des 14 derniers jours, charge ou fatigue, semaine légère.
+    case recentPain, load, lighterWeek
 
     var label: String {
         switch self {
@@ -81,6 +83,9 @@ enum RenfoHold: String, Codable, Hashable {
         case .tired: return "fatigue notée"
         case .pain: return "douleur notée"
         case .recovery: return "récupération en baisse"
+        case .recentPain: return "douleur récente"
+        case .load: return "fatigue ou charge élevée"
+        case .lighterWeek: return "semaine allégée"
         }
     }
 }
@@ -179,7 +184,7 @@ enum RenfoProgress {
     /// Réussi, sans séance très dure ni forme en baisse → +1 répétition par tour la fois suivante ; après 3
     /// montées, variante plus dure et retour à la base (nouveau record).
     static func after(_ record: RenfoRecord?, block: RenfoBlock, result: RenfoResult,
-                      blocksIncrease: Bool = false) -> RenfoRecord {
+                      blocksIncrease: Bool = false, blockedBy: RenfoHold = .recovery) -> RenfoRecord {
         var r = record ?? RenfoRecord()
         guard let key = block.recordKey else { return r }
         let same = r.key == key
@@ -202,7 +207,7 @@ enum RenfoProgress {
         r.held = nil
         guard success else { return r }
         guard !result.hard, !blocksIncrease else {
-            r.held = result.hard ? result.hold : .recovery
+            r.held = result.hard ? result.hold : blockedBy
             return r
         }
         r.targetSec = r.bestSec.map { Int((Double($0) * targetSlack).rounded()) }
@@ -467,7 +472,9 @@ struct RenfoBuilder {
                     WodTemplate(id: "lower-B" + (kb ? "-kettlebell" : ""), format: .amrap,
                                 moves: [("Squat", 15), ("Pont fessier", 15), b, ("Mountain climbers", 20)])]
         case .upper:
-            return [WodTemplate(id: "upper-A" + pullTag, format: .forTime, moves: [("Pompes", 1), (pull, 1), ("Burpees", 1), ("Crunch", 1)]),
+            // Sans burpees : ce renfo est permis la veille d'une séance clé, il ne doit pas fatiguer les jambes.
+            // Contenu différent de l'ancien « upper-A » = record à part.
+            return [WodTemplate(id: "upper-C" + pullTag, format: .forTime, moves: [("Pompes", 1), (pull, 1), ("Superman", 1), ("Crunch", 1)]),
                     WodTemplate(id: "upper-B" + pullTag, format: .amrap, moves: [("Pompes", 10), (pull, pullReps), ("Crunch", 15), ("Superman", 12)])]
         case .full:
             // L'exercice explosif du WOD change avec le matériel (#225) : wall ball (médecine-ball), sinon corde à

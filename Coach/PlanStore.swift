@@ -267,6 +267,8 @@ final class PlanStore {
         let feedbackLogs = activityChoices.byFeedback.keys.compactMap(UUID.init(uuidString:))
         await enqueueAdaptation {
             for logId in feedbackLogs { await self.readaptFeedback(logId) }
+            for mini in self.miniMemory.history
+            where self.activityChoices.byFeedback[RestDayMini.painKey(mini.date)] != nil { await self.readaptMiniPain(mini.date) }
             await self.readaptExtras()
             await self.reapplyDaysOff()
         }
@@ -406,12 +408,16 @@ final class PlanStore {
         updateMini { RestDayMini.rated(date, feeling: feeling, in: $0) }
     }
 
-    func hurtMini(_ date: String, zone: BodyZone?) {
+    @discardableResult
+    func hurtMini(_ date: String, zone: BodyZone?) -> Task<Void, Never> {
         updateMini { RestDayMini.hurting(date, zone: zone, in: $0) }
+        return Task { await enqueueAdaptation { await self.readaptMiniPain(date) } }
     }
 
-    func removeMini(_ date: String) {
+    @discardableResult
+    func removeMini(_ date: String) -> Task<Void, Never> {
         updateMini { RestDayMini.removing(date, from: $0) }
+        return Task { await enqueueAdaptation { await self.readaptMiniPain(date) } }
     }
 
     // MARK: Pas dispo un jour (#232)
@@ -482,6 +488,7 @@ final class PlanStore {
             let oldest = Calendar.current.date(byAdding: .day, value: -Self.dayOffKeptDays, to: now).map { Day.key($0) } ?? ""
             let known = self.activityChoices.daysOff.filter { $0.dayOff.date >= oldest }
             let edited = self.dayOffPlanner(now: now).edit(date, to: new, in: plan, changes: known, now: now)
+            for old in known where !edited.changes.contains(old) { self.activityChoices.uncover(old) }
             self.activityChoices.daysOff = edited.changes
             await self.saveDaysOff(edited.plan)
             // Un autre sport de la veille, la charge de la semaine : relus avec les nouveaux jours.
@@ -528,6 +535,7 @@ final class PlanStore {
         }
         let settled = DayOffPlanner.settled(activityChoices.daysOff, in: current, easyDays: Set(easy.keys), isLocked: lockedCheck)
         guard settled.changes != activityChoices.daysOff else { return }
+        for old in activityChoices.daysOff where !settled.changes.contains(old) { activityChoices.uncover(old) }
         activityChoices.daysOff = settled.changes
         await saveDaysOff(settled.plan)
     }
@@ -716,8 +724,9 @@ final class PlanStore {
     /// l'utilisateur a raccourcie (#1) compte pour sa durée de départ, sinon raccourcir rendrait la semaine « légère ».
     private func plannedLighterWeek(for slot: PlannedSession, now: Date) -> Bool {
         let monday = PlanWeeks.start(of: now)
-        guard let sessions = plan?.sessions.map(durationBase(for:)),
+        guard let planned = plan?.sessions,
               let previous = Calendar.current.date(byAdding: .day, value: -7, to: monday) else { return false }
+        let sessions = CircuitPlanner.counting(droppedDaysOff, in: planned.map(durationBase(for:)))
         let type = durationBase(for: slot).type
         func minutes(from start: Date) -> Double {
             let end = start.addingTimeInterval(7 * 86_400)
@@ -1751,8 +1760,9 @@ final class PlanStore {
     /// Semaine voulue plus légère par le plan pour ce type de séance (récupération, affûtage) : pas de hausse.
     private func lighterWeek(for type: SessionType, now: Date) -> Bool {
         let monday = PlanWeeks.start(of: now)
-        guard let sessions = plan?.sessions, let previous = Calendar.current.date(byAdding: .day, value: -7, to: monday)
+        guard let planned = plan?.sessions, let previous = Calendar.current.date(byAdding: .day, value: -7, to: monday)
         else { return false }
+        let sessions = CircuitPlanner.counting(droppedDaysOff, in: planned)
         func minutes(from start: Date) -> Double {
             let end = start.addingTimeInterval(7 * 86_400)
             return sessions.filter { s in s.type == type && (s.dayStart.map { $0 >= start && $0 < end } ?? false) }
@@ -2186,6 +2196,8 @@ final class PlanStore {
         logs.filter { $0.archivedAt == nil && $0.completedAt <= now
             && now.timeIntervalSince($0.completedAt) < IntervalPlanner.painWindowDays * 86_400 }
             .compactMap { $0.pain?.zone }
+            // Gêne notée après une mini-séance (#205) : elle compte partout, pas seulement pour les mini-séances.
+            + RestDayMini.painZones(miniMemory, now: now).map(\.rawValue).sorted()
     }
 
     /// Douleur notée sur n'importe quelle séance dans les 14 derniers jours : les intervalles ne montent pas.
@@ -2198,8 +2210,11 @@ final class PlanStore {
                                  learnedIncrease: connectsToWatch ? CoachStorage.loadProfile().maxLearnedIncrease : LoadPlanner.progressionMaxIncrease,
                                  sessionMinutes: settings.map { Double($0.sessionMinutes) },
                                  longRunMinutes: settings.map { Double($0.defaultLongRunMinutes) },
-                                 droppedRuns: activityChoices.daysOff.flatMap(\.dropped).filter { $0.type == .run })
+                                 dropped: droppedDaysOff)
     }
+
+    /// Séances supprimées un jour « pas dispo » (#232), à leur date d'origine.
+    private var droppedDaysOff: [PlannedSession] { activityChoices.daysOff.flatMap(\.dropped) }
 
     /// Semaine dernière trop chargée : course sans progression cette semaine, première séance dure allégée.
     /// Décidé pour la semaine en cours ; les changements des semaines passées restent.
@@ -2702,6 +2717,7 @@ final class PlanStore {
         let stored: ActivityChoices.Adaptation? = adaptation.isEmpty ? nil : adaptation
         if stored != existing || current != before {
             activityChoices.adaptations[activity.id] = stored
+            if let existing { activityChoices.uncover(existing) }
             persistActivityFile()
             if current != before { await saveEdits(current) }
         }
@@ -2820,7 +2836,8 @@ final class PlanStore {
             return FeedbackEntry(session: s, log: SessionLog(id: UUID(), sessionId: id, completedAt: link.activity.end,
                                                              rpe: rpe, note: nil, sets: nil, title: s.title, kind: nil))
         }
-        return (entries + others + same).sorted { $0.log.completedAt < $1.log.completedAt }
+        let minis = miniMemory.history.compactMap(RestDayMini.painEntry).filter { $0.log.completedAt <= date }
+        return (entries + others + same + minis).sorted { $0.log.completedAt < $1.log.completedAt }
     }
 
     /// Ce que le coach changera avec ce retour (bloc « Ce que le coach va changer », avant d'enregistrer).
@@ -2839,16 +2856,28 @@ final class PlanStore {
     }
 
     private func readaptFeedback(_ logId: UUID) async {
+        let log = logs.first { $0.id == logId && $0.archivedAt == nil }
+        // Autre sport fait à la place (#221) : le ressenti ne juge plus la séance prévue, la douleur compte.
+        await readapt(key: logId.uuidString, log: log.map(Self.withoutReplacedEffort)) { sessions in
+            sessions.first { $0.id == log?.sessionId }
+        }
+    }
+
+    /// Gêne notée (ou retirée) après une mini-séance (#205) : les jours suivants s'adaptent comme après une séance.
+    private func readaptMiniPain(_ date: String) async {
+        let entry = miniMemory.history.first { $0.date == date }.flatMap(RestDayMini.painEntry)
+        await readapt(key: RestDayMini.painKey(date), log: entry?.log) { _ in entry?.session }
+    }
+
+    private func readapt(key: String, log: SessionLog?, session find: ([PlannedSession]) -> PlannedSession?) async {
         guard let before = plan else { return }
-        let key = logId.uuidString
         let existing = activityChoices.byFeedback[key]
         var current = existing.map { ReplacementPlanner.undo($0, in: before, isDone: isDone) } ?? before
         var adaptation = ActivityChoices.Adaptation()
-        if let log = logs.first(where: { $0.id == logId && $0.archivedAt == nil }),
-           let session = current.sessions.first(where: { $0.id == log.sessionId }) {
-            // Autre sport fait à la place (#221) : le ressenti ne juge plus la séance prévue, la douleur compte.
-            let d = FeedbackPlanner.decide(session: session, log: Self.withoutReplacedEffort(log),
-                                           history: feedbackHistory(excluding: logId, before: log.completedAt),
+        if let log, let session = find(current.sessions) {
+            let d = FeedbackPlanner.decide(session: session, log: log,
+                                           history: feedbackHistory(excluding: log.id, before: log.completedAt)
+                                               .filter { $0.session.id != session.id || !RestDayMini.isPainEntry(session) },
                                            sessions: current.sessions, isDone: isDone)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key })
             where !activityChoices.feedbackDeclined.contains("\(key)|\(id)") {
@@ -2862,6 +2891,7 @@ final class PlanStore {
         let stored: ActivityChoices.Adaptation? = adaptation.isEmpty ? nil : adaptation
         if stored != existing || current != before {
             activityChoices.byFeedback[key] = stored
+            if let existing { activityChoices.uncover(existing, except: key) }
             persistActivityFile()
             if current != before { await saveEdits(current) }
         }
@@ -2948,17 +2978,16 @@ final class PlanStore {
 
     /// Deuxième douleur au même endroit en 14 jours (conseil sur l'accueil), pendant 7 jours, tant qu'il n'a pas été écarté.
     var painAdvice: PainAlert? {
-        let recent = logs.filter { $0.archivedAt == nil && $0.pain != nil }.sorted { $0.completedAt < $1.completedAt }
+        let recent = painLogs
         guard let last = recent.last, last.completedAt > Date.now.addingTimeInterval(-7 * 86_400),
-              !activityChoices.dismissedAdvice.contains(last.id.uuidString) else { return nil }
+              !activityChoices.dismissedAdvice.contains(Self.adviceId(last)) else { return nil }
         return repeatedPain(last, among: recent.dropLast())
     }
 
     /// Alerte encore en cours pour « Adapter » (#82), même si le conseil de l'accueil est fermé ou qu'une autre douleur
     /// est venue après : jusqu'au dernier jour où le moteur retire les escaliers.
     func painAlert(now: Date = .now) -> PainAlert? {
-        let recent = logs.filter { $0.archivedAt == nil && $0.pain != nil && $0.completedAt <= now }
-            .sorted { $0.completedAt < $1.completedAt }
+        let recent = painLogs.filter { $0.completedAt <= now }
         let today = Calendar.current.startOfDay(for: now)
         // Deux zones en alerte : celle qui dure le plus longtemps.
         return recent.indices.reversed().compactMap { repeatedPain(recent[$0], among: recent[..<$0]) }
@@ -2978,7 +3007,18 @@ final class PlanStore {
               before.contains(where: { $0.pain?.zone == pain.zone && $0.completedAt >= window }) else { return nil }
         let day = cal.startOfDay(for: max(session?.startDate ?? log.completedAt, log.completedAt))
         let until = cal.dateInterval(of: .weekOfYear, for: day).flatMap { cal.date(byAdding: .day, value: 6, to: $0.end) }
-        return (pain.zone, log.id.uuidString, until)
+        return (pain.zone, Self.adviceId(log), until)
+    }
+
+    /// Retours avec une douleur, gênes de mini-séance comprises (#205), dans l'ordre.
+    private var painLogs: [SessionLog] {
+        (logs.filter { $0.archivedAt == nil && $0.pain != nil } + miniMemory.history.compactMap { RestDayMini.painEntry($0)?.log })
+            .sorted { $0.completedAt < $1.completedAt }
+    }
+
+    /// Une gêne de mini-séance n'a pas de journal enregistré : son conseil est retenu par sa clé.
+    private static func adviceId(_ log: SessionLog) -> String {
+        RestDayMini.isPainId(log.sessionId) ? log.sessionId : log.id.uuidString
     }
 
     func dismissAdvice(_ logId: String) {
@@ -3034,12 +3074,26 @@ final class PlanStore {
               let session = plan?.sessions.first(where: { $0.id == log.sessionId })?.effective else { return }
         let memory = CoachStorage.loadMemory()
         guard !memory.renfoCountedLogs.contains(log.id.uuidString) else { return }
+        // Mêmes freins que les intervalles et le circuit : le record est gardé, seule la montée attend.
+        let hold = renfoHold(session, now: now)
         let updated = RenfoRecords.after(log, session: session, memory: memory,
-                                         blocksIncrease: currentRecovery(now: .now).blocksIncrease)
+                                         blocksIncrease: hold != nil, blockedBy: hold ?? .recovery)
         guard updated != memory else { return }
         try? CoachStorage.save(memory: updated)
         // Même file que l'adaptation après retour : aucune des deux n'écrase l'autre.
         Task { await enqueueAdaptation { await self.refreshRenfoSessions(records: updated.renfoRecords) } }
+    }
+
+    /// Ce qui empêche un WOD de monter, hors effort de la séance elle-même.
+    private func renfoHold(_ session: PlannedSession, now: Date) -> RenfoHold? {
+        if recentPain(now: now) { return .recentPain }
+        if currentRecovery(now: now).blocksIncrease { return .recovery }
+        let monday = PlanWeeks.start(of: now)
+        if fatigueAboveCeiling(now: now) || injuryRiskLevel(now: now) != .normal
+            || defaults.bool(forKey: Self.brakeKeyPrefix + Day.key(monday))
+            || (LoadPlanner.ratio(loadItems(), weekStart: monday) ?? 0) > LoadPlanner.noProgressionRatio { return .load }
+        // Semaine de la séance, telle que le plan l'a voulue (le retour peut être noté la semaine d'après).
+        return session.renfo?.context?.lighterWeek == true ? .lighterWeek : nil
     }
 
     private func refreshRenfoSessions(records: [String: RenfoRecord]) async {
@@ -3150,6 +3204,8 @@ extension PlanStore {
     private func notedPains() -> [SessionGenerator.RecentPain] {
         logs.compactMap { log in
             log.pain.map { .init(date: log.completedAt, zone: BodyZone(rawValue: $0.zone), marked: $0.marked) }
+        } + miniMemory.history.compactMap(RestDayMini.painEntry).map {   // gêne après une mini-séance (#205)
+            .init(date: $0.log.completedAt, zone: $0.log.pain.flatMap { BodyZone(rawValue: $0.zone) }, marked: false)
         }
     }
 

@@ -442,10 +442,13 @@ enum SessionDuration {
 
     /// Mots en plus des filtres du renfo pour une douleur récente (#203) : la hanche et les ischios travaillent aussi
     /// au pont fessier et au hip thrust, les ischios au soulevé de terre et au good morning.
+    private static let punches = ["jab", "crochet", "uppercut", "enchainement libre", "sac de frappe", "shadow"]
     static let painExtraWords: [BodyZone: [String]] = [
         .hip: ["pont fessier", "hip thrust", "swing", "releves de jambes", "genoux au sac", "coups de pied"],
         .hamstring: ["nordic", "pont fessier", "hip thrust", "souleve de terre", "good morning", "swing"],
         .back: ["swing", "releves de jambes"],
+        // Épaule ou poignet douloureux : ni appui sur les bras, ni frappe des poings (les coups de pied et de genou restent).
+        .shoulder: ["pompe", "burpee", "mountain", "traction", "developpe", "sprawl"] + punches, .wrist: punches,
         .calf: ["mollet"], .ankle: ["mollet"], .shin: ["mollet"], .foot: ["mollet"],
     ]
 

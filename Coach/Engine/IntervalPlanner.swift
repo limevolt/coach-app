@@ -594,7 +594,8 @@ enum IntervalPlanner {
     /// `capped` : courses raccourcies par le plafond de la plus longue sortie, pour la part de course facile seulement.
     static func adjusted(sessions: [PlannedSession], capped: [String: PlannedSession] = [:], history: [IntervalResult], signals: IntervalSignals,
                          isDone: (String) -> Bool, declined: Set<String>, week: DateInterval, firstDay: Date,
-                         untouchable: Set<String>, now: Date) -> [String: PlannedSession] {
+                         untouchable: Set<String>, dropped: [PlannedSession] = [],
+                         now: Date) -> [String: PlannedSession] {
         func inWeek(_ s: PlannedSession) -> Bool { s.dayStart.map { $0 >= week.start && $0 < week.end } ?? false }
         func start(_ s: PlannedSession) -> Date { s.startDate ?? .distantPast }
         let weekSessions = sessions.filter(inWeek)
@@ -616,7 +617,7 @@ enum IntervalPlanner {
             // Semaine voulue légère par le plan (récupération, affûtage) : la séance du plan reste.
             let lastDone = history.filter { $0.family == f }.max { $0.date < $1.date }?.workMinutes ?? 0
             if f.isClimb {
-                if isLighterWeek(sessions, week: week) { continue }
+                if isLighterWeek(CircuitPlanner.counting(dropped, in: sessions), week: week) { continue }
             } else if planned < lastDone * lightPlanRatio { continue }
             let previousPlanned = sessions.filter { p in IntervalFamily.of(p) == f && p.coachNote == nil && start(p) < start(s) }
                 .max { start($0) < start($1) }.flatMap { workMinutes(of: $0) }

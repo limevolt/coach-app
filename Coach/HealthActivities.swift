@@ -280,6 +280,35 @@ struct ActivityChoices: Codable, Hashable {
         converted = (try? c.decodeIfPresent([String: Converted].self, forKey: .converted)) ?? [:]
     }
 
+    /// Un allègement `a` vient d'être défait ou oublié alors qu'un retour (douleur marquée) avait recouvert sa version
+    /// allégée : l'annulation de ce retour rendra la séance d'origine, pas une version allégée que plus rien n'annule.
+    /// `key` : adaptation à ne pas toucher (celle de `a`).
+    mutating func uncover(_ a: Adaptation, except key: String? = nil) {
+        for original in a.originals {
+            guard let note = a.lightNotes[original.id] else { continue }
+            for k in byFeedback.keys where k != key {
+                guard let i = byFeedback[k]?.originals.firstIndex(where: { $0.id == original.id && $0.coachNote == note }),
+                      let covered = byFeedback[k]?.originals[i] else { continue }
+                var full = original
+                // Le jour ne change pas : seulement le contenu.
+                full.date = covered.date
+                full.originalDate = covered.originalDate
+                byFeedback[k]?.originals[i] = full
+            }
+        }
+    }
+
+    /// Pareil pour la séance allégée par un jour « sport dur » (#232) annulé ou finalement facile.
+    mutating func uncover(_ change: DayOffChange) {
+        var a = Adaptation()
+        for new in change.after where new.coachNote == DayOffPlanner.sportNote {
+            guard let b = change.before.first(where: { $0.id == new.id }) else { continue }
+            a.originals.append(b)
+            a.lightNotes[b.id] = DayOffPlanner.sportNote
+        }
+        uncover(a)
+    }
+
     /// Activités avec leur type corrigé (#221).
     func corrected(_ list: [HealthActivity]) -> [HealthActivity] {
         kinds.isEmpty ? list : list.map { a in

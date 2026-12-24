@@ -508,6 +508,12 @@ final class SessionDurationTests: XCTestCase {
     func testPainContextByZone() {
         XCTAssertEqual(SessionDuration.painContext(["shoulder", "shoulder"]).zones, [.shoulder])
         XCTAssertNil(SessionDuration.painContext(["shoulder"]).calmReason)
+        for name in ["Pompes", "Jab-cross au sac", "Uppercuts au sac", "Tractions"] {
+            XCTAssertFalse(SessionDuration.spares(name, zones: [.shoulder]), name)
+        }
+        for name in ["Squat", "Coups de pied bas au sac", "Rowing sac à dos"] {
+            XCTAssertTrue(SessionDuration.spares(name, zones: [.shoulder]), name)
+        }
         XCTAssertNotNil(SessionDuration.painContext(["knee", "other"]).calmReason)
         XCTAssertEqual(SessionDuration.painContext(["knee", "other"]).zones, [.knee], "la zone connue reste ménagée")
         XCTAssertTrue(SessionDuration.painContext(["other"]).zones.isEmpty)

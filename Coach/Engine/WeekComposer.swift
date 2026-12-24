@@ -109,7 +109,7 @@ enum WeekComposer {
         }
         // Rang compté sans les semaines allégées : elles tombaient toujours sur la même séance (#230).
         let rank = week.index - week.index / intensity.deloadEvery
-        // Objectif (#177) : la séance clé tirée du parcours passe en premier et le reste chaque semaine.
+        // Objectif (#177) : la séance clé tirée du parcours passe en premier (2 semaines sur 3 s'il n'y a qu'une séance de qualité).
         let preferred = goal?.runQuality(phase: week.phase, stairs: stairs)
         if let preferred {
             quality = preferred
@@ -132,6 +132,12 @@ enum WeekComposer {
         // Un objectif daté (#177) a déjà fixé ses séances clés : il garde la main.
         if preferred == nil, week.phase == .development, stairs, qualityCount == 2 {
             quality = rank % 2 == 0 ? [.longIntervals, .hillsOrStairs] : [.hillsOrStairs, .tempo]
+        }
+
+        // Objectif avec une seule séance de qualité : la séance clé 2 semaines sur 3, la suivante de la liste la 3e.
+        // Toujours une seule séance dure ; sans cela, un parcours vallonné ne donnerait que des côtes jusqu'à l'épreuve.
+        if preferred != nil, qualityCount == 1, quality.count > 1, rank % 3 == 2 {
+            quality.swapAt(0, 1)
         }
 
         var kinds = Array(quality.prefix(qualityCount)) + [long]

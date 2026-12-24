@@ -426,6 +426,13 @@ struct SessionBuilder {
             circuit.rounds = rounds
             if circuit.totalSeconds <= minutes * 60 { break }
         }
+        // Affûtage : la durée visée est déjà réduite, le nombre de tours le plus proche suffit (3 min de plus au plus),
+        // sinon l'arrondi au tour entier enlèverait plus de la moitié du circuit.
+        if week.tapers {
+            var longer = circuit
+            longer.rounds += 1
+            if longer.rounds <= 5, longer.totalSeconds <= (minutes + 3) * 60 { circuit = longer }
+        }
         if circuit.rounds > 1 {
             let all = rounds(circuit.rounds)
             circuit.exercises = circuit.exercises.indices.map { i in

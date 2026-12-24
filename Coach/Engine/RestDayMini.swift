@@ -419,6 +419,23 @@ enum RestDayMini {
         })
     }
 
+    private static let painEntryPrefix = "mini-"
+
+    /// Clé (et identifiant) du retour « gêne » d'une mini-séance dans les adaptations du coach.
+    static func painKey(_ date: String) -> String { painEntryPrefix + date }
+    static func isPainId(_ id: String) -> Bool { id.hasPrefix(painEntryPrefix) }
+    static func isPainEntry(_ s: PlannedSession) -> Bool { isPainId(s.id) }
+
+    /// Gêne notée après une mini-séance, comme un retour de séance (#44) : les jours suivants sont allégés pareil.
+    static func painEntry(_ m: MiniDone) -> FeedbackEntry? {
+        guard let zone = m.painZone, let start = day(m.date) else { return nil }
+        let session = PlannedSession(id: painKey(m.date), date: m.date, type: .strength, title: "Mini-séance")
+        var log = SessionLog(id: UUID(), sessionId: session.id, completedAt: m.endedAt ?? start, rpe: nil, note: nil,
+                             sets: nil, title: session.title, kind: nil)
+        log.pain = SessionPain(zone: zone.rawValue, marked: false)
+        return FeedbackEntry(session: session, log: log)
+    }
+
     /// Zones gênées signalées après une mini-séance ces `sparedPainDays` derniers jours.
     static func painZones(_ memory: MiniMemory, now: Date) -> Set<BodyZone> {
         Set(memory.history.compactMap { d in

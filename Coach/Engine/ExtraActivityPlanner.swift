@@ -86,6 +86,7 @@ enum ExtraActivityPlanner {
                 if isLocked(existing) { continue }
                 current = ReplacementPlanner.undo(existing, in: current, isDone: isDone)
                 choices.byFeedback[key(id)] = nil
+                choices.uncover(existing)
             }
             open.append(id)
         }

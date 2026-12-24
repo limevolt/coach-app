@@ -370,4 +370,60 @@ final class GoalProfileTests: XCTestCase {
             XCTAssertEqual(EventGoalCard.title(s), "10 km vallonné", "« \(name) »")
         }
     }
+
+    /// Une seule qualité par semaine : la séance clé 2 semaines sur 3, l'autre la 3e ; jamais deux séances dures.
+    func testUneSeuleQualiteVarieUneSemaineSurTrois() {
+        let hilly = GoalProfile(distance: .half, terrain: .hilly, ambition: .comfortable)
+        let kinds = (0..<12).map { i in
+            WeekComposer.runKinds(count: 3, week: PlanWeek(index: i, monday: monday, phase: .development, isDeload: false),
+                                  choice: ModuleChoice(module: .run), profile: AthleteProfile(), intensity: .moderate, goal: hilly)
+        }
+        let hills = kinds.filter { $0.contains(.hillsOrStairs) }.count, long = kinds.filter { $0.contains(.longIntervals) }.count
+        XCTAssertEqual(hills + long, 12, "une seule qualité par semaine")
+        XCTAssertGreaterThan(long, 2)
+        XCTAssertGreaterThan(hills, long)
+    }
+
+    /// Affûtage : renfo court, sans WOD la semaine de l'épreuve, et circuit seul réduit de 40 %.
+    func testAffutageAllegeRenfoEtCircuit() throws {
+        let today = Calendar.current.date(from: DateComponents(year: 2030, month: 1, day: 7, hour: 12))!
+        var lengths: [Bool: Set<RenfoLength>] = [:]
+        var s = PlanSettings(id: "demo", name: "Plan de démo", objective: .event(name: "Course fictive", date: "2030-05-26"),
+                             modules: [ModuleChoice(module: .run), ModuleChoice(module: .strength)],
+                             principal: .run, trainingDays: [1, 2, 4, 6, 7], sessionMinutes: 60, gymDays: [],
+                             startLevel: .health, startDate: "2030-01-07")
+        s.goal = GoalProfile(distance: .half, terrain: .hilly)
+        // Course d'abord, puis renfo d'abord (il en reste un la semaine de l'épreuve).
+        for principal in [CoachModuleID.run, .strength] {
+            s.principal = principal
+            s.trainingDays = principal == .run ? [1, 2, 4, 6, 7] : [1, 2, 3, 4, 5, 6, 7]
+            let g = try PlanGenerator(settings: s, profile: AthleteProfile(),
+                                      start: StartingPoint(runMinutesPerWeek: 150, sessionsPerWeek: 4)).generate(today: today)
+            let last = try XCTUnwrap(g.weeks.last)
+            for w in g.weeks where w.week.phase == .taper {
+                let from = PlanCalendar.string(w.week.monday)
+                let end = PlanCalendar.string(w.week.monday.addingTimeInterval(7 * 86_400 + 7200))
+                let isLast = w.week.index == last.week.index
+                for r in g.plan.sessions.filter({ $0.date >= from && $0.date < end }).compactMap(\.renfo) {
+                    lengths[isLast, default: []].insert(r.length)
+                    if isLast { XCTAssertNil(r.wod) }
+                }
+            }
+        }
+        XCTAssertEqual(lengths[false], [.short])
+        XCTAssertEqual(lengths[true], [.calm], "semaine de l'épreuve")
+        // Circuit seul : environ 40 % de moins, en tours entiers.
+        for minutes in [45, 60] {
+            func seconds(_ phase: TrainingPhase, _ length: Int) -> Double {
+                Double(SessionBuilder(settings: s, profile: AthleteProfile(),
+                                      week: PlanWeek(index: 4, monday: monday, phase: phase, isDeload: false))
+                    .martialCircuit(minutes: length, atGym: true).totalSeconds)
+            }
+            let share = seconds(.taper, PlanGenerator.taperMinutes(minutes)) / seconds(.development, minutes)
+            XCTAssertEqual(share, 0.6, accuracy: 0.06, "\(minutes) min")
+        }
+        XCTAssertEqual(PlanGenerator.taperMinutes(60), 35)
+        XCTAssertEqual(PlanGenerator.taperMinutes(45), 25)
+        XCTAssertEqual(PlanGenerator.taperMinutes(15), 15, "jamais plus long que la durée réglée")
+    }
 }

@@ -14,7 +14,7 @@ final class ExerciseSheetTests: XCTestCase {
         let zones: [RenfoZone] = [.lower, .upper, .full, .core]
         let phases: [TrainingPhase] = [.base, .development, .specific]
         let spared: [Set<BodyZone>] = [[]] + BodyZone.allCases.map { [$0] }
-        let templates = ["lower-A", "lower-B", "upper-A", "upper-B", "full-A", "full-B", "core-A", "core-B"]
+        let templates = ["lower-A", "lower-B", "upper-C", "upper-B", "full-A", "full-B", "core-A", "core-B"]
         var names: Set<String> = []
         for zone in zones {
             for length in RenfoLength.allCases {

@@ -25,7 +25,7 @@ enum RenfoRecords {
 
     /// Records après une séance faite. `log.chrono` vide, déjà compté ou séance sans WOD : rien ne change.
     static func after(_ log: SessionLog, session: PlannedSession, memory: CoachMemory,
-                      blocksIncrease: Bool) -> CoachMemory {
+                      blocksIncrease: Bool, blockedBy: RenfoHold = .recovery) -> CoachMemory {
         let logId = log.id.uuidString
         guard let renfo = session.renfo, let results = log.chrono, !results.isEmpty,
               !memory.renfoCountedLogs.contains(logId) else { return memory }
@@ -46,7 +46,7 @@ enum RenfoRecords {
                 memory.renfoRecords[id], block: block,
                 result: RenfoResult(sec: result.sec, rounds: result.rounds, reps: result.reps, hard: hold != nil,
                                     hold: hold),
-                blocksIncrease: blocksIncrease)
+                blocksIncrease: blocksIncrease, blockedBy: blockedBy)
         }
         memory.renfoCountedLogs = Array((memory.renfoCountedLogs + [logId]).suffix(500))
         // Effort non noté : la série de 9 continue (oublier de noter ne fait pas sauter le garde-fou).

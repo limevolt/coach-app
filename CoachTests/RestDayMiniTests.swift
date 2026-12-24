@@ -400,4 +400,42 @@ final class RestDayMiniTests: XCTestCase {
         await isolated.store.setDayOff(DayOff(date: "2030-01-08", reason: .unavailable), now: day)
         XCTAssertEqual(isolated.store.miniDecision(enabled: true, profile: AthleteProfile(), now: day), .none(.dayOff))
     }
+
+    /// Gêne notée après une mini-séance : le circuit des 3 jours suivants est allégé ; retirée, il revient.
+    @MainActor func testGeneDeMiniSeanceAllegeLePlan() async throws {
+        let isolated = try IsolatedStore(self)
+        isolated.store.runSync = { _ in "" }
+        let today = Date.now, day = Day.key(today)
+        let circuit = PlannedSession(id: "c1", date: Day.key(today.addingTimeInterval(2 * 86_400)), type: .circuit, title: "Martial cross",
+                                     circuit: CircuitWorkout(rounds: 2, workSec: 40, restSec: 20, roundRestSec: nil, prepareSec: 10,
+                                                             exercises: ["Pompes", "Squat", "Fentes alternées"].map {
+                                                                 Exercise(name: $0, sets: 1, durationSec: 40, restSec: 20)
+                                                             }))
+        isolated.store.plan = TrainingPlan(schemaVersion: 1, planId: "demo-mini", version: 1, title: "Plan de démo", notes: nil,
+                                           goals: nil, sessions: [circuit])
+        var proposal = try XCTUnwrap(propose().proposal)
+        proposal.date = day
+        isolated.store.recordMini(proposal, doneFraction: nil)
+        await isolated.store.hurtMini(day, zone: .shoulder).value
+        let light = try XCTUnwrap(isolated.store.plan?.sessions.first)
+        XCTAssertEqual(light.coachNote, "Allégée par le coach (gêne : épaule)")
+        XCTAssertFalse(try XCTUnwrap(light.circuit).exercises.contains { $0.name == "Pompes" })
+        XCTAssertNil(isolated.store.painAdvice, "première gêne : pas de conseil de consulter")
+        await isolated.store.hurtMini(day, zone: nil).value
+        XCTAssertEqual(isolated.store.plan?.sessions.first, circuit)
+        await isolated.store.hurtMini(day, zone: .shoulder).value
+        XCTAssertNotEqual(isolated.store.plan?.sessions.first, circuit)
+        await isolated.store.removeMini(day).value
+        XCTAssertEqual(isolated.store.plan?.sessions.first, circuit)
+        // Deuxième gêne au même endroit en 14 jours : le conseil s'affiche, et le fermer tient.
+        for back in [3, 0] {
+            proposal.date = Day.key(today.addingTimeInterval(Double(-back) * 86_400))
+            isolated.store.recordMini(proposal, doneFraction: nil)
+            await isolated.store.hurtMini(proposal.date, zone: .shoulder).value
+        }
+        let advice = try XCTUnwrap(isolated.store.painAdvice)
+        XCTAssertEqual(advice.zone, "shoulder")
+        isolated.store.dismissAdvice(advice.logId)
+        XCTAssertNil(isolated.store.painAdvice)
+    }
 }

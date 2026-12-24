@@ -420,6 +420,8 @@ struct PlanGenerator {
                         let hardSameDay = (placed[iso] ?? []).contains { $0 != s && $0.kind.module != .strength && $0.kind.countsAsHard }
                         s.renfoLength = RenfoLength.planned(index: renfoIndex, count: renfoCount, lighterWeek: lighter,
                                                             hardSameDay: hardSameDay)
+                        // Affûtage : renfo court ; la semaine de l'épreuve, version calme, sans WOD à fond.
+                        if week.tapers { s.renfoLength = isEventWeek ? .calm : .short }
                         s.renfoIndex = renfoIndex
                         s.renfoLighterWeek = lighter
                         s.renfoHardSameDay = hardSameDay
@@ -545,12 +547,19 @@ struct PlanGenerator {
                 if week.isDeload || week.phase == .taper { solo = min(solo, mc.hasClass ? 0 : 1) }
                 // Zone à ménager sollicitée par le martial cross : le cours suffit, pas de séance seule en plus.
                 if mc.hasClass && !zones.isDisjoint(with: SessionKind.martialCrossSolo.stressedZones) { solo = 0 }
+                // Affûtage : circuit réduit de 40 %, comme le volume de course ; l'intensité reste (Bosquet 2007).
+                let minutes = week.tapers ? Self.taperMinutes(settings.sessionMinutes) : settings.sessionMinutes
                 for _ in 0..<max(0, solo) {
-                    slots.append(ComposedSession(kind: .martialCrossSolo, minutes: settings.sessionMinutes))
+                    slots.append(ComposedSession(kind: .martialCrossSolo, minutes: minutes))
                 }
             }
         }
         return slots
+    }
+
+    /// Durée d'un circuit seul en affûtage : 60 % de la durée réglée, par 5 min, 20 min au moins (jamais plus long).
+    static func taperMinutes(_ minutes: Int) -> Int {
+        min(minutes, max(20, Int((Double(minutes) * 0.6 / 5).rounded()) * 5))
     }
 
     /// Part d'intensité (#43, #57) : « Modéré » = au plus 2 séances dures (modérées comprises) ou 40 % des séances ;

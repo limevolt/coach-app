@@ -466,7 +466,8 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   chaque. Semaine plus légère : jamais de longue. Autre séance dure le même jour : courte.
 - **Ta forme du jour** (réglage « Adapter à ma récupération ») : frais → un cran plus long ; en baisse → un
   cran plus court ; nettement en baisse → version calme, sans WOD. Les limites de la semaine restent.
-- **Deux WOD par zone, en alternance** d'une semaine et d'une séance à l'autre.
+- **Deux WOD par zone, en alternance** d'une semaine et d'une séance à l'autre. Ceux du haut n'ont pas de burpees : ce
+  renfo peut tomber la veille d'une séance clé.
 - **Les répétitions montent quand tu réussis** : record battu → +1 répétition par tour la fois suivante. La
   fois d'après, avec plus de répétitions, finir à moins de 5 % de ton ancien record (ou faire autant de
   répétitions au total) compte comme réussi. Pas réussi, séance très dure, douleur ou forme en baisse : même
@@ -476,7 +477,9 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   coach attend ton effort ressenti (2 h au plus) : 10, 9 deux séances de WOD de suite, « fatigué » ou douleur
   marquée = séance très dure, pas de montée. Un WOD se fait à fond : un 9 isolé ne bloque pas la montée.
   « Deux de suite » : deux séances guidées avec chrono notées 9 ou plus (un 10 puis un 9 aussi) ; un effort
-  non noté ne casse pas la série. Après une montée, les séances de renfo à venir avec ce WOD sont refaites au nouveau niveau,
+  non noté ne casse pas la série. Le WOD ne monte pas non plus après une douleur des 14 derniers jours, avec une fatigue
+  ou une charge élevée, ou en semaine allégée : comme les intervalles et le martial cross. Le record, lui, est gardé.
+  Pour « deux séances trop dures », un renfo avec WOD compte à partir de 9, deux fois de suite. Après une montée, les séances de renfo à venir avec ce WOD sont refaites au nouveau niveau,
   sauf une séance que tu as créée toi-même ou que le coach a déjà changée (douleur, forme du jour).
 - **L'écran dit où tu en es** : ton record du WOD, ou l'objectif quand il vient de monter. Record battu sans montée :
   la raison est écrite dessous (« Mêmes répétitions : effort 9 ou plus deux fois de suite. », fatigue, douleur, récupération).
@@ -557,7 +560,8 @@ bouge pas. Si le plan est recalculé, les jours libérés le restent. Un nouveau
   de l'habitude, ou risque de blessure à surveiller).
 - **Zones à ménager** : épaule = ni pompes, ni dips, ni tractions, ni gainage ; poignet = ni pompes ni dips ;
   dos et hanche = pas de relevés de jambes. Une gêne signalée (« Une gêne ? » à la fin, ou après n'importe quelle séance)
-  ménage la zone 14 jours. Douleur « Autre » : pas de mini-séance pendant 14 jours.
+  ménage la zone 14 jours. Une gêne notée après une mini-séance compte aussi pour tout le plan : les séances des 3 jours
+  suivants qui chargent la zone sont allégées, et rien ne monte pendant 14 jours. Douleur « Autre » : pas de mini-séance pendant 14 jours.
 - **Elle progresse** (double progression) : on garde l'exercice et on ajoute des répétitions. Ton ressenti règle le pas :
   facile → +2 répétitions (+10 s en gainage), et le double dès le deuxième « facile » de suite ; bien → +1 (+5 s) ; dur ou
   pas de réponse → on garde. Pas tout fait → on garde. Deux « dur » de suite → 2 répétitions de moins (10 s en gainage) ; si
@@ -573,7 +577,8 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 
 - **Seulement ce que tu as coché** : le coach ne propose jamais une discipline que tu n'as pas cochée dans le plan.
   Si une autre aiderait, il te le conseille (« Conseil : cocher Renfo aiderait pour les marches »), sans l'ajouter.
-- **La séance clé dépend du parcours** et passe en premier chaque semaine :
+- **La séance clé dépend du parcours** et passe en premier. S'il n'y a qu'une séance de qualité dans la semaine, la
+  2e de la liste prend sa place une semaine sur trois : tu varies, sans séance dure en plus :
   - escaliers : côtes ou escaliers en base ; puis côtes ou escaliers et intervalles longs ; près de l'épreuve,
     escaliers en continu et côtes ou escaliers (sans escalier encodé : côtes ou escaliers, puis allure soutenue) ;
   - vallonné ou montagne : côtes ; puis côtes et intervalles longs ; près de l'épreuve, côtes et allure soutenue.
@@ -589,7 +594,9 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
     intervalles courts.
   Un parcours choisi remplace la règle des escaliers cochés (#230) : avec un objectif « Plat », par exemple, pas
   d'escaliers obligatoires chaque semaine même si Escaliers est coché. Sans parcours, cette règle reste la même.
-  L'affûtage et l'entretien ne changent pas.
+  L'affûtage et l'entretien ne changent pas de séances clés.
+- **L'affûtage allège tout, pas seulement la course** : renfo court, puis version calme sans WOD la semaine de
+  l'épreuve ; martial cross seul réduit d'environ 40 %. L'intensité des courses reste.
 - **Finir à l'aise** : c'est l'ambition par défaut. Une séance de qualité de moins dans les semaines qui en ont deux
   ou plus.
 - **Renfo**, s'il est coché : sur un parcours qui monte, jambes et gainage d'abord.
@@ -664,3 +671,4 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #219 (étape 3) | Records des WOD comptés après chaque séance guidée ; séances à venir refaites au nouveau niveau |
 | 12/2026 | #225 | Renfo : exercices avec le matériel de la maison (élastiques, barre, kettlebell, médecine-ball, corde) |
 | 12/2026 | #219, #169 | Séance de renfo : record du WOD ou objectif affiché, et la raison quand il ne monte pas |
+| 12/2026 | Relecture d'ensemble | Gêne après une mini-séance lue par tout le plan ; régler le cardio du martial cross n'annule plus la progression des courses ; affûtage du renfo et du circuit ; mêmes freins pour le WOD ; WOD du haut sans burpees ; séance clé variée une semaine sur trois ; gêne à l'épaule ou au poignet prise en compte dans le circuit ; douleur marquée prioritaire sur un allègement ; deuxième alerte limitée aux séances qui font travailler la zone ; jour « pas dispo » qui ne cache plus une semaine légère |

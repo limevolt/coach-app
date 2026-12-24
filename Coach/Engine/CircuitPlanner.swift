@@ -220,6 +220,8 @@ enum CircuitPlanner {
     }
 
     /// Semaine allégée ou affûtage : moins de 90 % du temps prévu la semaine d'avant, tous types compris.
+    /// `sessions` : avec les séances supprimées un jour « pas dispo » (`counting`), sinon une semaine amputée cacherait
+    /// la semaine légère qui suit.
     static func isLighterWeek(_ sessions: [PlannedSession], week: DateInterval) -> Bool {
         func total(from: Date, to: Date) -> Double {
             sessions.filter { s in s.dayStart.map { $0 >= from && $0 < to } ?? false }.reduce(0) { sum, s in
@@ -231,13 +233,20 @@ enum CircuitPlanner {
         return previous > 0 && total(from: week.start, to: week.end) < previous * IntervalPlanner.lighterThanPreviousRatio
     }
 
+    /// Séances du plan et celles supprimées un jour « pas dispo » (#232), sans doublon si l'une est revenue.
+    static func counting(_ dropped: [PlannedSession], in sessions: [PlannedSession]) -> [PlannedSession] {
+        let present = Set(sessions.map(\.id))
+        return sessions + dropped.filter { !present.contains($0.id) }
+    }
+
     /// Circuits à venir de la semaine, réécrits (id → nouvelle version). `sessions` : le plan avec les changements déjà
     /// décidés par les autres règles.
     static func adjusted(sessions: [PlannedSession], history: [CircuitResult], noIncrease: Bool,
                          isDone: (String) -> Bool, declined: Set<String>, week: DateInterval, firstDay: Date,
-                         untouchable: Set<String>, now: Date) -> [String: PlannedSession] {
+                         untouchable: Set<String>, dropped: [PlannedSession] = [],
+                         now: Date) -> [String: PlannedSession] {
         guard let wanted = next(history, noIncrease: noIncrease, now: now), wanted.level != 0,
-              wanted.level < 0 || !isLighterWeek(sessions, week: week) else { return [:] }
+              wanted.level < 0 || !isLighterWeek(counting(dropped, in: sessions), week: week) else { return [:] }
         let last = history.filter { $0.date < now }.max { $0.date < $1.date }
         var changed: [String: PlannedSession] = [:]
         for s in sessions {
