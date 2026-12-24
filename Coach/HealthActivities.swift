@@ -233,8 +233,9 @@ struct ActivityChoices: Codable, Hashable {
         mainOrder = try c.decodeIfPresent([String].self, forKey: .mainOrder) ?? []
     }
 
-    /// Un départ ne sert qu'à relier la séance enregistrée juste après : au-delà de 14 jours, il est oublié.
-    static let launchMemory: TimeInterval = 14 * 86_400
+    /// Le lien « lancée depuis Coach » se recalcule à partir du départ : il est gardé aussi longtemps que le plan
+    /// peut durer, sinon une séance faite redeviendrait « à faire ». (Autre plan : tous les choix sont oubliés.)
+    static let launchMemory: TimeInterval = 400 * 86_400
 
     mutating func recordLaunch(_ sessionId: String, at date: Date) {
         launches.removeAll { date.timeIntervalSince($0.at) > Self.launchMemory }
@@ -270,6 +271,12 @@ struct HealthLinks: Equatable {
     /// Activités qui doublent une séance déjà faite dans Coach (jamais comptées deux fois).
     var absorbed: Set<String> = []
 
+    /// Séances du jour après la première (#236) : elles ne remplacent rien, mais comptent comme un sport en plus
+    /// (fatigue du lendemain, charge).
+    var secondary: [HealthActivity] {
+        others.values.flatMap { $0 }.map(\.activity).sorted { $0.start < $1.start }
+    }
+
     func session(for activityId: String) -> String? {
         bySession.first { $0.value.activity.id == activityId }?.key
             ?? others.first { $0.value.contains { $0.activity.id == activityId } }?.key
@@ -299,14 +306,17 @@ enum HealthLinking {
     /// après (aperçu de l'app Exercice, attente du GPS).
     static let launchBefore: TimeInterval = 5 * 60
     static let launchAfter: TimeInterval = 30 * 60
-    /// Doublon d'une séance faite dans Coach : l'activité recouvre l'heure de fin du journal, à 15 min près.
+    /// Doublon d'une séance faite dans Coach : l'activité a commencé avant la fin du journal et ne s'est pas
+    /// arrêtée plus de 15 min avant.
     static let duplicateMargin: TimeInterval = 15 * 60
 
     /// Relie les activités Santé aux séances du plan.
     /// - `doneByLog` : séances déjà faites dans Coach (journal), et `logTimes` l'heure de fin de ce journal.
+    /// - `declared` : parmi elles, celles notées après coup (« Je l'ai faite ») : leur heure n'est pas l'heure réelle.
     /// - `ownBundlePrefix` : séances écrites par Coach lui-même (montre), jamais reprises.
     static func resolve(sessions: [PlannedSession], activities: [HealthActivity], doneByLog: Set<String>,
-                        logTimes: [String: Date] = [:], choices: ActivityChoices, ownBundlePrefix: String?,
+                        logTimes: [String: Date] = [:], declared: Set<String> = [],
+                        choices: ActivityChoices, ownBundlePrefix: String?,
                         calendar: Calendar = .current) -> HealthLinks {
         var links = HealthLinks()
         let list = activities
@@ -341,8 +351,9 @@ enum HealthLinking {
 
         // 1. Séance lancée depuis Coach (#236) : chaque activité va au départ le plus récent qui la précède
         // (une course lancée puis abandonnée, puis une autre lancée : c'est la dernière qui compte).
+        // Une activité retirée ou marquée à la main garde son départ : il ne sert pas à relier la course suivante.
         var usedLaunches: Set<Int> = []
-        for a in list where free(a) {
+        for a in list {
             let launch = choices.launches.indices
                 .filter { i in
                     let l = choices.launches[i]
@@ -352,8 +363,13 @@ enum HealthLinking {
                         && a.start <= l.at.addingTimeInterval(launchAfter)
                 }
                 .max { choices.launches[$0].at < choices.launches[$1].at }
-            guard let launch, let s = byId[choices.launches[launch].sessionId], attach(a, to: s) else { continue }
-            usedLaunches.insert(launch)
+            guard let launch, let s = byId[choices.launches[launch].sessionId] else { continue }
+            // « Démarrer » sur l'iPhone puis « Commencer » sur la montre : deux départs notés pour une seule course.
+            for (i, l) in choices.launches.enumerated() where l.sessionId == s.id
+                && l.at <= max(a.end, choices.launches[launch].at) && a.start <= l.at.addingTimeInterval(launchAfter) {
+                usedLaunches.insert(i)
+            }
+            if free(a) { attach(a, to: s) }
         }
 
         // 2. Reliées d'office avant #236 (migration) : elles le restent, tant qu'elles ne sont pas retirées.
@@ -371,22 +387,32 @@ enum HealthLinking {
 
         // 4. Séance faite dans Coach et enregistrée aussi par une autre app au même moment : la même séance.
         // (Une activité commencée après la fin de la séance Coach reste une activité en plus, #236.)
+        // « Je l'ai faite » : l'heure du journal ne dit rien ; l'activité du même type et du même jour dont la durée
+        // est la plus proche du prévu (au moins la moitié) est cette séance.
         for s in sessions where doneByLog.contains(s.id) && links.absorbedBySession[s.id] == nil {
-            guard let end = logTimes[s.id] else { continue }
             let candidates = list.filter { a in
                 free(a) && sameDay(a, s) && ActivityCatalog.isCompatible(a.info.family, with: s.type)
-                    && end >= a.start.addingTimeInterval(-duplicateMargin)
-                    && end <= a.end.addingTimeInterval(duplicateMargin)
             }
-            guard let best = candidates.max(by: { $0.durationSec < $1.durationSec }) else { continue }
+            if declared.contains(s.id) {
+                let planned = LoadPlanner.minutes(of: s)
+                func gap(_ a: HealthActivity) -> Double { abs(a.durationSec / 60 - planned) }
+                if let best = candidates.filter({ $0.durationSec / 60 >= planned / 2 }).min(by: { gap($0) < gap($1) }) {
+                    attach(best, to: s)
+                }
+                continue
+            }
+            guard let end = logTimes[s.id] else { continue }
+            guard let best = candidates.filter({ covers($0, end: end) }).max(by: { $0.durationSec < $1.durationSec })
+            else { continue }
             attach(best, to: s)
         }
 
         // Séance faite dans Coach : elle reste faite par son journal, ses séances principales viennent en plus.
         // Sinon, la première est celle lancée depuis Coach, puis la première marquée : elle seule remplace la séance.
+        // (Marquée avant #236, sans rang : avant celles marquées depuis.)
         for (id, list) in found {
             func rank(_ l: HealthLinks.Link) -> Int {
-                l.kind == .auto ? -1 : choices.mainOrder.firstIndex(of: l.activity.id) ?? Int.max
+                l.kind == .auto ? -2 : choices.mainOrder.firstIndex(of: l.activity.id) ?? -1
             }
             let ordered = list.sorted { a, b in
                 rank(a) != rank(b) ? rank(a) < rank(b) : a.activity.start < b.activity.start
@@ -404,6 +430,11 @@ enum HealthLinking {
             !used.contains(a.id) && !(a.kind == "walking" && a.minutes < shortWalkMinutes)
         }
         return links
+    }
+
+    /// L'activité est l'enregistrement d'une séance Coach finie à `end` : commencée avant, finie au plus 15 min plus tôt.
+    static func covers(_ a: HealthActivity, end: Date) -> Bool {
+        end >= a.start && end <= a.end.addingTimeInterval(duplicateMargin)
     }
 
     /// Séance du plan dont cette activité peut devenir la séance principale : le même jour, d'abord une séance

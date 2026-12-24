@@ -5,6 +5,8 @@
 // - Intensité du sport : ressenti 8-10 = dur, 6 = modéré, 2-4 = facile ; sinon valeur par famille
 //   (raquette, sports collectifs, combat, HIIT, cross training = dur ; endurance = modéré ; calme = facile).
 // - Footing facile remplacé : compté comme fait, rien ne bouge.
+// - Même sport que la séance prévue et au moins 70 % de sa durée (#236) : c'est la séance, faite avec une autre
+//   app. Comptée comme faite, jamais refaite, et les sorties longues suivantes ne bougent pas.
 // - Qualité ou sortie longue : refaite au premier jour d'entraînement libre de la même semaine
 //   (2 jours après un sport dur, pas de séance dure la veille ni le lendemain), sinon pas reprogrammée.
 //   Sortie longue pas reprogrammée : les suivantes repartent de sa durée (+10 % par semaine au plus).
@@ -219,6 +221,15 @@ enum ReplacementPlanner {
         static func < (a: Intensity, b: Intensity) -> Bool { a.rawValue < b.rawValue }
     }
 
+    static let sameSessionShare = 0.7
+    /// L'activité est la séance prévue elle-même, faite avec une autre app (#236) : même sport (escaliers compris),
+    /// au moins 70 % de la durée prévue.
+    static func isSameSession(_ activity: HealthActivity, as session: PlannedSession) -> Bool {
+        let sameSport = ActivityCatalog.isCompatible(activity.info.family, with: session.type)
+            || (session.isStairs && activity.kind == "stairClimbing")
+        return sameSport && activity.durationSec / 60 >= LoadPlanner.minutes(of: session) * sameSessionShare
+    }
+
     /// Intensité du sport : le ressenti s'il est noté, sinon une valeur par famille.
     static func intensity(of activity: HealthActivity, effort: Int?) -> Intensity {
         if let effort {
@@ -274,7 +285,7 @@ enum ReplacementPlanner {
         }
 
         let fate: ReplacementDecision.Fate
-        if replaced.role == .easyRun {
+        if replaced.role == .easyRun || isSameSession(activity, as: replaced) {
             fate = .countedDone
         } else if let day = firstDay(after: sportDay, replaced: replaced, sportHard: sportHard,
                                      legsEndurance: legsEndurance, trainingDays: trainingDays, now: now,

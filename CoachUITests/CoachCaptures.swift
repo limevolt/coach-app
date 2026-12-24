@@ -587,6 +587,11 @@ final class CoachCaptures: XCTestCase {
             }
         }
 
+        // Jours passés sans séance faite, mais avec un autre sport : pastille grise, sans « ! » (#221).
+        app = launchDemo(plan: DemoPlan.json(), activities: ["-1:cycling:45:130", "-2:squash:50:150", "-3:running:30:145"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("79-jours-passes-sport-en-gris")
+
         // Doublon d'une séance faite dans Coach : « Compte comme « X » », sans « Retirer ».
         app = launchDemo(plan: DemoPlan.json(), done: [DemoPlan.sessionIds[0]], activities: ["0:running:52:141"])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)

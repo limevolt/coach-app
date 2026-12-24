@@ -250,6 +250,8 @@ struct SessionLog: Codable, Identifiable, Hashable {
     /// Séance raccourcie : part faite (0,25 / 0,5 / 0,75).
     var doneFraction: Double? = nil
     var fatigued: Bool? = nil
+    /// « Je l'ai faite » : noté après coup, `completedAt` n'est pas l'heure réelle (#236). nil = heure réelle.
+    var declared: Bool? = nil
 }
 
 /// Douleur signalée après une séance : zone (`BodyZone`, ou « other ») et gêne légère ou douleur marquée.

@@ -100,6 +100,10 @@ final class PlanStore {
             // Rien d'une version précédente : rien à migrer (#236).
             defaults.set(true, forKey: Self.autoLinksMigratedKey)
         }
+        // Pas de plan (réinitialisé avant la mise à jour) : rien à garder, et le prochain plan ne migre rien.
+        if plan == nil, !FileManager.default.fileExists(atPath: planURL.path) {
+            defaults.set(true, forKey: Self.autoLinksMigratedKey)
+        }
         if let data = try? Data(contentsOf: templatesURL),
            let decoded = try? Coding.decoder.decode([IntervalTemplate].self, from: data) {
             templates = decoded
@@ -871,8 +875,9 @@ final class PlanStore {
         let doneByLog = Set(DoneState.doneIds(plan: plan, logs: logs))
         let logTimes = Dictionary(doneByLog.compactMap { id in log(for: id).map { (id, $0.completedAt) } },
                                   uniquingKeysWith: { a, _ in a })
+        let declared = doneByLog.filter { log(for: $0)?.declared == true }
         let links = HealthLinking.resolve(sessions: sessions, activities: recentActivities, doneByLog: doneByLog,
-                                          logTimes: logTimes, choices: activityChoices,
+                                          logTimes: logTimes, declared: declared, choices: activityChoices,
                                           ownBundlePrefix: Bundle.main.bundleIdentifier)
         linksCache = links
         return links
@@ -922,6 +927,11 @@ final class PlanStore {
     }
 
     // MARK: Ressenti sur l'accueil (#154)
+
+    /// Marquée « séance du jour » à la place de la séance prévue (et pas la séance elle-même faite ailleurs, #236).
+    func replaces(_ link: HealthLinks.Link, _ session: PlannedSession) -> Bool {
+        link.kind == .main && !ReplacementPlanner.isSameSession(link.activity, as: session)
+    }
 
     /// Activité enregistrée par la montre pour une séance faite (reliée, ou faite aussi dans Coach).
     func doneActivity(for sessionId: String) -> HealthActivity? {
@@ -984,7 +994,7 @@ final class PlanStore {
             doneFraction: log?.doneFraction,
             pain: log?.pain,
             fatigued: log?.fatigued == true,
-            replacedBy: healthLinks.bySession[session.id].flatMap { $0.kind == .main ? $0.activity.info.label : nil })
+            replacedBy: healthLinks.bySession[session.id].flatMap { replaces($0, session) ? $0.activity.info.label : nil })
         var changes = log.map { feedbackChanges(of: $0).map(\.session) } ?? []
         // Autre sport choisi comme séance du jour : ce que le coach a changé pour lui (B1).
         if let link = healthLinks.bySession[session.id], link.kind == .main,
@@ -1053,7 +1063,10 @@ final class PlanStore {
         guard generation == refreshGeneration else { return }
         // Sports faits ailleurs et charge de la semaine : le plan s'ajuste (#115), même sans accès à Santé
         // (la charge compte aussi les séances Coach). Sans effet si rien n'a changé.
-        await enqueueAdaptation { await self.readaptExtras(now: now) }
+        await enqueueAdaptation {
+            await self.undoOutrankedMains()
+            await self.readaptExtras(now: now)
+        }
         // App mise à jour avec un coach qui a changé : le plan suit, une fois Santé lue et la semaine décidée.
         await updatePlanAfterAppUpdate(now: now)
     }
@@ -1083,6 +1096,15 @@ final class PlanStore {
         quality.formUnion(healthLinks.absorbedBySession.compactMap { id, a in
             sessions[id]?.role == .quality ? a.id : nil
         })
+        // Autres séances du jour d'une séance de qualité, et activité en gris le jour d'une séance de qualité non
+        // faite (#236) : sûrement un fractionné ou des escaliers, pas une allure de footing.
+        let missedQualityDays = Set((plan?.sessions ?? []).filter { $0.role == .quality && !isDone($0.id) }.compactMap(\.dayStart))
+        for (id, list) in healthLinks.others where sessions[id]?.role == .quality {
+            quality.formUnion(list.map(\.activity.id))
+        }
+        quality.formUnion(healthLinks.extras.filter { a in
+            missedQualityDays.contains { Calendar.current.isDate($0, inSameDayAs: a.start) }
+        }.map(\.id))
         // Escaliers et fractionné faits avec Coach (enregistrés par la montre, jamais reliés) : exclus aussi.
         let qualityLogs = logs.filter { l in l.archivedAt == nil && l.kind == nil && sessions[l.sessionId]?.role == .quality }
         let margin: TimeInterval = 15 * 60
@@ -1100,6 +1122,8 @@ final class PlanStore {
         activityChoices = ActivityChoices()
         activityChoices.efforts = efforts
         persistActivityFile()
+        // Rien de l'ancien plan ne passe au suivant : plus rien à migrer (#236).
+        defaults.set(true, forKey: Self.autoLinksMigratedKey)
     }
 
     /// Séance du plan que cette activité peut remplacer (« Séance principale du jour »).
@@ -1173,8 +1197,11 @@ final class PlanStore {
     /// Appelé à l'intérieur d'une adaptation (jamais via `enqueueAdaptation` depuis une autre).
     private func readaptExtras(now: Date = .now) async {
         guard let before = plan else { return }
+        // Les séances du jour après la première (#236) fatiguent autant qu'un sport en plus : même allègement.
+        let links = healthLinks
         let (current, choices) = ExtraActivityPlanner.reconcile(plan: before, choices: activityChoices,
-                                                                extras: healthLinks.extras, isDone: isDone, now: now)
+                                                                extras: links.extras + links.secondary,
+                                                                isDone: isDone, now: now)
         if choices != activityChoices || current != before {
             activityChoices = choices
             persistActivityFile()
@@ -1460,14 +1487,19 @@ final class PlanStore {
         let links = healthLinks
         // Toutes les séances principales, plusieurs le même jour comprises (#236) : chacune compte.
         for (sessionId, link) in links.allLinks where LoadPlanner.countsForLoad(link.activity) {
-            items.append(health(link.activity, link.kind == .auto ? sessions[sessionId] : nil, efforts[link.activity.id]))
+            // La séance prévue elle-même, faite avec une autre app (#236) : même effort par défaut que lancée d'ici.
+            let session = sessions[sessionId].flatMap {
+                link.kind == .auto || ReplacementPlanner.isSameSession(link.activity, as: $0) ? $0 : nil
+            }
+            items.append(health(link.activity, session, efforts[link.activity.id]))
         }
         // Sport en plus qui recouvre une séance faite dans Coach (faite un autre jour que prévu) : la même séance.
-        let margin: TimeInterval = 15 * 60
-        // (Séance Coach qui a déjà son enregistrement : une autre activité n'est pas elle, et compte, #236.)
+        // (Séance Coach qui a déjà son enregistrement, autre sport après « Je l'ai faite », activité commencée après
+        // la fin de la séance Coach : ce n'est pas elle, et ça compte, #236.)
         for a in links.extras where LoadPlanner.countsForLoad(a) && !active.contains(where: { l in
-            links.absorbedBySession[l.sessionId] == nil
-                && l.completedAt >= a.start.addingTimeInterval(-margin) && l.completedAt <= a.end.addingTimeInterval(margin)
+            guard links.absorbedBySession[l.sessionId] == nil, HealthLinking.covers(a, end: l.completedAt) else { return false }
+            guard l.declared == true else { return true }
+            return sessions[l.sessionId].map { ActivityCatalog.isCompatible(a.info.family, with: $0.type) } ?? false
         }) {
             items.append(health(a, nil, efforts[a.id]))
         }
@@ -1646,8 +1678,9 @@ final class PlanStore {
         where l.archivedAt == nil && l.kind == nil && l.completedAt < now {
             if let s = byId[l.sessionId], let r = result(s, date: l.completedAt, log: l) { results[s.id] = r }
         }
-        for (id, link) in healthLinks.bySession where results[id] == nil && link.kind == .auto {
-            guard let s = byId[id], let date = s.startDate, date < now, let r = result(s, date: date, log: nil) else { continue }
+        // (Faite avec une autre app et marquée « séance du jour » : pareil, si c'est bien cette séance, #236.)
+        for (id, link) in healthLinks.bySession where results[id] == nil {
+            guard let s = byId[id], link.kind == .auto || ReplacementPlanner.isSameSession(link.activity, as: s), let date = s.startDate, date < now, let r = result(s, date: date, log: nil) else { continue }
             results[id] = r
         }
         return Array(results.values)
@@ -1978,6 +2011,15 @@ final class PlanStore {
         await readaptExtras()
     }
 
+    /// Une séance du jour passée après une autre (course lancée depuis Coach reliée ensuite, #236) ne change plus le
+    /// plan : ce qu'elle avait changé revient comme avant. Une séance déjà refaite reste.
+    private func undoOutrankedMains() async {
+        for a in healthLinks.secondary {
+            guard let adaptation = activityChoices.adaptations[a.id], !adaptation.created.contains(where: isDone) else { continue }
+            await readapt(a)
+        }
+    }
+
     /// Les séances faites ont peut-être changé : fichier et montre à jour.
     private func persistActivityChoices() {
         persistActivityFile()
@@ -2027,6 +2069,8 @@ final class PlanStore {
             let when = completedAt ?? min(session.startDate ?? .now, .now)
             log = SessionLog(id: UUID(), sessionId: session.id, completedAt: when, rpe: nil,
                              note: nil, sets: nil, title: session.title, kind: nil)
+            // Heure devinée : l'activité enregistrée ce jour-là sera reconnue sans elle (#236).
+            if completedAt == nil { log.declared = true }
         }
         log.rpe = rpe
         log.note = note
@@ -2048,7 +2092,7 @@ final class PlanStore {
             .filter { $0.id != exceptLog && $0.archivedAt == nil && $0.kind == nil && $0.completedAt <= date }
             .filter { $0.rpe != nil || $0.pain != nil || $0.doneFraction != nil }
             .compactMap { l in sessions[l.sessionId].map { FeedbackEntry(session: $0, log: l) } }
-        let others: [FeedbackEntry] = healthLinks.extras.compactMap { a -> FeedbackEntry? in
+        let others: [FeedbackEntry] = (healthLinks.extras + healthLinks.secondary).compactMap { a -> FeedbackEntry? in
                 // Sport fait ailleurs avec un ressenti noté : compte pour « trop dur » / « trop facile » (#115).
                 guard let rpe = activityChoices.efforts[a.id], a.start <= date else { return nil }
                 return LoadPlanner.feedbackEntry(activity: a, rpe: rpe)
@@ -2177,6 +2221,7 @@ final class PlanStore {
             ?? SessionLog(id: UUID(), sessionId: session.id, completedAt: date, rpe: nil, note: nil,
                           sets: nil, title: session.title, kind: nil)
         log.completedAt = date
+        log.declared = nil   // vraie heure de fin
         log.doneFraction = doneFraction
         if let sets { log.sets = sets }   // renfo guidé (#142) : les séries notées
         upsert(log)

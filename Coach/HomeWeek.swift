@@ -145,8 +145,9 @@ struct DayDot: View {
 
     @ViewBuilder private var dot: some View {
         switch day.status {
-        case .rest where !day.extras.isEmpty:
-            // Repos, mais un autre sport fait (#54) : comme une séance faite, en gris.
+        case .rest where !day.extras.isEmpty, .missed where !day.extras.isEmpty:
+            // Repos ou séance prévue pas faite, mais un autre sport fait (#54, #221) : comme une séance faite, en gris.
+            // Une journée avec du sport n'a jamais l'air vide.
             let extra = Circle().fill(Theme.extraFill)
                 .overlay(Circle().strokeBorder(Theme.muted, lineWidth: 1.5))
                 .overlay(Image(systemName: day.extras[0].info.symbol)
@@ -192,7 +193,7 @@ struct DayDot: View {
 
     /// « ! » orange : séance passée pas faite. Sinon « 2 » quand le jour a plusieurs séances.
     @ViewBuilder private var badge: some View {
-        if day.status == .missed {
+        if day.status == .missed, day.extras.isEmpty {
             Image(systemName: "exclamationmark")
                 .font(Theme.badgeFont)
                 .foregroundStyle(Theme.onTint)
@@ -254,7 +255,7 @@ struct SelectedDayCard: View {
 
     /// État d'une séance du jour touché, à droite de la ligne.
     private func trailing(_ session: PlannedSession) -> String {
-        if let link = store.healthLink(for: session.id), link.kind == .main {
+        if let link = store.healthLink(for: session.id), store.replaces(link, session) {
             return "remplacée : \(link.activity.info.label.localizedLowercase)"
         }
         if store.isDone(session.id) { return "faite" }

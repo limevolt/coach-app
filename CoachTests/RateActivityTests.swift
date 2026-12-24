@@ -192,6 +192,55 @@ final class MainSessionStoreTests: XCTestCase {
         XCTAssertEqual(store.healthLinks.others["s"]?.map(\.activity.id), ["longer"])
     }
 
+    /// Relecture : footing fait avec une autre app puis « Je l'ai faite » : compté une seule fois, à sa vraie durée.
+    func testDeclaredRunIsCountedOnce() async throws {
+        let store = try makeStore(.run)
+        store.setHealthActivitiesForTesting([activity("evening", "running", from: at(18, 30), minutes: 40)])
+        let session = try XCTUnwrap(store.plan?.sessions.first)
+        await store.saveFeedback(for: session, rpe: 4, note: "")
+        XCTAssertEqual(store.log(for: "s")?.declared, true)
+        XCTAssertEqual(store.loadItems().map(\.minutes), [40])
+        XCTAssertEqual(store.loadItems().map(\.effort), [4])
+    }
+
+    /// Relecture : boxe commencée juste après l'arrêt d'un renfo guidé : elle compte dans la charge.
+    func testActivityRightAfterAGuidedSessionCounts() throws {
+        let store = try makeStore(.strength)
+        let session = try XCTUnwrap(store.plan?.sessions.first)
+        store.recordGuided(session, doneFraction: 0.25, at: at(10, 8))
+        store.setHealthActivitiesForTesting([activity("box", "boxing", from: at(10, 12), minutes: 50)])
+        XCTAssertEqual(store.healthLinks.extras.map(\.id), ["box"])
+        XCTAssertTrue(store.loadItems().contains { $0.minutes == 50 })
+    }
+
+    /// Relecture : séance dure marquée après un échauffement : la séance dure du lendemain reste allégée, une fois.
+    func testSecondMainStillLightensTomorrow() async throws {
+        let cal = Calendar.current
+        let day = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now))!
+        let next = cal.date(byAdding: .day, value: 1, to: day)!
+        let store = try makeStore(.run)
+        func planned(_ id: String, _ date: Date, _ type: SessionType) -> PlannedSession {
+            PlannedSession(id: id, date: Day.key(date), time: nil, type: type, title: "Séance démo", notes: nil,
+                           run: nil, strength: nil, circuit: nil, equipment: nil, originalDate: nil, replaces: nil)
+        }
+        store.plan = TrainingPlan(schemaVersion: 1, planId: "demo-lendemain", version: 1, title: "Plan de démo",
+                                  notes: nil, goals: nil,
+                                  sessions: [planned("s", day, .run), planned("key", next, .circuit)])
+        let warmup = activity("warmup", "running", from: day.addingTimeInterval(9 * 3600), minutes: 8)
+        let hard = activity("hard", "hiit", from: day.addingTimeInterval(10 * 3600), minutes: 60)
+        store.setHealthActivitiesForTesting([warmup, hard])
+        store.recordLaunch("s", at: warmup.start)
+        await store.setEffort(9, for: hard).value
+        func note() -> String? { store.plan?.sessions.first { $0.id == "key" }?.coachNote }
+        XCTAssertEqual(note(), "Allégée par le coach (HIIT la veille)", "en gris")
+        await store.markMain(hard, replacing: "s")
+        XCTAssertEqual(store.healthLinks.others["s"]?.map(\.activity.id), ["hard"])
+        XCTAssertEqual(note(), "Allégée par le coach (HIIT la veille)", "marquée : toujours allégée")
+        XCTAssertEqual(store.plan?.sessions.count, 2)
+        await store.unlink(hard)
+        XCTAssertEqual(note(), "Allégée par le coach (HIIT la veille)", "de nouveau en gris : toujours, une seule fois")
+    }
+
     /// Relecture : course lancée depuis Coach, notée, puis coupée en deux : la 2e partie compte dans la charge.
     func testSecondHalfOfASplitRunCountsForLoad() async throws {
         let store = try makeStore(.run)
@@ -287,6 +336,17 @@ final class AutoLinksMigrationTests: XCTestCase {
         try writeOldActivities(in: directory)
         _ = PlanStore(directory: directory, defaults: defaults, connectsToWatch: false)
         XCTAssertFalse(defaults.bool(forKey: PlanStore.autoLinksMigratedKey), "migration remise au lancement suivant")
+    }
+
+    /// Relecture : mise à jour sans plan, puis nouveau plan : une course d'une autre app reste en gris au relancement.
+    func testNoLateMigrationOnANewPlan() throws {
+        let (directory, defaults) = try folder()
+        try writeOldActivities(in: directory)
+        _ = PlanStore(directory: directory, defaults: defaults, connectsToWatch: false)
+        XCTAssertTrue(defaults.bool(forKey: PlanStore.autoLinksMigratedKey))
+        try writePlan(in: directory)
+        let store = PlanStore(directory: directory, defaults: defaults, connectsToWatch: false)
+        XCTAssertFalse(store.isDone("s"))
     }
 
     func testNewInstallHasNothingToMigrate() throws {

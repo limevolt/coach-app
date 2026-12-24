@@ -55,13 +55,17 @@ Une séance lue dans Santé (squash, vélo, autre app de course…) :
   exception : une course lancée depuis Coach (« Démarrer » ou « Commencer » sur la montre) puis enregistrée
   dans les 30 minutes est la séance faite, même arrêtée tôt ;
 - c'est toi qui la comptes comme « séance du jour », et tu peux en compter plusieurs le même jour : seule la
-  première remplace la séance prévue, les suivantes comptent aussi ; « Retirer » la remet en gris à tout moment,
+  première remplace la séance prévue, les suivantes comptent aussi, et une séance dure allège toujours la séance
+  dure ou clé du lendemain ; « Retirer » la remet en gris à tout moment,
   et la séance prévue redevient à faire (relancer, régénérer) ;
 - compte toujours dans la charge de la semaine, séance du jour ou non. Une course en gris le jour d'une course
   prévue non faite n'est pas comptée deux fois dans le volume de la semaine ;
-- **pense à compter comme « séance du jour » une séance du plan faite avec une autre app** : sinon la séance
-  prévue reste « à faire » et le coach n'en tire aucun signal de progression ;
-- remplace la séance du jour si on la choisit ainsi : un footing remplacé est compté fait, un fractionné ou
+- **pense à compter comme « séance du jour » une séance du plan faite avec une autre app** (ou à toucher « Je l'ai
+  faite », même résultat) : sinon la séance prévue reste « à faire » et le coach n'en tire aucun signal de
+  progression. C'est aussi le cas d'une course ouverte directement dans l'app Exercice de la montre ;
+- même sport que la séance prévue et au moins 70 % de sa durée : c'est cette séance. Elle est faite, le coach ne la
+  fait pas refaire ;
+- remplace la séance du jour si on la choisit ainsi, pour un autre sport ou une séance bien plus courte : un footing remplacé est compté fait, un fractionné ou
   une sortie longue est refait plus tard dans la semaine si un jour libre le permet ;
 - un sport dur ou qui charge les jambes allège la séance dure ou clé suivante.
 

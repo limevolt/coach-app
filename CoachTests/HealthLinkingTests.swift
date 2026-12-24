@@ -21,9 +21,9 @@ final class HealthLinkingTests: XCTestCase {
 
     private func resolve(_ sessions: [PlannedSession], _ activities: [HealthActivity],
                          doneByLog: Set<String> = [], logTimes: [String: Date] = [:],
-                         choices: ActivityChoices = ActivityChoices()) -> HealthLinks {
+                         declared: Set<String> = [], choices: ActivityChoices = ActivityChoices()) -> HealthLinks {
         HealthLinking.resolve(sessions: sessions, activities: activities, doneByLog: doneByLog, logTimes: logTimes,
-                              choices: choices, ownBundlePrefix: "app.coach.fictif", calendar: cal)
+                              declared: declared, choices: choices, ownBundlePrefix: "app.coach.fictif", calendar: cal)
     }
 
     private func at(_ date: String, hour: Int, minute: Int = 0) -> Date {
@@ -130,12 +130,78 @@ final class HealthLinkingTests: XCTestCase {
         XCTAssertEqual(links.extras.map(\.id), ["p2"])
     }
 
-    func testRecordLaunchForgetsOldOnes() {
+    /// Relecture : la course faite reste faite, même après une course lancée des semaines plus tard.
+    func testOldLaunchKeepsItsSessionDone() {
         var choices = ActivityChoices()
-        choices.recordLaunch("old", at: at("2030-03-01", hour: 9))
-        choices.recordLaunch("new", at: at("2030-03-20", hour: 9))
-        choices.recordLaunch("new", at: at("2030-03-20", hour: 9))
-        XCTAssertEqual(choices.launches.map(\.sessionId), ["new"], "plus de 14 jours : oublié ; pas de doublon")
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 12))
+        choices.recordLaunch("s2", at: at("2030-04-20", hour: 9))
+        choices.recordLaunch("s2", at: at("2030-04-20", hour: 9))
+        XCTAssertEqual(choices.launches.map(\.sessionId), ["s1", "s2"], "gardé ; pas de doublon")
+        let links = resolve([session("s1", "2030-03-04", .run)], [activity("a1", "2030-03-04", "running", minutes: 40)],
+                            choices: choices)
+        XCTAssertEqual(links.bySession["s1"]?.activity.id, "a1")
+    }
+
+    private func run(_ id: String, _ hour: Int, _ minute: Int, minutes: Double) -> HealthActivity {
+        var a = activity(id, "2030-03-04", "running", minutes: minutes)
+        a.start = at("2030-03-04", hour: hour, minute: minute)
+        a.end = a.start.addingTimeInterval(minutes * 60)
+        return a
+    }
+
+    /// Relecture : « Retirer » ne relie pas une autre course commencée peu après le même départ.
+    func testRemovedRunKeepsItsLaunch() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 10))
+        choices.detached = ["p1"]
+        let sessions = [session("s1", "2030-03-04", .run)]
+        let runs = [run("p1", 10, 1, minutes: 10), run("p2", 10, 14, minutes: 30)]
+        let links = resolve(sessions, runs, choices: choices)
+        XCTAssertNil(links.bySession["s1"], "la séance redevient à faire")
+        XCTAssertEqual(links.extras.map(\.id), ["p1", "p2"])
+        // Relancée depuis Coach : la nouvelle course compte.
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 10, minute: 13))
+        XCTAssertEqual(resolve(sessions, runs, choices: choices).bySession["s1"]?.activity.id, "p2")
+    }
+
+    /// Relecture : « Démarrer » (iPhone) puis « Commencer » (montre), deux départs pour une seule course.
+    func testTwoLaunchesOfOneRunLinkOnlyIt() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 10))
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 10, minute: 2))
+        let links = resolve([session("s1", "2030-03-04", .run)],
+                            [run("p1", 10, 3, minutes: 10), run("p2", 10, 20, minutes: 30)], choices: choices)
+        XCTAssertEqual(links.links(for: "s1").map(\.activity.id), ["p1"])
+        XCTAssertEqual(links.extras.map(\.id), ["p2"])
+    }
+
+    /// Relecture : « Je l'ai faite » (heure devinée) et la course du même jour : une seule séance.
+    func testDeclaredSessionAbsorbsTheRunOfTheDay() {
+        let sessions = [session("s1", "2030-03-04", .run)]   // 45 min par défaut
+        let runs = [run("warmup", 9, 0, minutes: 8), run("real", 12, 0, minutes: 42)]
+        let evening = ["s1": at("2030-03-04", hour: 18)]
+        let links = resolve(sessions, runs, doneByLog: ["s1"], logTimes: evening, declared: ["s1"])
+        XCTAssertEqual(links.absorbedBySession["s1"]?.id, "real")
+        XCTAssertEqual(links.extras.map(\.id), ["warmup"])
+        // Trop courte pour être la séance : elle reste en plus.
+        XCTAssertEqual(resolve(sessions, [runs[0]], doneByLog: ["s1"], logTimes: evening, declared: ["s1"]).extras.map(\.id), ["warmup"])
+    }
+
+    /// Relecture : séance commencée juste après l'arrêt d'une séance guidée : une autre séance, pas un doublon.
+    func testActivityStartedRightAfterACoachSessionStaysExtra() {
+        let links = resolve([session("s1", "2030-03-04", .run)], [run("next", 10, 12, minutes: 48)],
+                            doneByLog: ["s1"], logTimes: ["s1": at("2030-03-04", hour: 10, minute: 8)])
+        XCTAssertEqual(links.extras.map(\.id), ["next"])
+    }
+
+    /// Relecture : séance marquée avant la mise à jour (sans rang) : elle reste la première.
+    func testMainMarkedBeforeTheUpdateStaysFirst() {
+        var choices = ActivityChoices()
+        choices.mainFor = ["old": "s1", "new": "s1"]
+        choices.mainOrder = ["new"]
+        let links = resolve([session("s1", "2030-03-04", .run)],
+                            [run("new", 9, 0, minutes: 30), run("old", 12, 0, minutes: 30)], choices: choices)
+        XCTAssertEqual(links.links(for: "s1").map(\.activity.id), ["old", "new"])
     }
 
     func testDecoratedShowsReplacementAndExtras() {

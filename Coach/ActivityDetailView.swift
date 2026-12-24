@@ -123,7 +123,7 @@ struct ActivityDetailView: View {
                     .foregroundStyle(Theme.text)
                     .labelStyle(TintedIconLabelStyle(color: Theme.accent))
                 Text(!isFirst ? "Compte aussi pour « \(session.title) »."
-                     : link.kind == .main ? "À la place de « \(session.title) », comptée comme faite."
+                     : store.replaces(link, session) ? "À la place de « \(session.title) », comptée comme faite."
                      : "Compte comme « \(session.title) ».")
                     .font(.detail).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)

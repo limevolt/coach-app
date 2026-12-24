@@ -564,6 +564,19 @@ final class RunProgressTests: XCTestCase {
         XCTAssertEqual(week(grey: 8), week(grey: 40), accuracy: 0.01, "8 faites + 32 à faire = 40 faites : même suite")
     }
 
+    /// Relecture : les minutes en gris d'une course prévue ne sont pas « de l'avance » : une semaine dernière
+    /// incomplète ne fait pas raccourcir celle-ci.
+    func testCourseEnGrisNestPasDeLAvance() {
+        let sessions = [easy("p1", -7, minutes: 40), easy("p2", -5, minutes: 40), easy("p3", -3, minutes: 40),
+                        easy("a", 0, minutes: 40), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]
+        var grey = item(0, 40)
+        grey.isExtra = true
+        let d = LoadPlanner.decide(items: history(last: [40, 35]) + [grey], sessions: sessions,
+                                   isDone: { $0 == "p1" || $0 == "p2" }, progression: 1.0, now: now)
+        XCTAssertGreaterThanOrEqual(d.changed["b"]?.plannedMinutes ?? 40, 40)
+        XCTAssertGreaterThanOrEqual(d.changed["c"]?.plannedMinutes ?? 40, 40)
+    }
+
     func testFatigueBloqueToujours() {
         let sessions = [easy("a", 1, minutes: 28, note: FeedbackPlanner.tiredNote), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]
         XCTAssertTrue(LoadPlanner.decide(items: history(), sessions: sessions, isDone: { _ in false }, progression: 1.10, now: now)

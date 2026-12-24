@@ -515,11 +515,13 @@ enum LoadPlanner {
         // jour ». Ses minutes sont déjà dans `doneNow` : elles sont retirées du prévu de ce jour, jamais plus
         // (un échauffement coupé court laisse le reste de la course à faire).
         let notDoneByDay = Dictionary(grouping: thisWeek.filter { $0.type == .run && !isDone($0.id) }, by: \.dayStart)
+        var greyForPlanned = 0.0
         let notDoneRun = notDoneByDay.reduce(0.0) { total, entry in
             let planned = entry.value.reduce(0) { $0 + minutes(of: $1) }
             let grey = items.filter { i in
                 i.isRun && i.isExtra && (entry.key.map { cal.isDate(i.date, inSameDayAs: $0) } ?? false)
             }.reduce(0) { $0 + $1.minutes }
+            greyForPlanned += min(planned, grey)
             return total + max(0, planned - grey)
         }
         let doneNow = runDone(from: week.start, to: week.end)
@@ -533,7 +535,8 @@ enum LoadPlanner {
         // couru (au plus 1,3 × la moyenne des 4 dernières semaines).
         let missedSome = plannedBefore > 0 && doneBefore < plannedBefore && doneBefore >= plannedBefore * 0.5
             && plannedNow <= runDone(from: week.start.addingTimeInterval(-28 * 86_400), to: week.start) / 4 * noProgressionRatio
-        let aheadNow = doneNow > thisWeek.filter { $0.type == .run && isDone($0.id) }.reduce(0) { $0 + minutes(of: $1) } + 5
+        // (Les minutes en gris d'une course prévue ne sont pas de l'avance, #236.)
+        let aheadNow = doneNow - greyForPlanned > thisWeek.filter { $0.type == .run && isDone($0.id) }.reduce(0) { $0 + minutes(of: $1) } + 5
         if !restart, scale < 1, (factor ?? 0) >= 1, missedSome, !aheadNow { return [:] }
         let longest = longestRecentRun(items, now: now)  // progression : référence d'aujourd'hui
         guard abs(scale - 1) >= progressionMinimumChange, !((lighterWeek || noIncrease) && scale > 1) else { return [:] }
