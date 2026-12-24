@@ -85,7 +85,7 @@ final class RestDayMiniTests: XCTestCase {
     func testAucunExerciceDeJambes() {
         let legWords = ["squat", "fente", "saut", "mollet"]
         for t in MiniTrack.all {
-            for v in t.variants { XCTAssertFalse(legWords.contains { v.lowercased().contains($0) }, v) }
+            for v in t.variants { XCTAssertFalse(legWords.contains { v.name.lowercased().contains($0) }, v.name) }
         }
     }
 
@@ -147,7 +147,7 @@ final class RestDayMiniTests: XCTestCase {
         XCTAssertLessThanOrEqual(p.minutes, 10)
         XCTAssertGreaterThanOrEqual(p.minutes, 5)
         // Au plafond aussi.
-        let top = MiniTrack.all.map { RestDayMini.exercise($0, progress: MiniProgress(level: 2, target: $0.ceiling)) }
+        let top = MiniTrack.all.map { RestDayMini.exercise($0, progress: MiniProgress(level: 9, target: 99)) }
         XCTAssertLessThanOrEqual(RestDayMini.minutes([top[0], top[2]]), 10)
     }
 
@@ -207,7 +207,7 @@ final class RestDayMiniTests: XCTestCase {
     private let plank = MiniTrack.named("plank")!
 
     func testRessentiRegleLePas() {
-        let start = MiniProgress(target: 6)
+        let start = MiniProgress(level: 1, target: 6)
         XCTAssertEqual(RestDayMini.after(start, track: pushup, feeling: .easy).target, 8)
         XCTAssertEqual(RestDayMini.after(start, track: pushup, feeling: .ok).target, 7)
         XCTAssertEqual(RestDayMini.after(start, track: pushup, feeling: .hard).target, 6)
@@ -217,38 +217,71 @@ final class RestDayMiniTests: XCTestCase {
     }
 
     func testPlafondPuisVariantePlusDure() {
-        let near = RestDayMini.after(MiniProgress(target: 14), track: pushup, feeling: .easy)
-        XCTAssertEqual(near, MiniProgress(level: 0, target: 15))
+        let near = RestDayMini.after(MiniProgress(level: 1, target: 14), track: pushup, feeling: .ok)
+        XCTAssertEqual(near, MiniProgress(level: 1, target: 15))
         let next = RestDayMini.after(near, track: pushup, feeling: .ok)
-        XCTAssertEqual(next, MiniProgress(level: 1, target: 6))
+        XCTAssertEqual(next, MiniProgress(level: 2, target: 6))
         XCTAssertEqual(RestDayMini.exercise(pushup, progress: next).name, "Pompes pieds surélevés")
-        XCTAssertEqual(RestDayMini.exercise(pushup, progress: next).reps, 6)
+        // L'archer repart plus bas, par côté.
+        XCTAssertEqual(RestDayMini.after(MiniProgress(level: 2, target: 15), track: pushup, feeling: .ok),
+                       MiniProgress(level: 3, target: 3))
         // Au plafond, « dur » : on reste sur la même variante.
-        XCTAssertEqual(RestDayMini.after(near, track: pushup, feeling: .hard).level, 0)
+        XCTAssertEqual(RestDayMini.after(near, track: pushup, feeling: .hard).level, 1)
     }
 
     func testDerniereVarianteResteAuPlafond() {
-        let top = MiniProgress(level: 2, target: 15)
-        XCTAssertEqual(RestDayMini.after(top, track: pushup, feeling: .easy), top)
+        let top = RestDayMini.after(MiniProgress(level: 3, target: 8), track: pushup, feeling: .easy)
+        XCTAssertEqual(top.level, 3)
+        XCTAssertEqual(top.target, 8)
     }
 
     func testDeuxDurDeSuiteOnRedescend() {
-        let once = RestDayMini.after(MiniProgress(target: 11), track: pushup, feeling: .hard)
+        let once = RestDayMini.after(MiniProgress(level: 1, target: 11), track: pushup, feeling: .hard)
         XCTAssertEqual(once.target, 11)
         XCTAssertEqual(RestDayMini.after(once, track: pushup, feeling: .hard).target, 9)
-        XCTAssertEqual(RestDayMini.after(MiniProgress(target: 7, hardStreak: 1), track: pushup, feeling: .hard).target, 6)
+        XCTAssertEqual(RestDayMini.after(MiniProgress(level: 1, target: 7, hardStreak: 1), track: pushup, feeling: .hard).target, 6)
         XCTAssertEqual(RestDayMini.after(MiniProgress(target: 40, hardStreak: 1), track: plank, feeling: .hard).target, 30)
+        // Déjà à la base : la variante d'avant, un peu sous son plafond.
+        XCTAssertEqual(RestDayMini.after(MiniProgress(level: 1, target: 6, hardStreak: 1), track: pushup, feeling: .hard),
+                       MiniProgress(level: 0, target: 11))
+        XCTAssertEqual(RestDayMini.after(MiniProgress(target: 6, hardStreak: 1), track: pushup, feeling: .hard),
+                       MiniProgress(level: 0, target: 6))
     }
 
-    func testProgressionDeSeanceEnSeance() {
+    func testDeuxFacileDeSuiteDoublentLePas() {
         var memory = MiniMemory()
-        for (i, day) in ["2030-01-08", "2030-01-10"].enumerated() {
+        var targets: [Int] = []
+        for day in ["2030-01-08", "2030-01-10", "2030-01-12"] {
             memory = RestDayMini.record(done(day, ["pushup", "plank"], .easy), in: memory)
-            XCTAssertEqual(memory.progress["pushup"]?.target, 6 + 2 * (i + 1))
+            targets.append(memory.progress["pushup"]!.target)
         }
-        let e = RestDayMini.exercise(pushup, progress: memory.progress["pushup"])
-        XCTAssertEqual(e.reps, 10)
-        XCTAssertEqual(RestDayMini.exercise(plank, progress: memory.progress["plank"]).durationSec, 40)
+        XCTAssertEqual(targets, [8, 12, 15])
+        XCTAssertEqual(RestDayMini.exercise(plank, progress: memory.progress["plank"]).durationSec, 45)
+    }
+
+    func testPartFaiteDapresLesRepetitionsNotees() {
+        let p = propose().proposal!
+        func logs(_ factor: Double) -> [SetLog] {
+            p.exercises.flatMap { e in (1...3).map { n in
+                SetLog(exercise: e.name, setNumber: n, reps: e.reps.map { Int(Double($0) * factor) },
+                       durationSec: e.durationSec.map { Int(Double($0) * factor) }, weightKg: nil)
+            } }
+        }
+        XCTAssertNil(RestDayMini.fraction(p, sets: logs(1)))
+        XCTAssertNil(RestDayMini.fraction(p, sets: logs(2)), "en faire plus : tout est fait")
+        XCTAssertEqual(RestDayMini.fraction(p, sets: logs(0.5)) ?? 0, 0.5, accuracy: 0.01)
+        XCTAssertEqual(RestDayMini.fraction(p, sets: Array(logs(1).prefix(3))) ?? 0, 0.5, accuracy: 0.01)
+    }
+
+    func testRenfoFaitAilleursLaVeille() {
+        XCTAssertEqual(propose(other: [MiniOtherSport(day: d("2030-01-07"), hard: false, upperBody: true)]), .none(.hardNeighbour))
+    }
+
+    func testGeneSignaleeMenageLaZone14Jours() {
+        var memory = RestDayMini.record(done("2030-01-08", ["pushup", "plank"]), in: MiniMemory())
+        memory = RestDayMini.hurting("2030-01-08", zone: .shoulder, in: memory)
+        XCTAssertEqual(RestDayMini.painZones(memory, now: d("2030-01-20")), [.shoulder])
+        XCTAssertTrue(RestDayMini.painZones(memory, now: d("2030-01-23")).isEmpty)
     }
 
     // MARK: Charge
@@ -289,9 +322,9 @@ final class RestDayMiniTests: XCTestCase {
     func testVariantePlusDureSansLAnimationDeLaSimple() {
         let track = MiniTrack.named("pushup")!
         XCTAssertNotNil(ExerciseLibrary.animation(for: RestDayMini.exercise(track, progress: nil)))
-        let harder = RestDayMini.exercise(track, progress: MiniProgress(level: 1, target: 6))
+        let harder = RestDayMini.exercise(track, progress: MiniProgress(level: 2, target: 6))
         XCTAssertNil(ExerciseLibrary.animation(for: harder))
-        for t in MiniTrack.all { XCTAssertFalse(t.steps.isEmpty, t.id) }
+        for v in MiniTrack.all.flatMap(\.variants) { XCTAssertFalse(v.steps.isEmpty, v.name) }
     }
 
     @MainActor func testFaiteCompteeEtGardeeAuLancementSuivant() throws {

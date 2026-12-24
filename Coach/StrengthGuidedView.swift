@@ -12,8 +12,8 @@ struct StrengthGuidedView: View {
     var onFeedback: () -> Void = {}
     /// Miroir : la montre ne répond pas, on continue sur l'iPhone seul.
     var onAlone: () -> Void = {}
-    /// Séance hors du plan (mini-séance, #205) : notée par l'appelant (part faite), pas dans le journal.
-    var onCompleted: ((Double?) -> Void)?
+    /// Séance hors du plan (mini-séance, #205) : notée par l'appelant (séries faites), pas dans le journal.
+    var onCompleted: (([SetLog]) -> Void)?
 
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -162,7 +162,7 @@ struct StrengthGuidedView: View {
         guard !mirrored, !clock.done.isEmpty else { return }
         let fraction = Self.doneFraction(done: clock.done.count, total: totalSets)
         if let onCompleted {
-            onCompleted(fraction)
+            onCompleted(clock.done)
         } else {
             store.recordGuided(session, doneFraction: fraction, sets: clock.done, at: date)
         }

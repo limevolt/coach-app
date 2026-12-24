@@ -11,7 +11,7 @@ struct RestDayMiniToggle: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: Space.hairline) {
                 Text("Mini-séances les jours de repos").font(.text).foregroundStyle(Theme.text)
-                Text("Moins de 10 min de renfo sans matériel, jamais obligatoire. Pas d'exercice de jambes.")
+                Text("Moins de 10 min de renfo au poids du corps, jamais obligatoire. Pas d'exercice de jambes.")
                     .font(.detail).foregroundStyle(Theme.muted)
             }
         }
@@ -97,14 +97,14 @@ struct RestDayMiniSheet: View {
         .sheet(item: $guide) { ExerciseGuideView(exercise: $0) }
         .fullScreenCover(isPresented: $running) {
             StrengthGuidedView(session: RestDayMini.session(proposal),
-                               onCompleted: { store.recordMini(proposal, doneFraction: $0) })
+                               onCompleted: { store.recordMini(proposal, doneFraction: RestDayMini.fraction(proposal, sets: $0)) })
         }
     }
 
     private var preview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-                Text("\(proposal.minutes) min, sans matériel à préparer. Garde de la réserve : tu dois finir sans être fatigué.")
+                Text("\(proposal.minutes) min au poids du corps. Garde de la réserve : tu dois finir sans être fatigué.")
                     .font(.text).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 ExerciseGrid(exercises: proposal.exercises, detail: \.strengthDetail, onOpen: { guide = $0 })
@@ -159,6 +159,21 @@ private struct MiniFeelingContent: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Eyebrow(text: "Une gêne ?").accessibilityAddTraits(.isHeader)
+                    ChipFlow {
+                        ForEach([BodyZone.shoulder, .wrist, .back, .hip], id: \.self) { zone in
+                            SelectChip(title: zone.label, isOn: done?.painZone == zone) {
+                                store.hurtMini(date, zone: done?.painZone == zone ? nil : zone)
+                            }
+                        }
+                    }
+                    if done?.painZone != nil {
+                        Text("Le coach laisse cette zone tranquille pendant 14 jours. Si ça dure, consulte.")
+                            .font(.detail).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Button("Retirer cette mini-séance", role: .destructive) {
                     onClose()
                     store.removeMini(date)
@@ -178,13 +193,13 @@ private struct MiniFeelingContent: View {
     /// Ce que le ressenti change à la prochaine mini-séance.
     static func next(_ done: MiniDone) -> String {
         if done.doneFraction != nil, done.feeling != .hard {
-            return "Arrêtée avant la fin : la prochaine reste au même niveau."
+            return "Pas tout fait : la prochaine reste au même niveau."
         }
         switch done.feeling {
         case nil: return "Ton ressenti règle la prochaine mini-séance."
         case .easy: return "La prochaine fois, ces exercices seront nettement plus longs ou plus durs."
         case .ok: return "La prochaine fois, un petit peu plus."
-        case .hard: return "La prochaine fois, pareil. Encore dur ? Le coach allégera."
+        case .hard: return "La prochaine fois, pareil. Encore dur deux fois de suite : le coach allège."
         }
     }
 }

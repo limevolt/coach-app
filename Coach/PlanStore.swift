@@ -287,10 +287,28 @@ final class PlanStore {
             && now.timeIntervalSince($0.completedAt) < Double(RestDayMini.painDays) * 86_400 }
         guards.loadRatio = LoadPlanner.ratio(loadItems(), weekStart: monday)
         guards.risk = fatigueAboveCeiling(now: now) ? max(.elevated, injuryRiskLevel(now: now)) : injuryRiskLevel(now: now)
+        // Douleur des 14 derniers jours : la zone est ménagée ; zone inconnue (« Autre »), pas de mini-séance.
+        let hurt = logs.filter { $0.archivedAt == nil && $0.completedAt <= now
+            && now.timeIntervalSince($0.completedAt) < Double(RestDayMini.sparedPainDays) * 86_400 }.compactMap { $0.pain?.zone }
+        var profile = profile
+        for zone in hurt {
+            if let known = BodyZone(rawValue: zone) { profile.sparedZones.insert(known) } else { guards.recentPain = true }
+        }
+        profile.sparedZones.formUnion(RestDayMini.painZones(miniMemory, now: now))
+        // Demain annoncé « sport dur » (#232) : comme un jour dur.
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today).map { Day.key($0) }
+        if activityChoices.daysOff.contains(where: { $0.date == tomorrow && $0.dayOff.reason == .hardSport }) {
+            return .none(.hardNeighbour)
+        }
         let goals = (plan?.goals ?? []).compactMap { PlanDate.date($0.date) }.filter { $0 >= today }
-        return RestDayMini.propose(on: now, enabled: true, sessions: plan?.sessions.map(\.effective) ?? [], profile: profile,
+        // Une séance passée jamais faite n'a fatigué personne.
+        let sessions = (plan?.sessions ?? []).filter { ($0.dayStart ?? today) >= today || isDone($0.id) }.map(\.effective)
+        return RestDayMini.propose(on: now, enabled: true, sessions: sessions, profile: profile,
                                    guards: guards, memory: miniMemory,
-                                   otherSports: otherSports.map { MiniOtherSport(day: $0.start, hard: sportIntensity($0) == .hard) },
+                                   otherSports: otherSports.map {
+                                       MiniOtherSport(day: $0.start, hard: sportIntensity($0) == .hard,
+                                                      upperBody: RestDayMini.upperBodyKinds.contains($0.kind))
+                                   },
                                    eventDate: goals.min(),
                                    isDayOff: activityChoices.daysOff.contains { $0.date == Day.key(now) })
     }
@@ -310,6 +328,10 @@ final class PlanStore {
 
     func rateMini(_ date: String, feeling: MiniFeeling) {
         updateMini { RestDayMini.rated(date, feeling: feeling, in: $0) }
+    }
+
+    func hurtMini(_ date: String, zone: BodyZone?) {
+        updateMini { RestDayMini.hurting(date, zone: zone, in: $0) }
     }
 
     func removeMini(_ date: String) {
@@ -1822,7 +1844,12 @@ final class PlanStore {
         // Avant un nouveau plan : toutes les séances Santé, celles écrites par Coach sur la montre comprises
         // (les journaux archivés ne comptent pas : pas de doublon).
         if let reset = lastReset {
+            // Mini-séance (#205) : déjà comptée avec son ressenti, pas une deuxième fois par son enregistrement Santé.
+            let own = Bundle.main.bundleIdentifier ?? ""
+            let miniDays = Set(miniMemory.history.map(\.date))
             for a in healthActivities where a.start < reset && LoadPlanner.countsForLoad(a) {
+                if !own.isEmpty, a.sourceBundleId.hasPrefix(own), ExtraActivityPlanner.strengthKinds.contains(a.kind),
+                   miniDays.contains(Day.key(a.start)) { continue }
                 items.append(health(a, nil, efforts[a.id]))
             }
         }

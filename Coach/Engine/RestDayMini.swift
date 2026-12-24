@@ -19,8 +19,9 @@
 // - Rotation : le couple utilisé il y a le plus longtemps, sans exercice commun avec la dernière fois si
 //   possible, jamais le même couple deux fois d'affilée. Moins de 2 couples possibles : pas de mini-séance.
 // - Progression (double progression) : facile → +2 répétitions (+10 s en gainage), juste → +1 (+5 s), dur →
-//   on garde ; pas de réponse → on garde. Deux « dur » de suite → −2 répétitions (−10 s), jamais sous la base.
-//   Faite au plafond (15 répétitions, 8 en tractions, 45 s en gainage) sans « dur » → variante plus dure, et
+//   on garde ; pas de réponse → on garde. Deux « facile » de suite → pas doublé. Deux « dur » de suite → −2
+//   répétitions (−10 s), ou la variante d'avant si on est déjà à la base.
+//   Faite au plafond (15 répétitions, 8 en tractions et en archer par côté, 45 s en gainage) sans « dur » → variante plus dure, et
 //   on repart de la base. Dernière variante : on reste au plafond.
 // - Charge : durée × ressenti (comme #115) ; facile 4, juste 5, dur 7, pas de réponse 5.
 
@@ -34,58 +35,112 @@ enum MiniFamily: String, Codable, Hashable {
     case push, pull, core
 }
 
+/// Une version d'un exercice, avec ses propres consignes et son dosage.
+struct MiniVariant: Hashable {
+    var name: String
+    /// Répétitions par série (ou secondes en gainage) au départ et au plafond.
+    var base: Int
+    var ceiling: Int
+    /// Compté de chaque côté : le temps double.
+    var perSide = false
+    var animation: String?
+    /// Affichées dans « Comment faire ? ».
+    var steps: [String]
+}
+
 /// Une ligne de progression : un exercice et ses variantes, de la plus facile à la plus dure.
 struct MiniTrack: Hashable {
     var id: String
     var family: MiniFamily
-    var variants: [String]
+    var variants: [MiniVariant]
+    /// Variante de la première fois ; les plus faciles servent si elle est trop dure.
+    var startLevel = 0
     /// Gainage : la cible est une durée (secondes) ; sinon des répétitions.
     var timed: Bool
-    var base: Int
-    var ceiling: Int
     var zones: Set<BodyZone>
     var needsBar: Bool = false
-    var animation: String?
-    /// Consignes écrites, affichées dans « Comment faire ? ».
-    var steps: [String] = []
 
     var stepEasy: Int { timed ? 10 : 2 }
     var stepOk: Int { timed ? 5 : 1 }
 
+    func variant(_ level: Int) -> MiniVariant { variants[min(max(0, level), variants.count - 1)] }
+    var start: MiniProgress { MiniProgress(level: startLevel, target: variant(startLevel).base) }
+
     static let all: [MiniTrack] = [
-        MiniTrack(id: "pushup", family: .push,
-                  variants: ["Pompes", "Pompes pieds surélevés", "Pompes archer (par côté)"],
-                  timed: false, base: 6, ceiling: 15, zones: [.shoulder, .wrist], animation: "pushup",
-                  steps: ["Mains un peu plus larges que les épaules, corps droit.",
-                          "Descends la poitrine près du sol, coudes à 45° du corps.",
-                          "Pousse jusqu'aux bras tendus, ventre serré."]),
-        MiniTrack(id: "pullup", family: .pull,
-                  variants: ["Tractions négatives (descente en 3 s)", "Tractions", "Tractions lentes (descente en 3 s)"],
-                  timed: false, base: 3, ceiling: 8, zones: [.shoulder], needsBar: true,
-                  steps: ["Saisis la barre, mains à la largeur des épaules.",
-                          "Garde les épaules basses et le ventre serré.",
-                          "Contrôle toujours la descente, sans te laisser tomber."]),
-        MiniTrack(id: "plank", family: .core,
-                  variants: ["Gainage planche sur les avant-bras", "Gainage planche, bras levé en alternance",
-                             "Gainage planche, bras et jambe opposés levés"],
-                  timed: true, base: 20, ceiling: 45, zones: [.shoulder], animation: "plank",
-                  steps: ["Avant-bras au sol, coudes sous les épaules.",
-                          "Corps aligné de la tête aux talons, ventre et fessiers serrés.",
-                          "Respire calmement sans bouger le bassin."]),
-        MiniTrack(id: "chairDips", family: .push,
-                  variants: ["Dips sur chaise, jambes fléchies", "Dips sur chaise, jambes tendues",
-                             "Dips sur chaise, pieds surélevés"],
-                  timed: false, base: 6, ceiling: 15, zones: [.shoulder, .wrist],
-                  steps: ["Chaise stable, calée contre un mur. Mains au bord, doigts vers l'avant.",
-                          "Descends le bassin près de la chaise, coudes vers l'arrière, sans dépasser l'angle droit.",
-                          "Pousse jusqu'aux bras tendus, épaules loin des oreilles."]),
-        MiniTrack(id: "legRaise", family: .core,
-                  variants: ["Relevés de genoux, allongé", "Relevés de jambes tendues",
-                             "Relevés de jambes tendues, descente en 3 s"],
-                  timed: false, base: 6, ceiling: 15, zones: [.back, .hip],
-                  steps: ["Allongé sur le dos, bras le long du corps.",
-                          "Monte les jambes en gardant le bas du dos collé au sol.",
-                          "Redescends lentement. Le dos se creuse : descends moins bas."]),
+        MiniTrack(id: "pushup", family: .push, variants: [
+            MiniVariant(name: "Pompes inclinées, mains sur un support stable", base: 6, ceiling: 15,
+                        steps: ["Mains sur un plan de travail ou une table lourde, plus larges que les épaules.",
+                                "Corps droit de la tête aux talons, descends la poitrine vers le bord.",
+                                "Pousse jusqu'aux bras tendus, ventre serré."]),
+            MiniVariant(name: "Pompes", base: 6, ceiling: 15, animation: "pushup",
+                        steps: ["Mains un peu plus larges que les épaules, corps droit.",
+                                "Descends la poitrine près du sol, coudes à 45° du corps.",
+                                "Pousse jusqu'aux bras tendus, ventre serré."]),
+            MiniVariant(name: "Pompes pieds surélevés", base: 6, ceiling: 15,
+                        steps: ["Pieds sur une marche ou une chaise calée, mains au sol, corps droit.",
+                                "Descends la poitrine près du sol, sans creuser le dos.",
+                                "Pousse jusqu'aux bras tendus, ventre serré."]),
+            MiniVariant(name: "Pompes archer (par côté)", base: 3, ceiling: 8, perSide: true,
+                        steps: ["Mains très écartées, corps droit.",
+                                "Descends vers une main, l'autre bras presque tendu.",
+                                "Remonte au centre, puis change de côté."]),
+        ], startLevel: 1, timed: false, zones: [.shoulder, .wrist]),
+        MiniTrack(id: "pullup", family: .pull, variants: [
+            MiniVariant(name: "Tractions négatives (descente en 3 s)", base: 3, ceiling: 8,
+                        steps: ["Monte menton au-dessus de la barre en t'aidant d'une chaise stable.",
+                                "Quitte la chaise et descends en 3 secondes, épaules basses.",
+                                "Remonte avec la chaise, sans tirer."]),
+            MiniVariant(name: "Tractions", base: 3, ceiling: 8,
+                        steps: ["Mains à la largeur des épaules, épaules basses.",
+                                "Tire les coudes vers les hanches, menton au-dessus de la barre.",
+                                "Contrôle la descente jusqu'aux bras tendus."]),
+            MiniVariant(name: "Tractions lentes (descente en 3 s)", base: 3, ceiling: 8,
+                        steps: ["Monte menton au-dessus de la barre, sans élan.",
+                                "Descends en 3 secondes jusqu'aux bras tendus.",
+                                "Garde le ventre serré et les épaules basses."]),
+        ], timed: false, zones: [.shoulder], needsBar: true),
+        MiniTrack(id: "plank", family: .core, variants: [
+            MiniVariant(name: "Gainage planche sur les avant-bras", base: 20, ceiling: 45, animation: "plank",
+                        steps: ["Avant-bras au sol, coudes sous les épaules.",
+                                "Corps aligné de la tête aux talons, ventre et fessiers serrés.",
+                                "Respire calmement sans bouger le bassin."]),
+            MiniVariant(name: "Gainage planche, bras levé en alternance", base: 20, ceiling: 45,
+                        steps: ["En planche sur les avant-bras, pieds un peu écartés.",
+                                "Tends un bras devant toi 2 ou 3 secondes, puis l'autre.",
+                                "Ne laisse pas le bassin tourner."]),
+            MiniVariant(name: "Gainage planche, bras et jambe opposés levés", base: 20, ceiling: 45,
+                        steps: ["En planche sur les avant-bras, pieds un peu écartés.",
+                                "Lève un bras et la jambe opposée 2 ou 3 secondes, puis change.",
+                                "Le bassin tourne ou le dos se creuse : repose la jambe."]),
+        ], timed: true, zones: [.shoulder]),
+        MiniTrack(id: "chairDips", family: .push, variants: [
+            MiniVariant(name: "Dips sur chaise, jambes fléchies", base: 6, ceiling: 15,
+                        steps: ["Chaise stable, calée contre un mur. Mains au bord, doigts vers l'avant, genoux pliés.",
+                                "Descends le bassin près de la chaise, sans dépasser l'angle droit aux coudes.",
+                                "Pousse jusqu'aux bras tendus. L'avant de l'épaule tire : arrête l'exercice."]),
+            MiniVariant(name: "Dips sur chaise, jambes tendues", base: 6, ceiling: 15,
+                        steps: ["Chaise stable, calée contre un mur. Mains au bord, jambes tendues, talons au sol.",
+                                "Descends le bassin près de la chaise, sans dépasser l'angle droit aux coudes.",
+                                "Pousse jusqu'aux bras tendus. L'avant de l'épaule tire : arrête l'exercice."]),
+            MiniVariant(name: "Dips sur chaise, jambes tendues, descente en 3 s", base: 6, ceiling: 15,
+                        steps: ["Chaise stable, calée contre un mur. Mains au bord, jambes tendues, talons au sol.",
+                                "Descends en 3 secondes, sans dépasser l'angle droit aux coudes.",
+                                "Pousse jusqu'aux bras tendus. L'avant de l'épaule tire : arrête l'exercice."]),
+        ], timed: false, zones: [.shoulder, .wrist]),
+        MiniTrack(id: "legRaise", family: .core, variants: [
+            MiniVariant(name: "Relevés de genoux, allongé", base: 6, ceiling: 15,
+                        steps: ["Allongé sur le dos, bras le long du corps, genoux pliés.",
+                                "Ramène les genoux vers la poitrine, bas du dos collé au sol.",
+                                "Repose les pieds lentement."]),
+            MiniVariant(name: "Relevés de jambes tendues", base: 6, ceiling: 15,
+                        steps: ["Allongé sur le dos, bras le long du corps, jambes tendues.",
+                                "Monte les jambes à la verticale, bas du dos collé au sol.",
+                                "Redescends sans creuser le dos : arrête plus haut s'il le faut."]),
+            MiniVariant(name: "Relevés de jambes tendues, descente en 3 s", base: 6, ceiling: 15,
+                        steps: ["Allongé sur le dos, bras le long du corps, jambes tendues.",
+                                "Monte les jambes à la verticale, bas du dos collé au sol.",
+                                "Descends en 3 secondes, sans creuser le dos."]),
+        ], timed: false, zones: [.back, .hip]),
     ]
 
     static func named(_ id: String) -> MiniTrack? { all.first { $0.id == id } }
@@ -99,6 +154,8 @@ struct MiniProgress: Codable, Hashable {
     var target: Int
     /// « Dur » d'affilée.
     var hardStreak = 0
+    /// « Facile » d'affilée.
+    var easyStreak = 0
 }
 
 /// Une mini-séance faite (les mini-séances proposées et pas faites ne sont pas gardées).
@@ -111,6 +168,8 @@ struct MiniDone: Codable, Hashable {
     var feeling: MiniFeeling?
     /// Part des séries faite si elle a été arrêtée avant la fin (nil : tout est fait).
     var doneFraction: Double?
+    /// Gêne signalée après (`BodyZone`) : la zone est ménagée `RestDayMini.sparedPainDays` jours.
+    var painZone: BodyZone?
 }
 
 /// Ce que le coach garde des mini-séances, sur l'appareil.
@@ -133,6 +192,8 @@ struct MiniGuards: Equatable {
 struct MiniOtherSport: Equatable {
     var day: Date
     var hard: Bool
+    /// Renfo ou escalade : mêmes muscles que la mini-séance, même sans ressenti.
+    var upperBody = false
 }
 
 struct MiniProposal: Equatable {
@@ -165,6 +226,9 @@ enum RestDayMini {
     static let maxPerWeek = 3
     static let daysBeforeEvent = 3
     static let painDays = FeedbackPlanner.painDays
+    /// Zone douloureuse ménagée aussi longtemps que pour les autres séances (#203).
+    static let sparedPainDays = Int(IntervalPlanner.painWindowDays)
+    static let upperBodyKinds = ExtraActivityPlanner.strengthKinds.union(["climbing"])
     static let fatigueRatio = 1.3
 
     private static var cal: Calendar { PlanCalendar.calendar }
@@ -194,7 +258,7 @@ enum RestDayMini {
         // Mêmes muscles : tout renfo, circuit ou martial cross (dur par nature) la veille ou le lendemain.
         let neighbours = plannedOn(yesterday) + plannedOn(tomorrow)
         if neighbours.contains(where: { $0.type != .run && $0.countsAsHard }) { return .none(.hardNeighbour) }
-        if otherSports.contains(where: { $0.hard && sameDay($0.day, yesterday) }) { return .none(.hardNeighbour) }
+        if otherSports.contains(where: { ($0.hard || $0.upperBody) && sameDay($0.day, yesterday) }) { return .none(.hardNeighbour) }
         if miniDays.contains(where: { sameDay($0, yesterday) }) { return .none(.afterMini) }
 
         let monday = PlanCalendar.monday(of: today)
@@ -252,16 +316,16 @@ enum RestDayMini {
     }
 
     static func exercise(_ track: MiniTrack, progress: MiniProgress?) -> Exercise {
-        let p = progress ?? MiniProgress(target: track.base)
-        let level = min(max(0, p.level), track.variants.count - 1)
-        let target = min(max(track.base, p.target), track.ceiling)
-        var e = Exercise(name: track.variants[level], sets: sets, reps: track.timed ? nil : target,
+        let p = progress ?? track.start
+        let v = track.variant(p.level)
+        let target = min(max(v.base, p.target), v.ceiling)
+        var e = Exercise(name: v.name, sets: sets, reps: track.timed ? nil : target,
                          durationSec: track.timed ? target : nil, restSec: restSec,
                          notes: track.timed ? "Arrête-toi avant de perdre la position."
                              : "Garde 2 à 3 répétitions en réserve : jamais jusqu'à l'échec.",
-                         instructions: track.steps, animation: level == 0 ? track.animation : nil)
-        // Variante plus dure : pas l'animation de la version simple, devinée d'après le nom.
-        if level > 0 { e.homeVariant = true }
+                         instructions: v.steps, animation: v.animation)
+        // Variante sans animation à elle : pas celle d'une autre version, devinée d'après le nom.
+        if v.animation == nil { e.homeVariant = true }
         return e
     }
 
@@ -269,7 +333,8 @@ enum RestDayMini {
     static func minutes(_ exercises: [Exercise]) -> Int {
         let sec = exercises.reduce(0) { total, e in
             let n = e.sets ?? sets
-            let work = e.durationSec ?? (e.reps ?? 0) * 3
+            let sides = e.name.contains("par côté") ? 2 : 1
+            let work = e.durationSec ?? (e.reps ?? 0) * 3 * sides
             return total + n * work + (n - 1) * (e.restSec ?? restSec) + 30
         }
         return Int((Double(sec) / 60).rounded(.up))
@@ -279,28 +344,41 @@ enum RestDayMini {
 
     /// Progression d'une ligne après une mini-séance faite.
     static func after(_ progress: MiniProgress?, track: MiniTrack, feeling: MiniFeeling?) -> MiniProgress {
-        var p = progress ?? MiniProgress(target: track.base)
-        p.target = min(max(track.base, p.target), track.ceiling)
+        var p = progress ?? track.start
+        p.level = min(max(0, p.level), track.variants.count - 1)
+        let v = track.variant(p.level)
+        p.target = min(max(v.base, p.target), v.ceiling)
         switch feeling {
         case .hard:
+            p.easyStreak = 0
             p.hardStreak += 1
-            if p.hardStreak >= 2 {
-                p.target = max(track.base, p.target - 2 * track.stepOk)
-                p.hardStreak = 0
+            guard p.hardStreak >= 2 else { return p }
+            p.hardStreak = 0
+            if p.target > v.base {
+                p.target = max(v.base, p.target - 2 * track.stepOk)
+            } else if p.level > 0 {
+                // Trop dur même au départ : la variante d'avant, un peu sous son plafond.
+                p.level -= 1
+                let easier = track.variant(p.level)
+                p.target = max(easier.base, easier.ceiling - 4 * track.stepOk)
             }
             return p
         case nil:
             return p
         case .easy, .ok:
             p.hardStreak = 0
-            if p.target >= track.ceiling {
+            p.easyStreak = feeling == .easy ? p.easyStreak + 1 : 0
+            if p.target >= v.ceiling {
                 if p.level < track.variants.count - 1 {
                     p.level += 1
-                    p.target = track.base
+                    p.target = track.variant(p.level).base
+                    p.easyStreak = 0
                 }
                 return p
             }
-            p.target = min(track.ceiling, p.target + (feeling == .easy ? track.stepEasy : track.stepOk))
+            // Deux « facile » de suite : pas doublé, pour rejoindre vite le vrai niveau.
+            let step = feeling == .easy ? track.stepEasy * (p.easyStreak >= 2 ? 2 : 1) : track.stepOk
+            p.target = min(v.ceiling, p.target + step)
             return p
         }
     }
@@ -316,6 +394,40 @@ enum RestDayMini {
             m.progress[id] = after(m.progress[id], track: t, feeling: feeling)
         }
         return m
+    }
+
+    /// Gêne donnée ou retirée après coup.
+    static func hurting(_ date: String, zone: BodyZone?, in memory: MiniMemory) -> MiniMemory {
+        rebuilt(memory.history.map { d in
+            guard d.date == date else { return d }
+            var d = d
+            d.painZone = zone
+            return d
+        })
+    }
+
+    /// Zones gênées signalées après une mini-séance ces `sparedPainDays` derniers jours.
+    static func painZones(_ memory: MiniMemory, now: Date) -> Set<BodyZone> {
+        Set(memory.history.compactMap { d in
+            guard let zone = d.painZone, let date = day(d.date),
+                  let days = cal.dateComponents([.day], from: date, to: cal.startOfDay(for: now)).day,
+                  (0..<sparedPainDays).contains(days) else { return nil }
+            return zone
+        })
+    }
+
+    /// Part vraiment faite : séries et répétitions (ou secondes) notées, sur celles prévues. nil = tout est fait.
+    static func fraction(_ p: MiniProposal, sets done: [SetLog]) -> Double? {
+        func amount(_ e: Exercise) -> Int { e.durationSec ?? e.reps ?? 0 }
+        let planned = p.exercises.reduce(0.0) { $0 + Double($1.sets ?? sets) }
+        guard planned > 0 else { return nil }
+        let made = p.exercises.reduce(0.0) { total, e in
+            total + done.filter { $0.exercise == e.name }.reduce(0.0) { sum, log in
+                let value = log.durationSec ?? log.reps ?? amount(e)
+                return sum + min(1, Double(value) / Double(max(1, amount(e))))
+            }
+        }
+        return made < planned - 0.001 ? made / planned : nil
     }
 
     /// Ressenti donné ou changé après coup : la progression est refaite depuis l'historique.
