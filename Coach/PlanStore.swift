@@ -905,7 +905,8 @@ final class PlanStore {
                                                  activities: recentActivities,
                                                  doneByLog: Set(DoneState.doneIds(plan: plan, logs: logs)),
                                                  ownBundlePrefix: Bundle.main.bundleIdentifier)
-        persistActivityFile()
+        // Écriture ratée : la migration est refaite au prochain lancement.
+        guard persistActivityFile() else { return }
         defaults.set(true, forKey: Self.autoLinksMigratedKey)
     }
 
@@ -914,6 +915,8 @@ final class PlanStore {
     func recordLaunch(_ sessionId: String, at date: Date = .now) {
         activityChoices.recordLaunch(sessionId, at: date)
         persistActivityFile()
+        // Départ de la montre reçu en retard : une activité déjà comptée passe peut-être en second.
+        if !healthLinks.secondary.isEmpty { Task { await enqueueAdaptation { await self.undoOutrankedMains() } } }
     }
 
     #if DEBUG
@@ -2134,11 +2137,17 @@ final class PlanStore {
         var activities: [HealthActivity]
     }
 
-    private func persistActivityFile() {
-        if DemoMode.isOn { return }
+    /// Faux si le fichier n'a pas pu être écrit.
+    @discardableResult
+    private func persistActivityFile() -> Bool {
+        if DemoMode.isOn { return true }
         let file = ActivityFile(choices: activityChoices, activities: healthActivities)
-        if let data = try? Coding.encoder.encode(file) {
-            try? data.write(to: activitiesURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        do {
+            try Coding.encoder.encode(file)
+                .write(to: activitiesURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            return true
+        } catch {
+            return false
         }
     }
 

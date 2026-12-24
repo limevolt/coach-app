@@ -52,16 +52,16 @@ Après une séance, on note le ressenti (effort de 1 à 10), une douleur éventu
 Une séance lue dans Santé (squash, vélo, autre app de course…) :
 
 - n'est jamais reliée toute seule à la séance prévue (#221, #236) : elle arrive en gris, « en plus ». Seule
-  exception : une course lancée depuis Coach (« Démarrer » ou « Commencer » sur la montre) puis enregistrée
+  exception : une course lancée depuis Coach (« Démarrer » ou « Commencer » sur la montre) et commencée
   dans les 30 minutes est la séance faite, même arrêtée tôt ;
 - c'est toi qui la comptes comme « séance du jour », et tu peux en compter plusieurs le même jour : seule la
-  première remplace la séance prévue, les suivantes comptent aussi, et une séance dure allège toujours la séance
-  dure ou clé du lendemain ; « Retirer » la remet en gris à tout moment,
-  et la séance prévue redevient à faire (relancer, régénérer) ;
+  première remplace la séance prévue, les suivantes comptent aussi, et une séance dure allège la séance
+  dure ou clé du lendemain (sauf une séance que tu as générée toi-même) ; « Retirer » la remet en gris à tout moment,
+  et la séance prévue redevient à faire si rien d'autre ne la compte faite (relancer, régénérer) ;
 - compte toujours dans la charge de la semaine, séance du jour ou non. Une course en gris le jour d'une course
   prévue non faite n'est pas comptée deux fois dans le volume de la semaine ;
 - **pense à compter comme « séance du jour » une séance du plan faite avec une autre app** (ou à toucher « Je l'ai
-  faite », même résultat) : sinon la séance prévue reste « à faire » et le coach n'en tire aucun signal de
+  faite » : la séance est faite, même si tu en as fait moins) : sinon la séance prévue reste « à faire » et le coach n'en tire aucun signal de
   progression. C'est aussi le cas d'une course ouverte directement dans l'app Exercice de la montre ;
 - même sport que la séance prévue et au moins 70 % de sa durée : c'est cette séance. Elle est faite, le coach ne la
   fait pas refaire ;
