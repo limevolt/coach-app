@@ -154,6 +154,74 @@ final class LongestRunSafetyTests: XCTestCase {
         XCTAssertEqual(d.changed["e"]?.coachNote, LoadPlanner.riskLightNote)
     }
 
+    // MARK: Recalcul quand une séance changée de la semaine est faite (#182)
+
+    private func plan(_ sessions: [PlannedSession]) -> TrainingPlan {
+        TrainingPlan(schemaVersion: 1, planId: "fictif", version: 1, title: "Fictif", sessions: sessions)
+    }
+
+    /// Recalcul complet comme `PlanStore.readaptLoad` : décision rouverte, décidée, puis appliquée.
+    private func recalc(_ existing: ActivityChoices.Adaptation, _ sessions: [PlannedSession], items: [LoadItem]? = nil,
+                        isDone: @escaping (String) -> Bool) -> (sessions: [PlannedSession], adaptation: ActivityChoices.Adaptation) {
+        let (current, kept) = LoadPlanner.reopened(existing, in: plan(sessions), isDone: isDone,
+                                                   today: cal.startOfDay(for: now))
+        let d = LoadPlanner.decide(items: items ?? history, sessions: current.sessions, isDone: isDone,
+                                   firstDay: day(2), now: now)
+        return LoadPlanner.applying(d.changed, to: current.sessions, kept: kept, mayChange: { !$0.isGenerated })
+    }
+
+    func testPlafondRecalculeQuandUneSeanceChangeeEstFaite() throws {
+        // Lundi : footing « sans progression » fait ; samedi : sortie longue plafonnée à 49 min (référence 45).
+        let doneOriginal = run("f", 0, minutes: 50)
+        var done = run("f", 0, minutes: 45)
+        done.coachNote = LoadPlanner.softNote
+        let longOriginal = run("l", 5, minutes: 90, title: "Sortie longue")
+        let capped = try XCTUnwrap(decide([longOriginal]).changed["l"])
+        XCTAssertEqual(capped.plannedMinutes, 49)
+        var existing = ActivityChoices.Adaptation()
+        existing.originals = [doneOriginal, longOriginal]
+        existing.lightNotes = ["f": LoadPlanner.softNote, "l": LoadPlanner.longestRunNote]
+        // La référence change : course de 60 min faite lundi → plafond à 66 min.
+        let items = history + [LoadItem(date: day(0).addingTimeInterval(43_200), minutes: 60, effort: 4, isRun: true)]
+        let r = recalc(existing, [done, capped], items: items, isDone: { $0 == "f" })
+        XCTAssertEqual(r.sessions.first { $0.id == "f" }, done, "séance faite : son changement reste")
+        XCTAssertEqual(r.sessions.first { $0.id == "l" }?.plannedMinutes, 66, "plafond recalculé malgré la séance faite")
+        XCTAssertEqual(r.adaptation.originals.first { $0.id == "l" }, longOriginal, "version d'origine gardée")
+        XCTAssertEqual(r.adaptation.lightNotes["f"], LoadPlanner.softNote)
+    }
+
+    func testMarqueurObsoleteNoteFaibleRemplaceeRecalculee() throws {
+        // Sortie longue plafonnée, dont la note faible a été remplacée par une autre note faible avant le recalcul.
+        let longOriginal = run("l", 5, minutes: 90, title: "Sortie longue")
+        var other = run("l", 5, minutes: 80, title: "Sortie longue")
+        other.coachNote = LoadPlanner.riskVolumeNote
+        XCTAssertTrue(other.hasSoftCoachChange)
+        var existing = ActivityChoices.Adaptation()
+        existing.originals = [longOriginal]
+        existing.lightNotes = ["l": LoadPlanner.longestRunNote]
+        let r = recalc(existing, [other], isDone: { _ in false })
+        let l = try XCTUnwrap(r.sessions.first { $0.id == "l" })
+        XCTAssertEqual(l.plannedMinutes, 49, "plafond réappliqué malgré le marqueur obsolète")
+        XCTAssertEqual(r.adaptation.lightNotes["l"], l.coachNote, "marqueur à jour")
+        XCTAssertEqual(r.adaptation.originals.filter { $0.id == "l" }, [longOriginal], "version d'origine gardée, une fois")
+        // Annulé : la sortie du plan revient.
+        let undone = ReplacementPlanner.undo(r.adaptation, in: plan(r.sessions), isDone: { _ in false })
+        XCTAssertEqual(undone.sessions.first?.plannedMinutes, 90)
+    }
+
+    func testMarqueurAJourNonRepris() {
+        // Séance reprise depuis par une règle forte (douleur) : suivi gardé, pas recalculée.
+        let longOriginal = run("l", 5, minutes: 90, title: "Sortie longue")
+        var pain = run("l", 5, minutes: 60, title: "Sortie longue")
+        pain.coachNote = "Allégée par le coach (douleur signalée)"
+        var existing = ActivityChoices.Adaptation()
+        existing.originals = [longOriginal]
+        existing.lightNotes = ["l": LoadPlanner.longestRunNote]
+        let r = recalc(existing, [pain], isDone: { _ in false })
+        XCTAssertEqual(r.sessions.first, pain)
+        XCTAssertEqual(r.adaptation.lightNotes["l"], LoadPlanner.longestRunNote)
+    }
+
     func testLaDouleurPeutRemplacerUneSeancePlafonnee() {
         var capped = run("a", 5, minutes: 49, title: "Sortie longue")  // séance clé
         capped.coachNote = LoadPlanner.longestRunNote
