@@ -610,10 +610,9 @@ final class SessionDurationTests: XCTestCase {
             cooldown: step(600, zone: 1, nil)))
         let date = Date(timeIntervalSince1970: 1_900_000_000)
         XCTAssertNotNil(IntervalPlanner.historyResult(short, date: date, log: nil))
-        for minutes in [15, 30] {
-            let adapted = try adapt(short, minutes).session
-            XCTAssertNil(IntervalPlanner.historyResult(adapted, date: date, log: nil), "\(minutes) min")
-        }
+        XCTAssertNil(IntervalPlanner.historyResult(try adapt(short, 15).session, date: date, log: nil))
+        // 30 min : seuls l'échauffement et le retour au calme raccourcissent, toutes les répétitions sont là.
+        XCTAssertEqual(IntervalPlanner.historyResult(try adapt(short, 30).session, date: date, log: nil)?.workMinutes, 10)
         // Allongée avec toutes ses répétitions : elle compte.
         let longer = try adapt(short, 60).session
         let planned = try XCTUnwrap(IntervalPlanner.historyResult(short, date: date, log: nil))
