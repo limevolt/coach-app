@@ -101,6 +101,29 @@ final class ClimbCounterTests: XCTestCase {
         XCTAssertEqual(w.counter.climbs.count, 0)
     }
 
+    // Arrivé en haut, on met en pause pour souffler (ou la montre se tait) : la montée est faite.
+    func testPauseOrGapAtTheTopKeepsTheClimb() {
+        var w = Walk()
+        w.go(10, 0); w.go(60, 24); w.go(10, 0)
+        XCTAssertNotNil(w.counter.pause())
+        w.go(60, -24); w.go(60, 24); w.go(10, 0)
+        w.time += ClimbCounter.maxGap + 5
+        w.go(60, -24)
+        XCTAssertEqual(w.counter.climbs.count, 2)
+        XCTAssertEqual(w.found.count, 1, "la montée coupée est annoncée à la mesure suivante")
+    }
+
+    func testIsolatedJumpIsIgnored() {
+        for jump in [30.0, -5] {
+            var w = Walk()
+            w.go(10, 0); w.go(30, 12)
+            w.counter.add(time: w.time + 0.5, altitude: w.altitude + jump)
+            w.go(30, 12); w.go(40, -24)
+            XCTAssertEqual(w.counter.climbs.count, 1)
+            XCTAssertEqual(w.counter.totalGain, 24, accuracy: 0.6)
+        }
+    }
+
     func testBadMeasuresAreIgnored() {
         var c = ClimbCounter()
         c.add(time: 1, altitude: 0)

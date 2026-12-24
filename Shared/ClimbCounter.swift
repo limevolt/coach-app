@@ -7,8 +7,11 @@
 // - Un palier ou deux marches redescendues ne coupent pas une montée : il faut redescendre d'au moins 3 m.
 // - Trop petite (moins de 5 m, ou moins de la moitié de l'escalier connu) : pas comptée.
 // - Trop rapide pour des jambes (plus de 1 m par seconde de moyenne) : ascenseur ou erreur du capteur, pas comptée.
-// - Mesure absurde, ou plus vieille que la précédente : ignorée. Plus rien pendant 30 s, ou une pause : la montée en cours
-//   est abandonnée, on repart de la mesure suivante.
+// - Mesure absurde, plus vieille que la précédente, ou saut impossible (plus de 3 m par seconde) : ignorée.
+// - Plus rien pendant 30 s, ou une pause : déjà en haut depuis 5 s, la montée compte ; encore en train de monter, elle est
+//   abandonnée. On repart de la mesure suivante.
+// Pas encore réglé, à voir avant de brancher la montre : arrêt de plus d'une minute en chemin (coupe la montée en deux),
+// ascenseur suivi d'escaliers (comptés ensemble), attente en bas après une descente (`phase` reste `.descending`).
 // Valeurs de départ, à régler après un essai sur de vraies marches.
 
 import Foundation
@@ -32,6 +35,10 @@ struct ClimbCounter {
     /// À moins de ça du point bas ou haut, on y est encore : le bruit du baromètre.
     static let levelMeters = 0.6
     static let maxGap = 30.0
+    /// Un écart d'au moins 3 m à une vitesse pareille : erreur du capteur.
+    static let maxJumpSpeed = 3.0
+    /// En haut depuis ce temps : la montée est finie même si on met en pause.
+    static let arrivedSeconds = 5.0
     /// Moins de 3 m gagnés en une minute : on ne monte pas.
     static let stillSeconds = 60.0
     /// Hauteur d'une marche courante, pour un escalier donné en nombre de marches.
@@ -59,13 +66,20 @@ struct ClimbCounter {
         return (last.time - climb.start, climb.gain)
     }
 
-    /// Une mesure de l'altimètre. Rend la montée qui vient de se finir (on est en train de redescendre).
+    /// Une mesure de l'altimètre. Rend la montée qui vient de se finir : on redescend, on s'est arrêté, ou les mesures
+    /// ont été coupées une fois en haut. `time` : temps écoulé, qui ne recule jamais.
     @discardableResult
     mutating func add(time: Double, altitude: Double, heartRate: Int? = nil) -> Climb? {
         guard time.isFinite, altitude.isFinite, abs(altitude) < 10_000 else { return nil }
+        var ended: Climb?
         if let last = recent.last {
             guard time > last.time else { return nil }
-            if time - last.time > Self.maxGap { restart() }
+            if time - last.time > Self.maxGap {
+                ended = pause()
+            } else if abs(altitude - last.altitude) >= Self.turnMeters,
+                      abs(altitude - last.altitude) / (time - last.time) > Self.maxJumpSpeed {
+                return nil
+            }
         }
         recent.append(Sample(time: time, altitude: altitude, heartRate: heartRate.flatMap { (30...240).contains($0) ? $0 : nil }))
         switch phase {
@@ -79,7 +93,7 @@ struct ClimbCounter {
                 recent.removeFirst(bottom)
                 recent.removeAll { time - $0.time > Self.stillSeconds }
             }
-            return nil
+            return ended
         case .climbing:
             let top = highest(recent)
             let done = climb(in: recent)
@@ -95,10 +109,16 @@ struct ClimbCounter {
         }
     }
 
-    /// Pause : la montée en cours n'a plus de sens.
-    mutating func pause() { restart() }
+    /// Pause : une montée déjà arrivée en haut compte, une montée en cours n'a plus de sens.
+    @discardableResult
+    mutating func pause() -> Climb? {
+        defer { restart() }
+        guard phase == .climbing, let last = recent.last, let done = climb(in: recent),
+              last.time - done.end >= Self.arrivedSeconds else { return nil }
+        return keep(done)
+    }
 
-    /// Fin de séance : une montée arrivée en haut compte, même sans redescendre.
+    /// Fin de séance : la dernière montée compte, même sans redescendre.
     @discardableResult
     mutating func finish() -> Climb? {
         defer { restart() }
