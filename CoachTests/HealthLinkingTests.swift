@@ -186,6 +186,18 @@ final class HealthLinkingTests: XCTestCase {
         XCTAssertEqual(links.extras.map(\.id), ["p2"])
     }
 
+    /// CodeRabbit : S1 abandonnée, S2 lancée ensuite et courue en deux morceaux. Le deuxième ne revient pas à S1.
+    func testSecondPartNeverFallsBackToAnAbandonedLaunch() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 10))
+        choices.recordLaunch("s2", at: at("2030-03-04", hour: 10, minute: 20))
+        let links = resolve([session("s1", "2030-03-04", .run), session("s2", "2030-03-04", .run)],
+                            [run("p1", 10, 21, minutes: 3), run("p2", 10, 25, minutes: 30)], choices: choices)
+        XCTAssertEqual(links.bySession["s2"]?.activity.id, "p1")
+        XCTAssertNil(links.bySession["s1"])
+        XCTAssertEqual(links.extras.map(\.id), ["p2"])
+    }
+
     /// Relecture : « Je l'ai faite » (heure devinée) et la course du même jour : une seule séance.
     func testDeclaredSessionAbsorbsTheRunOfTheDay() {
         let sessions = [session("s1", "2030-03-04", .run)]   // 45 min par défaut

@@ -342,7 +342,7 @@ struct SessionDetailView: View {
                             .foregroundStyle(Theme.accent)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: Space.hairline) {
-                            Text(link.kind == .main ? "Remplacée par : \(link.activity.info.label)"
+                            Text(store.replaces(link, session) ? "Remplacée par : \(link.activity.info.label)"
                                                     : "Faite avec \(link.activity.sourceName)")
                                 .font(.coach(.body, weight: .semibold)).foregroundStyle(Theme.text)
                             Text("\(link.activity.minutes) min · voir l'activité et noter ton ressenti")

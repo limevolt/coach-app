@@ -453,7 +453,7 @@ struct TodayCard: View {
                             .labelStyle(EyebrowLabelStyle(color: Theme.accent))
                         Label { Text(link.activity.info.label) } icon: { Image(systemName: link.activity.info.symbol) }
                             .font(.number).foregroundStyle(Theme.text)
-                        Text("À la place de « \(session.title) » · enregistrée avec \(link.activity.sourceName)")
+                        Text("\(store.replaces(link, session) ? "À la place de" : "Compte comme") « \(session.title) » · enregistrée avec \(link.activity.sourceName)")
                             .font(.detail).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
