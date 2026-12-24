@@ -153,7 +153,7 @@ struct CoachWhy: Equatable {
                     "Elle change quand un nouveau test change tes allures. Trop dure ce jour-là : fie-toi à ton ressenti.", [.test])
         case DayOffPlanner.longRunNote:
             return ("Une sortie longue a été supprimée.",
-                    "Les sorties longues suivantes repartent d'une durée plus courte, puis remontent petit à petit.", [])
+                    "Les suivantes ne font pas de bond : elles repartent de sa durée, puis montent de 10 % par semaine au plus.", [])
         case FeedbackPlanner.tiredNote:
             return ("Tu as noté une grosse fatigue la veille de cette séance.",
                     "Une séance dure sur un corps fatigué fait peu progresser. Elle est allégée, pas supprimée.", [])
