@@ -274,7 +274,7 @@ final class PlanStore {
         try? data.write(to: miniURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    private func updateMini(_ change: (MiniMemory) -> MiniMemory) {
+    private func updateMini(_ change: @escaping (MiniMemory) -> MiniMemory) {
         reloadMiniIfNeeded()
         miniMemory = change(miniMemory)
         if miniUnreadable { miniPending.append(change) } else { saveMini() }
