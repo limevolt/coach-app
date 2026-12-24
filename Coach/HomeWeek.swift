@@ -112,6 +112,8 @@ struct WeekDots<MenuItems: View>: View {
                 .contextMenu { if let session = day.main { menu(session) } }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityHint(isSelected ? "Jour affiché" : "Affiche ce jour")
+                // Repère du script de captures (#201) : « jour-AAAA-MM-JJ ».
+                .accessibilityIdentifier("jour-" + day.date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()))
             }
         }
         // Vibration au toucher seulement (pas au retour dans l'app).
@@ -291,6 +293,7 @@ struct SelectedDayCard: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("seance-\(session.id)")
                 }
                 ForEach(Array(day.extras.enumerated()), id: \.element.id) { i, activity in
                     NavigationLink(value: activity) {
@@ -370,6 +373,7 @@ struct TodayCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Ouvre la séance")
+                .accessibilityIdentifier("seance-\(stored.id)")
                 // Séance test (#168, lot 3) : le record à battre, avant « Démarrer ».
                 if session.isRunTest, let record = store.runTests().min(by: { $0.seconds < $1.seconds }) {
                     RunTestRecordTile(record: record)
@@ -477,6 +481,7 @@ struct TodayCard: View {
                         NavigationLink(value: stored) { Text("Voir le détail") }.buttonStyle(.coachQuiet())
                     }
                 }
+                .accessibilityIdentifier("seance-\(stored.id)")
 
             case .rest where planEnded:
                 heading(eyebrow: "Plan terminé", color: Theme.accent,
