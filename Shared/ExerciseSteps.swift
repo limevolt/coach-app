@@ -156,7 +156,11 @@ enum ExerciseSteps {
     /// Ordre important : la première entrée qui correspond l'emporte (le plus précis d'abord).
     static let catalogue: [ExerciseSheet] = [
         // Atelier cardio du martial cross sans machine (#223).
-        .init(["course dehors"], outdoorRun),
+        .init(["course dehors"], outdoorRun + ["Plus facile : alterne marche rapide et course."],
+              mistakes: ["Partir trop vite : le premier tour est une mise en route.",
+                         "Grandes foulées, talon loin devant : raccourcis le pas.",
+                         "Traverser une route en plein effort : choisis un trajet sans voiture."],
+              muscles: [.quads, .calves, .hamstrings]),
         .init(["corde a sauter"], jumpRope),
         // Échauffement (#219, #222) : mouvements doux, amplitude qui grandit peu à peu.
         .init(["squat lent", "squat avec pause"], [
