@@ -1858,7 +1858,7 @@ final class PlanStore {
 
     /// Plan remplacé, mis à jour ou supprimé : les semaines des séances qui disparaissent sont rangées, la série
     /// continue. `stillIn` : séances gardées par la nouvelle version, à ne pas compter deux fois.
-    private func keepProgress(now: Date, stillIn kept ids: Set<String> = []) {
+    private func keepProgress(now: Date, stillIn ids: Set<String> = []) {
         guard let plan, !DemoMode.isOn, var kept = keptProgress() else { return }
         let today = Day.key(now)
         // Pas les séances à venir : elles ne seront jamais à faire. Celles déjà manquées comptent.
