@@ -270,6 +270,28 @@ final class PlanGeneratorTests: XCTestCase {
         XCTAssertTrue(g.plan.sessions.filter { $0.type == .circuit }.allSatisfy { $0.time == "19:00" })
     }
 
+    /// #200 : renfo en salle seulement, avec le jour du cours pour seul jour de salle. Le moteur ne place rien d'autre
+    /// que le cours ce jour-là : le plan est refusé (un jour de salle à choisir) au lieu de perdre le renfo chaque
+    /// semaine. Avec un vrai jour de salle, aucune semaine sans renfo.
+    func testGroupClassDayAloneIsNotAGymDay() throws {
+        let modules = [ModuleChoice(module: .run), ModuleChoice(module: .strength, variants: [.gym]),
+                       ModuleChoice(module: .martialCross, variants: [.group], classDay: 4, classTime: "19:00")]
+        var profile = AthleteProfile()
+        profile.gymEquipment = Equipment.fullGym
+        let classOnly = settings(modules: modules, days: [1, 3, 6], gymDays: [4])
+        XCTAssertEqual(classOnly.usableGymDays, [])
+        XCTAssertTrue(classOnly.validationIssues(profile: profile, today: today).contains(.gymNeededWithoutGymDay(.strength)))
+        XCTAssertThrowsError(try PlanGenerator(settings: classOnly, profile: profile, start: .unknown).generate(today: today))
+
+        let s = settings(modules: modules, days: [1, 3, 6], gymDays: [1, 3, 4])
+        let g = try generate(s, profile: profile)
+        for week in g.weeks {
+            let strength = week.sessions.filter { $0.kind.module == .strength }
+            XCTAssertFalse(strength.isEmpty, "renfo chaque semaine (semaine \(week.week.index + 1))")
+            XCTAssertTrue(strength.allSatisfy { [1, 3].contains($0.isoDay) }, "renfo un jour de salle, jamais le jour du cours")
+        }
+    }
+
     /// Seul + en cours, martial cross principal : 1 cours + 1 séance seule au plus, jamais plus de 2 séances dures.
     func testMartialCrossSoloAndClassTogether() throws {
         let s = settings(modules: [ModuleChoice(module: .martialCross, variants: [.solo, .group], classDay: 4, classTime: "19:00"),

@@ -61,7 +61,7 @@ struct SessionBuilder {
         let warm = step(w, zone: 2)
         let cool = step(c, zone: nil)
         let main = max(5, m - w - c)
-        let taper = week.phase == .taper
+        let taper = week.tapers
         switch kind {
         case .recoveryRun:
             return (RunWorkout(location: nil, warmup: nil, blocks: [RunBlock(iterations: 1, steps: [step(m, zone: 1, purpose: "work")])], cooldown: nil),
@@ -127,7 +127,7 @@ struct SessionBuilder {
 
     /// Montée complète chronométrée, test de progrès (#47) : toutes les 5 semaines, jamais en semaine allégée
     /// ni en affûtage. Elle s'ajoute à la séance d'escaliers de la semaine, quelle qu'elle soit.
-    var isTimedClimbWeek: Bool { week.index % 5 == 4 && week.phase != .taper && !week.isDeload && stairs != nil }
+    var isTimedClimbWeek: Bool { week.index % 5 == 4 && !week.tapers && !week.isDeload && stairs != nil }
 
     /// Temps passé en zone haute, plafonné (#47) : 10 min en phase de base, 18 min ensuite.
     var hardTimeCapSec: Double { week.phase == .base ? 600 : 1080 }
