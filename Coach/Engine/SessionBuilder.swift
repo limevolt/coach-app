@@ -118,9 +118,7 @@ struct SessionBuilder {
     }
 
     /// Escalier pour la séance : le plus long encodé (le plus utile pour l'endurance de montée).
-    var stairs: Staircase? { Self.stairs(settings: settings, profile: profile) }
-
-    static func stairs(settings: PlanSettings, profile: AthleteProfile) -> Staircase? {
+    var stairs: Staircase? {
         guard settings.choice(for: .run)?.variants.contains(.stairs) == true else { return nil }
         return profile.staircases.filter { $0.isValid && !$0.isVeryShort }
             .max { ($0.estimatedClimbSec ?? 0) < ($1.estimatedClimbSec ?? 0) }

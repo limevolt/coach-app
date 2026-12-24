@@ -155,12 +155,19 @@ les mêmes règles, avec leur propre échelle :
 - **Durée de séance au maximum (#243)** : sur un escalier long, le coach continue alors à temps d'effort égal, avec des
   montées plus longues : 4 × 90 s, puis 3 × 120 s, puis 2 × 180 s (même durée de séance). Une montée ne dure jamais
   plus qu'une montée complète rapide de ton escalier (80 % du temps pour le monter tranquillement) ; si le coach ne
-  connaît pas ton escalier, il ne le fait pas. Le niveau atteint reste tant que la séance n'est pas ratée.
+  connaît pas ton escalier, il ne le fait pas. Le niveau atteint reste tant que la séance n'est pas ratée : le coach
+  regarde la plus longue montée réussie depuis le dernier échec, sur 28 jours, au même temps d'effort. Une semaine de
+  montée chronométrée ou une semaine allégée entre deux ne le fait donc pas revenir à des montées plus courtes.
+  L'escalier pris en compte est celui de la séance (son nom dans la consigne), pas le plus long de ton profil.
 - Quand plus rien ne peut monter dans cette durée, la consigne le dit : « Tu es au maximum de tes séances de 30 min ;
   15 min de plus te feraient progresser. » (la durée suivante des réglages où le cran suivant tient).
 - **Escaliers en continu (#243)**, la séance de fin de plan : ils progressent aussi d'une séance à l'autre, une minute
   de plus après chaque séance réussie, avec les mêmes règles (durée de séance, trois quarts du temps en facile, niveau
-  gardé, un cran plus bas après un échec). La récupération du matin et la séance test ne les modifient pas.
+  gardé, un cran plus bas après un échec). Jamais plus d'une minute de plus par séance, même quand ta forme est
+  au-dessus de la prévision. Et tant qu'une durée n'a pas été tenue, au plus 25 % de plus que ta plus longue séance en
+  continu tenue (en plus de la durée de séance et du plafond de 60 min) : si le plan prévoit plus, la séance est
+  raccourcie. La récupération du matin et la séance test ne les modifient pas. Une douleur sur ces escaliers suit la
+  règle de douleur habituelle (séances suivantes allégées ou sans impact), en plus d'une minute de moins.
 - Au plus environ 10 min de montée en zone 4, 18 min en zone 5. Quand le plan passe à une zone plus haute, le nombre de
   montées n'augmente pas en même temps.
 

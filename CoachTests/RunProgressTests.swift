@@ -233,7 +233,13 @@ final class RunProgressTests: XCTestCase {
     // MARK: Durée de séance au maximum (#243)
 
     /// Séances de 30 min, escalier fictif dont la montée tranquille dure `full` secondes.
-    private func at30(full: Double? = 300) -> IntervalSignals { IntervalSignals(sessionMinutes: 30, fullClimbSec: full) }
+    private func at30(full: Double? = 300) -> IntervalSignals {
+        IntervalSignals(sessionMinutes: 30, staircases: full.map { [grand($0)] } ?? [])
+    }
+
+    private func grand(_ climbSec: Double, name: String = "Grand escalier") -> Staircase {
+        Staircase(id: name, name: name, steps: nil, climbSec: Int(climbSec))
+    }
 
     private func core(_ s: PlannedSession?) -> [Double?] {
         guard let b = s?.run?.blocks.last else { return [] }
@@ -267,6 +273,46 @@ final class RunProgressTests: XCTestCase {
             XCTAssertEqual(core(same), [4, 90, 135])
             XCTAssertEqual(same?.coachNote, IntervalPlanner.maxNote)
         }
+    }
+
+    func testMonteesPlusLonguesRepartentApresUneMonteeChronometree() {
+        // 2 × 180 s il y a deux semaines, puis semaine de montée chronométrée (chrono + 3 × 90 s) réussie :
+        // les montées de 180 s restent (pas de retour à 3 × 120 s).
+        let at180 = result(of: stairs("o", -11, reps: 2, sec: 180), daysAgo: 13)
+        let timed = result(of: withTimedClimb(stairs("p", -4, reps: 3, sec: 90)))
+        let next = adjust(stairs("q", 3, reps: 4, sec: 90), after: at180, timed, signals: at30())
+        XCTAssertEqual(core(next), [2, 180, 270])
+        XCTAssertTrue(next?.notes?.hasSuffix("15 min de plus te feraient progresser.") ?? false)
+    }
+
+    func testMonteesPlusLonguesRepartentApresUneSemaineAllegee() {
+        // 2 × 180 s, puis semaine allégée (3 × 90 s) réussie : on retrouve 2 × 180 s.
+        let at180 = result(of: stairs("o", -11, reps: 2, sec: 180), daysAgo: 13)
+        let light = result(of: stairs("p", -4, reps: 3, sec: 90))
+        let next = adjust(stairs("q", 3, reps: 4, sec: 90), after: at180, light, signals: at30())
+        XCTAssertEqual(core(next), [2, 180, 270])
+        XCTAssertEqual(next?.coachNote, IntervalPlanner.sameNote)
+        // Ratée depuis : plus de montées longues gardées.
+        let failed = result(of: stairs("p", -4, reps: 4, sec: 90), pain: true)
+        XCTAssertNotEqual(core(adjust(stairs("q", 3, reps: 4, sec: 90), after: at180, failed, signals: at30())), [2, 180, 270])
+    }
+
+    func testMonteesPlusLonguesBorneesParLEscalierDeLaSeance() {
+        let done = result(of: stairs("p", -4, reps: 4, sec: 90))
+        // Le profil a un escalier bien plus long, mais la séance se fait sur le Grand escalier (140 s) : pas de 120 s.
+        let other = IntervalSignals(sessionMinutes: 30, staircases: [grand(140), grand(600, name: "Tour")])
+        let same = adjust(stairs("q", 3, reps: 4, sec: 90), after: done, signals: other)
+        XCTAssertEqual(core(same), [4, 90, 135])
+        XCTAssertEqual(same?.coachNote, IntervalPlanner.maxNote)
+        // Escalier de la séance inconnu du profil : pas de montées plus longues.
+        let unknown = adjust(stairs("q", 3, reps: 4, sec: 90), after: done,
+                             signals: IntervalSignals(sessionMinutes: 30, staircases: [grand(600, name: "Tour")]))
+        XCTAssertEqual(core(unknown), [4, 90, 135])
+        // Retrouvé par son nom, aussi dans la consigne des escaliers en continu.
+        let all = [grand(300), grand(600, name: "Grand")]
+        XCTAssertEqual(IntervalPlanner.staircase(of: stairs("q", 3), in: all)?.name, "Grand escalier")
+        XCTAssertEqual(IntervalPlanner.staircase(of: continuous("c", 3, minutes: 15), in: all)?.name, "Grand escalier")
+        XCTAssertNil(IntervalPlanner.staircase(of: stairs("q", 3), in: [grand(600, name: "Tour")]))
     }
 
     func testMonteesPlusLonguesSeulementAEffortEgal() {
@@ -331,6 +377,26 @@ final class RunProgressTests: XCTestCase {
         XCTAssertEqual(next?.run?.blocks.last?.steps.first?.goal.seconds, 15 * 60)
         XCTAssertEqual(next?.coachNote, IntervalPlanner.maxNote)
         XCTAssertTrue(next?.notes?.hasSuffix("Tu es au maximum de tes séances de 30 min ; 15 min de plus te feraient progresser.") ?? false)
+    }
+
+    func testEscaliersEnContinuUneMinuteAuPlusMemeEnForme() {
+        let next = adjust(continuous("q", 3, minutes: 10), after: result(of: continuous("p", -4, minutes: 12)),
+                          signals: IntervalSignals(formAhead: true, sessionMinutes: 45))
+        XCTAssertEqual(next?.run?.blocks.last?.steps.first?.goal.seconds, 13 * 60, "pas de deux minutes d'un coup")
+    }
+
+    func testEscaliersEnContinuJamaisPlusDe25PourcentAuDelaDuTenu() {
+        // Le plan prévoit 20 min, la plus longue séance tenue en fait 12 : 15 min au plus.
+        let next = adjust(continuous("q", 3, minutes: 20), after: result(of: continuous("p", -4, minutes: 12)))
+        XCTAssertEqual(next?.run?.blocks.last?.steps.first?.goal.seconds, 15 * 60)
+        XCTAssertEqual(next?.coachNote, IntervalPlanner.downNote)
+        // Une séance ratée ne compte pas comme tenue.
+        let failed = result(of: continuous("o", -2, minutes: 16), daysAgo: 1, pain: true)
+        XCTAssertEqual(adjust(continuous("q", 3, minutes: 20), after: result(of: continuous("p", -4, minutes: 12), daysAgo: 6),
+                              failed)?.run?.blocks.last?.steps.first?.goal.seconds, 15 * 60)
+        // Durée déjà tenue : une minute de plus, comme d'habitude.
+        XCTAssertEqual(adjust(continuous("q", 3, minutes: 20), after: result(of: continuous("p", -4, minutes: 20)))?
+            .run?.blocks.last?.steps.first?.goal.seconds, 21 * 60)
     }
 
     func testEscaliersEnContinuNiTestNiVersionDuJour() {

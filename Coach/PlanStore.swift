@@ -1591,14 +1591,6 @@ final class PlanStore {
     }
 
     /// Bornes de la progression : hausse hebdomadaire apprise et durées maximales des réglages.
-    /// Montée tranquille de l'escalier des séances (réglages du plan), en secondes : montées plus longues (#243).
-    private func stairsClimbSec() -> Double? {
-        guard let settings = CoachStorage.loadSettings(),
-              let sec = SessionBuilder.stairs(settings: settings, profile: CoachStorage.loadProfile())?.estimatedClimbSec
-        else { return nil }
-        return Double(sec)
-    }
-
     private func progressionLimits() -> ProgressionLimits {
         let settings = CoachStorage.loadSettings()
         return ProgressionLimits(weeklyIncrease: CoachStorage.loadMemory().weeklyIncreaseLimit,
@@ -1652,7 +1644,8 @@ final class PlanStore {
                                            formAhead: signals.formAhead || currentRecovery(now: now).allowsPush,
                                            noIncrease: recentPain(now: now) || fatigueAboveCeiling(now: now)
                                                || currentRecovery(now: now).blocksIncrease,
-                                           fullClimbSec: stairsClimbSec()),
+                                           // Escalier de chaque séance retrouvé par son nom : montées plus longues (#243).
+                                           staircases: CoachStorage.loadProfile().staircases),
                                        // Autre sport dur cette semaine : hausse permise, mais sous le plafond de fatigue (#230).
                                        noVolumeIncrease: currentRecovery(now: now).blocksIncrease
                                            || (sportLightened && fatigueAboveCeiling(now: now)),

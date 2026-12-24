@@ -239,6 +239,20 @@ final class FeedbackPlannerTests: XCTestCase {
         XCTAssertEqual(d.changed["s2"]?.role, .easyRun)
     }
 
+    func testKneePainOnStairsEnduranceUsesTheGeneralPainRule() {
+        // Douleur au genou sur des escaliers en continu (#243) : la règle de douleur s'applique comme ailleurs, pas
+        // seulement une minute de moins aux escaliers suivants.
+        let s = stairs("s1", 5)
+        let week = [s, easy("s2", 6), stairs("s3", 8)]
+        let light = decide(s, log(s, rpe: 8, pain: SessionPain(zone: "knee", marked: false)), week)
+        XCTAssertNotNil(light.changed["s2"])
+        XCTAssertNotNil(light.changed["s3"], "les escaliers suivants, dans les 3 jours, sont allégés")
+        let marked = decide(s, log(s, pain: SessionPain(zone: "knee", marked: true)), week)
+        XCTAssertEqual(marked.changed["s3"]?.type, .strength, "douleur marquée : sans impact")
+        // Note de douleur : les intervalles ne la réécrivent pas (seulement les séances sans note du coach).
+        XCTAssertFalse(IntervalPlanner.notes.contains(light.changed["s3"]?.coachNote ?? ""))
+    }
+
     func testShortenedBeforeTaperChangesNothing() {
         let q = quality("s1", 5, reps: 6)
         let taper = quality("s2", 12, reps: 3)
