@@ -315,12 +315,14 @@ struct SessionBuilder {
             switch cardio {
             case Self.rowerName:
                 e.targetWatts = Self.cardioWatts(round: r, of: count)
+                e.instructions = ExerciseSteps.rowerCardio
             case Self.jumpRopeName:
                 e.instructions = Self.jumpRopeSteps
             case Self.outdoorRunName:
                 e.instructions = Self.outdoorRunSteps
                 e.targetSpeedKmh = speed
             default:
+                e.instructions = ExerciseSteps.treadmill
                 e.targetSpeedKmh = speed
             }
             if cardio != Self.outdoorRunName {
@@ -436,9 +438,46 @@ struct SessionBuilder {
         ((base + cardioRise(round: r, of: count)) * 2).rounded() / 2
     }
 
-    /// Puissance à tenir au rameur au tour `r` (0 = premier), arrondie à 5 W.
-    static func cardioWatts(round r: Int, of count: Int) -> Int {
-        Int(((Double(cardioBaseWatts) + cardioRise(round: r, of: count) * cardioWattsPerKmh) / 5).rounded()) * 5
+    /// Puissance à tenir au rameur au tour `r` (0 = premier), à partir de celle du tour 1, arrondie à 5 W.
+    static func cardioWatts(round r: Int, of count: Int, base: Int = cardioBaseWatts) -> Int {
+        Int(((Double(base) + cardioRise(round: r, of: count) * cardioWattsPerKmh) / 5).rounded()) * 5
+    }
+
+    /// Séance avec un atelier cardio qui a une vitesse ou une puissance à tenir (martial cross seul, pas le cours).
+    static func hasCardioTargets(_ s: PlannedSession) -> Bool {
+        s.circuit?.exercises.contains { e in
+            ([e] + (e.perRound ?? [])).contains {
+                $0.targetSpeedKmh != nil || $0.targetWatts != nil || $0.noEquipment?.targetSpeedKmh != nil
+            }
+        } ?? false
+    }
+
+    /// Atelier cardio recalé (#223) : vitesse (`speed`) et/ou puissance (`watts`) du tour 1, puis la même montée de
+    /// tour en tour. nil : ne change pas. Renvoie nil si rien ne change (pas d'atelier cardio, déjà ces valeurs).
+    /// La note du coach n'est pas touchée.
+    static func withCardioBase(_ s: PlannedSession, speed: Double?, watts: Int?) -> PlannedSession? {
+        guard var c = s.circuit, speed != nil || watts != nil else { return nil }
+        func set(_ e: Exercise, round r: Int, of count: Int) -> Exercise {
+            var e = e
+            if let speed {
+                let v = cardioSpeed(round: r, of: count, base: speed)
+                if e.targetSpeedKmh != nil { e.targetSpeedKmh = v }
+                if e.noEquipment?.targetSpeedKmh != nil { e.noEquipment?.targetSpeedKmh = v }
+            }
+            if let watts, e.targetWatts != nil { e.targetWatts = cardioWatts(round: r, of: count, base: watts) }
+            return e
+        }
+        let exercises = c.exercises.map { e -> Exercise in
+            let rounds = e.perRound ?? []
+            var out = set(e, round: 0, of: max(1, rounds.count))
+            if !rounds.isEmpty { out.perRound = rounds.enumerated().map { set($1, round: $0, of: rounds.count) } }
+            return out
+        }
+        guard exercises != c.exercises else { return nil }
+        c.exercises = exercises
+        var copy = s
+        copy.circuit = c
+        return copy
     }
 
     /// Version sans intensité d'un atelier cardio (#223) : la vitesse ou la puissance du tour 1 à chaque tour, et la
@@ -470,5 +509,81 @@ struct SessionBuilder {
     func classPlaceholder(minutes: Int) -> CircuitWorkout {
         CircuitWorkout(rounds: 1, workSec: minutes * 60, restSec: 0, roundRestSec: nil, prepareSec: 5,
                        exercises: [ex("Cours de martial cross", sets: 1, sec: minutes * 60, rest: 0)])
+    }
+}
+
+// MARK: Cardio du martial cross recalé sur le ressenti (#223, décision du 24/12/2026)
+
+/// Vitesse et puissance du tour 1 de l'atelier cardio, apprises sur l'effort ressenti des derniers martial cross.
+/// Gardées dans la mémoire du coach ; `week` = lundi (« AAAA-MM-JJ ») du dernier cran.
+struct MartialCardioLevel: Codable, Equatable {
+    var speedKmh: Double
+    var watts: Int
+    var week: String
+}
+
+enum MartialCardio {
+    /// Un martial cross seul fait, avec son ressenti (1 à 10) et une douleur éventuelle notée au retour.
+    struct Done: Equatable {
+        var date: Date
+        var effort: Int
+        var pain: Bool
+    }
+
+    /// Nombre de séances regardées : les 2 derniers martial cross faits avec un ressenti.
+    static let sessionsCounted = 2
+    /// Effort moyen à partir duquel on baisse d'un cran (trop dur).
+    static let hardEffort = 9.0
+    /// Effort moyen jusqu'auquel on monte d'un cran (facile), sans douleur ni fatigue.
+    static let easyEffort = 6.0
+    /// Un cran : 0,5 km/h ou 10 W. Jamais plus d'un cran par semaine.
+    static let speedStepKmh = 0.5
+    static let wattsStep = 10
+    /// Bornes du tour 1.
+    static let speedRange = 7.0...14.0
+    static let wattsRange = 70...200
+    /// Séances plus vieilles : elles ne disent plus rien du niveau actuel.
+    static let maxAgeDays = 28
+    static let note = "Cardio recalé sur ton ressenti des derniers martial cross"
+
+    /// Cran de la semaine : -1 (baisser), +1 (monter) ou 0. Il faut 2 séances récentes avec un ressenti, dont la plus
+    /// récente faite depuis le dernier cran (`since`) : les mêmes séances ne servent pas deux fois.
+    static func step(_ done: [Done], since: Date?, now: Date, fatigue: Bool) -> Int {
+        let recent = done.filter { $0.date <= now && now.timeIntervalSince($0.date) < Double(maxAgeDays) * 86_400 }
+            .sorted { $0.date < $1.date }.suffix(sessionsCounted)
+        guard recent.count == sessionsCounted, let last = recent.last, since.map({ last.date >= $0 }) ?? true else { return 0 }
+        let mean = Double(recent.map(\.effort).reduce(0, +)) / Double(recent.count)
+        if mean >= hardEffort { return -1 }
+        if mean <= easyEffort && !fatigue && !recent.contains(where: \.pain) { return 1 }
+        return 0
+    }
+
+    /// Atelier cardio de la semaine : la vitesse du test 3 km d'abord (elle garde la priorité), sinon celle apprise
+    /// sur le ressenti ; la puissance du rameur apprise dans tous les cas. nil si rien ne change.
+    static func apply(_ s: PlannedSession, paces: RunPaces?, level: MartialCardioLevel?) -> PlannedSession? {
+        var out = paces.flatMap { RunTest.withCardioSpeed(s, paces: $0) } ?? s
+        if let level, var felt = SessionBuilder.withCardioBase(out, speed: paces == nil ? level.speedKmh : nil,
+                                                               watts: level.watts) {
+            felt.coachNote = out.coachNote ?? note
+            out = felt
+        }
+        return out == s ? nil : out
+    }
+
+    /// Niveau à garder ce lundi (`monday`, « AAAA-MM-JJ ») ; nil si rien ne change (déjà décidé cette semaine,
+    /// ou pas de cran). Départ : 10 km/h et 110 W.
+    static func next(_ current: MartialCardioLevel?, done: [Done], monday: String, now: Date,
+                     fatigue: Bool) -> MartialCardioLevel? {
+        guard current?.week != monday else { return nil }
+        let delta = step(done, since: current.flatMap { PlanDate.date($0.week) }, now: now, fatigue: fatigue)
+        guard delta != 0 else { return nil }
+        let speed = current?.speedKmh ?? SessionBuilder.cardioBaseSpeedKmh
+        let watts = current?.watts ?? SessionBuilder.cardioBaseWatts
+        let level = MartialCardioLevel(
+            speedKmh: min(speedRange.upperBound, max(speedRange.lowerBound, speed + Double(delta) * speedStepKmh)),
+            watts: min(wattsRange.upperBound, max(wattsRange.lowerBound, watts + delta * wattsStep)),
+            week: monday)
+        guard level.speedKmh != speed || level.watts != watts else { return nil }
+        return level
     }
 }

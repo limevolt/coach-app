@@ -525,7 +525,8 @@ struct PlanGenerator {
     }
 
     /// On retire d'abord la séance seule de martial cross ajoutée au cours (un bonus), puis on rend facile
-    /// la sortie longue dynamique, puis les séances de qualité de course en trop (en gardant au moins une).
+    /// la sortie longue dynamique, puis les séances de qualité de course en trop (en gardant au moins une ; en
+    /// montagne, le trail passe avant la 2e qualité, #177).
     /// Les séances de renfo et le cours de martial cross ne deviennent pas faciles.
     /// En « Doux », toutes les qualités peuvent devenir faciles si d'autres séances dures remplissent la semaine.
     func capIntensity(_ slots: [ComposedSession], intensity: PlanIntensity = .moderate) -> [ComposedSession] {
@@ -545,10 +546,18 @@ struct PlanGenerator {
         if hardCount() > cap, let i = s.firstIndex(where: { $0.kind == .longRunProgressive }) {
             s[i].kind = .longRunEasy
         }
+        // Objectif en montagne (#177, décision du 24/12/2026) : le trail de la semaine passe avant la 2e qualité ;
+        // c'est elle qui devient un footing. Le trail est gardé comme la 1re qualité (le renfo jambes reste aussi),
+        // même si le renfo remplit déjà le plafond.
+        let trailFirst = settings.eventGoal?.weeklyTrail == true
+        let keepTrail = trailFirst && s.contains { $0.kind == .trailRun } ? 1 : 0
         while hardCount() > cap {
-            let qualities = s.indices.filter { s[$0].kind.module == .run && s[$0].kind.countsAsHard && !s[$0].isTest }
+            var qualities = s.indices.filter { s[$0].kind.module == .run && s[$0].kind.countsAsHard && !s[$0].isTest }
+            if trailFirst, let t = qualities.firstIndex(where: { s[$0].kind == .trailRun }), t > 1 {
+                qualities.insert(qualities.remove(at: t), at: 1)
+            }
             let tests = s.filter(\.isTest).count
-            guard qualities.count + tests > keep, let i = qualities.last else { break }
+            guard qualities.count + tests > keep + keepTrail, let i = qualities.last else { break }
             s[i].kind = .easyRun
         }
         return s
@@ -681,8 +690,12 @@ struct PlanGenerator {
             return (s, "une séance de qualité devient un footing, pour bien récupérer.")
         }
         // 2. Un complément en moins (renfo, puis martial cross), jamais la discipline principale ni un cours.
+        // Parcours qui monte (#177) : le renfo jambes reste, un autre renfo part d'abord.
+        let legsFirst = settings.eventGoal?.strengthLegsFirst == true
         for module in [CoachModuleID.strength, .martialCross] where module != settings.principal {
-            if let i = s.lastIndex(where: { $0.kind.module == module && $0.fixedDay == nil }) {
+            let candidates = s.indices.filter { s[$0].kind.module == module && s[$0].fixedDay == nil }
+            let pick = legsFirst ? (candidates.last { s[$0].kind != .strengthLower } ?? candidates.last) : candidates.last
+            if let i = pick {
                 s.remove(at: i)
                 return (s, "\(module.label) : une séance en moins, pour éviter deux jours durs d'affilée.")
             }

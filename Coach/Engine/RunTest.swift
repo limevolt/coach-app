@@ -319,28 +319,7 @@ enum RunTest {
     /// Martial cross (#223) : vitesses de l'atelier cardio recalées sur le test 3 km (tour 1 = allure d'endurance,
     /// puis la même montée de tour en tour). nil si rien ne change (pas de vitesse à tenir, déjà recalée).
     static func withCardioSpeed(_ s: PlannedSession, paces: RunPaces) -> PlannedSession? {
-        guard var c = s.circuit else { return nil }
-        let base = enduranceSpeedKmh(paces)
-        func paced(_ e: Exercise, round r: Int, of count: Int) -> Exercise {
-            var e = e
-            guard e.targetSpeedKmh != nil || e.noEquipment?.targetSpeedKmh != nil else { return e }
-            let speed = SessionBuilder.cardioSpeed(round: r, of: count, base: base)
-            if e.targetSpeedKmh != nil { e.targetSpeedKmh = speed }
-            if e.noEquipment?.targetSpeedKmh != nil { e.noEquipment?.targetSpeedKmh = speed }
-            return e
-        }
-        let exercises = c.exercises.map { e -> Exercise in
-            let rounds = e.perRound ?? []
-            var out = paced(e, round: 0, of: max(1, rounds.count))
-            if !rounds.isEmpty {
-                out.perRound = rounds.enumerated().map { paced($1, round: $0, of: rounds.count) }
-            }
-            return out
-        }
-        guard exercises != c.exercises else { return nil }
-        c.exercises = exercises
-        var copy = s
-        copy.circuit = c
+        guard var copy = SessionBuilder.withCardioBase(s, speed: enduranceSpeedKmh(paces), watts: nil) else { return nil }
         copy.coachNote = s.coachNote ?? speedNote
         return copy
     }

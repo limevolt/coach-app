@@ -31,8 +31,23 @@ enum ExerciseSteps {
     static let outdoorRun = [
         "Aller-retour : cours la moitié du temps dans un sens, puis reviens.",
         "Tiens la vitesse indiquée ; la montre affiche ta vitesse.",
-        "Choisis un tracé plat et sûr, près de ton sac."
+        "Choisis un tracé plat et sûr, près de ton sac.",
+        talkSpeed
     ]
+    /// Repère de l'atelier cardio (#223) : on doit encore pouvoir dire une phrase.
+    static let talkSpeed = "Baisse de 0,5 km/h si tu ne peux plus dire une phrase."
+    static let talkWatts = "Baisse de 10 W si tu ne peux plus dire une phrase."
+    static let treadmill = [
+        "Tiens la vitesse indiquée sur le tapis.",
+        talkSpeed
+    ]
+    static let rower = [
+        "Pieds sanglés, bras tendus, dos droit.",
+        "Pousse d'abord avec les jambes, puis bascule le buste, puis tire la poignée au nombril.",
+        "Reviens dans l'ordre inverse : bras, buste, jambes.",
+        "Rythme régulier, environ 2 fois plus long au retour qu'à la poussée."
+    ]
+    static let rowerCardio = rower + ["Tiens la puissance indiquée.", talkWatts]
     static let jumpRope = [
         "Petits sauts sur l'avant du pied, genoux souples.",
         "Les poignets font tourner la corde, les coudes restent près du corps.",
@@ -162,11 +177,7 @@ enum ExerciseSteps {
             "Alterne sprint sur place, montées de genoux et petits pas rapides.",
             "Reste sur l'avant du pied, bras actifs.",
             "Garde un rythme que tu tiens jusqu'au bout de l'atelier."]),
-        (["rameur"], [
-            "Pieds sanglés, bras tendus, dos droit.",
-            "Pousse d'abord avec les jambes, puis bascule le buste, puis tire la poignée au nombril.",
-            "Reviens dans l'ordre inverse : bras, buste, jambes.",
-            "Rythme régulier, environ 2 fois plus long au retour qu'à la poussée."]),
+        (["rameur"], rower),
         (["dead bug"], [
             "Allongé sur le dos, bras tendus vers le plafond, genoux à 90°.",
             "Bas du dos collé au sol.",

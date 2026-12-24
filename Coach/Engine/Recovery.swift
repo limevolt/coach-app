@@ -171,9 +171,12 @@ enum Recovery {
         // Séance test (#168, lot 3) : jamais plus dure ; récupération en baisse → test reporté.
         if s.isRunTest { return !harder }
         // Allure tirée du test : une note d'information, la séance reste celle du plan.
-        if harder { return s.coachNote == nil || s.coachNote == RunTest.paceNote || s.coachNote == RunTest.speedNote }
+        if harder {
+            return s.coachNote == nil || s.coachNote == RunTest.paceNote || s.coachNote == RunTest.speedNote
+                || s.coachNote == MartialCardio.note
+        }
         return s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == RunTest.paceNote
-            || s.coachNote == RunTest.speedNote
+            || s.coachNote == RunTest.speedNote || s.coachNote == MartialCardio.note
     }
 
     /// Version plus dure ou plus facile de la séance du jour ; nil si rien à proposer. `allowHarder` : aucun

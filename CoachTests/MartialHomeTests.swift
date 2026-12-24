@@ -406,3 +406,113 @@ final class MartialHomeStoreTests: XCTestCase {
         XCTAssertEqual(store.plan?.sessions.first?.effective.circuit?.exercises.first?.name, "Jab-cross en shadow boxing")
     }
 }
+
+/// #223, décision du 24/12/2026 : consigne « une phrase » et cardio du martial cross recalé sur le ressenti.
+/// Séances et ressentis fictifs.
+final class MartialCardioFeltTests: XCTestCase {
+    private let now = PlanDate.date("2030-03-11")!.addingTimeInterval(8 * 3600)   // lundi fictif
+    private func day(_ d: String) -> Date { PlanDate.date(d)!.addingTimeInterval(18 * 3600) }
+    private func done(_ efforts: [Int], pain: Bool = false) -> [MartialCardio.Done] {
+        let days = ["2030-03-05", "2030-03-08", "2030-03-09"]
+        return efforts.enumerated().map { MartialCardio.Done(date: day(days[$0]), effort: $1, pain: pain) }
+    }
+
+    private func circuit(_ home: Set<Equipment>) -> CircuitWorkout {
+        var profile = AthleteProfile()
+        profile.homeEquipment = home
+        let settings = PlanSettings(id: "demo", name: "Plan de démo", objective: .fitness,
+                                    modules: [ModuleChoice(module: .martialCross)], principal: .martialCross,
+                                    trainingDays: [2, 4, 7], sessionMinutes: 60, gymDays: [], startLevel: .health,
+                                    startDate: "2030-01-07")
+        return SessionBuilder(settings: settings, profile: profile,
+                              week: PlanWeek(index: 0, monday: Date(timeIntervalSince1970: 0), phase: .base, isDeload: false))
+            .martialCircuit(minutes: 60, atGym: false)
+    }
+
+    private func session(_ home: Set<Equipment>) -> PlannedSession {
+        PlannedSession(id: "m", date: "2030-03-12", type: .circuit, title: "Martial cross", circuit: circuit(home))
+    }
+
+    // Consigne ajoutée à l'atelier cardio : course et tapis en km/h, rameur en watts.
+    func testConsigneUnePhrase() {
+        let treadmill = circuit([.treadmill]).exercises[0]
+        XCTAssertEqual(treadmill.name, SessionBuilder.treadmillName)
+        XCTAssertTrue(treadmill.forRound(2).instructions?.contains("Baisse de 0,5 km/h si tu ne peux plus dire une phrase.") == true)
+        XCTAssertTrue(treadmill.noEquipment?.instructions?.contains(ExerciseSteps.talkSpeed) == true, "course dehors")
+        let outdoor = circuit([]).exercises[0]
+        XCTAssertTrue(outdoor.instructions?.contains(ExerciseSteps.talkSpeed) == true)
+        let rower = circuit([.rower]).exercises[0]
+        XCTAssertTrue(rower.instructions?.contains("Baisse de 10 W si tu ne peux plus dire une phrase.") == true)
+        XCTAssertFalse(rower.instructions?.contains(ExerciseSteps.talkSpeed) == true)
+    }
+
+    // Effort moyen des 2 derniers ≥ 9 : un cran plus bas ; ≤ 6 sans douleur ni fatigue : un cran plus haut ; sinon rien.
+    func testCranSelonLeRessenti() {
+        XCTAssertEqual(MartialCardio.step(done([9, 9]), since: nil, now: now, fatigue: false), -1)
+        XCTAssertEqual(MartialCardio.step(done([8, 10]), since: nil, now: now, fatigue: false), -1)
+        XCTAssertEqual(MartialCardio.step(done([6, 5]), since: nil, now: now, fatigue: false), 1)
+        XCTAssertEqual(MartialCardio.step(done([7, 8]), since: nil, now: now, fatigue: false), 0)
+        XCTAssertEqual(MartialCardio.step(done([6, 7]), since: nil, now: now, fatigue: false), 0, "6,5 : rien")
+        XCTAssertEqual(MartialCardio.step(done([5, 5], pain: true), since: nil, now: now, fatigue: false), 0, "douleur")
+        XCTAssertEqual(MartialCardio.step(done([5, 5]), since: nil, now: now, fatigue: true), 0, "fatigue")
+        XCTAssertEqual(MartialCardio.step(done([9, 9], pain: true), since: nil, now: now, fatigue: true), -1,
+                       "trop dur : on baisse quand même")
+        XCTAssertEqual(MartialCardio.step(done([10, 5, 5]), since: nil, now: now, fatigue: false), 1, "les 2 derniers")
+        XCTAssertEqual(MartialCardio.step(done([5]), since: nil, now: now, fatigue: false), 0, "une seule séance")
+        let old = [MartialCardio.Done(date: day("2030-01-10"), effort: 5, pain: false)] + done([5])
+        XCTAssertEqual(MartialCardio.step(old, since: nil, now: now, fatigue: false), 0, "séance trop ancienne")
+        XCTAssertEqual(MartialCardio.step(done([5, 5]), since: PlanDate.date("2030-03-11"), now: now, fatigue: false), 0,
+                       "aucune séance depuis le dernier cran")
+    }
+
+    // Départ inchangé (10 km/h, 110 W), un cran de 0,5 km/h ou 10 W, jamais plus d'un cran par semaine, bornes.
+    func testUnCranParSemaineEtBornes() throws {
+        XCTAssertEqual(SessionBuilder.cardioBaseSpeedKmh, 10)
+        XCTAssertEqual(SessionBuilder.cardioBaseWatts, 110)
+        let up = try XCTUnwrap(MartialCardio.next(nil, done: done([5, 6]), monday: "2030-03-11", now: now, fatigue: false))
+        XCTAssertEqual(up, MartialCardioLevel(speedKmh: 10.5, watts: 120, week: "2030-03-11"))
+        XCTAssertNil(MartialCardio.next(up, done: done([4, 4]), monday: "2030-03-11", now: now, fatigue: false),
+                     "déjà un cran cette semaine")
+        let later = now.addingTimeInterval(7 * 86_400)
+        let more = [MartialCardio.Done(date: day("2030-03-14"), effort: 9, pain: false),
+                    MartialCardio.Done(date: day("2030-03-16"), effort: 10, pain: false)]
+        XCTAssertEqual(MartialCardio.next(up, done: more, monday: "2030-03-18", now: later, fatigue: false),
+                       MartialCardioLevel(speedKmh: 10, watts: 110, week: "2030-03-18"))
+        XCTAssertNil(MartialCardio.next(nil, done: done([7, 7]), monday: "2030-03-11", now: now, fatigue: false))
+        let top = MartialCardioLevel(speedKmh: 14, watts: 200, week: "2030-03-04")
+        XCTAssertNil(MartialCardio.next(top, done: done([5, 5]), monday: "2030-03-11", now: now, fatigue: false))
+        let bottom = MartialCardioLevel(speedKmh: 7, watts: 75, week: "2030-03-04")
+        XCTAssertEqual(MartialCardio.next(bottom, done: done([9, 9]), monday: "2030-03-11", now: now, fatigue: false),
+                       MartialCardioLevel(speedKmh: 7, watts: 70, week: "2030-03-11"))
+    }
+
+    // Niveau appris appliqué au tour 1 (même montée ensuite) ; le test 3 km garde la priorité pour la vitesse.
+    func testNiveauAppliqueEtTest3kmPrioritaire() throws {
+        let level = MartialCardioLevel(speedKmh: 9.5, watts: 100, week: "2030-03-11")
+        let run = try XCTUnwrap(MartialCardio.apply(session([.treadmill]), paces: nil, level: level))
+        let c = try XCTUnwrap(run.circuit)
+        XCTAssertEqual(c.exercises(round: 1)[0].targetSpeedKmh, 9.5)
+        XCTAssertEqual(c.exercises(round: 2)[0].targetSpeedKmh, SessionBuilder.cardioSpeed(round: 1, of: c.rounds, base: 9.5))
+        XCTAssertEqual(run.coachNote, MartialCardio.note)
+        XCTAssertNil(MartialCardio.apply(run, paces: nil, level: level), "déjà recalé")
+
+        let rower = try XCTUnwrap(MartialCardio.apply(session([.rower]), paces: nil, level: level))
+        XCTAssertEqual(rower.circuit?.exercises(round: 1)[0].targetWatts, 100)
+
+        let paces = RunTest.paces(seconds: 810)   // fictif
+        let tested = try XCTUnwrap(MartialCardio.apply(session([.treadmill]), paces: paces, level: level))
+        XCTAssertEqual(tested.circuit?.exercises(round: 1)[0].targetSpeedKmh,
+                       (RunTest.enduranceSpeedKmh(paces) * 2).rounded() / 2)
+        XCTAssertEqual(tested.coachNote, RunTest.speedNote)
+        XCTAssertNil(MartialCardio.apply(session([.treadmill]), paces: nil, level: nil), "valeurs de départ")
+    }
+
+    func testMemoireRelueAvecLeNiveauDuCardio() throws {
+        var memory = CoachMemory()
+        memory.martialCardio = MartialCardioLevel(speedKmh: 10.5, watts: 120, week: "2030-03-11")
+        let read = try Coding.decoder.decode(CoachMemory.self, from: try Coding.encoder.encode(memory))
+        XCTAssertEqual(read.martialCardio, memory.martialCardio)
+        let old = try Coding.decoder.decode(CoachMemory.self, from: Data(#"{"martialCardio":"illisible"}"#.utf8))
+        XCTAssertNil(old.martialCardio)
+    }
+}
