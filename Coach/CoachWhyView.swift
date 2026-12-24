@@ -6,6 +6,7 @@ import SwiftUI
 struct CoachWhySheet: View {
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     let sessionId: String
     /// Calculée une fois à l'ouverture (historique relu).
     @State private var explanation: (why: CoachWhy, change: String?)?
@@ -27,7 +28,7 @@ struct CoachWhySheet: View {
                             Text(why.rule).font(.text).foregroundStyle(Theme.text)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        NavigationLink { CoachRulesView() } label: {
+                        NavigationLink { CoachRulesView(background: Theme.card) } label: {
                             HStack {
                                 Text("Comment le coach décide").font(.text).foregroundStyle(Theme.text)
                                 Spacer(minLength: Space.s)
@@ -60,9 +61,14 @@ struct CoachWhySheet: View {
         VStack(alignment: .leading, spacing: Space.m) {
             Eyebrow(text: "Tes chiffres").accessibilityAddTraits(.isHeader)
             ForEach(facts, id: \.self) { fact in
-                VStack(alignment: .leading, spacing: Space.hairline) {
-                    Text(fact.value).font(.number).foregroundStyle(Theme.text).monospacedDigit()
+                // Libellé à gauche, chiffre à droite ; l'un sous l'autre en très grand texte.
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.hairline))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.m))
+                layout {
                     Text(fact.label).font(.detail).foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(fact.value).font(.text).foregroundStyle(Theme.text).monospacedDigit()
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .ignore)
@@ -74,6 +80,11 @@ struct CoachWhySheet: View {
 
 /// Les règles du coach en quelques phrases (version courte de `docs/COMMENT_LE_COACH_REFLECHIT.md`).
 struct CoachRulesView: View {
+    /// Fond de la fiche « Pourquoi ? » quand la page s'ouvre depuis elle ; celui des écrans depuis Réglages.
+    var background: Color = Theme.bg
+    /// Icônes de largeur égale : les titres démarrent au même endroit.
+    @ScaledMetric(relativeTo: .body) private var iconWidth = Space.xl
+
     struct Rule: Identifiable {
         let symbol: String
         let title: String
@@ -85,17 +96,19 @@ struct CoachRulesView: View {
         Rule(symbol: "shield", title: "Ta santé d'abord",
              text: "Une douleur, une grosse fatigue ou une semaine trop chargée passent avant la progression."),
         Rule(symbol: "checkmark.circle", title: "Après chaque séance",
-             text: "Des intervalles réussis montent en général d'un cran la fois suivante. Raccourcis ou avec une douleur, ils redescendent."),
+             text: "Des intervalles réussis montent en général d'un cran. Raccourcis ou avec une douleur, ils redescendent."),
         Rule(symbol: "calendar", title: "Chaque lundi",
              text: "Le coach compare ta semaine à ton habitude, puis allonge, garde ou allège les séances à venir."),
         Rule(symbol: "moon", title: "Chaque matin",
-             text: "Tes dernières nuits (variabilité cardiaque, cœur au repos, sommeil) peuvent rendre la séance dure du jour, course ou circuit, plus facile ou un peu plus dure."),
+             text: "Tes dernières nuits peuvent alléger ou durcir un peu la séance dure du jour."),
         Rule(symbol: "stopwatch", title: "Toutes les 4 semaines",
              text: "Un test de 3 km mesure tes progrès et règle tes allures."),
         Rule(symbol: "chart.line.uptrend.xyaxis", title: "Forme et fatigue",
-             text: "Chaque séance fait monter les deux. La fatigue retombe plus vite que la forme : c'est après le repos qu'on progresse."),
+             text: "Chaque séance fait monter les deux. La fatigue retombe plus vite : c'est après le repos qu'on progresse."),
         Rule(symbol: "questionmark.circle", title: "Quand il n'est pas sûr",
-             text: "Au début, il lui faut plusieurs semaines de footings avec ta fréquence cardiaque. En attendant, il suit le plan et ses règles de prudence. Son estimation du risque vient de données publiques d'autres coureurs : c'est un indice, pas un diagnostic."),
+             text: "Au début, il te connaît mal : il suit le plan et reste prudent."),
+        Rule(symbol: "cross.case", title: "Risque de blessure",
+             text: "Estimé avec les données publiques d'autres coureurs : un indice, pas un diagnostic."),
         Rule(symbol: "lock", title: "Sur ton iPhone",
              text: "Tout est calculé sur ton iPhone. Rien n'est envoyé."),
     ]
@@ -105,7 +118,7 @@ struct CoachRulesView: View {
             VStack(alignment: .leading, spacing: Theme.blockSpacing) {
                 ForEach(Self.rules) { rule in
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Label { Text(rule.title) } icon: { Image(systemName: rule.symbol).foregroundStyle(Theme.muted) }
+                        Label { Text(rule.title) } icon: { Image(systemName: rule.symbol).foregroundStyle(Theme.muted).frame(width: iconWidth) }
                             .font(.text)
                             .foregroundStyle(Theme.text)
                             .accessibilityAddTraits(.isHeader)
@@ -118,7 +131,7 @@ struct CoachRulesView: View {
             .padding(.horizontal, Theme.screenMargin)
             .padding(.vertical, Theme.blockSpacing)
         }
-        .background(Theme.bg.ignoresSafeArea())
+        .background(background.ignoresSafeArea())
         .navigationTitle("Comment le coach décide")
         .navigationBarTitleDisplayMode(.inline)
     }

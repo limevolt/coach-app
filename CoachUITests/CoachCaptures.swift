@@ -548,11 +548,13 @@ final class CoachCaptures: XCTestCase {
             let app = launchDemo(plan: plan, done: Array(DemoPlan.sessionIds.prefix(2)),
                                  arguments: size.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? [])
             _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+            if size != nil { app.swipeUp() }   // la ligne passe sinon sous la barre du bas
             guard openSession("Fractionné", in: app) else { continue }
             shot("130-seance-changee\(suffix)")
             guard tap("Pourquoi le coach a changé cette séance", in: app) else { continue }
             shot("131-pourquoi\(suffix)", settle: 1)
             audit("Pourquoi ?\(suffix)", app)
+            if size != nil { app.swipeUp(); shot("131b-pourquoi-bas\(suffix)", settle: 1) }
             guard tap("Comment le coach décide", in: app) else { continue }
             shot("132-comment-le-coach-decide\(suffix)", settle: 1)
             audit("Comment le coach décide\(suffix)", app)
