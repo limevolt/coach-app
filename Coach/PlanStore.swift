@@ -1473,7 +1473,7 @@ final class PlanStore {
 
     /// Facteur de charge de la semaine en cours, appris sur l'utilisateur ; calculé une fois le lundi et
     /// gardé (le plan ne bouge pas en cours de semaine). Nil : pas de modèle valide, le plan reste tel quel.
-    private func progressionFactor(now: Date = .now) -> Double? {
+    func progressionFactor(now: Date = .now) -> Double? {
         let monday = PlanWeeks.start(of: now)
         let key = Self.progressionKeyPrefix + Day.key(monday)
         if let saved = defaults.object(forKey: key) as? Double { return saved > 0 ? saved : nil }

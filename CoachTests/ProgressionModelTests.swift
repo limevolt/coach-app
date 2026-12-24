@@ -611,4 +611,44 @@ final class ProgressionModelTests: XCTestCase {
         let old = try JSONDecoder().decode(CoachMemory.self, from: Data("{}".utf8))
         XCTAssertNil(old.runProgression, "ancienne mémoire sans modèle : lue sans erreur")
     }
+
+    // MARK: Bout en bout (#169)
+
+    /// Courses Santé fictives d'un sportif qui suit exactement le modèle `p` : 3 par semaine, le cœur en découle.
+    @MainActor
+    private func history(_ p: ProgressionParams, days: Int, in store: PlanStore) -> [HealthActivity] {
+        let runs = loads(days: days).enumerated().filter { $0.element > 0 }
+            .map { run($0.offset, minutes: $0.element / 7, km: $0.element / 7 * 0.17, hr: 140) }
+        store.setHealthActivitiesForTesting(runs)
+        let daily = ProgressionModel.dailyLoads(store.loadItems(), from: runs[0].start, through: date(days), cal: cal)
+        let f = ProgressionModel.component(daily, tau: p.tau1), g = ProgressionModel.component(daily, tau: p.tau2)
+        return runs.enumerated().map { i, r in
+            var r = r
+            let day = cal.dateComponents([.day], from: start, to: r.start).day ?? 0
+            r.avgHR = 170 / (ProgressionModel.predict(p, fitness: f[day], fatigue: g[day]) / 100 * 1.2)
+            return r
+        }
+    }
+
+    // Le facteur appris est gardé toute la semaine, même si Santé change, puis recalculé le lundi suivant.
+    @MainActor
+    func testFacteurDeLaSemaineGardePuisRecalcule() throws {
+        let memory = CoachStorage.loadMemory()
+        defer { try? CoachStorage.save(memory: memory) }
+        let store = try IsolatedStore(self).store
+        let runs = history(truth(), days: 84, in: store)
+        store.setHealthActivitiesForTesting(runs)
+
+        let monday = date(84)
+        let first = try XCTUnwrap(store.progressionFactor(now: monday), "le modèle est appris et fiable")
+        XCTAssertTrue(ProgressionModel.factors.contains(first))
+        XCTAssertTrue(ProgressionModel.isReliable(try XCTUnwrap(CoachStorage.loadMemory().runProgression)))
+
+        store.setHealthActivitiesForTesting([])
+        XCTAssertEqual(store.progressionFactor(now: date(87)), first, "décidé une fois pour la semaine")
+        XCTAssertNil(store.progressionFactor(now: date(91)), "lundi suivant : recalculé, sans course il n'y a rien à décider")
+        // « Rien à décider » est gardé aussi : pas de calcul différent en milieu de semaine.
+        store.setHealthActivitiesForTesting(runs)
+        XCTAssertNil(store.progressionFactor(now: date(93)))
+    }
 }
