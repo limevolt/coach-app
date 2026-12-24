@@ -132,9 +132,9 @@ enum CircuitPlanner {
                     e.notes = [surge, e.notes].compactMap { $0 }.joined(separator: ". ")
                 }
                 e.durationSec = (e.durationSec ?? plan) + shift
-                e.noEquipment?.durationSec = e.noEquipment?.durationSec.map { $0 + shift }
+                if let d = e.noEquipment?.durationSec { e.noEquipment?.durationSec = d + shift }
             }
-            e.noEquipment?.restSec = e.noEquipment?.restSec.map { max(0, $0 - shift) }
+            if let r = e.noEquipment?.restSec { e.noEquipment?.restSec = max(0, r - shift) }
             return e
         }
         c.exercises = c.exercises.map { e in
