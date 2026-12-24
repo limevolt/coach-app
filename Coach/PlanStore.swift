@@ -827,7 +827,9 @@ final class PlanStore {
 
     /// Dernière réinitialisation du plan.
     private var lastReset: Date? {
-        (defaults.object(forKey: "lastReset") as? Double).map(Date.init(timeIntervalSince1970:))
+        // Captures : un réglage laissé par d'autres tests ne masque pas les activités de démo.
+        if DemoMode.isOn { return nil }
+        return (defaults.object(forKey: "lastReset") as? Double).map(Date.init(timeIntervalSince1970:))
     }
 
     /// Journal qui rend la séance « faite » (les journaux archivés et les minuteurs libres ne comptent pas).
