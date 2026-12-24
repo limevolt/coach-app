@@ -75,16 +75,17 @@ struct LiveRunStep: Codable, Equatable {
     }
 }
 
-/// Ce que la montre mesure à un instant.
+/// Une mesure de la montre : où on en était à cet instant.
 struct LiveRunSample: Codable, Equatable {
     /// Secondes de course depuis le départ, pauses exclues.
     var time: Double
-    /// Mètres depuis le départ.
+    /// Mètres depuis le départ, pauses exclues.
     var distance: Double
     var heartRate: Double?
 }
 
-/// Où en est la course. Valeur simple et `Codable` : reprise après une coupure, envoi à l'iPhone.
+/// Où en est la course. Deux entrées : `tick` chaque seconde (les étapes en temps finissent à l'heure), `update` à
+/// chaque distance reçue (toutes les 1 à 10 s). Valeur simple et `Codable` : reprise après une coupure, envoi à l'iPhone.
 struct LiveRun: Codable, Equatable {
     enum Event: Equatable {
         case step(Int)
@@ -94,10 +95,16 @@ struct LiveRun: Codable, Equatable {
 
     /// Allure calculée sur les 20 dernières secondes : assez stable, assez réactive pour un 400 m.
     static let window = 20.0
-    /// Pas d'allure affichée avant 8 s et 10 m : elle serait fausse.
+    /// Pas d'allure affichée avant 8 s : elle serait fausse.
     static let minWindow = 8.0
-    static let minWindowMeters = 10.0
-    /// Mise en route de l'étape : l'allure se cale en 15 s, le pouls en 60 s.
+    /// À l'arrêt : moins de 0,5 m/s pendant 5 s. On repart au-delà de 1 m/s pendant 3 s.
+    static let stopSeconds = 5.0
+    static let stopSpeed = 0.5
+    static let restartSeconds = 3.0
+    static let restartSpeed = 1.0
+    /// Plus vite que ça (2:05 au km), c'est un saut du GPS : il ne compte pas dans l'allure.
+    static let maxSpeed = 8.0
+    /// Mise en route de l'étape, ou après un arrêt : l'allure se cale en 15 s, le pouls en 60 s.
     static let speedGrace = 15.0
     static let heartGrace = 60.0
     /// Temps hors de la cible avant une alerte (un écart bref ne vibre pas), et silence après une alerte.
@@ -108,9 +115,18 @@ struct LiveRun: Codable, Equatable {
     let steps: [LiveRunStep]
     private(set) var index = 0
     private(set) var finished: Bool
+    /// Temps de course à l'horloge ; continue après la dernière étape.
+    private(set) var time = 0.0
+    /// Dernière mesure reçue.
     private(set) var last = LiveRunSample(time: 0, distance: 0)
-    private var stepStart = LiveRunSample(time: 0, distance: 0)
+    private(set) var stopped = false
+
+    private var stepStart = 0.0
+    /// Distance au début de l'étape ; nil tant qu'aucune mesure ne l'encadre.
+    private var stepStartDistance: Double? = 0
+    /// Mesures de la fenêtre d'allure, sans les sauts du GPS.
     private var recent: [LiveRunSample] = [LiveRunSample(time: 0, distance: 0)]
+    private var speedSince = 0.0
     private var outside: Outside?
     private var lastAlert: Double?
 
@@ -128,8 +144,8 @@ struct LiveRun: Codable, Equatable {
     var next: LiveRunStep? { !finished && index + 1 < steps.count ? steps[index + 1] : nil }
 
     /// Fait dans l'étape en cours.
-    var stepSeconds: Double { max(0, last.time - stepStart.time) }
-    var stepMeters: Double { max(0, last.distance - stepStart.distance) }
+    var stepSeconds: Double { max(0, time - stepStart) }
+    var stepMeters: Double { max(0, last.distance - (stepStartDistance ?? last.distance)) }
 
     /// Reste de l'étape, dans l'unité de son objectif ; nil pour une étape sans fin.
     var remaining: LiveRunStep.Goal? {
@@ -140,91 +156,144 @@ struct LiveRun: Codable, Equatable {
         }
     }
 
-    /// Vitesse lissée (m/s) dans l'étape en cours ; nil tant qu'elle n'est pas fiable. 0 à l'arrêt.
+    /// Vitesse lissée (m/s) dans l'étape en cours ; 0 à l'arrêt, nil tant qu'elle n'est pas fiable.
     var speed: Double? {
-        guard let first = recent.first, last.time - first.time >= Self.minWindow else { return nil }
-        let meters = last.distance - first.distance
-        return meters < Self.minWindowMeters ? 0 : meters / (last.time - first.time)
+        if stopped { return 0 }
+        guard let first = recent.first, let end = recent.last, end.time - first.time >= Self.minWindow else { return nil }
+        return (end.distance - first.distance) / (end.time - first.time)
     }
 
-    /// Nouvelle mesure. `zone` : la zone (1 à 5) d'un pouls.
+    /// L'horloge avance.
+    mutating func tick(_ now: Double) -> [Event] {
+        time = max(time, now)
+        return finishSteps(from: last, to: last)
+    }
+
+    /// Nouvelle distance (et pouls), à l'instant où elle a été mesurée. `zone` : la zone (1 à 5) d'un pouls.
     mutating func update(_ sample: LiveRunSample, zone: (Double) -> Int?) -> [Event] {
-        // Mesure en retard ou distance corrigée à la baisse : jamais de retour en arrière.
-        guard !finished, sample.time >= last.time else { return [] }
+        // Mesure en retard sur la précédente : ignorée. Distance corrigée à la baisse : jamais de retour en arrière.
+        guard sample.time >= last.time else { return [] }
         var sample = sample
         sample.distance = max(sample.distance, last.distance)
-        var events: [Event] = []
-        // Plusieurs étapes peuvent finir entre deux mesures (app en arrière-plan).
-        while let end = endOfStep(before: sample) {
-            last = end
-            advance(at: end)
-            events.append(finished ? .finished : .step(index))
-            if finished { return events }
-        }
+        time = max(time, sample.time)
+        let previous = last
         last = sample
-        recent.append(sample)
-        // On garde une mesure plus vieille que la fenêtre : la fenêtre reste pleine.
-        while recent.count > 2, sample.time - recent[1].time >= Self.window { recent.removeFirst() }
-        if let alert = alert(zone: zone) { events.append(alert) }
+        var events = finishSteps(from: previous, to: sample)
+        guard !finished else { return events }
+        follow(sample, after: previous)
+        if let alert = alert(sample, zone: zone) { events.append(alert) }
         return events
     }
 
-    /// « Passer » : étape suivante tout de suite.
-    mutating func skip() -> Event? {
-        guard !finished else { return nil }
-        advance(at: last)
-        return finished ? .finished : .step(index)
+    /// « Passer », à l'instant de l'appui : étape suivante tout de suite.
+    mutating func skip(at now: Double) -> [Event] {
+        guard !finished else { return [] }
+        var events = tick(now)
+        // L'étape venait de finir toute seule : l'appui voulait dire la même chose.
+        guard events.isEmpty else { return events }
+        begin(at: time, distance: time <= last.time ? last.distance : nil)
+        events.append(finished ? .finished : .step(index))
+        return events
     }
 
-    /// Instant où l'étape en cours s'est terminée, entre la dernière mesure et celle-ci.
-    private func endOfStep(before sample: LiveRunSample) -> LiveRunSample? {
-        let seconds = sample.time - last.time, meters = sample.distance - last.distance
-        let share: Double
-        switch steps[index].goal {
-        case .open: return nil
-        case .seconds(let total):
-            let end = stepStart.time + total
-            guard sample.time >= end else { return nil }
-            share = seconds > 0 ? (end - last.time) / seconds : 0
-        case .meters(let total):
-            let end = stepStart.distance + total
-            guard sample.distance >= end else { return nil }
-            share = meters > 0 ? (end - last.distance) / meters : 0
+    // MARK: Étapes
+
+    /// Finit toutes les étapes terminées entre deux mesures (plusieurs si l'écran était éteint), à leur vraie limite.
+    private mutating func finishSteps(from a: LiveRunSample, to b: LiveRunSample) -> [Event] {
+        var events: [Event] = []
+        while !finished {
+            if stepStartDistance == nil, b.time >= stepStart {
+                let share = b.time > a.time ? max(0, (stepStart - a.time) / (b.time - a.time)) : 1
+                let start = a.distance + (b.distance - a.distance) * share
+                stepStartDistance = start
+                recent = [LiveRunSample(time: stepStart, distance: start)]
+            }
+            switch steps[index].goal {
+            case .open: return events
+            case .seconds(let total):
+                guard time >= stepStart + total else { return events }
+                begin(at: stepStart + total, distance: nil)
+            case .meters(let total):
+                guard let start = stepStartDistance, b.distance >= start + total else { return events }
+                let share = b.distance > a.distance ? max(0, (start + total - a.distance) / (b.distance - a.distance)) : 1
+                begin(at: max(stepStart, a.time + (b.time - a.time) * share), distance: start + total)
+            }
+            events.append(finished ? .finished : .step(index))
         }
-        let part = min(1, max(0, share))
-        return LiveRunSample(time: last.time + seconds * part, distance: last.distance + meters * part,
-                             heartRate: sample.heartRate)
+        return events
     }
 
-    private mutating func advance(at sample: LiveRunSample) {
+    private mutating func begin(at start: Double, distance: Double?) {
         if index + 1 < steps.count { index += 1 } else { finished = true }
-        stepStart = sample
+        stepStart = start
+        stepStartDistance = distance
         // L'allure repart de zéro : celle de la récup ne compte pas dans l'effort suivant.
-        recent = [sample]
+        recent = distance.map { [LiveRunSample(time: start, distance: $0)] } ?? []
+        speedSince = start
         outside = nil
         lastAlert = nil
     }
 
-    private mutating func alert(zone: (Double) -> Int?) -> Event? {
-        let high: Bool?
-        let delay: Double, pace: Bool
+    // MARK: Allure
+
+    /// Ajoute une mesure à la fenêtre d'allure ; repère les arrêts, les coupures et les sauts du GPS.
+    private mutating func follow(_ sample: LiveRunSample, after previous: LiveRunSample) {
+        guard let end = recent.last else { recent = [sample]; return }
+        let seconds = sample.time - end.time
+        guard seconds > 0 else { return }
+        // Long trou (app coupée) : la moyenne serait fausse, on repart.
+        if seconds > Self.window { restart(at: sample); return }
+        let total = max(0, sample.time - previous.time)
+        var meters = total > 0 ? (sample.distance - previous.distance) * min(1, seconds / total) : 0
+        if meters / seconds > Self.maxSpeed { meters = (stopped ? 0 : speed ?? 0) * seconds }
+        recent.append(LiveRunSample(time: sample.time, distance: end.distance + meters))
+
+        if stopped {
+            guard let first = recent.first, let now = recent.last, now.time - first.time >= Self.restartSeconds else { return }
+            if (now.distance - first.distance) / (now.time - first.time) >= Self.restartSpeed { stopped = false }
+            restart(at: now)
+            return
+        }
+        if let from = recent.last(where: { sample.time - $0.time >= Self.stopSeconds }), let now = recent.last,
+           (now.distance - from.distance) / (now.time - from.time) < Self.stopSpeed {
+            stopped = true
+            restart(at: now)
+            return
+        }
+        // On garde une mesure plus vieille que la fenêtre : la fenêtre reste pleine.
+        while recent.count > 2, sample.time - recent[1].time >= Self.window { recent.removeFirst() }
+    }
+
+    private mutating func restart(at sample: LiveRunSample) {
+        recent = [sample]
+        speedSince = sample.time
+        outside = nil
+    }
+
+    // MARK: Alertes
+
+    private mutating func alert(_ sample: LiveRunSample, zone: (Double) -> Int?) -> Event? {
+        /// Au-dessus (vrai) ou en dessous (faux) de la cible ; nil : dedans, ou inconnu.
+        var side: Bool?
+        let isPace: Bool
         switch steps[index].target {
         case nil: return nil
         case .speed(let slow, let fast):
-            guard stepSeconds >= Self.speedGrace, let speed else { return nil }
-            // Arrêt complet (feu rouge, lacet) : ce n'est pas « trop lent ».
-            high = speed == 0 ? nil : speed > fast ? true : speed < slow ? false : nil
-            (delay, pace) = (Self.speedDelay, true)
+            isPace = true
+            if !stopped, sample.time - speedSince >= Self.speedGrace, let speed {
+                side = speed > fast ? true : speed < slow ? false : nil
+            }
         case .zone(let target):
-            guard stepSeconds >= Self.heartGrace, let bpm = last.heartRate, let now = zone(bpm) else { return nil }
-            high = now > target ? true : now < target ? false : nil
-            (delay, pace) = (Self.heartDelay, false)
+            isPace = false
+            if sample.time - stepStart >= Self.heartGrace, let bpm = sample.heartRate, let now = zone(bpm) {
+                side = now > target ? true : now < target ? false : nil
+            }
         }
-        guard let high else { outside = nil; return nil }
-        if outside?.high != high { outside = Outside(high: high, since: last.time) }
-        guard let since = outside?.since, last.time - since >= delay,
-              last.time - (lastAlert ?? -.infinity) >= Self.alertPause else { return nil }
-        lastAlert = last.time
-        return pace ? (high ? .tooFast : .tooSlow) : (high ? .tooHigh : .tooLow)
+        guard let high = side else { outside = nil; return nil }
+        if outside?.high != high { outside = Outside(high: high, since: sample.time) }
+        guard let since = outside?.since, sample.time - since >= (isPace ? Self.speedDelay : Self.heartDelay),
+              lastAlert.map({ sample.time - $0 >= Self.alertPause }) ?? true else { return nil }
+        lastAlert = sample.time
+        return isPace ? (high ? .tooFast : .tooSlow) : (high ? .tooHigh : .tooLow)
     }
 }

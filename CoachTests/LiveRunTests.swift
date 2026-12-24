@@ -6,11 +6,18 @@ import XCTest
 final class LiveRunTests: XCTestCase {
     private func zone(_ bpm: Double) -> Int? { bpm < 120 ? 1 : bpm < 140 ? 2 : bpm < 155 ? 3 : bpm < 170 ? 4 : 5 }
 
-    /// Court `seconds` secondes à `speed` m/s, une mesure par seconde.
-    private func go(_ run: inout LiveRun, seconds: Int, speed: Double, hr: Double? = nil) -> [LiveRun.Event] {
-        (0..<seconds).flatMap { _ in
-            run.update(LiveRunSample(time: run.last.time + 1, distance: run.last.distance + speed, heartRate: hr), zone: zone)
+    /// Court `seconds` secondes à `speed` m/s : l'horloge chaque seconde, une distance toutes les `every` secondes.
+    private func go(_ run: inout LiveRun, seconds: Int, speed: Double, hr: Double? = nil, every: Int = 1) -> [LiveRun.Event] {
+        var events: [LiveRun.Event] = []
+        let start = run.last
+        for i in 1...seconds {
+            events += run.tick(start.time + Double(i))
+            if i % every == 0 {
+                events += run.update(LiveRunSample(time: start.time + Double(i), distance: start.distance + speed * Double(i),
+                                                   heartRate: hr), zone: zone)
+            }
         }
+        return events
     }
 
     func testStepsOfAPlannedRun() throws {
@@ -47,6 +54,7 @@ final class LiveRunTests: XCTestCase {
         XCTAssertTrue(run.finished)
         XCTAssertNil(run.step)
         XCTAssertEqual(go(&run, seconds: 5, speed: 4), [], "plus rien après la fin")
+        XCTAssertEqual(run.last.distance, 600, accuracy: 0.001, "mais la distance continue")
     }
 
     /// Mesures rares (écran éteint) : les étapes passées s'enchaînent, chacune à sa vraie limite.
@@ -76,11 +84,53 @@ final class LiveRunTests: XCTestCase {
         var run = LiveRun(steps: [step])
         XCTAssertEqual(go(&run, seconds: 20, speed: 4), [], "mise en route")
         XCTAssertEqual(go(&run, seconds: 10, speed: 4), [.tooFast])
-        XCTAssertEqual(go(&run, seconds: 40, speed: 4), [], "pas d'alerte à chaque seconde")
+        XCTAssertEqual(go(&run, seconds: 35, speed: 4), [], "pas d'alerte à chaque seconde")
         XCTAssertEqual(go(&run, seconds: 10, speed: 4), [.tooFast], "rappel après la pause")
-        var stopped = LiveRun(steps: [step])
-        XCTAssertEqual(go(&stopped, seconds: 40, speed: 3.2), [])
-        XCTAssertFalse(go(&stopped, seconds: 60, speed: 0).suffix(30).contains(.tooSlow), "un arrêt n'est pas une allure trop lente")
+        var slow = LiveRun(steps: [step])
+        XCTAssertEqual(go(&slow, seconds: 30, speed: 2), [.tooSlow])
+    }
+
+    /// Un feu rouge n'est pas une allure trop lente, ni pendant l'arrêt ni à la reprise.
+    func testStopAndRestartAreSilent() {
+        var run = LiveRun(steps: [LiveRunStep(kind: .work, goal: .open, target: .speed(slow: 3, fast: 3.5))])
+        XCTAssertEqual(go(&run, seconds: 40, speed: 3.2), [])
+        XCTAssertEqual(go(&run, seconds: 60, speed: 0), [])
+        XCTAssertTrue(run.stopped)
+        XCTAssertEqual(run.speed, 0)
+        XCTAssertEqual(go(&run, seconds: 60, speed: 3.2), [])
+        XCTAssertFalse(run.stopped)
+        XCTAssertEqual(run.speed ?? 0, 3.2, accuracy: 0.01)
+    }
+
+    func testGPSJumpIsNotTooFast() {
+        for jump in [7.0, 15, 30] {
+            var run = LiveRun(steps: [LiveRunStep(kind: .work, goal: .open, target: .speed(slow: 3, fast: 3.5))])
+            _ = go(&run, seconds: 60, speed: 3.25)
+            XCTAssertEqual(run.update(LiveRunSample(time: 61, distance: 60 * 3.25 + 3.25 + jump), zone: zone), [])
+            XCTAssertEqual(go(&run, seconds: 60, speed: 3.25), [], "saut de \(jump) m")
+            XCTAssertEqual(run.last.distance, 121 * 3.25 + jump, accuracy: 0.01, "la distance totale n'est pas touchée")
+        }
+    }
+
+    /// Distances rares : allure stable, étapes en temps finies à l'heure, mètres rendus à la bonne étape.
+    func testSparseDistances() {
+        for every in [3, 7, 10] {
+            var run = LiveRun(steps: [LiveRunStep(kind: .recovery, goal: .seconds(65)), LiveRunStep(kind: .work, goal: .meters(400))])
+            XCTAssertEqual(go(&run, seconds: 64, speed: 3.25, every: every), [])
+            XCTAssertEqual(run.tick(65), [.step(1)], "à l'heure, même sans distance")
+            XCTAssertEqual(run.update(LiveRunSample(time: 70, distance: 70 * 3.25), zone: zone), [])
+            XCTAssertEqual(run.stepMeters, 5 * 3.25, accuracy: 0.01)
+            _ = go(&run, seconds: 40, speed: 3.25, every: every)
+            XCTAssertEqual(run.speed ?? 0, 3.25, accuracy: 0.01)
+        }
+    }
+
+    func testLongGapStartsTheSpeedAgain() {
+        var run = LiveRun(steps: [LiveRunStep(kind: .work, goal: .open, target: .speed(slow: 3, fast: 3.5))])
+        _ = go(&run, seconds: 40, speed: 3.25)
+        XCTAssertEqual(run.update(LiveRunSample(time: 340, distance: 140), zone: zone), [])
+        XCTAssertNil(run.speed)
+        XCTAssertEqual(go(&run, seconds: 60, speed: 3.25), [])
     }
 
     func testZoneAlertsWaitForTheHeart() {
@@ -90,6 +140,8 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(go(&run, seconds: 14, speed: 3, hr: 160), [])
         XCTAssertEqual(go(&run, seconds: 3, speed: 3, hr: 160), [.tooHigh])
         XCTAssertEqual(go(&run, seconds: 60, speed: 3), [], "pouls perdu : aucune alerte")
+        XCTAssertEqual(go(&run, seconds: 10, speed: 3, hr: 160), [], "retrouvé : le délai repart de zéro")
+        XCTAssertEqual(go(&run, seconds: 10, speed: 3, hr: 160), [.tooHigh])
     }
 
     func testLateOrLowerMeasuresNeverGoBack() {
@@ -104,11 +156,14 @@ final class LiveRunTests: XCTestCase {
     func testSkipAndResumeFromDisk() throws {
         var run = LiveRun(steps: [LiveRunStep(kind: .warmup, goal: .open), LiveRunStep(kind: .work, goal: .seconds(10))])
         _ = go(&run, seconds: 20, speed: 3)
-        XCTAssertEqual(run.skip(), .step(1))
+        XCTAssertEqual(run.skip(at: 25), [.step(1)], "à l'instant de l'appui")
+        XCTAssertEqual(run.stepSeconds, 0)
+        XCTAssertEqual(run.update(LiveRunSample(time: 26, distance: 78), zone: zone), [])
+        XCTAssertEqual(run.stepMeters, 3, accuracy: 0.001)
         var copy = try JSONDecoder().decode(LiveRun.self, from: JSONEncoder().encode(run))
         XCTAssertEqual(copy, run)
         XCTAssertEqual(go(&copy, seconds: 10, speed: 3), [.finished])
-        XCTAssertNil(copy.skip())
+        XCTAssertEqual(copy.skip(at: 40), [])
         XCTAssertTrue(LiveRun(steps: []).finished)
     }
 }
