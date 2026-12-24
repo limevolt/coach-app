@@ -54,7 +54,7 @@ struct CoachWhy: Equatable {
         case .longestRun:
             return f.longestRunMinutes.map { Fact(label: "Ta plus longue course récente", value: "\(Int($0.rounded())) min") }
         case .lastWeekRun:
-            return f.lastWeekRunMinutes.map { Fact(label: "Course de la semaine dernière", value: "\(Int($0.rounded())) min") }
+            return f.lastWeekRunMinutes.map { Fact(label: "Course et escaliers, semaine d'avant", value: "\(Int($0.rounded())) min") }
         case .lastSame:
             return f.lastSame.map { last in
                 let value = last.pain ? "avec une douleur" : last.shortened ? "raccourcie"
@@ -62,7 +62,7 @@ struct CoachWhy: Equatable {
                 return Fact(label: "Ta dernière séance de ce genre", value: value)
             }
         case .test:
-            return f.testSeconds.map { Fact(label: "Ton meilleur des 2 derniers tests 3 km", value: Durations.clock(Int($0.rounded()))) }
+            return f.testSeconds.map { Fact(label: "Ton test 3 km de référence", value: Durations.clock(Int($0.rounded()))) }
         }
     }
 
@@ -71,7 +71,7 @@ struct CoachWhy: Equatable {
     /// Règle des intervalles, tirée des seuils de `IntervalPlanner.outcome`.
     static var intervalRule: String {
         let e = IntervalPlanner.expectedEffort
-        return "Finie sans douleur, avec un effort de \(e + 1) ou moins : un cran de plus, sauf fatigue ou pause. "
+        return "Finie sans douleur, avec un effort de \(e + 1) ou moins : un cran de plus en général, sauf fatigue, douleur récente, semaine chargée ou longue pause. "
             + "Effort de \(e + 2), ou pas noté : pareil. Raccourcie ou avec une douleur : un cran de moins."
     }
 
@@ -79,22 +79,22 @@ struct CoachWhy: Equatable {
         switch note {
         case LoadPlanner.softNote, LoadPlanner.heavyWeekNote:
             return ("Ta dernière semaine a été plus chargée que d'habitude.",
-                    "À partir de \(percent(LoadPlanner.noProgressionRatio - 1)) au-dessus de ton habitude, rien ne monte. Au-delà de \(percent(LoadPlanner.lightenRatio - 1)), une séance dure est allégée.",
+                    "Au-delà de \(percent(LoadPlanner.noProgressionRatio - 1)) au-dessus de ton habitude, rien ne monte. Au-delà de \(percent(LoadPlanner.lightenRatio - 1)), une séance dure ou longue est allégée.",
                     [.load])
         case LoadPlanner.softRiskNote, LoadPlanner.riskLightNote, LoadPlanner.riskVolumeNote:
-            return ("Ton entraînement des dernières semaines ressemble à ceux qui précèdent plus souvent une blessure.",
+            return ("Ton risque de blessure estimé est plus haut que d'habitude pour toi.",
                     "C'est une estimation, apprise sur les données publiques d'autres coureurs. Dans le doute, le coach lève le pied une semaine.", [])
         case LoadPlanner.progressionUpNote:
-            return ("Ta forme monte sans trop de fatigue : tu peux courir un peu plus que la semaine dernière.",
+            return ("Ta forme et ta fatigue te permettent de courir un peu plus que prévu cette semaine.",
                     "Une course gagne au plus \(percent(LoadPlanner.progressionUpStep)), sans dépasser de plus de \(percent(LoadPlanner.longestRunSpike)) ta plus longue course récente.",
                     [.lastWeekRun, .longestRun])
         case LoadPlanner.progressionDownNote:
-            return ("La semaine prévue était trop longue par rapport à ce que tu as couru la semaine dernière.",
+            return ("La semaine prévue était trop longue, vu ta fatigue du moment et ce que tu as couru la semaine dernière.",
                     "Le coach part de ce que tu as vraiment couru, de ta forme et de ta fatigue. Une course raccourcit de \(percent(LoadPlanner.progressionStep)) au plus.",
                     [.lastWeekRun])
         case LoadPlanner.progressionRestartNote:
             return ("Tu n'as pas couru la semaine dernière : tu reprends en douceur.",
-                    "Cette semaine, les courses faciles raccourcissent de \(percent(LoadPlanner.progressionStep)) au plus.", [])
+                    "Cette semaine, les footings et les sorties longues raccourcissent de \(percent(LoadPlanner.progressionStep)) au plus.", [])
         case LoadPlanner.longestRunNote where facts.longestRunMinutes == nil:
             return ("Tu n'as pas couru depuis plus de 30 jours.",
                     "Tes premières sorties font \(Int(LoadPlanner.restartCapMinutes)) min au plus. Ensuite, elles s'allongent petit à petit.", [])
@@ -109,14 +109,14 @@ struct CoachWhy: Equatable {
             return ("Ta récupération est en baisse.",
                     "Le coach compare ta variabilité cardiaque et ton cœur au repos à tes \(Recovery.baselineDays) derniers jours. Moins de 6 h de sommeil deux nuits de suite compte aussi. En baisse : plus facile.", [])
         case Recovery.harderNote:
-            return ("Tes mesures de la nuit sont meilleures que ta normale.",
+            return ("Ta variabilité cardiaque des 7 derniers jours est au-dessus de ta normale, et ta dernière nuit le confirme.",
                     "Bonne récupération, sans douleur ni semaine trop chargée : c'est le bon jour pour pousser un peu.", [])
         case RunTest.postponedNote:
             return ("Ta récupération est en baisse.",
-                    "Un test ne compte que si tu es en forme : il sera reproposé.", [.test])
+                    "Un test n'est utile que si tu es en forme : il sera reproposé.", [.test])
         case RunTest.note:
             return ("Il est temps de mesurer tes progrès.",
-                    "Un test toutes les 4 semaines environ, jamais près d'une course ni quand ta fatigue est haute. Il règle ensuite tes allures.", [.test])
+                    "Un test toutes les 4 semaines environ, jamais dans les 10 jours avant ton objectif, ni après une douleur récente ou avec une grosse fatigue. Il règle ensuite tes allures.", [.test])
         case RunTest.paceNote:
             return ("L'allure de cette séance vient de ton test 3 km.",
                     "Le meilleur de tes 2 derniers tests compte. Trop dure ce jour-là : fie-toi à ton ressenti.", [.test])
@@ -128,7 +128,7 @@ struct CoachWhy: Equatable {
             return ("Le plan allait plus vite que ton niveau du moment.", intervalRule, [.lastSame])
         case IntervalPlanner.maxNote:
             return ("Tu as atteint le maximum possible dans la durée que tu as choisie.",
-                    "La montée suivante ne tient plus dans cette durée. Tu peux la changer dans « Modifier le plan ».", [.lastSame])
+                    "L'étape suivante ne tient plus dans cette durée. Si tu peux, choisis une durée plus longue dans « Modifier le plan ».", [.lastSame])
         case FeedbackPlanner.tiredNote:
             return ("Tu as noté une grosse fatigue la veille de cette séance.",
                     "Une séance dure sur un corps fatigué fait peu progresser. Elle est allégée, pas supprimée.", [])
@@ -137,7 +137,7 @@ struct CoachWhy: Equatable {
         // Notes avec une partie variable (sport, zone du corps).
         if ReplacementPlanner.isSportLightNote(note) {
             return ("Tu as fait un autre sport juste avant.",
-                    "Un sport dur ou qui charge les jambes compte comme une vraie séance : la suivante est allégée.", [])
+                    "Un sport dur, ou long pour les jambes, compte comme une vraie séance : la séance importante du même jour ou du lendemain est allégée.", [])
         }
         if ReplacementPlanner.isLongRunReplacedNote(note) {
             return ("Une sortie longue a été remplacée par un autre sport, et pas refaite.",
@@ -149,21 +149,21 @@ struct CoachWhy: Equatable {
         }
         if note.contains("deuxième alerte") {
             return ("Tu as signalé la même douleur deux fois en deux semaines.",
-                    "Escaliers et intervalles sont retirés un moment. Si la douleur dure, consulte.", [])
+                    "Escaliers et intervalles deviennent du footing facile, et les circuits sont allégés, jusqu'à la fin de la semaine suivante. Si la douleur persiste, consulte un professionnel.", [])
         }
         if note.contains("(douleur signalée)") {
             return ("Tu as signalé une douleur marquée.", "Par prudence, la prochaine séance dure est allégée.", [])
         }
         if note.contains("(douleur") || note.contains("(gêne") {
             return ("Tu as signalé une douleur.",
-                    "Les séances des 3 jours suivants qui chargent cette zone sont allégées. Douleur marquée : elles passent sans impact, et la prochaine qui charge la zone aussi, même plus tard.", [])
+                    "Les séances des 3 jours suivants qui chargent cette zone sont allégées. Douleur marquée : elles passent sans impact, et la prochaine qui charge la zone aussi, même plus tard. Si elle persiste, consulte un professionnel.", [])
         }
         if note.contains("deux séances trop dures") {
             return ("Tes deux dernières séances étaient trop dures, ou raccourcies.",
-                    "La prochaine séance dure est allégée et la course ne monte pas la semaine suivante.", [])
+                    "Trop dure : un effort noté au moins 2 points au-dessus de l'effort prévu. La prochaine séance dure est allégée et la course ne monte pas la semaine suivante.", [])
         }
         if note.contains("séance raccourcie") {
-            return ("Tu as raccourci la séance précédente de ce genre.",
+            return ("Tu as fait la moitié ou moins de ta séance précédente de ce genre.",
                     "Le coach redonne la même séance, sans l'augmenter.", [])
         }
         return nil
