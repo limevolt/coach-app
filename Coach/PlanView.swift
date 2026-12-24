@@ -257,6 +257,7 @@ struct PlanView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu { sessionMenu(session) }
+                        .accessibilityIdentifier("seance-\(session.id)")
                     }
                 }
             }
@@ -582,6 +583,7 @@ struct PlanView: View {
             }
             .buttonStyle(.plain)
             .contextMenu { sessionMenu(session) }
+            .accessibilityIdentifier("seance-\(session.id)")
         }
     }
 

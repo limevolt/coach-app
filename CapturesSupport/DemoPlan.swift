@@ -8,6 +8,18 @@ enum DemoPlan {
     /// Identifiants des séances du plan d'exemple, dans l'ordre.
     static let sessionIds = ["demo-s1", "demo-s2", "demo-s3", "demo-s4"]
 
+    /// Identifiants des séances du plan d'exemple dont le titre contient `text` (« Footing » → demo-s1).
+    static func sessionIds(titled text: String) -> [String] {
+        guard let url = Bundle(for: BundleToken.self).url(forResource: "exemple-plan", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let sessions = root["sessions"] as? [[String: Any]] else { return [] }
+        return sessions.compactMap { session in
+            guard let title = session["title"] as? String, title.localizedCaseInsensitiveContains(text) else { return nil }
+            return session["id"] as? String
+        }
+    }
+
     /// Le plan d'exemple en JSON. `firstOffset` : nombre de jours entre aujourd'hui et la 1re séance
     /// (0 = la 1re séance est aujourd'hui, -2 = elle était avant-hier).
     /// `edit` : retouche des séances (données fictives) pour une capture précise.
