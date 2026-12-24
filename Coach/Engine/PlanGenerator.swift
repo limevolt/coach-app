@@ -549,9 +549,7 @@ struct PlanGenerator {
         // Objectif en montagne (#177, décisions du 24/12/2026), en « Modéré » ou plus : le trail de la semaine passe
         // avant la 2e qualité, c'est elle qui devient un footing. Au plus 3 séances dures : 1 qualité, le trail et le
         // renfo jambes ; les autres renfos (socle coureur d'abord) sautent ces semaines-là. En « Doux » : règle générale.
-        let trailFirst = settings.eventGoal?.weeklyTrail == true && intensity >= .moderate
-            && s.contains { $0.kind == .trailRun }
-        if trailFirst { cap = min(cap, Self.mountainHardCap) }
+        let trailFirst = mountainTrailFirst(intensity) && s.contains { $0.kind == .trailRun }
         let keepTrail = trailFirst ? 1 : 0
         while hardCount() > cap {
             var qualities = s.indices.filter { s[$0].kind.module == .run && s[$0].kind.countsAsHard && !s[$0].isTest }
@@ -563,17 +561,28 @@ struct PlanGenerator {
             s[i].kind = .easyRun
         }
         if trailFirst {
-            while hardCount() > Self.mountainHardCap,
-                  let i = s.lastIndex(where: { $0.kind.module == .strength && $0.kind != .strengthLower })
-                    ?? s.lastIndex(where: { $0.kind == .martialCrossSolo }) {
-                s.remove(at: i)
-            }
+            let limit = Self.mountainHardCap(cap)
+            while hardCount() > limit, let i = Self.mountainSpare(s) { s.remove(at: i) }
         }
         return s
     }
 
-    /// Montagne (#177) : au plus 3 séances dures dans la semaine (1 qualité, le trail, le renfo jambes).
-    static let mountainHardCap = 3
+    /// Montagne (#177) : le trail passe en premier en « Modéré » ou plus (en « Doux », règle générale).
+    func mountainTrailFirst(_ intensity: PlanIntensity) -> Bool {
+        settings.eventGoal?.weeklyTrail == true && intensity >= .moderate
+    }
+
+    /// Montagne (#177) : 3 séances dures (1 qualité, le trail, le renfo jambes) ; la règle ne baisse jamais le plafond
+    /// de l'intensité (« Intense » garde 4).
+    static func mountainHardCap(_ cap: Int) -> Int { max(3, cap) }
+
+    /// Montagne (#177) : séance dure à retirer d'abord (renfo autre que jambes, socle coureur en premier, puis martial
+    /// cross seul) ; jamais le trail ni le renfo jambes.
+    static func mountainSpare(_ s: [ComposedSession]) -> Int? {
+        s.lastIndex { $0.kind == .runnerCore && $0.fixedDay == nil }
+            ?? s.lastIndex { $0.kind.module == .strength && $0.kind != .strengthLower && $0.fixedDay == nil }
+            ?? s.lastIndex { $0.kind == .martialCrossSolo && $0.fixedDay == nil }
+    }
 
     /// Hausse de volume réelle (#47) : au plus +10 % par rapport à la dernière semaine de progression complète,
     /// et aucune hausse juste après une semaine allégée. On raccourcit d'abord les footings, puis le reste.
@@ -645,10 +654,18 @@ struct PlanGenerator {
             }
         }
         // Plafond de la semaine entière : on retire d'abord les séances dures qui ne sont pas clés.
-        let cap = intensity.hardCap(sessions: s.count + current.consumed.count)
+        // Montagne (#177) : même plafond que `capIntensity` ; socle coureur et martial cross seul partent d'abord,
+        // jamais le trail ni le renfo jambes.
+        var cap = intensity.hardCap(sessions: s.count + current.consumed.count)
+        let trailFirst = mountainTrailFirst(intensity) && (s.contains { $0.kind == .trailRun }
+            || current.consumed.contains { $0.title == SessionKind.trailRun.label })
+        if trailFirst { cap = Self.mountainHardCap(cap) }
+        let protected: Set<SessionKind> = trailFirst ? [.trailRun, .strengthLower] : []
         while s.filter({ $0.kind.countsAsHard }).count + current.keptHard > cap,
-              let i = s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !$0.kind.isKeySession })
-                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil }) {
+              let i = (trailFirst ? Self.mountainSpare(s) : nil)
+                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !$0.kind.isKeySession
+                                        && !protected.contains($0.kind) })
+                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !protected.contains($0.kind) }) {
             s.remove(at: i)
         }
         // Volume : ce qui reste de la semaine prévue ; footings raccourcis, puis retirés.

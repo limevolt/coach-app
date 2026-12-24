@@ -128,6 +128,50 @@ final class GoalProfileTests: XCTestCase {
         }
     }
 
+    private func mountainGenerator(_ intensity: PlanIntensity) -> PlanGenerator {
+        var s = PlanSettings(id: "demo", name: "Plan de démo", objective: .event(name: "Trail fictif", date: "2030-06-16"),
+                             modules: [ModuleChoice(module: .run, variants: [.urban, .trail]), ModuleChoice(module: .strength)],
+                             principal: .run, trainingDays: [1, 2, 3, 4, 6, 7], sessionMinutes: 60, gymDays: [],
+                             startLevel: .health, intensity: intensity, startDate: "2030-01-07")
+        s.goal = GoalProfile(distance: .half, terrain: .mountain)
+        return PlanGenerator(settings: s, profile: AthleteProfile())
+    }
+
+    /// Réglages changés en milieu de semaine (recalcul de la semaine en cours), montagne en « Modéré » : même plafond
+    /// que pour le plan entier ; le socle coureur part, jamais le trail ni le renfo jambes.
+    func testMontagneMilieuDeSemaineTrailEtRenfoJambesGardes() {
+        let week = [ComposedSession(kind: .hillsOrStairs, minutes: 50), ComposedSession(kind: .trailRun, minutes: 50),
+                    ComposedSession(kind: .easyRun, minutes: 40),
+                    ComposedSession(kind: .longRunEasy, minutes: 90), ComposedSession(kind: .runnerCore, minutes: 60),
+                    ComposedSession(kind: .strengthLower, minutes: 60)]
+        // Côtes faites lundi (séance dure gardée).
+        let current = CurrentWeek(monday: "2030-03-04", openDays: [3, 4, 6, 7], keptLoads: [1: DayLoad(hard: true, legs: true)],
+                                  consumed: [.init(role: .quality, title: SessionKind.hillsOrStairs.label)],
+                                  keptHard: 1, keptRunMinutes: 50, plannedRunMinutes: 240)
+        let rest = mountainGenerator(.moderate).rest(of: week, current: current, intensity: .moderate, runVolume: 240)
+        XCTAssertTrue(rest.contains { $0.kind == .trailRun }, "\(rest.map(\.kind))")
+        XCTAssertTrue(rest.contains { $0.kind == .strengthLower }, "\(rest.map(\.kind))")
+        XCTAssertFalse(rest.contains { $0.kind == .runnerCore }, "le socle coureur part d'abord")
+        XCTAssertLessThanOrEqual(rest.filter(\.kind.countsAsHard).count + current.keptHard, 3)
+    }
+
+    /// La règle montagne n'abaisse jamais le plafond de l'intensité : « Intense » garde 4 séances dures.
+    func testMontagneNAbaissePasLePlafondEnIntense() {
+        XCTAssertEqual(PlanGenerator.mountainHardCap(2), 3)
+        XCTAssertEqual(PlanGenerator.mountainHardCap(4), 4)
+        let week = [ComposedSession(kind: .hillsOrStairs, minutes: 50), ComposedSession(kind: .longIntervals, minutes: 50),
+                    ComposedSession(kind: .trailRun, minutes: 50), ComposedSession(kind: .easyRun, minutes: 40),
+                    ComposedSession(kind: .longRunEasy, minutes: 90), ComposedSession(kind: .runnerCore, minutes: 60),
+                    ComposedSession(kind: .strengthLower, minutes: 60)]
+        XCTAssertEqual(PlanIntensity.intense.hardCap(sessions: week.count), 4)
+        let capped = mountainGenerator(.intense).capIntensity(week, intensity: .intense)
+        XCTAssertEqual(capped.filter(\.kind.countsAsHard).count, 4, "\(capped.map(\.kind))")
+        XCTAssertTrue(capped.contains { $0.kind == .trailRun })
+        XCTAssertTrue(capped.contains { $0.kind == .strengthLower })
+        let moderate = mountainGenerator(.moderate).capIntensity(week, intensity: .moderate)
+        XCTAssertEqual(moderate.filter(\.kind.countsAsHard).count, 3, "\(moderate.map(\.kind))")
+    }
+
     /// En « Doux », le trail suit la règle générale : il devient un footing quand le renfo remplit la semaine.
     @MainActor
     func testMontagneEnDouxLeTrailSuitLaRegleGenerale() throws {

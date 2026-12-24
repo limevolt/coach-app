@@ -346,8 +346,10 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
     En montagne, un trail chaque semaine (au lieu d'une sur deux) si Trail est coché. En intensité « Modéré » ou plus,
     il passe avant la 2e séance de qualité (décisions du 24/12/2026) : c'est elle qui devient un footing. La semaine
     garde au plus 3 séances dures : 1 qualité, le trail et le renfo jambes ; le renfo « socle coureur » (et tout autre
-    renfo) saute ces semaines-là, même avec deux séances par jour. En « Doux », le trail suit la règle générale
-    (il devient un footing quand la semaine a trop de séances dures) ;
+    renfo, puis le martial cross seul) saute ces semaines-là, même avec deux séances par jour. Cette règle n'abaisse
+    jamais le plafond de l'intensité : en « Intense », il reste à 4. Elle vaut aussi quand la semaine en cours est
+    recalculée après un changement de réglages : le trail et le renfo jambes restent. En « Doux », le trail suit la
+    règle générale (il devient un footing quand la semaine a trop de séances dures) ;
   - plat : intervalles longs ; puis intervalles longs et allure soutenue ; près de l'épreuve, allure soutenue et
     intervalles courts.
   Un parcours choisi remplace la règle des escaliers cochés (#230) : avec un objectif « Plat », par exemple, pas
