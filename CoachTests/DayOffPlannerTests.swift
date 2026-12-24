@@ -44,7 +44,12 @@ final class DayOffPlannerTests: XCTestCase {
         PlannedSession(id: id, date: key(day), type: .circuit, title: "Circuit")
     }
 
-    private func change(_ day: Int, _ reason: DayOff.Reason = .unavailable, _ sessions: [PlannedSession],
+    private func change(_ day: Int, _ sessions: [PlannedSession], days: Set<Int> = [], gym: Set<Int> = [],
+                        classDay: Int? = nil, done: Set<String> = [], others: [DayOff] = [], now: Int = 4) -> DayOffChange {
+        change(day, .unavailable, sessions, days: days, gym: gym, classDay: classDay, done: done, others: others, now: now)
+    }
+
+    private func change(_ day: Int, _ reason: DayOff.Reason, _ sessions: [PlannedSession],
                         days: Set<Int> = [], gym: Set<Int> = [], classDay: Int? = nil, done: Set<String> = [],
                         others: [DayOff] = [], now: Int = 4) -> DayOffChange {
         DayOffPlanner(trainingDays: days, gymDays: gym, classDay: classDay, isDone: { done.contains($0) }, others: others)
