@@ -24,6 +24,15 @@ Secrets GitHub (`ASC_ISSUER_ID`, `ASC_KEY_ID`, `ASC_KEY_P8`).
 
 Mode développeur à activer sur l'iPhone et la montre : Réglages › Confidentialité et sécurité › Mode développeur.
 
+## Où sont tes données
+
+Tout reste sur ton iPhone et ta montre : rien n'est envoyé sur un serveur.
+
+Les fichiers de l'iPhone sont chiffrés, et illisibles après un redémarrage tant que tu ne l'as pas déverrouillé une première
+fois. Un niveau plus strict (illisibles dès que l'écran est verrouillé) ferait perdre des séances : la montre envoie la
+séance finie pendant que l'iPhone est souvent verrouillé dans une poche, et l'app doit alors pouvoir lire et écrire ses
+fichiers. Ce niveau est donc un choix, pas un oubli.
+
 ## Comment c'est construit
 
 - `Coach/` : app iPhone (plan, import, minuteurs, guide des exercices).
