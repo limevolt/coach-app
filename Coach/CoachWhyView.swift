@@ -7,11 +7,13 @@ struct CoachWhySheet: View {
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let sessionId: String
+    /// Calculée une fois à l'ouverture (historique relu).
+    @State private var explanation: (why: CoachWhy, change: String?)?
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                if let (why, change) = store.why(for: sessionId) {
+                if let (why, change) = explanation {
                     VStack(alignment: .leading, spacing: Theme.blockSpacing) {
                         VStack(alignment: .leading, spacing: Space.s) {
                             Text(why.reason).font(.number).foregroundStyle(Theme.text)
@@ -51,6 +53,7 @@ struct CoachWhySheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .onAppear { if explanation == nil { explanation = store.why(for: sessionId) } }
     }
 
     private func facts(_ facts: [CoachWhy.Fact]) -> some View {
@@ -80,9 +83,9 @@ struct CoachRulesView: View {
 
     static let rules = [
         Rule(symbol: "shield", title: "Ta santé d'abord",
-             text: "Une douleur, une grosse fatigue ou une semaine trop chargée passent avant tout le reste."),
+             text: "Une douleur, une grosse fatigue ou une semaine trop chargée passent avant la progression."),
         Rule(symbol: "checkmark.circle", title: "Après chaque séance",
-             text: "Ton effort de 1 à 10 règle la suite : 8 ou moins, ça monte ; 9, pareil ; 10, ça descend."),
+             text: "Des intervalles réussis montent d'un cran la fois suivante. Raccourcis ou avec une douleur, ils redescendent."),
         Rule(symbol: "calendar", title: "Chaque lundi",
              text: "Le coach compare ta semaine à ton habitude, puis allonge, garde ou allège les séances à venir."),
         Rule(symbol: "moon", title: "Chaque matin",

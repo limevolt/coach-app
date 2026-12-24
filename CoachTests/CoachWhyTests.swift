@@ -27,15 +27,45 @@ final class CoachWhyTests: XCTestCase {
     }
 
     func testFactsUseTheRealNumbers() {
-        var facts = CoachFacts(loadRatio: 1.42, longestRunMinutes: 48.4, lastSame: ("Intervalles 5 × 3 min", 7), testSeconds: 845)
-        XCTAssertEqual(CoachWhy.explain(note: LoadPlanner.softNote, facts: facts)?.facts.map(\.value), ["+42 %"])
-        XCTAssertEqual(CoachWhy.explain(note: LoadPlanner.longestRunNote, facts: facts)?.facts.map(\.value), ["48 min"])
-        XCTAssertEqual(CoachWhy.explain(note: IntervalPlanner.upNote, facts: facts)?.facts,
-                       [.init(label: "Dernière fois : Intervalles 5 × 3 min", value: "effort 7/10")])
-        XCTAssertEqual(CoachWhy.explain(note: RunTest.paceNote, facts: facts)?.facts.map(\.value), ["14:05"])
+        var facts = CoachFacts(loadRatio: 1.42, longestRunMinutes: 48.4, lastWeekRunMinutes: 95, lastSame: .init(rpe: 7),
+                               testSeconds: 845)
+        func values(_ note: String) -> [String]? { CoachWhy.explain(note: note, facts: facts)?.facts.map(\.value) }
+        XCTAssertEqual(values(LoadPlanner.softNote), ["+42 %"])
+        XCTAssertEqual(values(LoadPlanner.riskLightNote), [], "le risque ne vient pas de la charge seule")
+        XCTAssertEqual(values(LoadPlanner.longestRunNote), ["48 min"])
+        XCTAssertEqual(values(LoadPlanner.progressionUpNote), ["95 min", "48 min"])
+        XCTAssertEqual(values(LoadPlanner.progressionDownNote), ["95 min"])
+        XCTAssertEqual(values(RunTest.paceNote), ["14:05"])
+        XCTAssertEqual(values(IntervalPlanner.upNote), ["effort 7/10"])
         facts.loadRatio = 0.8
-        XCTAssertEqual(CoachWhy.explain(note: LoadPlanner.progressionDownNote, facts: facts)?.facts.map(\.value), ["−20 %"])
-        facts.lastSame = ("Côtes", nil)
-        XCTAssertEqual(CoachWhy.explain(note: IntervalPlanner.sameNote, facts: facts)?.facts.map(\.value), ["sans ressenti"])
+        XCTAssertEqual(values(LoadPlanner.softNote), ["−20 %"])
+        facts.lastSame = .init(rpe: nil)
+        XCTAssertEqual(values(IntervalPlanner.sameNote), ["sans effort noté"])
+        facts.lastSame = .init(rpe: 6, shortened: true)
+        XCTAssertEqual(values(IntervalPlanner.downNote), ["raccourcie"])
+        facts.lastSame = .init(rpe: 6, pain: true)
+        XCTAssertEqual(values(IntervalPlanner.downNote), ["avec une douleur"])
+    }
+
+    /// La règle affichée dit la même chose que le moteur, seuil par seuil.
+    func testIntervalRuleMatchesTheEngine() {
+        func outcome(_ rpe: Int?, fraction: Double? = nil, pain: Bool = false) -> IntervalPlanner.Outcome {
+            IntervalPlanner.outcome(IntervalResult(date: .now, family: .long, workMinutes: 15, rpe: rpe, doneFraction: fraction, anyPain: pain))
+        }
+        XCTAssertEqual(outcome(9), .success)
+        XCTAssertEqual(outcome(10), .same)
+        XCTAssertEqual(outcome(nil), .same)
+        XCTAssertEqual(outcome(5, fraction: 0.5), .failure)
+        XCTAssertEqual(outcome(5, pain: true), .failure)
+        XCTAssertTrue(CoachWhy.intervalRule.contains("effort de 9 ou moins : un cran de plus"))
+        XCTAssertTrue(CoachWhy.intervalRule.contains("Effort de 10, ou pas noté : pareil"))
+    }
+
+    /// Plafond de reprise : sans course depuis 30 jours, la raison n'est pas une sortie trop longue.
+    func testLongestRunNoteWithoutRecentRun() {
+        let restart = CoachWhy.explain(note: LoadPlanner.longestRunNote)
+        let capped = CoachWhy.explain(note: LoadPlanner.longestRunNote, facts: CoachFacts(longestRunMinutes: 40))
+        XCTAssertTrue(restart?.rule.contains("30 min au plus") ?? false)
+        XCTAssertNotEqual(restart?.reason, capped?.reason)
     }
 }
