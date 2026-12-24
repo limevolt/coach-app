@@ -1220,15 +1220,14 @@ final class PlanStore {
     }
 
     /// Séance que cette activité représente d'office, avec ou sans retour noté depuis : lancée depuis Coach, reliée
-    /// avant #236, ou notée sur cette activité.
+    /// avant #236, ou prise pour la séance par un retour noté.
     private func ownSession(of activity: HealthActivity) -> PlannedSession? {
-        let links = HealthLinking.resolve(sessions: plan?.sessions ?? [], activities: recentActivities, doneByLog: [],
-                                          choices: activityChoices, ownBundlePrefix: Bundle.main.bundleIdentifier)
-        if links.link(for: activity.id)?.kind == .auto, let id = links.session(for: activity.id) {
+        if healthLinks.link(for: activity.id)?.kind == .auto, let id = healthLinks.session(for: activity.id) {
             return plan?.sessions.first { $0.id == id }
         }
+        // Retour noté sur elle, ou « Je l'ai faite » qui l'a prise pour la séance prévue.
         guard let absorbed = absorbedSession(for: activity.id), let log = log(for: absorbed.id),
-              Self.isRating(log, of: activity) else { return nil }
+              log.declared == true || Self.isRating(log, of: activity) else { return nil }
         return absorbed
     }
 
@@ -1249,10 +1248,11 @@ final class PlanStore {
             persistLogs()
         }
 
-        if let old = activityChoices.converted[id], activityChoices.mainFor[id] == old.sessionId,
+        if let old = activityChoices.converted[id],
            let session = plan?.sessions.first(where: { $0.id == old.sessionId }), ActivityCatalog.canBe(kind, session) {
-            // Retour au bon type : la séance prévue elle-même, avec son retour.
+            // Retour au bon type : la séance prévue elle-même, avec son retour (même après « Retirer » ou « Plutôt pour »).
             activityChoices.mainFor[id] = nil
+            activityChoices.detached.remove(id)
             activityChoices.mainOrder.removeAll { $0 == id }
             if old.wasKept { activityChoices.keptAuto[id] = old.sessionId }
             activityChoices.converted[id] = nil
@@ -1302,8 +1302,7 @@ final class PlanStore {
     }
 
     func markMain(_ activity: HealthActivity, replacing sessionId: String) async {
-        // Comptée pour une autre séance que celle d'avant la correction de son type (#221) : plus de retour en arrière.
-        if activityChoices.converted[activity.id]?.sessionId != sessionId { activityChoices.converted[activity.id] = nil }
+        let before = healthLinks.session(for: activity.id)
         activityChoices.mainFor[activity.id] = sessionId
         activityChoices.mainOrder.removeAll { $0 == activity.id }
         activityChoices.mainOrder.append(activity.id)
@@ -1315,6 +1314,10 @@ final class PlanStore {
         await enqueueAdaptation {
             await self.readaptExtras()
             await self.readapt(activity)
+            // « Plutôt pour » (#221) : la séance qu'elle quitte passe à l'activité suivante, comme après « Retirer ».
+            if let before, before != sessionId, let next = self.healthLinks.bySession[before], next.kind == .main {
+                await self.readapt(next.activity)
+            }
         }
     }
 
@@ -1325,7 +1328,6 @@ final class PlanStore {
         activityChoices.mainFor[activity.id] = nil
         activityChoices.keptAuto[activity.id] = nil
         activityChoices.mainOrder.removeAll { $0 == activity.id }
-        activityChoices.converted[activity.id] = nil
         activityChoices.detached.insert(activity.id)
         persistActivityChoices()
         await enqueueAdaptation {
@@ -1854,6 +1856,7 @@ final class PlanStore {
         // (Faite avec une autre app et marquée « séance du jour » : pareil, si c'est bien cette séance, #236.)
         for (id, link) in healthLinks.bySession where results[id] == nil {
             guard let s = byId[id], link.kind == .auto || ReplacementPlanner.isSameSession(link.activity, as: s),
+                  ReplacementPlanner.showsIntervals(link, for: s),
                   let date = s.startDate, date < now, var r = result(s, date: date, log: nil) else { continue }
             // Ressenti noté sur l'activité : lu comme un retour de séance.
             r.rpe = activityChoices.efforts[link.activity.id]
@@ -2261,7 +2264,7 @@ final class PlanStore {
 
     // MARK: Retour après séance, lot B2 (#44)
 
-    /// Retour mis de côté (« C'était quoi ? », #221) : seule la douleur reste, pas le ressenti ni la part faite.
+    /// Retour mis de côté (« C'était quoi ? », #221) : la douleur et la fatigue restent, pas le ressenti ni la part faite.
     private static func withoutReplacedEffort(_ log: SessionLog) -> SessionLog {
         guard log.kind == SessionLog.replacedKind else { return log }
         var log = log

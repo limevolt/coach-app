@@ -17,7 +17,7 @@ final class RateActivityTests: XCTestCase {
 
     /// Deux footings démo, puis une séance dure ; le 2e footing, lancé depuis Coach, est enregistré par l'app Exercice
     /// (relié d'office, #236).
-    fileprivate func makeStore() throws -> (PlanStore, HealthActivity) {
+    fileprivate func makeStore(launched: Bool = true) throws -> (PlanStore, HealthActivity) {
         let store = try IsolatedStore(self).store
         store.runSync = { _ in "ok" }
         addTeardownBlock { @MainActor in store.cancelScheduledRunSync() }
@@ -30,7 +30,7 @@ final class RateActivityTests: XCTestCase {
                                       kind: "running", durationSec: 2400, distanceKm: 6, avgHR: nil,
                                       sourceName: "Exercice", sourceBundleId: "demo.exercice")
         store.setHealthActivitiesForTesting([activity])
-        store.recordLaunch("easy-2", at: day(5).addingTimeInterval(-60))
+        if launched { store.recordLaunch("easy-2", at: day(5).addingTimeInterval(-60)) }
         return (store, activity)
     }
 
@@ -178,6 +178,29 @@ extension RateActivityTests {
         await store.correctKind("stairClimbing", for: activity)
         XCTAssertEqual(store.loadItems().map(\.load), [40 * 9])
         XCTAssertTrue(store.loadItems().allSatisfy(\.isStairs))
+    }
+
+    /// Même chose pour une activité démarrée sans passer par Coach.
+    func testCorrectionAfterDeclaredFeedbackWithoutLaunchCountsOnce() async throws {
+        let (store, activity) = try makeStore(launched: false)
+        let second = try XCTUnwrap(store.plan?.sessions.first { $0.id == "easy-2" })
+        await store.saveFeedback(for: second, rpe: 9, note: "")
+        await store.correctKind("stairClimbing", for: activity)
+        XCTAssertEqual(store.loadItems().map(\.load), [40 * 9])
+        XCTAssertTrue(store.loadItems().allSatisfy(\.isStairs))
+    }
+
+    /// « Retirer » après la correction : revenir au bon type remet quand même la séance et son retour.
+    func testBackToTheRightKindAfterUnlinkRestoresTheFeedback() async throws {
+        let (store, activity) = try makeStore()
+        await store.rateActivity(8, for: activity)
+        await store.correctKind("cycling", for: activity)
+        XCTAssertNil(store.log(for: "easy-2"))
+        let cycling = try XCTUnwrap(store.healthActivities.first { $0.id == activity.id })
+        await store.unlink(cycling)
+        await store.correctKind("running", for: cycling)
+        XCTAssertEqual(store.log(for: "easy-2")?.rpe, 8)
+        XCTAssertEqual(store.loadItems().count, 1)
     }
 
     /// Séance d'escaliers lancée depuis Coach, enregistrée comme une course : corriger le type la garde faite.

@@ -350,7 +350,7 @@ struct ActivityKindSheet: View {
                 VStack(alignment: .leading, spacing: Space.s) {
                     Text("C'était quoi ?").font(.coach(.title3, weight: .semibold)).foregroundStyle(Theme.text)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Le coach en tient compte. Rien ne change dans Santé.")
+                    Text("Rien ne change dans Santé.")
                         .font(.detail).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -392,7 +392,7 @@ struct ActivityKindSheet: View {
                 }
             }
             .frame(minHeight: Theme.rowHeight)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

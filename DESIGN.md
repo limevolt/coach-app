@@ -232,6 +232,10 @@ propriétaire le signale.
   du sport (`ActivityCatalog`, SF Symbol `figure.*`, silhouette générique sinon) ; ligne `ExtraActivityLine` toute
   en gris. Autre sport choisi comme « Séance du jour » = pastille pleine comme une séance faite, avec
   l'icône du sport. Ressenti : `EffortPicker` (5 gros boutons, 2 Facile → 10 Max) partout.
+  Séance encore prévue mais sport déjà fait ce jour-là (#221) : petite pastille grise avec l'icône du sport
+  (`Theme.sportBadge`), en bas à droite de la pastille du jour. Jour passé sans la séance prévue, mais avec un autre
+  sport : pastille grise, sans « ! ». Page d'une activité : ligne « Type d'activité » (`PlanLine`), qui ouvre la feuille
+  « C'était quoi ? » (`ActivityKindSheet`) : un appui choisit et ferme.
 - **Niveaux (intensité du plan, #57)** : `RadioRow` avec `bars` (barres 1 à 4 `IntensityBars`, couleur du texte
   et gris, jamais citron vert : il reste pour le choix et « Continuer »), `tag` (« Conseillé », étiquette au
   contour gris) et `note` (garde-fou sous le choix, icône grise). En très grand texte, les barres passent

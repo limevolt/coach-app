@@ -417,6 +417,8 @@ struct PlanView: View {
             WeekDots(days: week.days, selected: Binding(
                 get: { selectedDay ?? (index == 0 ? now : week.start) },
                 set: { selectedDay = index == 0 && Calendar.current.isDate($0, inSameDayAs: now) ? nil : $0 })) { sessionMenu($0) }
+                // Place pour la petite pastille du sport, que le carrousel couperait (#221).
+                .padding(.bottom, Space.xs)
         }
     }
 

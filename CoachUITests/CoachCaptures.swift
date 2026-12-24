@@ -622,6 +622,20 @@ final class CoachCaptures: XCTestCase {
         shot("95-type-corrige", settle: 1.5)
     }
 
+    /// Type d'activité en très grand texte (#221).
+    @MainActor
+    func testCapturesTypeActiviteGrandTexte() throws {
+        let app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:40:165"],
+                             arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        for _ in 0..<4 { app.swipeUp() }
+        guard tap("40 min", in: app) else { return }
+        for _ in 0..<2 { app.swipeUp() }
+        shot("96-xl-type-activite")
+        guard tap("Type d'activité", in: app) else { return }
+        shot("97-xl-type-choix")
+    }
+
     /// La séance prévue faite avec une autre app (même sport, même durée), marquée à la main (#236) : « Compte comme ».
     @MainActor
     func testCapturesSeancePrevueFaiteAilleurs() throws {

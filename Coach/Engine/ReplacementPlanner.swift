@@ -233,12 +233,22 @@ enum ReplacementPlanner {
             && activity.durationSec / 60 >= LoadPlanner.minutes(of: session) * sameSessionShare
     }
 
+    /// L'activité dit-elle que les répétitions prévues ont été faites ? Pas des escaliers reliés à la main à une
+    /// séance à répétitions (#221) : la séance est faite, mais les intervalles ne montent pas pour autant. Seuls les
+    /// escaliers en continu se comparent.
+    static func showsIntervals(_ link: HealthLink, for session: PlannedSession) -> Bool {
+        !(link.kind == .main && link.activity.kind == "stairClimbing" && IntervalFamily.of(session) != .continuousClimbs)
+    }
+
     /// Intensité du sport : le ressenti s'il est noté, sinon une valeur par famille.
     static func intensity(of activity: HealthActivity, effort: Int?) -> Intensity {
         if let effort {
             if effort >= 8 { return .hard }
             return effort >= 6 ? .moderate : .easy
         }
+        // Randonnée, et marche longue avec du dénivelé (#221) : légère. Elle peut quand même alléger la séance clé du
+        // lendemain (`legsEnduranceKinds`), et le ressenti noté passe avant.
+        if activity.kind == "hiking" { return .easy }
         if hardByDefaultKinds.contains(activity.kind) || isHardStairs(activity) { return .hard }
         switch activity.info.family {
         case .intermittent, .combat: return .hard
@@ -284,6 +294,14 @@ enum ReplacementPlanner {
             for s in onDay(next) where !isDone(s.id) && (s.countsAsHard || s.isKey)
                 && s.isFreeForCoach {
                 lightened[s.id] = s.lightened(note: "Allégée par le coach (\(sportName) la veille)")
+            }
+        }
+
+        // Escaliers comptés pour un autre jour de la semaine (#221) : la séance dure du même jour, plus tard, reste allégée.
+        if sportHard, replaced.dayStart.map({ !isSportDay($0) }) ?? false {
+            for s in onDay(sportDay) where !isDone(s.id) && (s.countsAsHard || s.isKey) && s.isFreeForCoach
+                && (s.startDate ?? .distantPast) >= activity.end {
+                lightened[s.id] = s.lightened(note: "Allégée par le coach (\(sportName) plus tôt)")
             }
         }
 
