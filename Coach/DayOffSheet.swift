@@ -112,7 +112,7 @@ struct DayTiles: View {
                                 Text(day.formatted(.dateTime.weekday(.abbreviated)))
                                     .font(.label).foregroundStyle(on ? Theme.text : Theme.muted)
                                 Text(day.formatted(.dateTime.day()))
-                                    .font(.textStrong).foregroundStyle(Theme.text)
+                                    .font(.number).foregroundStyle(Theme.text)
                                 Circle()
                                     .fill(planned ? Theme.accent : Color.clear)
                                     .frame(width: Theme.trainingDayDot, height: Theme.trainingDayDot)
