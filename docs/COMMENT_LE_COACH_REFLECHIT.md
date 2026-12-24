@@ -43,7 +43,7 @@ Après une séance, on note le ressenti (effort de 1 à 10), une douleur éventu
 - **Trop facile trois fois de suite** : le coach propose de monter (rien d'automatique).
 - **Douleur** : les séances des 3 jours suivants qui sollicitent la zone passent en version légère, ou sans
   impact si la douleur est marquée. Deux fois la même zone en 14 jours : escaliers et intervalles retirés un
-  moment, et conseil de consulter.
+  moment, et conseil de consulter. Tu peux quand même choisir des escaliers dans « Adapter » : le coach te prévient.
 - **Très fatigué** : la séance dure du lendemain est allégée.
 - Le « mot du coach » résume en deux phrases la séance et ce qui change dans le plan (#154).
 
@@ -377,3 +377,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
+| 12/2026 | #82 | « Adapter » prévient quand on choisit des escaliers pendant une alerte douleur |
