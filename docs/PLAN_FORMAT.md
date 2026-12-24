@@ -98,6 +98,7 @@ Tout s'enchaîne automatiquement : effort → repos → exercice suivant → …
 ```
 
 - `durationSec` sur un exercice remplace `workSec` pour cet exercice.
+- `restSec` sur un exercice remplace le repos commun après cet exercice ; `0` : on enchaîne sans repos (#49).
 - `roundRestSec` : repos entre deux tours (sinon `restSec`). `prepareSec` : compte à rebours de départ (5 s par défaut, 5 s minimum ; le chrono de la séance part à sa fin).
 - Tabata classique = 1 exercice, `rounds` 8, `workSec` 20, `restSec` 10.
 - **Contenu différent à chaque tour** (`perRound`, ex. martial cross) : mêmes ateliers à chaque tour, mais
@@ -108,6 +109,16 @@ Tout s'enchaîne automatiquement : effort → repos → exercice suivant → …
 ```json
 { "name": "Jab-cross au sac", "durationSec": 180,
   "perRound": [ { "name": "Jab-cross au sac" }, { "name": "Crochets au sac" }, { "name": "Coups de pied bas au sac" } ] }
+```
+
+- **Cible de l'atelier cardio** (#223) : `targetSpeedKmh` (vitesse à tenir en course, en km/h) ou `targetWatts`
+  (puissance à tenir au rameur). La séance guidée et la montre l'affichent avec le nom (« Tapis de course · 11 km/h »).
+  `noEquipment` peut aussi donner `targetSpeedKmh` (course dehors au lieu du tapis).
+
+```json
+{ "name": "Tapis de course", "durationSec": 180,
+  "perRound": [ { "name": "Tapis de course", "targetSpeedKmh": 10 }, { "name": "Tapis de course", "targetSpeedKmh": 11 } ],
+  "noEquipment": { "name": "Course dehors", "targetSpeedKmh": 10 } }
 ```
 
 ### Renfo en trois parties (`renfo`) → app Coach (#219)

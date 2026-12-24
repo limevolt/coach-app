@@ -14,8 +14,10 @@ import Foundation
 /// 6 = allègements du risque sur les courses courtes et plafond recalculé (#175, #182).
 /// 7 = mise en route composée en phase de base, affûtage gardé léger (#200).
 /// 8 = petit volume qui monte par marches de 5 min au lieu de rester bloqué (#210).
+/// 8 = objectif du plan, atelier cardio du martial cross (#177, #223, #224).
+/// 9 = atelier renfo du martial cross en intervalles, repos propre à chaque exercice (#49).
 enum CoachEngine {
-    static let version = 8
+    static let version = 10
 }
 
 /// Séance à venir que l'utilisateur a modifiée, ou que le coach a changée pour un autre sport : le recalcul
@@ -187,6 +189,9 @@ enum PlanDiff {
         if let o = old.circuit, let n = new.circuit {
             let rotates: ([Exercise]) -> Bool = { list in list.contains { !($0.perRound ?? []).isEmpty } }
             if rotates(n.exercises) && !rotates(o.exercises) { return "Exercices différents à chaque tour" }
+            if o.exercises.count != n.exercises.count {
+                return "\(o.exercises.count) → \(n.exercises.count) exercices par tour"
+            }
             if o.workSec != n.workSec || o.restSec != n.restSec {
                 return "Intervalles \(n.workSec) s / \(n.restSec) s"
             }

@@ -15,6 +15,11 @@ struct PlanChangeSheet<Content: View>: View {
     let working: Bool
     let errorMessage: String?
     let apply: () -> Void
+    /// Titre du bouton du bas, et texte à côté de l'indicateur pendant le travail (sinon l'indicateur seul).
+    var actionTitle = "Appliquer"
+    var workingTitle: String?
+    /// Faux : pas de « Annuler » (restauration en cours ou terminée, #238).
+    var canCancel = true
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
 
@@ -38,9 +43,12 @@ struct PlanChangeSheet<Content: View>: View {
                 BottomBar(fill: Theme.card) {
                     Button(action: apply) {
                         if working {
-                            ProgressView().tint(Theme.accentDark)
+                            HStack(spacing: Space.s) {
+                                ProgressView().tint(Theme.accentDark)
+                                if let workingTitle { Text(workingTitle) }
+                            }
                         } else {
-                            Text("Appliquer")
+                            Text(actionTitle)
                         }
                     }
                     .buttonStyle(.coachPrimary(enabled: canApply && !working))
@@ -51,13 +59,15 @@ struct PlanChangeSheet<Content: View>: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(action: { dismiss() }) {
-                        Text("Annuler").font(.text).foregroundStyle(Theme.text)
+                    if canCancel {
+                        Button(action: { dismiss() }) {
+                            Text("Annuler").font(.text).foregroundStyle(Theme.text)
+                        }
+                        .disabled(working)
                     }
-                    .disabled(working)
                 }
             }
-            .interactiveDismissDisabled(working)
+            .interactiveDismissDisabled(working || !canCancel)
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -87,41 +97,76 @@ struct InfoLine: View {
 func applyChange(store: PlanStore,
                  _ make: @escaping @Sendable (PlanChangePlanner, TrainingPlan, Set<String>, Date) throws -> PlanChangeResult)
     async -> String? {
+    if case .failure(let failure) = await applyChangeResult(store: store, make) { return failure.message }
+    return nil
+}
+
+/// Changement enregistré : le plan d'avant (celui passé au calcul) et le résultat du calcul, avec ses séances gardées.
+struct AppliedPlanChange {
+    var before: TrainingPlan
+    var result: PlanChangeResult
+}
+
+/// Message à afficher quand le changement n'a pas pu être enregistré.
+struct PlanChangeFailure: Error {
+    var message: String
+}
+
+/// Comme `applyChange`, mais rend aussi le plan d'avant et le résultat (écran « Plan recalculé »).
+@MainActor
+func applyChangeResult(store: PlanStore,
+                       _ make: @escaping @Sendable (PlanChangePlanner, TrainingPlan, Set<String>, Date) throws -> PlanChangeResult)
+    async -> Result<AppliedPlanChange, PlanChangeFailure> {
     // Réglages, profil et mémoire relus maintenant (ils ont pu changer depuis l'ouverture de l'écran).
     guard store.plan != nil, let planner = await store.planChangePlanner() else {
-        return planChangeMessage(for: PlanChangeError.notCoachPlan)
+        return .failure(PlanChangeFailure(message: planChangeMessage(for: PlanChangeError.notCoachPlan)))
     }
-    return await applyChange(store: store, planner: planner, make)
+    return await applyChangeResult(store: store, planner: planner, make)
 }
 
 /// Séance faite arrivée pendant le calcul (journal de la montre, Santé) : nombre de calculs avant d'abandonner.
 let planChangeAttempts = 3
 
-/// Le calcul, puis l'enregistrement si rien n'a bougé entre-temps. Les séances faites sont relues au moment
-/// d'appliquer : une séance qui vient d'être faite n'est jamais régénérée, le calcul est refait avec elle (#200).
+/// Comme `applyChangeResult(store:planner:_:)`, avec seulement le message d'erreur.
 @MainActor
 func applyChange(store: PlanStore, planner: PlanChangePlanner,
                  _ make: @escaping @Sendable (PlanChangePlanner, TrainingPlan, Set<String>, Date) throws -> PlanChangeResult)
     async -> String? {
-    guard let plan = store.plan else { return planChangeMessage(for: PlanChangeError.notCoachPlan) }
+    if case .failure(let failure) = await applyChangeResult(store: store, planner: planner, make) {
+        return failure.message
+    }
+    return nil
+}
+
+/// Le calcul, puis l'enregistrement si rien n'a bougé entre-temps. Les séances faites sont relues au moment
+/// d'appliquer : une séance qui vient d'être faite n'est jamais régénérée, le calcul est refait avec elle (#200).
+@MainActor
+func applyChangeResult(store: PlanStore, planner: PlanChangePlanner,
+                       _ make: @escaping @Sendable (PlanChangePlanner, TrainingPlan, Set<String>, Date) throws -> PlanChangeResult)
+    async -> Result<AppliedPlanChange, PlanChangeFailure> {
+    let updated = PlanChangeFailure(message: "Le plan vient d'être mis à jour. Réessaie.")
+    guard let plan = store.plan else {
+        return .failure(PlanChangeFailure(message: planChangeMessage(for: PlanChangeError.notCoachPlan)))
+    }
     for _ in 0..<planChangeAttempts {
         let done = store.doneSessionIds
         let now = Date.now
-        let result = await Task.detached(priority: .userInitiated) {
+        let computed = await Task.detached(priority: .userInitiated) {
             Result { try make(planner, plan, done, now) }
         }.value
         // Le plan a changé pendant le calcul (adaptation du coach, synchro) : on ne l'écrase pas.
-        guard store.plan == plan else { return "Le plan vient d'être mis à jour. Réessaie." }
+        guard store.plan == plan else { return .failure(updated) }
         // Une séance vient d'être faite : on recalcule avec elle plutôt que d'écrire.
         guard store.doneSessionIds == done else { continue }
         do {
-            try await store.applyPlanChange(try result.get())
-            return nil
+            let result = try computed.get()
+            try await store.applyPlanChange(result)
+            return .success(AppliedPlanChange(before: plan, result: result))
         } catch {
-            return planChangeMessage(for: error)
+            return .failure(PlanChangeFailure(message: planChangeMessage(for: error)))
         }
     }
-    return "Le plan vient d'être mis à jour. Réessaie."
+    return .failure(updated)
 }
 
 func planChangeMessage(for error: Error) -> String {
@@ -301,7 +346,7 @@ extension PlanChangePlanner {
 
 /// Feuilles de « Modifier le plan » (#46).
 enum PlanChangeSheetKind: String, Identifiable {
-    case days, intensity, recalc, disciplines, equipment, duration, gymDays
+    case days, intensity, recalc, disciplines, equipment, duration, gymDays, goal
     var id: String { rawValue }
 }
 
@@ -318,6 +363,7 @@ extension View {
                 case .equipment: DraftPlanSheet(kind: .equipment, planner: planner).environment(store)
                 case .duration: DraftPlanSheet(kind: .duration, planner: planner).environment(store)
                 case .gymDays: DraftPlanSheet(kind: .gymDays, planner: planner).environment(store)
+                case .goal: GoalSheet(planner: planner).environment(store)
                 }
             }
         }
@@ -370,8 +416,6 @@ struct RecalcPlanSheet: View {
         var done: Set<String>
     }
 
-    /// Changements visibles avant « N autres séances ».
-    private static let firstChanges = 3
     /// Le chargement ne s'affiche que si le calcul dure : pas de clignotement.
     private static let statusDelay: Duration = .milliseconds(400)
 
@@ -425,26 +469,7 @@ struct RecalcPlanSheet: View {
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if !preview.changes.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(Array(preview.changes.prefix(Self.firstChanges).enumerated()), id: \.offset) { _, change in
-                    SessionChangeRow(change: change)
-                }
-                let rest = Array(preview.changes.dropFirst(Self.firstChanges))
-                if !rest.isEmpty {
-                    DisclosureGroup {
-                        VStack(spacing: 0) {
-                            ForEach(Array(rest.enumerated()), id: \.offset) { _, change in SessionChangeRow(change: change) }
-                        }
-                    } label: {
-                        Text(rest.count > 1 ? "\(rest.count) autres séances" : "1 autre séance")
-                            .font(.text).foregroundStyle(Theme.text)
-                    }
-                    .disclosureGroupStyle(RowDisclosureStyle())
-                }
-            }
-            .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: 1) }
-        }
+        if !preview.changes.isEmpty { SessionChangeList(changes: preview.changes) }
     }
 
     enum Outcome { case success(Preview), failure(String) }
@@ -504,8 +529,38 @@ struct RecalcPlanSheet: View {
     }
 }
 
+/// Séances qui changent : les 3 premières, puis « N autres séances » à déplier (« Recalculer le plan »,
+/// « Plan recalculé » de l'objectif).
+struct SessionChangeList: View {
+    let changes: [SessionChange]
+
+    /// Changements visibles avant « N autres séances ».
+    static let firstChanges = 3
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(changes.prefix(Self.firstChanges).enumerated()), id: \.offset) { _, change in
+                SessionChangeRow(change: change)
+            }
+            let rest = Array(changes.dropFirst(Self.firstChanges))
+            if !rest.isEmpty {
+                DisclosureGroup {
+                    VStack(spacing: 0) {
+                        ForEach(Array(rest.enumerated()), id: \.offset) { _, change in SessionChangeRow(change: change) }
+                    }
+                } label: {
+                    Text(rest.count > 1 ? "\(rest.count) autres séances" : "1 autre séance")
+                        .font(.text).foregroundStyle(Theme.text)
+                }
+                .disclosureGroupStyle(RowDisclosureStyle())
+            }
+        }
+        .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
+    }
+}
+
 /// Une séance qui change : icône et couleur du type, titre, date, et le changement en gris.
-private struct SessionChangeRow: View {
+struct SessionChangeRow: View {
     let change: SessionChange
 
     var body: some View {

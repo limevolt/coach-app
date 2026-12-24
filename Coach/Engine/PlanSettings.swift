@@ -18,6 +18,8 @@ struct PlanSettings: Codable, Equatable {
     /// Note libre : gardée telle quelle, le moteur ne la lit pas.
     var description: String?
     var objective: PlanObjective
+    /// Ce que demande l'épreuve (#177) : fixe les priorités du coach parmi les disciplines cochées. nil : règle générale.
+    var goal: GoalProfile? = nil
     var modules: [ModuleChoice]
     /// Une seule discipline principale ; les autres servent de complément (#45).
     var principal: CoachModuleID
@@ -88,8 +90,17 @@ struct PlanSettings: Codable, Equatable {
 
     /// Plafond de la sortie longue : le réglage, sinon le double d'une séance, entre 60 et 120 min.
     var defaultLongRunMinutes: Int {
-        longRunMinutes ?? min(120, max(60, sessionMinutes * 2))
+        longRunMinutes ?? eventGoal?.longRunMinutes ?? min(120, max(60, sessionMinutes * 2))
     }
+
+    /// Profil d'objectif, seulement pour un plan avec une date à viser (« Être en forme » n'a pas d'épreuve).
+    var eventGoal: GoalProfile? {
+        guard case .event = objective else { return nil }
+        return goal
+    }
+
+    /// Nom d'un plan dont l'épreuve n'a pas de nom.
+    static let defaultName = "Mon plan"
 
     /// Nom proposé à la fin de l'assistant.
     var suggestedName: String {
@@ -97,7 +108,7 @@ struct PlanSettings: Codable, Equatable {
         case .event(let name, let date):
             let year = date.split(separator: "-").first.map(String.init)
             let trimmed = name.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { return "Mon plan" }
+            guard !trimmed.isEmpty else { return Self.defaultName }
             if let year, !trimmed.contains(year) { return "\(trimmed) \(year)" }
             return trimmed
         case .fitness:
@@ -114,6 +125,7 @@ extension PlanSettings {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         description = try c.decodeIfPresent(String.self, forKey: .description)
         objective = try c.decodeIfPresent(PlanObjective.self, forKey: .objective) ?? .fitness
+        goal = try? c.decodeIfPresent(GoalProfile.self, forKey: .goal)
         modules = try c.decodeIfPresent([ModuleChoice].self, forKey: .modules) ?? []
         principal = (try? c.decodeIfPresent(CoachModuleID.self, forKey: .principal)) ?? modules.first?.module ?? .run
         trainingDays = Set(try c.decodeIfPresent([Int].self, forKey: .trainingDays) ?? [])
@@ -320,6 +332,7 @@ enum Equipment: String, Codable, CaseIterable, Hashable {
     case punchingBag
     case rower
     case treadmill
+    case jumpRope
 
     static let fullGym: Set<Equipment> = Set(allCases)
 
@@ -336,6 +349,7 @@ enum Equipment: String, Codable, CaseIterable, Hashable {
         case .punchingBag: return "Sac de frappe"
         case .rower: return "Rameur"
         case .treadmill: return "Tapis de course"
+        case .jumpRope: return "Corde à sauter"
         }
     }
 }

@@ -781,142 +781,246 @@ final class CoachCaptures: XCTestCase {
         shot("13-accueil-vide")
         audit("Accueil vide", app)
 
-        // 7. Assistant de création d'un plan (#45)
-        if tap("Créer mon plan", in: app) {
-            shot("20-assistant-objectif")
-            audit("Assistant — objectif", app)
-            next(app)
-            shot("21-assistant-disciplines-vide")
-            _ = tap("Course à pied", in: app)
-            _ = tap("Renfo", in: app)
-            shot("22-assistant-disciplines")
-            audit("Assistant — disciplines", app)
-            // Martial cross seul + en cours : pastilles, jour et heure du cours dépliés (accordéon).
-            if tap("Martial cross", in: app) {
-                _ = tap("En cours", in: app)
-                app.swipeUp()
-                Thread.sleep(forTimeInterval: 0.6) // fin de l'accordéon avant capture et audit
-                shot("22b-assistant-disciplines-martial")
-                audit("Assistant — martial cross", app)
-            }
-            next(app)
-            for day in ["Mardi", "Jeudi", "Dimanche"] { _ = tap(day, in: app) }
-            shot("23-assistant-disponibilites")
-            audit("Assistant — disponibilités", app)
-            app.swipeUp()
-            // Jour à la salle (2e « Mardi » : grille du bas), demandé par la séance seule de martial cross.
-            let gymDay = app.buttons.matching(NSPredicate(format: "label == %@", "Mardi")).element(boundBy: 1)
-            if gymDay.waitForExistence(timeout: 3) { gymDay.tap() } else { note("Jour à la salle introuvable") }
-            // Interrupteur Coach activé (option A validée).
-            let twoPerDay = app.switches.firstMatch
-            if twoPerDay.waitForExistence(timeout: 3) { twoPerDay.tap() } else { note("Interrupteur introuvable") }
-            Thread.sleep(forTimeInterval: 0.4)
-            shot("24-assistant-disponibilites-bas")
-            next(app)
-            shot("25-assistant-materiel")
-            audit("Assistant — matériel", app)
-            app.swipeUp()
-            shot("26-assistant-materiel-bas")
-            next(app)
-            shot("27-assistant-niveau")
-            audit("Assistant — niveau", app)
-            next(app)
-            // Intensité (#57) : « Modéré » conseillé, puis « Intense » avec le garde-fou (sans historique en démo).
-            shot("27b-assistant-intensite")
-            if tap("Intense", in: app) {
-                Thread.sleep(forTimeInterval: 0.4)
-                shot("27c-assistant-intensite-garde-fou")
-            }
-            audit("Assistant — intensité", app)
-            next(app)
-            shot("28-assistant-recap")
-            audit("Assistant — récapitulatif", app)
-            app.swipeUp()
-            shot("29-assistant-recap-bas")
-            // Écran d'attente, puis le plan : jamais d'attente sans fin (10 s voulues, 20 s au plus ici).
-            if tap("Créer le plan", in: app) {
-                Thread.sleep(forTimeInterval: 2.5)
-                shot("29b-creation-en-cours")
-                audit("Création du plan", app)
-                let waiting = app.staticTexts["Le coach prépare ton plan"]
-                let deadline = Date.now.addingTimeInterval(20)
-                while waiting.exists && Date.now < deadline { Thread.sleep(forTimeInterval: 0.5) }
-                if waiting.exists { note("Création du plan : toujours en attente après 20 s") }
-                Thread.sleep(forTimeInterval: 1.5)
-                shot("29c-plan-cree")
-                // Plan en cours (#46) : Réglages › « Modifier le plan », puis chaque réglage ; effet dès aujourd'hui.
-                let settingsTab = app.buttons["onglet-Réglages"].firstMatch
-                if settingsTab.waitForExistence(timeout: 5) { settingsTab.tap() } else { note("Onglet Réglages introuvable") }
-                Thread.sleep(forTimeInterval: 0.8)
-                let editRow = app.buttons["modifier-le-plan-reglages"].firstMatch
-                for _ in 0..<4 where !(editRow.exists && editRow.isHittable) { app.swipeUp() }
+        // 7. Assistant de création d'un plan (#45), puis le plan créé.
+        guard createPlan(app, capture: true) else { return }
+        // Plan en cours (#46) : Réglages › « Modifier le plan », puis chaque réglage ; effet dès aujourd'hui.
+        if openEditPlan(app, capture: true) {
+            // Objectif du plan (#177) : carte, feuille « Objectif », puis « Plan recalculé ».
+            editGoal(app, sheet: "29c3-objectif", deduction: "29c4-objectif-deduction",
+                     recalculated: "29c5-plan-recalcule", after: "29c6-modifier-le-plan-avec-objectif")
+            let daysRow = app.buttons["reglage-jours"].firstMatch
+            if daysRow.waitForExistence(timeout: 3) {
+                daysRow.tap()
                 Thread.sleep(forTimeInterval: 0.6)
-                shot("29h-plan-modifier-le-plan")
-                if editRow.waitForExistence(timeout: 3) {
-                    editRow.tap()
-                    Thread.sleep(forTimeInterval: 0.8)
-                    shot("29c2-modifier-le-plan")
-                    audit("Modifier le plan", app)
-                    let daysRow = app.buttons["reglage-jours"].firstMatch
-                    if daysRow.waitForExistence(timeout: 3) {
-                        daysRow.tap()
-                        Thread.sleep(forTimeInterval: 0.6)
-                        shot("29d-jours")
-                        audit("Jours d'entraînement", app)
-                        if tap("Dimanche", in: app) {
-                            Thread.sleep(forTimeInterval: 0.4)
-                            shot("29e-jours-choix")
-                            if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
-                        }
-                    }
-                    let intensityRow = app.buttons["reglage-intensite"].firstMatch
-                    // La feuille précédente peut encore être ouverte (calcul en cours) : on attend, puis on la ferme.
-                    waitUntilHittable(intensityRow, app: app)
-                    if intensityRow.waitForExistence(timeout: 3) {
-                        intensityRow.tap()
-                        Thread.sleep(forTimeInterval: 0.6)
-                        shot("29f-intensite")
-                        audit("Intensité du plan", app)
-                        if tap("Modéré", in: app) {
-                            Thread.sleep(forTimeInterval: 0.4)
-                            shot("29g-intensite-choix")
-                            if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
-                        }
-                    }
-                    // Feuilles ouvertes puis fermées sans rien changer : Disciplines, Matériel, Durée, Jours de salle,
-                    // Recalculer (plan tout juste calculé : « Rien à changer » attendu).
-                    for (id, name) in [("reglage-disciplines", "29j-disciplines"), ("reglage-materiel", "29k-materiel"),
-                                       ("reglage-duree", "29l-duree"), ("reglage-salle", "29m-jours-de-salle"),
-                                       ("reglage-recalculer", "29g2-recalculer")] {
-                        let row = app.buttons[id].firstMatch
-                        waitUntilHittable(row, app: app)
-                        guard row.exists else { note("Ligne « \(id) » absente"); continue }
-                        if !row.isHittable { app.swipeUp() }
-                        row.tap()
-                        Thread.sleep(forTimeInterval: id == "reglage-recalculer" ? 2 : 0.8)
-                        shot(name)
-                        audit(name, app)
-                        _ = tap("Annuler", in: app)
-                        Thread.sleep(forTimeInterval: 0.6)
-                    }
-                    app.navigationBars.buttons.firstMatch.tap()
-                    Thread.sleep(forTimeInterval: 0.6)
-                } else {
-                    note("Ligne « Modifier le plan » introuvable")
+                shot("29d-jours")
+                audit("Jours d'entraînement", app)
+                if tap("Dimanche", in: app) {
+                    Thread.sleep(forTimeInterval: 0.4)
+                    shot("29e-jours-choix")
+                    if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
                 }
-                if app.buttons["onglet-Réglages"].exists {
-                    app.buttons["onglet-Réglages"].tap()
-                    Thread.sleep(forTimeInterval: 0.8)
-                    shot("29i-reglages-mon-plan")
-                    if app.buttons["onglet-Plan"].exists { app.buttons["onglet-Plan"].tap() }
-                }
-            } else {
-                note("Bouton « Créer le plan » introuvable")
             }
-        } else {
-            note("Bouton « Créer mon plan » introuvable")
+            let intensityRow = app.buttons["reglage-intensite"].firstMatch
+            // La feuille précédente peut encore être ouverte (calcul en cours) : on attend, puis on la ferme.
+            waitUntilHittable(intensityRow, app: app)
+            if intensityRow.waitForExistence(timeout: 3) {
+                intensityRow.tap()
+                Thread.sleep(forTimeInterval: 0.6)
+                shot("29f-intensite")
+                audit("Intensité du plan", app)
+                if tap("Modéré", in: app) {
+                    Thread.sleep(forTimeInterval: 0.4)
+                    shot("29g-intensite-choix")
+                    if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
+                }
+            }
+            // Feuilles ouvertes puis fermées sans rien changer : Disciplines, Matériel, Durée, Jours de salle,
+            // Recalculer (plan tout juste calculé : « Rien à changer » attendu).
+            for (id, name) in [("reglage-disciplines", "29j-disciplines"), ("reglage-materiel", "29k-materiel"),
+                               ("reglage-duree", "29l-duree"), ("reglage-salle", "29m-jours-de-salle"),
+                               ("reglage-recalculer", "29g2-recalculer")] {
+                let row = app.buttons[id].firstMatch
+                waitUntilHittable(row, app: app)
+                guard row.exists else { note("Ligne « \(id) » absente"); continue }
+                if !row.isHittable { app.swipeUp() }
+                row.tap()
+                Thread.sleep(forTimeInterval: id == "reglage-recalculer" ? 2 : 0.8)
+                shot(name)
+                audit(name, app)
+                _ = tap("Annuler", in: app)
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+            Thread.sleep(forTimeInterval: 0.6)
         }
+        if app.buttons["onglet-Réglages"].exists {
+            app.buttons["onglet-Réglages"].tap()
+            Thread.sleep(forTimeInterval: 0.8)
+            shot("29i-reglages-mon-plan")
+            if app.buttons["onglet-Plan"].exists { app.buttons["onglet-Plan"].tap() }
+        }
+    }
 
+    /// Objectif du plan en très grand texte (Dynamic Type « Accessibilité XL ») : carte, feuille « Objectif »
+    /// et « Plan recalculé ». Le plan est créé par les mêmes étapes, sans capture.
+    @MainActor
+    func testCapturesObjectifGrandTexte() {
+        let app = launchDemo(plan: nil, arguments: ["-UIPreferredContentSizeCategoryName",
+                                                    "UICTContentSizeCategoryAccessibilityXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        guard createPlan(app, capture: false), openEditPlan(app, capture: false) else { return }
+        let goalCard = app.buttons["objectif-du-plan"].firstMatch
+        if goalCard.waitForExistence(timeout: 3) {
+            shot("29x1-objectif-carte-vide")
+            audit("Objectif (grand texte) — carte", app)
+        }
+        editGoal(app, sheet: "29x2-objectif", deduction: "29x3-objectif-deduction",
+                 recalculated: "29x4-plan-recalcule", recalculatedBottom: "29x5-plan-recalcule-bas",
+                 after: "29x6-objectif-carte")
+    }
+
+    // MARK: Étapes partagées
+
+    /// Assistant de création d'un plan (#45) jusqu'au plan créé. `capture` : captures et audits de chaque écran.
+    @MainActor
+    private func createPlan(_ app: XCUIApplication, capture: Bool) -> Bool {
+        func shot(_ name: String) { if capture { self.shot(name) } }
+        func audit(_ screen: String, _ app: XCUIApplication) { if capture { self.audit(screen, app) } }
+        guard tap("Créer mon plan", in: app) else {
+            note("Bouton « Créer mon plan » introuvable")
+            return false
+        }
+        shot("20-assistant-objectif")
+        audit("Assistant — objectif", app)
+        next(app)
+        shot("21-assistant-disciplines-vide")
+        _ = tap("Course à pied", in: app)
+        _ = tap("Renfo", in: app)
+        shot("22-assistant-disciplines")
+        audit("Assistant — disciplines", app)
+        // Martial cross seul + en cours : pastilles, jour et heure du cours dépliés (accordéon).
+        if tap("Martial cross", in: app) {
+            _ = tap("En cours", in: app)
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.6) // fin de l'accordéon avant capture et audit
+            shot("22b-assistant-disciplines-martial")
+            audit("Assistant — martial cross", app)
+            // Martial cross seul (#224) : la ligne du matériel nécessaire, sous les pastilles (« Seul » coché).
+            let solo = app.buttons.matching(NSPredicate(format: "label == %@", "Seul")).firstMatch
+            if solo.exists && !solo.isSelected { solo.tap(); Thread.sleep(forTimeInterval: 0.6) }
+            shot("22c-assistant-martial-seul-materiel")
+        }
+        next(app)
+        for day in ["Mardi", "Jeudi", "Dimanche"] { _ = tap(day, in: app) }
+        shot("23-assistant-disponibilites")
+        audit("Assistant — disponibilités", app)
+        app.swipeUp()
+        // Jour à la salle (2e « Mardi » : grille du bas), demandé par la séance seule de martial cross.
+        let gymDay = app.buttons.matching(NSPredicate(format: "label == %@", "Mardi")).element(boundBy: 1)
+        if gymDay.waitForExistence(timeout: 3) { gymDay.tap() } else { note("Jour à la salle introuvable") }
+        // Interrupteur Coach activé (option A validée).
+        let twoPerDay = app.switches.firstMatch
+        if twoPerDay.waitForExistence(timeout: 3) { twoPerDay.tap() } else { note("Interrupteur introuvable") }
+        Thread.sleep(forTimeInterval: 0.4)
+        shot("24-assistant-disponibilites-bas")
+        next(app)
+        shot("25-assistant-materiel")
+        audit("Assistant — matériel", app)
+        app.swipeUp()
+        shot("26-assistant-materiel-bas")
+        if capture { captureWithoutCardioMachine(app) }
+        next(app)
+        shot("27-assistant-niveau")
+        audit("Assistant — niveau", app)
+        next(app)
+        // Intensité (#57) : « Modéré » conseillé, puis « Intense » avec le garde-fou (sans historique en démo).
+        shot("27b-assistant-intensite")
+        if tap("Intense", in: app) {
+            Thread.sleep(forTimeInterval: 0.4)
+            shot("27c-assistant-intensite-garde-fou")
+        }
+        audit("Assistant — intensité", app)
+        next(app)
+        shot("28-assistant-recap")
+        audit("Assistant — récapitulatif", app)
+        app.swipeUp()
+        shot("29-assistant-recap-bas")
+        // Écran d'attente, puis le plan : jamais d'attente sans fin (10 s voulues, 20 s au plus ici).
+        guard tap("Créer le plan", in: app) else {
+            note("Bouton « Créer le plan » introuvable")
+            return false
+        }
+        Thread.sleep(forTimeInterval: 2.5)
+        shot("29b-creation-en-cours")
+        // Pas d'audit ici : l'écran disparaît tout seul pendant l'audit, qui échoue alors.
+        let waiting = app.staticTexts["Le coach prépare ton plan"]
+        let deadline = Date.now.addingTimeInterval(20)
+        while waiting.exists && Date.now < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        if waiting.exists { note("Création du plan : toujours en attente après 20 s") }
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("29c-plan-cree")
+        return true
+    }
+
+    /// Étape Matériel (#224) : sans tapis ni rameur (maison et salle), la ligne « Sans tapis ni rameur… » ;
+    /// tout est recoché ensuite, pour que la suite du test ne change pas.
+    @MainActor
+    private func captureWithoutCardioMachine(_ app: XCUIApplication) {
+        var unchecked: [XCUIElement] = []
+        for name in ["Tapis de course", "Rameur"] {
+            let chips = app.buttons.matching(NSPredicate(format: "label == %@", name))
+            for i in 0..<chips.count {
+                let chip = chips.element(boundBy: i)
+                guard chip.isSelected else { continue }
+                chip.tap()
+                unchecked.append(chip)
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+        }
+        let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sans tapis ni rameur")).firstMatch
+        if line.waitForExistence(timeout: 3) {
+            for _ in 0..<3 where !line.isHittable { app.swipeUp(velocity: .slow); Thread.sleep(forTimeInterval: 0.3) }
+        } else {
+            note("Ligne « Sans tapis ni rameur » absente")
+        }
+        shot("26b-assistant-materiel-sans-machine")
+        for chip in unchecked {
+            chip.tap()
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+    }
+
+    /// Réglages › « Modifier le plan ». `capture` : captures et audit de l'écran.
+    @MainActor
+    private func openEditPlan(_ app: XCUIApplication, capture: Bool) -> Bool {
+        let settingsTab = app.buttons["onglet-Réglages"].firstMatch
+        if settingsTab.waitForExistence(timeout: 5) { settingsTab.tap() } else { note("Onglet Réglages introuvable") }
+        Thread.sleep(forTimeInterval: 0.8)
+        let editRow = app.buttons["modifier-le-plan-reglages"].firstMatch
+        for _ in 0..<4 where !(editRow.exists && editRow.isHittable) { app.swipeUp() }
+        Thread.sleep(forTimeInterval: 0.6)
+        if capture { shot("29h-plan-modifier-le-plan") }
+        guard editRow.waitForExistence(timeout: 3) else {
+            note("Ligne « Modifier le plan » introuvable")
+            return false
+        }
+        editRow.tap()
+        Thread.sleep(forTimeInterval: 0.8)
+        if capture {
+            shot("29c2-modifier-le-plan")
+            audit("Modifier le plan", app)
+        }
+        return true
+    }
+
+    /// Objectif du plan (#177) : carte, feuille « Objectif » (10 km vallonné), puis « Plan recalculé » et la carte.
+    @MainActor
+    private func editGoal(_ app: XCUIApplication, sheet: String, deduction: String, recalculated: String,
+                          recalculatedBottom: String? = nil, after: String) {
+        let goalCard = app.buttons["objectif-du-plan"].firstMatch
+        guard goalCard.waitForExistence(timeout: 3) else {
+            note("Carte de l'objectif absente")
+            return
+        }
+        goalCard.tap()
+        Thread.sleep(forTimeInterval: 0.8)
+        shot(sheet)
+        audit("Objectif", app)
+        _ = tap("10 km", in: app)
+        _ = tap("Vallonné", in: app)
+        app.swipeUp()
+        shot(deduction)
+        guard tap("Enregistrer", in: app) else { return }
+        Thread.sleep(forTimeInterval: 3)
+        shot(recalculated)
+        audit("Plan recalculé", app)
+        if let recalculatedBottom {
+            app.swipeUp()
+            shot(recalculatedBottom)
+        }
+        _ = tap("OK", in: app)
+        Thread.sleep(forTimeInterval: 0.8)
+        shot(after)
     }
 
     // MARK: Outils
