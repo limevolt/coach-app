@@ -71,6 +71,19 @@ final class IntervalPlannerTests: XCTestCase {
         XCTAssertEqual(c["q"]?.coachNote, IntervalPlanner.upNote)
     }
 
+    // #169 : un footing raccourci par le plafond de la plus longue sortie ne peut plus justifier une hausse.
+    func testPartFacileCompteeApresLePlafondDeSortie() {
+        let sessions = [long("q", 3), easy("a", 5, minutes: 60)]
+        func decide(longest: Double) -> LoadDecision {
+            LoadPlanner.decide(items: [LoadItem(date: now.addingTimeInterval(-6 * 86_400), minutes: longest, effort: 3, isRun: true)],
+                               sessions: sessions, isDone: { _ in false }, intervals: [done(rpe: 8)], now: now)
+        }
+        XCTAssertEqual(work(decide(longest: 60).changed["q"]), 18, accuracy: 0.01, "footing entier : hausse")
+        let short = decide(longest: 15)
+        XCTAssertEqual(short.changed["a"]?.plannedMinutes, 16)
+        XCTAssertNil(short.changed["q"], "49 + 16 min de course : 18 min dures dépasseraient 25 %")
+    }
+
     func testEnFormeDeuxCrans() {
         let c = adjust(week4, [done(rpe: 7)], IntervalSignals(formAhead: true))
         XCTAssertEqual(work(c["q"]), 20, accuracy: 0.01)  // 4 × 4 min → 4 × 5 min : deux crans

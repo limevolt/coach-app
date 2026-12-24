@@ -185,7 +185,8 @@ et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
   dès +10 %). Sans réussite, la séance ne dépasse jamais celle du plan.
 - **Après une pause** : dernière séance du même type il y a plus de 3 semaines → pas de hausse ; plus de
   6 semaines → un cran en dessous.
-- **Limites** : au moins trois quarts du temps de course en facile, durée de séance choisie dans les réglages
+- **Limites** : au moins trois quarts du temps de course en facile (footings comptés après le plafond de la plus
+  longue sortie, #169), durée de séance choisie dans les réglages
   respectée, plafonds d'environ 24 min d'effort (courts), 25 min (longs) et 40 min (seuil).
 - Une semaine voulue légère par le plan reste légère ; la séance test, les sorties longues et les séances au km
   ne sont jamais modifiées. Échauffement, retour au calme et consignes du plan restent, avec une phrase
@@ -334,18 +335,30 @@ Sur un jour de repos ou un jour libre, « Générer une séance » propose une s
 (course, escaliers, renfo, martial cross), adaptée à la phase du plan. Avant de choisir, le coach donne son
 avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
 
-- **« Mieux vaut te reposer »** : récupération de cette nuit nettement en baisse (seulement pour aujourd'hui).
+- **« Mieux vaut te reposer »** : récupération de cette nuit nettement en baisse (seulement pour aujourd'hui),
+  ou douleur marquée notée dans les 3 jours d'avant (#169 ; « facile » seulement pour l'épaule ou le poignet).
   Si tu t'entraînes quand même : footing de récupération ou gainage, 30 min au plus.
-- **« Plutôt une séance facile »** : récupération en baisse, douleur signalée deux fois au même endroit (avec
-  le conseil de consulter), séance dure la veille ou le lendemain, séance clé le lendemain (sortie longue
+- **« Plutôt une séance facile »** : récupération en baisse, douleur ou gêne notée deux fois au même endroit en
+  14 jours (avec le conseil de consulter), séance dure la veille ou le lendemain, séance clé le lendemain (sortie longue
   comprise), 3 jours ou moins avant l'épreuve, semaine allégée ou affûtage. Un footing tranquille reste
   normal (un footing facile à côté d'une séance dure, c'est la règle « dur / facile ») ; le renfo passe au
   haut du corps ; escaliers et martial cross perdent leur intensité (zone 2, circuit calme sans sauts ni
   sprints, 30 min au plus).
+  Aussi (#169) : une gêne dans les 3 jours d'avant ; le jour même ou la veille, un autre sport dur ou qui charge les
+  jambes, ou « très fatigué » ; une sortie longue la veille ; fatigue au plafond ou cœur plus haut que d'habitude
+  (cette semaine et les 2 jours qui viennent) ; risque de blessure en hausse ou semaine dernière très chargée (cette
+  semaine).
+- **Zone douloureuse** (#169) : elle est ménagée. Douleur marquée : mobilité et gainage doux à la place,
+  si l'activité charge la zone. Gêne : séance allégée d'environ 30 %. De 4 à 7 jours après une douleur marquée,
+  l'avis redevient normal, mais une séance qui charge la zone reste allégée ou sans impact.
 - **« C'est bon, tu peux t'entraîner »** sinon : la séance suit le plan, à la durée habituelle.
+- **La séance choisie compte aussi** (#169) : même un bon jour, elle devient facile, avec la raison, si ta semaine a
+  déjà ses jours exigeants (2 le plus souvent, autres sports compris), ou si elle fait dépasser le seuil de charge du
+  lundi (1,3 fois l'habitude, chapitre sur la charge). La charge n'est regardée que pour la semaine en cours. Dans ce cas, un footing passe à
+  20 ou 30 min, et le renfo devient du gainage.
 - Une séance passée que tu n'as pas faite ne compte pas. Les zones à ménager sont respectées comme ailleurs
   (pas d'escaliers avec un genou à ménager), et une course ne dépasse jamais +10 % de la plus longue course
-  prévue sur les 30 jours d'avant.
+  **faite** sur les 30 jours d'avant (ou prévue, si l'app n'a jamais vu de course). Après plus de 30 jours sans courir : 30 min.
 - **Une séance que tu as générée t'appartient** (#235) : une fois ajoutée, le coach ne la change plus jamais
   (ni allègement, ni raccourcissement, ni déplacement), même si la semaine est chargée ou la nuit mauvaise.
   Son avis, il te l'a donné avant de choisir. Sa charge compte quand même pour la suite du plan : si une règle
@@ -596,3 +609,4 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #49 | Martial cross : renfo en intervalles 40 s / 20 s, cardio et sac enchaînés avec les abdos, séance allégée jamais plus longue |
 | 12/2026 | #170 | « Pourquoi ? » : raison, règle et chiffres d'un changement du coach ; page « Comment le coach décide » |
 | 12/2026 | #220 | Mes progrès : semaines tenues, jalons et records, sans jamais pousser à ignorer une douleur ou le repos |
+| 12/2026 | #169 (suite) | « Générer une séance » tient compte des douleurs récentes, des autres sports durs, de la fatigue et de la charge de la semaine ; part de course facile comptée après le plafond de la plus longue sortie |

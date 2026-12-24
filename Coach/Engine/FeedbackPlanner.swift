@@ -48,6 +48,10 @@ extension PlannedSession {
     /// Séance sans impact : mobilité et gainage doux (douleur marquée), sans les exercices qui
     /// sollicitent la zone douloureuse. Plus rien ne convient : repos.
     func noImpact(note: String, sparing zone: String? = nil) -> PlannedSession {
+        noImpact(note: note, sparing: Set([zone].compactMap { $0 }))
+    }
+
+    func noImpact(note: String, sparing zones: Set<String>) -> PlannedSession {
         var s = self
         s.type = .strength
         s.run = nil
@@ -59,7 +63,7 @@ extension PlannedSession {
             (Exercise(name: "Gainage latéral", sets: 2, durationSec: 25, restSec: 30), ["back", "shoulder", "hip"]),
             (Exercise(name: "Respiration et étirements doux", sets: 1, durationSec: 300), []),
         ]
-        let kept = all.filter { zone == nil || !$0.1.contains(zone!) }.map(\.0)
+        let kept = all.filter { $0.1.isDisjoint(with: zones) }.map(\.0)
         if kept.count > 1 {
             s.title = "Mobilité et gainage doux"
             s.strength = StrengthWorkout(exercises: kept)

@@ -591,14 +591,16 @@ enum IntervalPlanner {
 
     /// Séances d'intervalles à venir de la semaine, réécrites (id → nouvelle version). `sessions` : le plan avec les
     /// changements déjà décidés par les autres règles.
-    static func adjusted(sessions: [PlannedSession], history: [IntervalResult], signals: IntervalSignals,
+    /// `capped` : courses raccourcies par le plafond de la plus longue sortie, pour la part de course facile seulement.
+    static func adjusted(sessions: [PlannedSession], capped: [String: PlannedSession] = [:], history: [IntervalResult], signals: IntervalSignals,
                          isDone: (String) -> Bool, declined: Set<String>, week: DateInterval, firstDay: Date,
                          untouchable: Set<String>, now: Date) -> [String: PlannedSession] {
         func inWeek(_ s: PlannedSession) -> Bool { s.dayStart.map { $0 >= week.start && $0 < week.end } ?? false }
         func start(_ s: PlannedSession) -> Date { s.startDate ?? .distantPast }
         let weekSessions = sessions.filter(inWeek)
-        var runMinutes = weekSessions.filter { $0.type == .run }.reduce(0) { $0 + LoadPlanner.minutes(of: $1) }
-        var hard = weekSessions.reduce(0) { $0 + hardMinutes(of: $1) }
+        let real = weekSessions.map { IntervalFamily.of($0) == nil ? capped[$0.id] ?? $0 : $0 }
+        var runMinutes = real.filter { $0.type == .run }.reduce(0) { $0 + LoadPlanner.minutes(of: $1) }
+        var hard = real.reduce(0) { $0 + hardMinutes(of: $1) }
         var changed: [String: PlannedSession] = [:]
         let upcoming = weekSessions.filter { s in
             guard let day = s.dayStart, day >= firstDay, !isDone(s.id), !declined.contains(s.id),

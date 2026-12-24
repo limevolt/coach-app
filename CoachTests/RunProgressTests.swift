@@ -64,6 +64,20 @@ final class RunProgressTests: XCTestCase {
                                         now: now)[s.id]
     }
 
+    // #169 : des footings raccourcis par le plafond de sortie ne font pas passer la semaine pour une semaine légère.
+    func testFootingsPlafonnesNeBloquentPasLesMontees() {
+        let q = stairs("q", 3)
+        let sessions = [q, easy("a", 4, minutes: 50), easy("b", 6, minutes: 60), stairs("p", -4), easy("c", -3, minutes: 50),
+                        easy("d", -1, minutes: 60)]
+        func climb(_ capped: [String: PlannedSession]) -> PlannedSession? {
+            IntervalPlanner.adjusted(sessions: sessions, capped: capped, history: [result(of: q)],
+                                     signals: IntervalSignals(sessionMinutes: 60), isDone: { _ in false }, declined: [], week: week,
+                                     firstDay: cal.startOfDay(for: now), untouchable: [], now: now)["q"]
+        }
+        XCTAssertNotNil(climb([:]))
+        XCTAssertEqual(climb(["b": easy("b", 6, minutes: 40, note: LoadPlanner.longestRunNote)]), climb([:]))
+    }
+
     // MARK: Escaliers et côtes
 
     func testFamillesDesMontees() {
