@@ -649,7 +649,7 @@ final class CoachCaptures: XCTestCase {
         guard tap("Commencer", in: app) else { return }
         guard tap("Série faite", in: app, timeout: 20) else { return }
         shot("106-mini-guidee", settle: 1)
-        guard tap("Fermer", in: app), tap("Terminer", in: app) else { return }
+        guard tap("Quitter la séance", in: app), tap("Terminer", in: app) else { return }
         shot("107-mini-finie", settle: 1)
         guard tap("Donner mon ressenti", in: app) else { return }
         _ = tap("Juste", in: app)
