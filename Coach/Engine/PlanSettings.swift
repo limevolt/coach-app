@@ -246,7 +246,8 @@ enum Equipment: String, Codable, CaseIterable, Hashable {
     case jumpRope
     case medicineBall
 
-    static let fullGym: Set<Equipment> = Set(allCases)
+    /// Tout le matériel de la liste « salle » ; corde à sauter et médecine-ball sont seulement dans la liste maison.
+    static let fullGym: Set<Equipment> = Set(allCases).subtracting([.jumpRope, .medicineBall])
 
     var label: String {
         switch self {

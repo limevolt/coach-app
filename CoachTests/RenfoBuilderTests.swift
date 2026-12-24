@@ -418,15 +418,13 @@ final class RenfoEquipmentTests: XCTestCase {
         XCTAssertFalse(spared.map(\.name).contains("Corde à sauter"))
     }
 
-    /// Socle coureur, séance longue : barre et élastiques cochés entrent dans la Force.
+    /// Socle coureur, séance longue : barre et élastiques cochés entrent dans la séance (Finisher).
     func testSocleCoureurAvecBarreEtElastiques() {
-        let force = RenfoBuilder(zone: .core, length: .long, equipment: [.pullUpBar]).forceBlock().exercises.map(\.name)
-        XCTAssertTrue(force.contains("Relevés de genoux suspendu"))
-        let both = RenfoBuilder(zone: .core, length: .long, equipment: [.pullUpBar, .bands]).forceBlock().exercises.map(\.name)
-        XCTAssertTrue(both.contains("Pallof press à l'élastique"))
+        XCTAssertTrue(names(.core, [.pullUpBar]).contains("Relevés de genoux suspendu"))
+        XCTAssertTrue(names(.core, [.bands]).contains("Pallof press à l'élastique"))
         // Épaule à ménager : pas de suspension à la barre.
-        let shoulder = RenfoBuilder(zone: .core, length: .long, equipment: [.pullUpBar], sparedZones: [.shoulder])
-        XCTAssertFalse(shoulder.forceBlock().exercises.map(\.name).contains("Relevés de genoux suspendu"))
+        let shoulder = RenfoBuilder(zone: .core, length: .long, equipment: [.pullUpBar], sparedZones: [.shoulder]).build()
+        XCTAssertFalse(shoulder.blocks.flatMap { $0.exercises.map(\.name) }.contains("Relevés de genoux suspendu"))
     }
 
     /// Kettlebell swing retiré quand le dos est à ménager.
@@ -465,5 +463,83 @@ final class RenfoEquipmentTests: XCTestCase {
     func testListeDuMaterielMaison() {
         XCTAssertEqual(Equipment.jumpRope.label, "Corde à sauter")
         XCTAssertEqual(Equipment.medicineBall.label, "Médecine-ball")
+    }
+}
+
+// MARK: Relecture du matériel (#225)
+
+final class RenfoEquipmentReviewTests: XCTestCase {
+    /// Socle coureur avec barre et élastiques : mollets en 3e, Nordic curl en 4e ; le gainage avec matériel vient après.
+    func testSocleCoureurGardeMolletsEtNordicAvantLeGainageAvecMateriel() {
+        let pool = RenfoBuilder(zone: .core, length: .long, equipment: [.pullUpBar, .bands]).forcePool()
+        XCTAssertEqual(pool[2], "Mollets debout")
+        XCTAssertEqual(pool[3], "Nordic curl")
+        XCTAssertGreaterThanOrEqual(pool.firstIndex(of: "Pallof press à l'élastique")!, 4)
+        XCTAssertGreaterThanOrEqual(pool.firstIndex(of: "Relevés de genoux suspendu")!, 4)
+        let force = RenfoBuilder(zone: .core, length: .long, equipment: [.pullUpBar, .bands]).forceBlock()
+        XCTAssertEqual(force.exercises.map(\.name)[2], "Mollets debout")
+    }
+
+    /// Hanche à ménager : pas de relevés de genoux ; ils comptent comme un exercice qui lève la cuisse.
+    func testHancheMenagePasDeRelevesDeGenoux() {
+        let b = RenfoBuilder(zone: .core, length: .long, equipment: [.pullUpBar], sparedZones: [.hip])
+        XCTAssertFalse(b.allowed("Relevés de genoux suspendu"))
+        XCTAssertFalse(b.build().blocks.flatMap { $0.exercises.map(\.name) }.contains("Relevés de genoux suspendu"))
+        XCTAssertTrue(SessionBuilder.isHipFlexor("Relevés de genoux suspendu"))
+    }
+
+    /// Finisher : un seul exercice qui lève la cuisse (relevés de genoux ou mountain climbers).
+    func testFinisherUnSeulExerciceQuiLeveLaCuisse() {
+        for zone in [RenfoZone.upper, .core] {
+            let s = RenfoBuilder(zone: zone, length: .long, equipment: [.pullUpBar]).build()
+            let fin = s.blocks.first { $0.kind == .finisher }!.exercises.map(\.name)
+            XCTAssertTrue(fin.contains("Relevés de genoux suspendu"), "\(zone) : \(fin)")
+            XCTAssertEqual(fin.filter(SessionBuilder.isHipFlexor).count, 1, "\(zone) : \(fin)")
+        }
+    }
+
+    /// Pallof press : « par côté », temps compté deux fois.
+    func testPallofPressParCote() {
+        XCTAssertTrue(RenfoBuilder.perSide("Pallof press à l'élastique"))
+        XCTAssertEqual(RenfoBuilder.perSideNote("Pallof press à l'élastique"), "Par côté")
+        XCTAssertEqual(RenfoBuilder.perSideNote("Fentes arrière"), "Par jambe")
+        let s = RenfoBuilder(zone: .core, length: .long, equipment: [.bands]).build()
+        let pallof = s.blocks.flatMap(\.exercises).first { $0.name == "Pallof press à l'élastique" }
+        XCTAssertEqual(pallof?.notes, "Par côté")
+        func force(_ notes: String?) -> RenfoBlock {
+            var e = RenfoBuilder.ex("Pallof press à l'élastique", sets: 3, reps: 10, rest: 60)
+            e.notes = notes
+            return RenfoBlock(kind: .force, format: .sets, detail: "", exercises: [e], roundReps: nil, capSec: nil,
+                              recordKey: nil, increase: nil)
+        }
+        XCTAssertEqual(RenfoDuration.block(force("Par côté")) - RenfoDuration.block(force(nil)), 3 * 10 * 3)
+    }
+
+    /// Le wall ball est explosif aussi pour les allègements : une séance allégée après une gêne le retire.
+    func testWallBallRetireDUneSeanceAllegee() {
+        XCTAssertTrue(SessionBuilder.isExplosive("Wall ball"))
+        let s = PlannedSession(id: "r", date: "2030-01-08", type: .strength, title: "Renfo de démo",
+                               strength: StrengthWorkout(exercises: [Exercise(name: "Wall ball", sets: 3, reps: 10),
+                                                                     Exercise(name: "Pompes", sets: 3, reps: 10)]))
+        XCTAssertEqual(s.painLight(note: "Allégée (test)").strength?.exercises.map(\.name), ["Pompes"])
+    }
+
+    /// Corde à sauter dans un WOD : +10 sauts par palier (50 par tour au départ), +1 pour les autres exercices.
+    func testCordeDixSautsParPalier() {
+        func wod(_ increase: Int) -> RenfoBlock {
+            let rec = ["full-B-corde": RenfoRecord(increase: increase)]
+            return RenfoBuilder(zone: .full, length: .normal, equipment: [.jumpRope], weekIndex: 1, records: rec).build().wod!
+        }
+        XCTAssertEqual(wod(0).exercises.first?.reps, 50)
+        XCTAssertEqual(wod(2).exercises.first?.name, "Corde à sauter")
+        XCTAssertEqual(wod(2).exercises.first?.reps, 70)
+        XCTAssertEqual(wod(2).exercises[1].reps, 12)
+    }
+
+    /// Corde à sauter et médecine-ball : matériel de la maison, absent de la salle complète.
+    func testSalleSansCordeNiMedecineBall() {
+        XCTAssertFalse(Equipment.fullGym.contains(.jumpRope))
+        XCTAssertFalse(Equipment.fullGym.contains(.medicineBall))
+        XCTAssertEqual(Equipment.fullGym, Set(EquipmentStep.gym + [.dumbbells, .kettlebell, .bands, .pullUpBar, .bench, .mat]))
     }
 }

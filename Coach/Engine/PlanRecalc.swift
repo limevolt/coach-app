@@ -13,8 +13,9 @@ import Foundation
 /// 4 = test de niveau marqué comme test (#168, lot 3) ; 5 = sortie longue vraiment plus longue (#230).
 /// 6 = renfo en trois parties : échauffement, Force, WOD, Finisher, étirements (#219).
 /// 7 = records des WOD : séances à venir au niveau atteint (#219).
+/// 8 = renfo à la maison avec le matériel coché (#225).
 enum CoachEngine {
-    static let version = 7
+    static let version = 8
 }
 
 /// Séance à venir que l'utilisateur a modifiée, ou que le coach a changée pour un autre sport : le recalcul

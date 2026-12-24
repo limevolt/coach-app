@@ -231,7 +231,8 @@ enum RenfoDuration {
     static let defaultSecPerRep = 3
     static let secPerExplosiveRep = 5
     static let margin = 0.10
-    static let perSideNote = "Par jambe"
+    /// Notes d'un exercice fait d'un côté puis de l'autre (temps compté deux fois).
+    static let perSideNotes = ["Par jambe", "Par côté"]
 
     /// Mots qui désignent un exercice explosif (plus long par répétition).
     static let explosiveWords = ["burpee", "saut", "sprawl", "wall ball", "skater"]
@@ -251,8 +252,8 @@ enum RenfoDuration {
         case .sets:
             return b.exercises.reduce(0) { total, e in
                 let sets = max(1, e.sets ?? 1)
-                // « Par jambe » : fait d'un côté puis de l'autre.
-                let sides = e.notes == perSideNote ? 2 : 1
+                // « Par jambe », « Par côté » : fait d'un côté puis de l'autre.
+                let sides = e.notes.map(perSideNotes.contains) == true ? 2 : 1
                 let work = e.durationSec ?? (e.reps ?? 10) * secPerRep(e.name) * sides
                 return total + sets * work + (sets - 1) * (e.restSec ?? 60) + transitionSec
             }
