@@ -72,6 +72,8 @@ struct BodyPose {
     var handN: CGPoint
     var handF: CGPoint
     var effort: Double = 0.3
+    /// Avant-bras arrière vu de face, donc dessiné plus court (gainage latéral sur le coude) : 1 = normal.
+    var foreScaleF: CGFloat = 1
 
     static func lerp(_ a: BodyPose, _ b: BodyPose, _ t: Double) -> BodyPose {
         let k = CGFloat(t)
@@ -81,7 +83,8 @@ struct BodyPose {
             footN: a.footN.lerp(b.footN, k), footF: a.footF.lerp(b.footF, k),
             footAngN: l(a.footAngN, b.footAngN), footAngF: l(a.footAngF, b.footAngF),
             handN: a.handN.lerp(b.handN, k), handF: a.handF.lerp(b.handF, k),
-            effort: l(a.effort, b.effort)
+            effort: l(a.effort, b.effort),
+            foreScaleF: a.foreScaleF + (b.foreScaleF - a.foreScaleF) * k
         )
     }
 }
@@ -110,7 +113,7 @@ struct Skeleton {
         let legN = BodyGeo.ik(p.hip, p.footN, BodyGeo.thigh, BodyGeo.shin, -1)
         let legF = BodyGeo.ik(hF, p.footF, BodyGeo.thigh, BodyGeo.shin, -1)
         let armN = BodyGeo.ik(sh, p.handN, BodyGeo.upper, BodyGeo.fore, 1)
-        let armF = BodyGeo.ik(shF, p.handF, BodyGeo.upper, BodyGeo.fore, 1)
+        let armF = BodyGeo.ik(shF, p.handF, BodyGeo.upper, BodyGeo.fore * p.foreScaleF, 1)
         kneeN = legN.joint; ankleN = legN.end
         kneeF = legF.joint; ankleF = legF.end
         elbowN = armN.joint; wristN = armN.end
