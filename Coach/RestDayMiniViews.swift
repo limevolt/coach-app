@@ -31,27 +31,38 @@ extension MiniFeeling {
     }
 }
 
+/// Feuille ouverte depuis la carte « Jour de repos ».
+enum MiniTarget: Identifiable {
+    case start(MiniProposal)
+    /// Ressenti d'une mini-séance faite ce jour-là.
+    case rate(String)
+
+    var id: String {
+        switch self {
+        case .start(let p): return p.date
+        case .rate(let date): return "ressenti-" + date
+        }
+    }
+}
+
 /// Sur la carte « Jour de repos » : la mini-séance proposée, ou celle qui est faite.
 struct RestDayMiniTile: View {
     @Environment(PlanStore.self) private var store
-    @State private var sheet: MiniProposal?
-    @State private var rating = false
+    let open: (MiniTarget) -> Void
 
     var body: some View {
         Group {
             if let done = store.miniDone() {
                 CoachTile(text: "Mini-séance faite", detail: Self.doneDetail(done), symbol: "checkmark",
                           action: .init(label: done.feeling == nil ? "Donner mon ressenti" : "Changer mon ressenti") {
-                              rating = true
+                              open(.rate(done.date))
                           })
             } else if let proposal = store.miniProposal() {
                 CoachTile(text: "Mini-séance si tu veux : \(proposal.minutes) min",
                           detail: proposal.exercises.map(\.name).joined(separator: " · "),
-                          action: .init(label: "Voir la mini-séance") { sheet = proposal })
+                          action: .init(label: "Voir la mini-séance") { open(.start(proposal)) })
             }
         }
-        .sheet(item: $sheet) { RestDayMiniSheet(proposal: $0) }
-        .sheet(isPresented: $rating) { MiniFeelingSheet(date: Day.key(.now)) }
     }
 
     static func doneDetail(_ done: MiniDone) -> String {
@@ -59,10 +70,6 @@ struct RestDayMiniTile: View {
         guard let feeling = done.feeling else { return minutes + " · ton ressenti règle la prochaine" }
         return minutes + " · " + feeling.label.lowercased()
     }
-}
-
-extension MiniProposal: Identifiable {
-    var id: String { date }
 }
 
 /// Les deux exercices, puis « Commencer ». À la fin, le ressenti dans la même feuille.
@@ -97,7 +104,8 @@ struct RestDayMiniSheet: View {
         .sheet(item: $guide) { ExerciseGuideView(exercise: $0) }
         .fullScreenCover(isPresented: $running) {
             StrengthGuidedView(session: RestDayMini.session(proposal),
-                               onCompleted: { store.recordMini(proposal, doneFraction: RestDayMini.fraction(proposal, sets: $0)) })
+                               onCompleted: { store.recordMini(proposal, doneFraction: RestDayMini.fraction(proposal, sets: $0),
+                                                                endedAt: .now) })
         }
     }
 
@@ -122,7 +130,7 @@ struct RestDayMiniSheet: View {
 }
 
 /// Ressenti donné ou changé depuis l'accueil.
-private struct MiniFeelingSheet: View {
+struct MiniFeelingSheet: View {
     @Environment(\.dismiss) private var dismiss
     let date: String
 
@@ -155,7 +163,7 @@ private struct MiniFeelingContent: View {
                         set: { if let feeling = $0 { store.rateMini(date, feeling: feeling) } }
                     ), options: MiniFeeling.choices.map { (value: MiniFeeling?.some($0), label: $0.label) })
                     if let done {
-                        Text(Self.next(done)).font(.detail).foregroundStyle(Theme.muted)
+                        Text(Self.next(done, progress: store.miniMemory.progress)).font(.detail).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -179,6 +187,8 @@ private struct MiniFeelingContent: View {
                     store.removeMini(date)
                 }
                 .buttonStyle(.coachQuiet())
+                Text("Si elle est aussi dans Santé, elle y reste.")
+                    .font(.detail).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, Theme.screenMargin)
             .padding(.vertical, Theme.blockSpacing)
@@ -191,15 +201,25 @@ private struct MiniFeelingContent: View {
     }
 
     /// Ce que le ressenti change à la prochaine mini-séance.
-    static func next(_ done: MiniDone) -> String {
+    static func next(_ done: MiniDone, progress: [String: MiniProgress]) -> String {
         if done.doneFraction != nil, done.feeling != .hard {
             return "Pas tout fait : la prochaine reste au même niveau."
         }
-        switch done.feeling {
-        case nil: return "Ton ressenti règle la prochaine mini-séance."
-        case .easy: return "La prochaine fois, ces exercices seront nettement plus longs ou plus durs."
-        case .ok: return "La prochaine fois, un petit peu plus."
-        case .hard: return "La prochaine fois, pareil. Encore dur deux fois de suite : le coach allège."
+        guard let feeling = done.feeling else { return "Ton ressenti règle la prochaine mini-séance." }
+        if feeling == .hard {
+            // Deuxième « dur » de suite : déjà pris en compte (`hardStreak` est revenu à 0).
+            let states = done.tracks.compactMap { progress[$0] }
+            return !states.isEmpty && states.allSatisfy { $0.hardStreak == 0 }
+                ? "Dur deux fois de suite : la prochaine sera plus légère."
+                : "La prochaine fois, pareil. Encore dur : le coach allège."
         }
+        // Dernière variante, au plafond : plus rien à ajouter.
+        let top = done.tracks.compactMap(MiniTrack.named).allSatisfy { t in
+            guard let p = progress[t.id], p.level >= t.variants.count - 1 else { return false }
+            return p.target >= t.variant(p.level).ceiling
+        }
+        if top { return "Tu es au niveau le plus haut : on le garde." }
+        return feeling == .easy ? "La prochaine fois, ces exercices seront nettement plus longs ou plus durs."
+            : "La prochaine fois, un petit peu plus."
     }
 }

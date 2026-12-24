@@ -170,6 +170,8 @@ struct MiniDone: Codable, Hashable {
     var doneFraction: Double?
     /// Gêne signalée après (`BodyZone`) : la zone est ménagée `RestDayMini.sparedPainDays` jours.
     var painZone: BodyZone?
+    /// Fin réelle, pour reconnaître la même séance enregistrée aussi par une autre app.
+    var endedAt: Date?
 }
 
 /// Ce que le coach garde des mini-séances, sur l'appareil.
@@ -394,6 +396,17 @@ enum RestDayMini {
             m.progress[id] = after(m.progress[id], track: t, feeling: feeling)
         }
         return m
+    }
+
+    /// L'activité Santé est-elle une de ces mini-séances ? Écrite par Coach : le renfo du même jour. Par une autre app :
+    /// elle recouvre la fin de la mini-séance et reste courte (une longue sortie qui l'engloberait compte à part).
+    static func recordedAs(_ a: HealthActivity, history: [MiniDone], own: String?) -> Bool {
+        let ours = own.map { !$0.isEmpty && a.sourceBundleId.hasPrefix($0) } ?? false
+        return history.contains { d in
+            if ours, ExtraActivityPlanner.strengthKinds.contains(a.kind), d.date == Day.key(a.start) { return true }
+            guard let end = d.endedAt else { return false }
+            return HealthLinking.covers(a, end: end) && a.minutes <= d.minutes + 15
+        }
     }
 
     /// Gêne donnée ou retirée après coup.

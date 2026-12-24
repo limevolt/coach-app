@@ -7,8 +7,8 @@ import Observation
 @Observable
 @MainActor
 final class PlanStore {
-    var plan: TrainingPlan? { didSet { linksCache = nil } }
-    var logs: [SessionLog] = [] { didSet { linksCache = nil } }
+    var plan: TrainingPlan? { didSet { linksCache = nil; miniCache = nil } }
+    var logs: [SessionLog] = [] { didSet { linksCache = nil; miniCache = nil } }
     var templates: [IntervalTemplate] = []
     var status: String?
     /// Mises à jour de la montre en cours (création, resynchronisation, réinitialisation).
@@ -35,8 +35,8 @@ final class PlanStore {
     /// Séances Santé de la semaine affichée (#54), et les choix de l'utilisateur à leur sujet.
     /// Gardées sur l'iPhone (`activities.json`) : une séance faite avec une autre app reste faite,
     /// même quand elle sort de la période relue dans Santé.
-    private(set) var healthActivities: [HealthActivity] = [] { didSet { linksCache = nil } }
-    private(set) var activityChoices = ActivityChoices() { didSet { linksCache = nil } }
+    private(set) var healthActivities: [HealthActivity] = [] { didSet { linksCache = nil; miniCache = nil } }
+    private(set) var activityChoices = ActivityChoices() { didSet { linksCache = nil; miniCache = nil } }
 
     /// Dossier des fichiers (plan, journaux…) et réglages : ceux de l'app, ou temporaires dans les tests (#80).
     private let directory: URL
@@ -233,26 +233,51 @@ final class PlanStore {
     // MARK: Mini-séance des jours de repos (#205)
 
     /// Mini-séances faites et progression, gardées d'un plan à l'autre.
-    private(set) var miniMemory = MiniMemory()
-    /// Fichier présent mais illisible (iPhone pas encore déverrouillé) : rien n'est écrit par-dessus.
-    @ObservationIgnored private var miniUnreadable = false
+    private(set) var miniMemory = MiniMemory() { didSet { miniCache = nil } }
+    /// Fichier présent mais illisible (iPhone pas encore déverrouillé) : rien n'est écrit par-dessus ni proposé.
+    private var miniUnreadable = false
+    /// Changements faits pendant ce temps, rejoués sur le fichier dès qu'il se lit.
+    @ObservationIgnored private var miniPending: [(MiniMemory) -> MiniMemory] = []
+    /// Dernière proposition calculée : charge, fatigue et risque ne sont pas relus à chaque affichage.
+    @ObservationIgnored private var miniCache: (at: Date, proposal: MiniProposal?)?
+    private static let miniCacheSec: TimeInterval = 300
     /// L'option vit dans les réglages du plan, que SwiftUI n'observe pas : change à chaque modification.
     private var miniOptionChanges = 0
     private var miniURL: URL { directory.appending(path: "mini-seances.json") }
 
     private func loadMini() {
         guard FileManager.default.fileExists(atPath: miniURL.path) else { miniUnreadable = false; return }
-        guard let data = try? Data(contentsOf: miniURL),
-              let memory = try? Coding.decoder.decode(MiniMemory.self, from: data) else { miniUnreadable = true; return }
-        miniMemory = memory
+        guard let data = try? Data(contentsOf: miniURL) else { miniUnreadable = true; return }
+        if let memory = try? Coding.decoder.decode(MiniMemory.self, from: data) {
+            miniMemory = memory
+        } else {
+            // Lu mais abîmé : mis de côté (jamais effacé), et on repart de zéro au lieu de ne plus rien garder.
+            let aside = directory.appending(path: "mini-seances-illisible.json")
+            try? FileManager.default.removeItem(at: aside)
+            guard (try? FileManager.default.moveItem(at: miniURL, to: aside)) != nil else { miniUnreadable = true; return }
+            miniMemory = MiniMemory()
+        }
         miniUnreadable = false
+        guard !miniPending.isEmpty else { return }
+        for change in miniPending { miniMemory = change(miniMemory) }
+        miniPending = []
+        saveMini()
+    }
+
+    /// Retour au premier plan : le fichier illisible au lancement est relu.
+    func reloadMiniIfNeeded() {
+        if miniUnreadable { loadMini() }
+    }
+
+    private func saveMini() {
+        guard !DemoMode.isOn, let data = try? Coding.encoder.encode(miniMemory) else { return }
+        try? data.write(to: miniURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     private func updateMini(_ change: (MiniMemory) -> MiniMemory) {
-        if miniUnreadable { loadMini() }
+        reloadMiniIfNeeded()
         miniMemory = change(miniMemory)
-        guard !DemoMode.isOn, !miniUnreadable, let data = try? Coding.encoder.encode(miniMemory) else { return }
-        try? data.write(to: miniURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        if miniUnreadable { miniPending.append(change) } else { saveMini() }
     }
 
     /// Option « Mini-séances les jours de repos » du plan en cours.
@@ -269,12 +294,20 @@ final class PlanStore {
         s.restDayMini = on
         try? CoachStorage.save(settings: s)
         miniOptionChanges += 1
+        miniCache = nil
     }
 
     /// Mini-séance d'aujourd'hui, si le coach en propose une.
     func miniProposal(now: Date = .now) -> MiniProposal? {
-        guard restDayMiniOn, let profile = CoachStorage.loadProfileForPlanChange() else { return nil }
-        return miniDecision(enabled: true, profile: profile, now: now).proposal
+        guard restDayMiniOn, !miniUnreadable else { return nil }
+        // Lus même quand le mémo sert : la carte se redessine s'ils changent (chacun vide le mémo).
+        _ = (plan?.version, logs.count, healthActivities.count, activityChoices, miniMemory, recoveryState)
+        if let cache = miniCache, Calendar.current.isDate(cache.at, inSameDayAs: now),
+           (0..<Self.miniCacheSec).contains(now.timeIntervalSince(cache.at)) { return cache.proposal }
+        guard let profile = CoachStorage.loadProfileForPlanChange() else { return nil }
+        let proposal = miniDecision(enabled: true, profile: profile, now: now).proposal
+        miniCache = (now, proposal)
+        return proposal
     }
 
     func miniDecision(enabled: Bool, profile: AthleteProfile, now: Date) -> MiniDecision {
@@ -320,9 +353,9 @@ final class PlanStore {
     }
 
     /// Une seule par jour : refaite, elle remplace la première.
-    func recordMini(_ p: MiniProposal, doneFraction: Double?) {
+    func recordMini(_ p: MiniProposal, doneFraction: Double?, endedAt: Date? = nil) {
         let minutes = max(1, Int((Double(p.minutes) * (doneFraction ?? 1)).rounded()))
-        let done = MiniDone(date: p.date, tracks: p.tracks, minutes: minutes, feeling: nil, doneFraction: doneFraction)
+        let done = MiniDone(date: p.date, tracks: p.tracks, minutes: minutes, feeling: nil, doneFraction: doneFraction, endedAt: endedAt)
         updateMini { RestDayMini.record(done, in: RestDayMini.removing(p.date, from: $0)) }
     }
 
@@ -1834,7 +1867,7 @@ final class PlanStore {
         // Sport en plus qui recouvre une séance faite dans Coach (faite un autre jour que prévu) : la même séance.
         // (Séance Coach qui a déjà son enregistrement, autre sport après « Je l'ai faite », activité commencée après
         // la fin de la séance Coach : ce n'est pas elle, et ça compte, #236.)
-        for a in links.extras where LoadPlanner.countsForLoad(a) && !active.contains(where: { l in
+        for a in links.extras where LoadPlanner.countsForLoad(a) && !isMini(a) && !active.contains(where: { l in
             guard links.absorbedBySession[l.sessionId] == nil, HealthLinking.covers(a, end: l.completedAt) else { return false }
             guard l.declared == true else { return true }
             return sessions[l.sessionId].map { ActivityCatalog.isSameSport(a.kind, as: $0) } ?? false
@@ -1844,16 +1877,17 @@ final class PlanStore {
         // Avant un nouveau plan : toutes les séances Santé, celles écrites par Coach sur la montre comprises
         // (les journaux archivés ne comptent pas : pas de doublon).
         if let reset = lastReset {
-            // Mini-séance (#205) : déjà comptée avec son ressenti, pas une deuxième fois par son enregistrement Santé.
-            let own = Bundle.main.bundleIdentifier ?? ""
-            let miniDays = Set(miniMemory.history.map(\.date))
-            for a in healthActivities where a.start < reset && LoadPlanner.countsForLoad(a) {
-                if !own.isEmpty, a.sourceBundleId.hasPrefix(own), ExtraActivityPlanner.strengthKinds.contains(a.kind),
-                   miniDays.contains(Day.key(a.start)) { continue }
+            for a in healthActivities where a.start < reset && LoadPlanner.countsForLoad(a) && !isMini(a) {
                 items.append(health(a, nil, efforts[a.id]))
             }
         }
         return items
+    }
+
+    /// Enregistrement Santé d'une mini-séance (#205), par Coach ou par une autre app lancée en même temps : elle compte
+    /// déjà avec son ressenti, pas deux fois.
+    private func isMini(_ a: HealthActivity) -> Bool {
+        RestDayMini.recordedAs(a, history: miniMemory.history, own: Bundle.main.bundleIdentifier)
     }
 
     /// Séances faites pour le calcul de charge.
@@ -1899,7 +1933,8 @@ final class PlanStore {
         zonesRead = true
     }
 
-    /// Séances faites pour le risque de blessure : les mêmes que pour la charge.
+    /// Séances faites pour le risque de blessure : les mêmes que pour la charge, sans les mini-séances
+    /// des jours de repos (#205) : trop courtes et sans impact pour ce modèle.
     func riskItems() -> [RiskItem] {
         doneItems(health: { InjuryRisk.item(activity: $0, session: $1, rpe: $2, zoneTime: self.zoneTimes[$0.id]) },
                   coach: { InjuryRisk.item(session: $0, log: $1) })

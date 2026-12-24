@@ -376,6 +376,8 @@ struct TodayCard: View {
     var newPlan: () -> Void = {}
     /// Jour de repos : « Générer une séance » (#159).
     var generate: (() -> Void)? = nil
+    /// Mini-séance d'un jour de repos (#205).
+    var openMini: (MiniTarget) -> Void = { _ in }
     /// Jour de la carte quand ce n'est pas aujourd'hui (jour passé touché dans la semaine, #125) :
     /// même carte que ce jour-là, seul « aujourd'hui » devient « hier » ou le nom du jour.
     var date: Date? = nil
@@ -540,7 +542,7 @@ struct TodayCard: View {
                 heading(eyebrow: "Aujourd'hui · Repos", color: Theme.muted,
                         title: Self.restTitle,
                         detail: next.map { Self.nextLine($0.effective) })
-                if date == nil { RestDayMiniTile() }
+                if date == nil { RestDayMiniTile(open: openMini) }
                 if let generate {
                     EmptyDayButtons(generate: generate, openTimers: openTimers)
                 } else {

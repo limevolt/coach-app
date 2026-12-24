@@ -27,6 +27,8 @@ struct PlanView: View {
     @State private var page: Int? = 0
     /// Jour pour lequel on génère une séance (#159).
     @State private var generateFor: GenerateTarget?
+    /// Mini-séance d'un jour de repos (#205) : ouverte d'ici, elle reste à l'écran même si la carte change (minuit).
+    @State private var mini: MiniTarget?
     /// « Pas dispo un jour » (#232) : jour choisi au départ.
     @State private var dayOffFor: DayOffTarget?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -92,6 +94,12 @@ struct PlanView: View {
             .onChange(of: Calendar.current.startOfDay(for: now)) { selectedDay = nil; page = 0 }
             .sheet(item: $generateFor) { GenerateSessionSheet(date: $0.date) }
             .sheet(item: $dayOffFor) { DayOffSheet(day: $0.date) }
+            .sheet(item: $mini) { target in
+                switch target {
+                case .start(let proposal): RestDayMiniSheet(proposal: proposal)
+                case .rate(let date): MiniFeelingSheet(date: date)
+                }
+            }
             // Séance test (#168, lot 3) : le résultat s'ouvre seul quand le temps est lu.
             .sheet(item: Binding(get: { store.newRunTestResult }, set: { store.newRunTestResult = $0 })) {
                 RunTestResultSheet(result: $0)
@@ -200,6 +208,7 @@ struct PlanView: View {
                 TodayCard(today: week.today, planEnded: week.planEnded,
                           openTimers: openTimers, newPlan: { showWizard = true },
                           generate: { generateFor = GenerateTarget(date: now) },
+                          openMini: { mini = $0 },
                           onRated: { debriefToken += 1 })
                     .transition(.opacity)
             }

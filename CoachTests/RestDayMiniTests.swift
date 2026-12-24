@@ -344,12 +344,54 @@ final class RestDayMiniTests: XCTestCase {
         XCTAssertTrue(again.loadItems().isEmpty)
     }
 
-    @MainActor func testFichierIllisibleJamaisEcrase() throws {
+    // Fichier abîmé : mis de côté, et les mini-séances sont de nouveau gardées.
+    @MainActor func testFichierAbimeMisDeCote() throws {
         let isolated = try IsolatedStore(self)
         let url = isolated.directory.appending(path: "mini-seances.json")
-        try Data("illisible".utf8).write(to: url)
+        try Data("abîmé".utf8).write(to: url)
         let store = PlanStore(directory: isolated.directory, defaults: isolated.defaults, connectsToWatch: false)
         store.recordMini(try XCTUnwrap(propose().proposal), doneFraction: nil)
-        XCTAssertEqual(try Data(contentsOf: url), Data("illisible".utf8))
+        let aside = isolated.directory.appending(path: "mini-seances-illisible.json")
+        XCTAssertEqual(try Data(contentsOf: aside), Data("abîmé".utf8))
+        let again = PlanStore(directory: isolated.directory, defaults: isolated.defaults, connectsToWatch: false)
+        XCTAssertEqual(again.miniMemory.history.count, 1)
+    }
+
+    // Illisible au lancement (iPhone verrouillé) puis lisible : rien d'écrasé, rien de perdu.
+    @MainActor func testIllisiblePuisLisible() throws {
+        let isolated = try IsolatedStore(self)
+        let url = isolated.directory.appending(path: "mini-seances.json")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)   // existe, mais ne se lit pas
+        let store = PlanStore(directory: isolated.directory, defaults: isolated.defaults, connectsToWatch: false)
+        store.recordMini(try XCTUnwrap(propose().proposal), doneFraction: nil)
+        XCTAssertEqual(store.miniMemory.history.map(\.date), ["2030-01-08"])
+        try FileManager.default.removeItem(at: url)
+        try Coding.encoder.encode(MiniMemory(history: [done("2030-01-02", ["plank", "chairDips"])])).write(to: url)
+        store.reloadMiniIfNeeded()
+        XCTAssertEqual(store.miniMemory.history.map(\.date).sorted(), ["2030-01-02", "2030-01-08"])
+        let again = PlanStore(directory: isolated.directory, defaults: isolated.defaults, connectsToWatch: false)
+        XCTAssertEqual(again.miniMemory.history.count, 2)
+    }
+
+    func testEnregistreeAussiDansSanteCompteUneFois() {
+        let end = d("2030-01-08").addingTimeInterval(18 * 3600)
+        var mini = done("2030-01-08", ["pushup", "plank"])
+        mini.endedAt = end
+        func activity(_ from: Double, _ to: Double, _ source: String) -> HealthActivity {
+            HealthActivity(id: "a", start: end.addingTimeInterval(from), end: end.addingTimeInterval(to), kind: "strength",
+                           durationSec: to - from, distanceKm: nil, avgHR: nil, sourceName: "Demo", sourceBundleId: source)
+        }
+        func isMini(_ a: HealthActivity) -> Bool { RestDayMini.recordedAs(a, history: [mini], own: "com.example.coach") }
+        XCTAssertTrue(isMini(activity(-600, 30, "com.example.sport")), "lancée en même temps dans une autre app")
+        XCTAssertFalse(isMini(activity(-7200, 30, "com.example.sport")), "longue séance qui l'englobe")
+        XCTAssertFalse(isMini(activity(-4200, -3600, "com.example.sport")), "autre renfo du jour")
+        XCTAssertTrue(isMini(activity(-600, 0, "com.example.coach.watch")), "écrite par Coach")
+    }
+
+    @MainActor func testJourLibereLuDansLeMagasin() async throws {
+        let isolated = try IsolatedStore(self)
+        isolated.store.runSync = { _ in "" }
+        let day = d("2030-01-08")
+        XCTAssertNotNil(isolated.store.miniDecision(enabled: true, profile: AthleteProfile(), now: day).proposal)
     }
 }
