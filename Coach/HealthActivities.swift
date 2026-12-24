@@ -369,13 +369,16 @@ enum HealthLinking {
             let near = choices.launches.indices
                 .filter { i in
                     let l = choices.launches[i]
-                    guard !usedLaunches.contains(i), let s = byId[l.sessionId] else { return false }
+                    guard let s = byId[l.sessionId] else { return false }
                     return ActivityCatalog.isCompatible(a.info.family, with: s.type)
                         && a.start >= l.at.addingTimeInterval(-launchBefore)
                         && a.start <= l.at.addingTimeInterval(launchAfter)
                 }
             func at(_ i: Int) -> Date { choices.launches[i].at }
-            let launch = near.filter { at($0) <= a.start }.max { at($0) < at($1) } ?? near.min { at($0) < at($1) }
+            let before = near.filter { at($0) <= a.start }.max { at($0) < at($1) }
+            // Le dernier départ a déjà servi (course coupée en deux) : on ne revient pas à un départ plus ancien, abandonné.
+            if let before, usedLaunches.contains(before) { continue }
+            let launch = before ?? near.filter { !usedLaunches.contains($0) }.min { at($0) < at($1) }
             guard let launch, let s = byId[choices.launches[launch].sessionId] else { continue }
             // « Démarrer » sur l'iPhone puis « Commencer » sur la montre : deux départs notés pour une seule course.
             // (Un départ noté après la fin de l'activité est une vraie relance : il reste libre.)
