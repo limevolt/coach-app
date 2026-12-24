@@ -206,7 +206,7 @@ enum ReplacementPlanner {
     }
     /// Note de `longRunReplacedNote` : la sortie longue ne bouge pas, les autres courses progressent (#243).
     static func isLongRunReplacedNote(_ note: String) -> Bool {
-        note.hasPrefix("Allégée par le coach (sortie longue remplacée par ")
+        note.hasPrefix("Allégée par le coach (sortie longue remplacée par ") || note == DayOffPlanner.longRunNote
     }
     static let legWords = ["squat", "fente", "lunge", "souleve", "deadlift", "step", "saut", "jump", "burpee",
                            "chaise", "mollet", "pistol", "box"]

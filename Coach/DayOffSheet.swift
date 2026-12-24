@@ -1,0 +1,140 @@
+// DayOffSheet.swift — « Pas dispo » ou « Autre sport » un jour donné (#232) : le jour, la raison, et ce que le
+// coach change dans la semaine avant de l'appliquer.
+
+import SwiftUI
+
+struct DayOffTarget: Identifiable {
+    let date: Date
+    var id: Date { date }
+}
+
+extension DayOff.Reason {
+    var label: String {
+        switch self {
+        case .unavailable: return "Pas dispo"
+        case .easySport: return "Sport léger"
+        case .hardSport: return "Sport dur"
+        }
+    }
+
+    /// Sur la carte du jour : « jeudi 7 mars · pas dispo ».
+    var dayLabel: String { self == .unavailable ? "pas dispo" : "autre sport" }
+}
+
+struct DayOffSheet: View {
+    @Environment(PlanStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let days: [Date]
+    @State private var day: Date
+    @State private var reason: DayOff.Reason = .unavailable
+    @State private var working = false
+
+    init(day: Date, now: Date = .now) {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+        days = (0..<14).compactMap { cal.date(byAdding: .day, value: $0, to: today) }
+        _day = State(initialValue: max(today, cal.startOfDay(for: day)))
+    }
+
+    private var dayOff: DayOff { DayOff(date: Day.key(day), reason: reason) }
+
+    var body: some View {
+        let change = store.dayOffPreview(dayOff)
+        PlanChangeSheet(title: "Pas dispo un jour", canApply: true, working: working, errorMessage: nil, apply: apply) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                Eyebrow(text: "Quel jour ?").accessibilityAddTraits(.isHeader)
+                DayTiles(days: days, selection: $day, marked: store.plannedDays)
+            }
+            VStack(alignment: .leading, spacing: Space.m) {
+                Eyebrow(text: "Pourquoi ?").accessibilityAddTraits(.isHeader)
+                SegmentedChoice("Raison", selection: $reason,
+                                options: DayOff.Reason.allCases.map { (value: $0, label: $0.label) })
+            }
+            VStack(alignment: .leading, spacing: Space.m) {
+                Eyebrow(text: "Ce que le coach change").accessibilityAddTraits(.isHeader)
+                DayOffLines(change: change)
+            }
+        }
+        .onAppear { if let known = store.dayOff(on: day) { reason = known.dayOff.reason } }
+        .onChange(of: day) { if let known = store.dayOff(on: day) { reason = known.dayOff.reason } }
+    }
+
+    private func apply() {
+        guard !working else { return }
+        working = true
+        let chosen = dayOff
+        Task {
+            await store.setDayOff(chosen)
+            working = false
+            dismiss()
+        }
+    }
+}
+
+/// Une ligne par séance qui change ; une phrase quand rien ne bouge.
+struct DayOffLines: View {
+    let change: DayOffChange
+
+    var body: some View {
+        if change.before.isEmpty {
+            Text("Aucune séance à bouger.").font(.text).foregroundStyle(Theme.muted)
+        } else {
+            VStack(alignment: .leading, spacing: Space.s) {
+                ForEach(change.before.sorted { $0.date < $1.date }) { session in
+                    Label {
+                        Text(DayOffPlanner.line(session, in: change)).font(.text).foregroundStyle(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: Theme.icon(for: session.type)).font(.text)
+                            .foregroundStyle(Theme.color(for: session.type))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Jours côte à côte, à faire glisser ; un point sous les jours avec une séance.
+struct DayTiles: View {
+    let days: [Date]
+    @Binding var selection: Date
+    let marked: Set<String>
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Theme.dayTileSpacing) {
+                    ForEach(days, id: \.self) { day in
+                        let on = Calendar.current.isDate(day, inSameDayAs: selection)
+                        let planned = marked.contains(Day.key(day))
+                        Button { selection = day } label: {
+                            VStack(spacing: Space.hairline) {
+                                Text(day.formatted(.dateTime.weekday(.abbreviated)))
+                                    .font(.label).foregroundStyle(on ? Theme.text : Theme.muted)
+                                Text(day.formatted(.dateTime.day()))
+                                    .font(.coach(.headline)).foregroundStyle(Theme.text)
+                                Circle()
+                                    .fill(planned ? Theme.accent : Color.clear)
+                                    .frame(width: Theme.trainingDayDot, height: Theme.trainingDayDot)
+                            }
+                            .padding(.horizontal, Theme.segmentSpacing)
+                            .frame(minWidth: Theme.dayTileWidth, minHeight: Theme.dayTileHeight)
+                            .overlay(RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous)
+                                .strokeBorder(on ? Theme.accent : Theme.line,
+                                              lineWidth: on ? Theme.quietStroke * 2 : Theme.quietStroke))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .id(day)
+                        .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+                                            + (planned ? ", séance prévue" : ", pas de séance"))
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, Space.xs)
+            }
+            .onAppear { proxy.scrollTo(selection, anchor: .center) }
+            .sensoryFeedback(.selection, trigger: selection)
+        }
+    }
+}

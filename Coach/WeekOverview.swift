@@ -38,6 +38,8 @@ struct WeekOverview {
         var moreMains: [MoreMain] = []
         /// Jour avant aujourd'hui.
         var isPast = false
+        /// « Pas dispo » ou « autre sport » ce jour-là (#232).
+        var dayOff: DayOffChange? = nil
 
         var id: Date { date }
 
@@ -88,6 +90,20 @@ struct WeekOverview {
     let planEnded: Bool
     /// Séances Santé en plus cette semaine (#54), jusqu'à aujourd'hui.
     var extras: [HealthActivity] = []
+
+    /// Ajoute les jours libérés (#232).
+    func marked(daysOff: [DayOffChange]) -> WeekOverview {
+        guard !daysOff.isEmpty else { return self }
+        return WeekOverview(start: start, end: end,
+                            days: days.map { day in
+                                var d = day
+                                d.dayOff = daysOff.first { $0.dayOff.date == Day.key(day.date) }
+                                return d
+                            },
+                            doneCount: doneCount, plannedCount: plannedCount, weekNumber: weekNumber,
+                            totalWeeks: totalWeeks, today: today, upcoming: upcoming, planEnded: planEnded,
+                            extras: extras)
+    }
 
     /// Ajoute les séances Santé (#54) : activités en plus par jour, sport choisi comme séance du jour.
     func decorated(with links: HealthLinks, now: Date = .now, calendar: Calendar = .current) -> WeekOverview {

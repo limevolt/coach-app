@@ -176,6 +176,10 @@ final class PlanStore {
             activityChoices.byFeedback = [:]
             persistActivityFile()
         }
+        if !activityChoices.daysOff.isEmpty {
+            activityChoices.daysOff = []
+            persistActivityFile()
+        }
         originals = [:]
         durationBases = [:]
         persistOriginals()
@@ -218,8 +222,80 @@ final class PlanStore {
         await enqueueAdaptation {
             for logId in feedbackLogs { await self.readaptFeedback(logId) }
             await self.readaptExtras()
+            await self.reapplyDaysOff()
         }
         Task { await sync(quiet: true) }
+    }
+
+    // MARK: Pas dispo un jour (#232)
+
+    private func dayOffPlanner(without date: String) -> DayOffPlanner {
+        let running = runningIds
+        // Magasins de test : jamais les réglages de l'app.
+        let settings = connectsToWatch && !DemoMode.isOn ? CoachStorage.loadSettings().flatMap { $0.id == plan?.planId ? $0 : nil } : nil
+        return DayOffPlanner(trainingDays: connectsToWatch ? TrainingDays.current : [],
+                             gymDays: settings?.gymDays ?? [],
+                             classDay: settings?.choice(for: .martialCross).flatMap { $0.hasClass ? $0.classDay : nil },
+                             isDone: { [weak self] id in running.contains(id) || self?.isDone(id) == true },
+                             others: activityChoices.daysOff.map(\.dayOff).filter { $0.date != date })
+    }
+
+    /// Jour déjà libéré, et ce que le coach a changé.
+    func dayOff(on day: Date) -> DayOffChange? { activityChoices.daysOff.first { $0.dayOff.date == Day.key(day) } }
+
+    /// Jours avec une séance à venir, pas encore faite.
+    var plannedDays: Set<String> { Set((plan?.sessions ?? []).filter(isAvailable).map(\.date)) }
+
+    /// Le plan sans ce jour libéré : base d'un nouvel aperçu ou de l'annulation.
+    private func planWithout(dayOff date: String) -> TrainingPlan? {
+        guard let plan else { return nil }
+        guard let old = activityChoices.daysOff.first(where: { $0.dayOff.date == date }) else { return plan }
+        return DayOffPlanner.undo(old, in: plan, isDone: isDone)
+    }
+
+    /// Ce que le coach changerait, sans rien enregistrer.
+    func dayOffPreview(_ off: DayOff, now: Date = .now) -> DayOffChange {
+        dayOffPlanner(without: off.date).plan(off, sessions: planWithout(dayOff: off.date)?.sessions ?? [], now: now)
+    }
+
+    /// Libère le jour et arrange la semaine ; un jour déjà libéré est d'abord remis comme avant.
+    func setDayOff(_ off: DayOff, now: Date = .now) async {
+        await enqueueAdaptation {
+            guard let base = self.planWithout(dayOff: off.date) else { return }
+            let change = self.dayOffPlanner(without: off.date).plan(off, sessions: base.sessions, now: now)
+            self.activityChoices.daysOff.removeAll { $0.dayOff.date == off.date }
+            self.activityChoices.daysOff.append(change)
+            await self.saveDaysOff(DayOffPlanner.apply(change, to: base))
+        }
+    }
+
+    /// « Reprendre le plan prévu » : tout revient comme avant, sauf les séances faites entre-temps.
+    func cancelDayOff(_ date: String) async {
+        await enqueueAdaptation {
+            guard let base = self.planWithout(dayOff: date) else { return }
+            self.activityChoices.daysOff.removeAll { $0.dayOff.date == date }
+            await self.saveDaysOff(base)
+        }
+    }
+
+    private func saveDaysOff(_ newPlan: TrainingPlan) async {
+        if !DemoMode.isOn { persistActivityFile() }
+        guard newPlan != plan else { return }
+        if DemoMode.isOn { plan = newPlan } else { await saveEdits(newPlan) }
+    }
+
+    /// Plan recalculé : les jours libérés à venir le restent, avec les nouvelles séances. Appelé à l'intérieur
+    /// d'une adaptation.
+    private func reapplyDaysOff(now: Date = .now) async {
+        let today = Day.key(now)
+        guard var current = plan, activityChoices.daysOff.contains(where: { $0.dayOff.date >= today }) else { return }
+        activityChoices.daysOff = activityChoices.daysOff.sorted { $0.dayOff.date < $1.dayOff.date }.map { old in
+            guard old.dayOff.date >= today else { return old }
+            let change = dayOffPlanner(without: old.dayOff.date).plan(old.dayOff, sessions: current.sessions, now: now)
+            current = DayOffPlanner.apply(change, to: current)
+            return change
+        }
+        await saveDaysOff(current)
     }
 
     /// Archive le plan actuel (historique local).

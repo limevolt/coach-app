@@ -219,6 +219,8 @@ struct ActivityChoices: Codable, Hashable {
     var dismissedAdvice: Set<String> = []
     /// Changements annulés à la main (« journal|séance ») : le coach ne les refait pas.
     var feedbackDeclined: Set<String> = []
+    /// Jours « pas dispo » ou « autre sport » et ce que le coach a changé (#232), pour pouvoir l'annuler.
+    var daysOff: [DayOffChange] = []
 
     struct Converted: Codable, Hashable {
         var sessionId: String
@@ -274,6 +276,7 @@ struct ActivityChoices: Codable, Hashable {
         keptAuto = try c.decodeIfPresent([String: String].self, forKey: .keptAuto) ?? [:]
         mainOrder = try c.decodeIfPresent([String].self, forKey: .mainOrder) ?? []
         kinds = try c.decodeIfPresent([String: String].self, forKey: .kinds) ?? [:]
+        daysOff = (try? c.decodeIfPresent([DayOffChange].self, forKey: .daysOff)) ?? []
         converted = (try? c.decodeIfPresent([String: Converted].self, forKey: .converted)) ?? [:]
     }
 

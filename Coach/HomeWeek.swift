@@ -233,7 +233,7 @@ struct DayDot: View {
             activities.isEmpty ? "" : ". \(title) : " + activities.map { $0.info.label.localizedLowercase }.joined(separator: ", ")
         }
         let extras = list("Aussi séance du jour", day.moreMains.map(\.activity)) + list("En plus", day.extras)
-        guard !day.sessions.isEmpty else { return text + " : repos" + extras }
+        guard !day.sessions.isEmpty else { return text + " : \(day.dayOff?.dayOff.reason.dayLabel ?? "repos")" + extras }
         if let replacement = day.replacement {
             return text + " : \(replacement.info.label.localizedLowercase), séance du jour à la place de « \(day.main?.title ?? "") »" + extras
         }
@@ -259,12 +259,15 @@ struct SelectedDayCard: View {
     let day: WeekOverview.Day
     /// Jour sans séance, aujourd'hui ou plus tard : « Générer une séance » (#159).
     var generate: (() -> Void)? = nil
+    /// « Pas dispo ce jour-là » (#232).
+    var chooseDayOff: (() -> Void)? = nil
     @State private var effortFor: HealthActivity?
+    @State private var cancelling = false
 
     /// « mardi 18 nov. · repos », « jeudi 20 nov. · course et renfo »
     static func title(for day: WeekOverview.Day) -> String {
         let date = day.date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
-        let what = day.sessions.isEmpty ? "repos"
+        let what = day.sessions.isEmpty ? (day.dayOff?.dayOff.reason.dayLabel ?? "repos")
             : day.sessions.map(\.typeLabel.localizedLowercase).joined(separator: " et ")
         return "\(date) · \(what)"
     }
@@ -289,7 +292,9 @@ struct SelectedDayCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             Eyebrow(text: Self.title(for: day))
-            if day.sessions.isEmpty {
+            if let off = day.dayOff {
+                DayOffLines(change: off)
+            } else if day.sessions.isEmpty {
                 Text("Pas de séance du plan ce jour-là.").font(.detail).foregroundStyle(Theme.muted)
                 if let generate, !day.isPast {
                     EmptyDayButtons(generate: generate)
@@ -326,6 +331,22 @@ struct SelectedDayCard: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+            if let off = day.dayOff, !day.isPast {
+                Button {
+                    cancelling = true
+                    Task {
+                        await store.cancelDayOff(off.dayOff.date)
+                        cancelling = false
+                    }
+                } label: {
+                    Text("Reprendre le plan prévu")
+                }
+                .buttonStyle(.coachQuiet())
+                .disabled(cancelling)
+            } else if let chooseDayOff, !day.isPast, day.sessions.contains(where: { !store.isDone($0.id) }) {
+                Button(action: chooseDayOff) { Text("Pas dispo ce jour-là") }
+                    .buttonStyle(.coachQuiet())
             }
             if let activity = effortToNote {
                 Button { effortFor = activity } label: { Text("Noter mon effort") }

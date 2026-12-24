@@ -27,6 +27,8 @@ struct PlanView: View {
     @State private var page: Int? = 0
     /// Jour pour lequel on génère une séance (#159).
     @State private var generateFor: GenerateTarget?
+    /// « Pas dispo un jour » (#232) : jour choisi au départ.
+    @State private var dayOffFor: DayOffTarget?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     /// Ré-appui sur l'onglet Plan (#64) : retour à l'accueil, puis en haut de la page.
@@ -89,6 +91,7 @@ struct PlanView: View {
             // Nouveau jour ou autre semaine : la carte revient à aujourd'hui.
             .onChange(of: Calendar.current.startOfDay(for: now)) { selectedDay = nil; page = 0 }
             .sheet(item: $generateFor) { GenerateSessionSheet(date: $0.date) }
+            .sheet(item: $dayOffFor) { DayOffSheet(day: $0.date) }
             // Séance test (#168, lot 3) : le résultat s'ouvre seul quand le temps est lu.
             .sheet(item: Binding(get: { store.newRunTestResult }, set: { store.newRunTestResult = $0 })) {
                 RunTestResultSheet(result: $0)
@@ -156,6 +159,7 @@ struct PlanView: View {
             return WeekOverview.make(plan: plan, isDone: { store.isDone($0) }, now: now,
                                      weekOf: offset == 0 ? nil : day)
                 .decorated(with: links, now: now)
+                .marked(daysOff: store.activityChoices.daysOff)
         }
     }
 
@@ -171,7 +175,8 @@ struct PlanView: View {
             if current > 0 {
                 // Semaine à venir : la carte du jour choisi (premier jour avec une séance au départ).
                 if let day = shown.days.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay ?? shown.start) }) {
-                    SelectedDayCard(day: day, generate: { generateFor = GenerateTarget(date: day.date) })
+                    SelectedDayCard(day: day, generate: { generateFor = GenerateTarget(date: day.date) },
+                                    chooseDayOff: { dayOffFor = DayOffTarget(date: day.date) })
                         .id(day.date)
                         .transition(.opacity)
                 }
@@ -183,9 +188,14 @@ struct PlanView: View {
                         .id(day.date)
                         .transition(.opacity)
                 } else {
-                    SelectedDayCard(day: day, generate: { generateFor = GenerateTarget(date: day.date) })
+                    SelectedDayCard(day: day, generate: { generateFor = GenerateTarget(date: day.date) },
+                                    chooseDayOff: { dayOffFor = DayOffTarget(date: day.date) })
                         .transition(.opacity)
                 }
+            } else if let day = week.days.first(where: \.isToday), day.dayOff != nil, day.status != .done {
+                // Aujourd'hui « pas dispo » : la carte le dit, et permet de revenir au plan.
+                SelectedDayCard(day: day, chooseDayOff: { dayOffFor = DayOffTarget(date: day.date) })
+                    .transition(.opacity)
             } else {
                 TodayCard(today: week.today, planEnded: week.planEnded,
                           openTimers: openTimers, newPlan: { showWizard = true },
@@ -477,6 +487,9 @@ struct PlanView: View {
         Menu {
             Button("Créer un nouveau plan", systemImage: "sparkles") { showWizard = true }
             if let plan = store.plan {
+                Button("Pas dispo un jour", systemImage: "calendar.badge.minus") {
+                    dayOffFor = DayOffTarget(date: selectedDay ?? now)
+                }
                 Divider()
                 Button("Exporter le plan", systemImage: "square.and.arrow.up") { export(plan) }
                 Divider()
