@@ -254,18 +254,24 @@ Sur un jour de repos ou un jour libre, « Générer une séance » propose une s
 (course, escaliers, renfo, martial cross), adaptée à la phase du plan. Avant de choisir, le coach donne son
 avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
 
-- **« Mieux vaut te reposer »** : récupération de cette nuit nettement en baisse (seulement pour aujourd'hui).
+- **« Mieux vaut te reposer »** : récupération de cette nuit nettement en baisse (seulement pour aujourd'hui),
+  ou douleur marquée notée dans les 3 jours d'avant (#169).
   Si tu t'entraînes quand même : footing de récupération ou gainage, 30 min au plus.
 - **« Plutôt une séance facile »** : récupération en baisse, douleur signalée deux fois au même endroit (avec
   le conseil de consulter), séance dure la veille ou le lendemain, séance clé le lendemain (sortie longue
   comprise), 3 jours ou moins avant l'épreuve, semaine allégée ou affûtage. Un footing tranquille reste
   normal (un footing facile à côté d'une séance dure, c'est la règle « dur / facile ») ; le renfo passe au
   haut du corps ; escaliers et martial cross perdent leur intensité (zone 2, circuit calme sans sauts ni
-  sprints, 30 min au plus).
+  sprints, 30 min au plus). Aussi (#169) : une gêne notée dans les 3 jours d'avant, un autre sport dur le jour
+  même ou la veille (squash, boxe…), et cette semaine seulement : fatigue élevée, risque de blessure en hausse,
+  semaine dernière très chargée.
 - **« C'est bon, tu peux t'entraîner »** sinon : la séance suit le plan, à la durée habituelle.
+- **La séance choisie compte aussi** (#169) : même un bon jour, elle devient facile, avec la raison, si ta semaine a
+  déjà ses séances dures (2 le plus souvent, selon l'intensité choisie), ou si elle porte la charge de la semaine en
+  cours à plus de 30 % au-dessus de tes 4 dernières semaines.
 - Une séance passée que tu n'as pas faite ne compte pas. Les zones à ménager sont respectées comme ailleurs
   (pas d'escaliers avec un genou à ménager), et une course ne dépasse jamais +10 % de la plus longue course
-  prévue sur les 30 jours d'avant.
+  **faite** sur les 30 jours d'avant (ou prévue, si l'app n'en connaît aucune).
 - **Une séance que tu as générée t'appartient** (#235) : une fois ajoutée, le coach ne la change plus jamais
   (ni allègement, ni raccourcissement, ni déplacement), même si la semaine est chargée ou la nuit mauvaise.
   Son avis, il te l'a donné avant de choisir. Sa charge compte quand même pour la suite du plan : si une règle
@@ -377,3 +383,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
+| 12/2026 | #169 (suite) | « Générer une séance » tient compte des douleurs récentes, des autres sports durs, de la fatigue et de la charge de la semaine |

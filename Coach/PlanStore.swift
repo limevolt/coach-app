@@ -2196,7 +2196,40 @@ extension PlanStore {
                                 sessions: plan?.sessions ?? [],
                                 recovery: connectsToWatch ? currentRecovery(now: .now) : .unknown,
                                 doneIds: doneSessionIds,
-                                painZones: connectsToWatch ? Set(BodyZone.allCases.filter(CoachStorage.loadMemory().hasRepeatedMarkedPain)) : [])
+                                painZones: connectsToWatch ? Set(BodyZone.allCases.filter(CoachStorage.loadMemory().hasRepeatedMarkedPain)) : [],
+                                recentPains: recentPains(),
+                                hardSports: hardSports(),
+                                caution: connectsToWatch ? weekCaution(now: .now) : nil,
+                                loads: loadItems())
+    }
+
+    /// Douleurs notées après une séance (#169) : le générateur garde celles des derniers jours.
+    private func recentPains() -> [SessionGenerator.RecentPain] {
+        logs.compactMap { log in
+            guard log.archivedAt == nil, let pain = log.pain else { return nil }
+            return .init(date: log.completedAt, zone: BodyZone(rawValue: pain.zone), marked: pain.marked)
+        }
+    }
+
+    /// Autres sports durs déjà faits (#169) : jour → nom (« Squash »).
+    private func hardSports() -> [String: String] {
+        let main = healthLinks.bySession.values.filter { $0.kind == .main }.map(\.activity)
+        let hard = (healthLinks.extras + main).filter {
+            LoadPlanner.countsForLoad($0) && ReplacementPlanner.intensity(of: $0, effort: activityChoices.efforts[$0.id]) == .hard
+        }
+        return Dictionary(hard.map { (PlanCalendar.string($0.start), $0.info.label) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Raison de rester prudent cette semaine (#169) : mêmes signaux que pour une séance raccourcie (#1).
+    private func weekCaution(now: Date) -> String? {
+        let monday = PlanWeeks.start(of: now)
+        if fatigueAboveCeiling(now: now) { return "Fatigue élevée en ce moment" }
+        if injuryRiskLevel(now: now) != .normal { return "Risque de blessure en hausse cette semaine" }
+        if (LoadPlanner.ratio(loadItems(), weekStart: monday) ?? 0) > LoadPlanner.noProgressionRatio {
+            return "Semaine dernière très chargée"
+        }
+        if defaults.bool(forKey: Self.brakeKeyPrefix + Day.key(monday)) { return "Semaine à garder plus légère" }
+        return nil
     }
 
     /// Ajoute une séance générée au plan (même version du plan), puis met la montre à jour.

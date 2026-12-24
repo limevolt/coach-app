@@ -284,4 +284,109 @@ final class SessionGeneratorTests: XCTestCase {
         let p = generator([quality("q", 7)]).propose(.stairs, on: at(6), minutes: 30)
         XCTAssertEqual(p.session.plannedMinutes, 30)
     }
+
+    // MARK: Ce qui entoure la séance (#169)
+
+    /// Quatre semaines d'avant avec chacune `load` de charge (minutes × effort), le mercredi.
+    private func usualWeeks(minutes: Double, effort: Double) -> [LoadItem] {
+        [7, 14, 21, 28].map { back in
+            LoadItem(date: cal.date(byAdding: .day, value: -back, to: at(6))!, minutes: minutes, effort: effort)
+        }
+    }
+
+    func testRecentMarkedPainAdvisesRest() {
+        var g = generator([])
+        g.today = at(6)
+        g.recentPains = [.init(date: at(5), zone: .knee, marked: true)]
+        XCTAssertEqual(g.advice(on: at(6)).level, .rest)
+        XCTAssertEqual(g.advice(on: at(6)).reason, "Douleur notée il y a peu (genou)")
+        // Trois jours après, elle compte encore ; quatre jours après, non.
+        XCTAssertEqual(g.advice(on: at(8)).level, .rest)
+        XCTAssertEqual(g.advice(on: at(9)).level, .go)
+    }
+
+    func testMarkedPainWinsOverLowRecovery() {
+        var g = generator([])
+        g.today = at(6)
+        g.recovery = .low
+        g.recentPains = [.init(date: at(5), zone: nil, marked: true)]
+        XCTAssertEqual(g.advice(on: at(6)).level, .rest)
+        XCTAssertEqual(g.advice(on: at(6)).reason, "Douleur notée il y a peu")
+    }
+
+    func testRecentDiscomfortAdvisesEasy() {
+        var g = generator([])
+        g.today = at(6)
+        g.recentPains = [.init(date: at(5), zone: .calf, marked: false)]
+        XCTAssertEqual(g.advice(on: at(6)).level, .easyOnly)
+        XCTAssertEqual(g.advice(on: at(6)).reason, "Gêne notée il y a peu (mollet)")
+    }
+
+    func testHardSportYesterdayOrSameDayAdvisesEasy() {
+        var g = generator([])
+        g.today = at(6)
+        g.hardSports = [key(5): "Squash"]
+        XCTAssertEqual(g.advice(on: at(5)).reason, "Squash le même jour")
+        XCTAssertEqual(g.advice(on: at(6)).reason, "Squash hier")
+        XCTAssertEqual(g.advice(on: at(6)).level, .easyOnly)
+        XCTAssertEqual(g.advice(on: at(7)).level, .go)
+    }
+
+    func testCautionOnlyCountsThisWeek() {
+        var g = generator([])
+        g.today = at(6)
+        g.caution = "Fatigue élevée en ce moment"
+        XCTAssertEqual(g.advice(on: at(6)).reason, "Fatigue élevée en ce moment")
+        XCTAssertEqual(g.advice(on: at(13)).level, .go)
+    }
+
+    func testHardQuotaReachedMakesTheSessionEasy() {
+        // Deux séances dures loin du dimanche : l'avis du jour est bon, mais la semaine a son compte.
+        var g = generator([quality("a", 4), quality("b", 7)])
+        g.today = at(4)
+        XCTAssertEqual(g.advice(on: at(10)).level, .go)
+        let martial = g.propose(.martial, on: at(10))
+        XCTAssertTrue(martial.isGentle)
+        XCTAssertEqual(martial.level, .easyOnly)
+        XCTAssertEqual(martial.reason, "Déjà 2 séances dures cette semaine-là")
+        // Un footing facile garde sa place.
+        XCTAssertNil(g.propose(.run, on: at(10)).reason)
+    }
+
+    func testOneHardSessionLeavesRoomForAnother() {
+        var g = generator([quality("a", 4)])
+        g.today = at(4)
+        XCTAssertFalse(g.propose(.martial, on: at(10)).isGentle)
+    }
+
+    func testWeekLoadAboveUsualMakesTheSessionEasy() {
+        var g = generator([])
+        g.today = at(6)
+        // Semaines à 300 ; déjà 300 cette semaine : la séance fait dépasser 1,3.
+        g.loads = usualWeeks(minutes: 60, effort: 5) + [LoadItem(date: at(5), minutes: 60, effort: 5)]
+        let p = g.propose(.martial, on: at(6))
+        XCTAssertEqual(p.level, .easyOnly)
+        XCTAssertTrue(p.reason?.hasPrefix("Avec elle, ta semaine serait à +") == true, p.reason ?? "nil")
+        // Rien de fait cette semaine : elle a sa place.
+        g.loads = usualWeeks(minutes: 120, effort: 5)
+        XCTAssertEqual(g.propose(.martial, on: at(6)).level, .go)
+    }
+
+    func testWeekLoadIsIgnoredForLaterWeeksOrShortHistory() {
+        var g = generator([])
+        g.today = at(6)
+        g.loads = usualWeeks(minutes: 60, effort: 5) + [LoadItem(date: at(5), minutes: 90, effort: 5)]
+        XCTAssertEqual(g.propose(.martial, on: at(13)).level, .go)
+        g.loads = [LoadItem(date: at(5), minutes: 90, effort: 5)]
+        XCTAssertEqual(g.propose(.martial, on: at(6)).level, .go)
+    }
+
+    func testRunCapFollowsRunsReallyDone() {
+        // 60 min prévues mais 30 faites : la référence est ce qui a été fait.
+        var g = generator([easy("e", 2, minutes: 60)])
+        g.today = at(6)
+        XCTAssertEqual(g.runCap(on: at(6)), 65)
+        g.loads = [LoadItem(date: at(3), minutes: 30, effort: 3, isRun: true)]
+        XCTAssertEqual(g.runCap(on: at(6)), 30)
+    }
 }

@@ -169,7 +169,7 @@ struct GenerateSessionSheet: View {
                     }
                     .buttonStyle(.coachPrimary(enabled: !adding))
                     .disabled(adding)
-                    if generator.hasAlternatives(choice, level: generator.advice(on: date).level) {
+                    if generator.hasAlternatives(choice, level: proposal.level) {
                         Button {
                             variant += 1
                             propose()
