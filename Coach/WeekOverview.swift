@@ -32,7 +32,7 @@ struct WeekOverview {
         let status: Status
         /// Séances Santé en plus ce jour-là (#54), en gris.
         var extras: [HealthActivity] = []
-        /// Autre sport choisi comme « Séance principale du jour » pour la séance de la pastille.
+        /// Autre sport choisi comme « Séance du jour » pour la séance de la pastille.
         var replacement: HealthActivity? = nil
         /// Séances principales de plus ce jour-là (#236 : plusieurs le même jour).
         var moreMains: [MoreMain] = []
@@ -108,7 +108,8 @@ struct WeekOverview {
                                 var d = day
                                 d.extras = copy.extras.filter { cal.isDate($0.start, inSameDayAs: day.date) }
                                 d.moreMains = moreMains(of: day)
-                                if let main = day.main, let link = links.bySession[main.id], link.kind == .main {
+                                if let main = day.main, let link = links.bySession[main.id], link.kind == .main,
+                                   !ReplacementPlanner.isSameSession(link.activity, as: main) {
                                     d.replacement = link.activity
                                 }
                                 return d

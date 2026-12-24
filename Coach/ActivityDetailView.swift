@@ -1,11 +1,13 @@
 // ActivityDetailView.swift — détail d'une séance enregistrée avec une autre app (#54) :
-// chiffres de Santé, ressenti, et « Séance principale du jour » (avec « Retirer » à tout moment, #236).
+// chiffres de Santé, ressenti, et « Séance du jour » (avec « Retirer » à tout moment, #236).
 
 import SwiftUI
 
 struct ActivityDetailView: View {
     let activity: HealthActivity
     @Environment(PlanStore.self) private var store
+    /// Très grand texte : les phrases du bas défilent avec le reste, seul le bouton reste fixe (#236).
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Séance principale (marquée à la main, ou lancée depuis Coach), une ou plusieurs par séance (#236).
     private var link: HealthLinks.Link? { store.healthLinks.link(for: activity.id) }
@@ -40,6 +42,9 @@ struct ActivityDetailView: View {
                         set: { if let v = $0 { Task { await store.rateActivity(v, for: activity) } } }))
                 }
                 coachSection
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: Space.s) { barNotes }
+                }
             }
             .padding(.horizontal, Theme.screenMargin)
             .padding(.top, Space.s)
@@ -54,14 +59,14 @@ struct ActivityDetailView: View {
     /// Phrase au-dessus de « Retirer ».
     private func undoSentence(_ session: PlannedSession) -> String {
         // Une autre séance principale, ou la séance faite dans Coach, reste (#236).
-        if store.staysDone(session.id, without: activity.id) { return "« \(session.title) » reste faite." }
+        if store.staysDone(session.id, without: activity.id) { return "Si tu retires : « \(session.title) » reste faite." }
         if let copy = store.doneCoachCopy(for: activity) {
             return "« \(copy.title) » a déjà été refaite \(ReplacementPlanner.dayLabel(copy.date)) : elle reste faite. Le reste redevient comme avant."
         }
         if store.activityChoices.adaptations[activity.id] != nil {
-            return "« \(session.title) » redevient à faire et le planning redevient comme avant."
+            return "Si tu retires : « \(session.title) » redevient à faire et le planning redevient comme avant."
         }
-        return "« \(session.title) » redevient à faire."
+        return "Si tu retires : « \(session.title) » redevient à faire."
     }
 
     private var distance: String? {
@@ -71,6 +76,9 @@ struct ActivityDetailView: View {
 
     /// Séance du jour (marquée, ou lancée depuis Coach, #236).
     private var isMain: Bool { link != nil }
+
+    /// Compte pour une séance du plan (séance du jour, ou doublon d'une séance faite dans Coach) : icône en couleur.
+    private var counts: Bool { isMain || absorbedSession != nil }
 
     /// La première séance du jour de cette séance : elle seule la remplace (#236).
     private var isFirst: Bool {
@@ -85,9 +93,9 @@ struct ActivityDetailView: View {
             HStack(spacing: Space.m) {
                 Image(systemName: activity.info.symbol)
                     .font(Theme.tintedIconFont)
-                    .foregroundStyle(isMain ? Theme.onTint : Theme.muted)
+                    .foregroundStyle(counts ? Theme.onTint : Theme.muted)
                     .frame(width: Theme.dayDot - 4, height: Theme.dayDot - 4)
-                    .background(isMain ? tint : Theme.card2, in: Circle())
+                    .background(counts ? tint : Theme.card2, in: Circle())
                     .accessibilityHidden(true)
                 Text(activity.info.label).font(.display(30)).foregroundStyle(Theme.text)
                     .accessibilityAddTraits(.isHeader)
@@ -145,14 +153,37 @@ struct ActivityDetailView: View {
 
     // MARK: Bas d'écran
 
+    /// Séance que cette activité peut faire ou remplacer (activité en gris).
+    private var markable: PlannedSession? {
+        link == nil && absorbedSession == nil ? store.replaceable(for: activity) : nil
+    }
+
+    /// Ce que fait le bouton du bas.
+    @ViewBuilder private var barNotes: some View {
+        if link != nil, let session = linkedSession {
+            Text(undoSentence(session))
+                .font(.detail).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let session = markable {
+            Label {
+                Text("\(Calendar.current.isDateInToday(activity.start) ? "Prévu aujourd'hui" : "Prévu ce jour-là") : \(session.title)")
+            } icon: {
+                Image(systemName: Theme.icon(for: session.type)).foregroundStyle(Theme.color(for: session.type))
+            }
+            .font(.detail).foregroundStyle(Theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            Text(store.replacementSentence(for: activity, replacing: session))
+                .font(.detail).foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     @ViewBuilder private var bottomBar: some View {
         // Séance du jour, marquée ou lancée depuis Coach : « Retirer » à tout moment (#236). (Le doublon d'une séance
         // faite dans Coach n'a pas de « Retirer » : son journal ne s'efface que par « Marquer comme non faite ».)
-        if link != nil, let session = linkedSession {
+        if link != nil, linkedSession != nil {
             bar {
-                Text(undoSentence(session))
-                    .font(.detail).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !typeSize.isAccessibilitySize { barNotes }
                 Button {
                     Task { await store.unlink(activity) }
                 } label: {
@@ -161,18 +192,9 @@ struct ActivityDetailView: View {
                 .buttonStyle(.coachQuiet())
                 .accessibilityHint("Ne compte plus comme séance du jour")
             }
-        } else if link == nil, absorbedSession == nil, let session = store.replaceable(for: activity) {
+        } else if let session = markable {
             bar {
-                Label {
-                    Text("\(Calendar.current.isDateInToday(activity.start) ? "Prévu aujourd'hui" : "Prévu ce jour-là") : \(session.title)")
-                } icon: {
-                    Image(systemName: Theme.icon(for: session.type)).foregroundStyle(Theme.color(for: session.type))
-                }
-                .font(.detail).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                Text(store.replacementSentence(for: activity, replacing: session))
-                    .font(.detail).foregroundStyle(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !typeSize.isAccessibilitySize { barNotes }
                 // Séance déjà faite : bouton discret, ce n'est plus l'action du moment (#236).
                 if store.isDone(session.id) {
                     markButton(session).buttonStyle(.coachQuiet())
@@ -218,6 +240,8 @@ struct ExtraActivityLine: View {
     var showsDay = true
     /// Séance principale de plus (#236) : icône de la couleur de la séance, nom en blanc.
     var mainTint: Color? = nil
+    /// Très grand texte : jour et durée passent sous le nom, comme `PlanLine`.
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: Space.m) {
@@ -226,13 +250,14 @@ struct ExtraActivityLine: View {
                 .foregroundStyle(mainTint ?? Theme.muted)
                 .frame(width: Theme.minTap / 2)
                 .accessibilityHidden(true)
-            Text(activity.info.label)
-                .font(.text)
-                .foregroundStyle(mainTint == nil ? Theme.muted : Theme.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(meta)
-                .font(.coach(.subheadline))
-                .foregroundStyle(Theme.muted)
+            VStack(alignment: .leading, spacing: Space.hairline) {
+                Text(activity.info.label)
+                    .font(.text)
+                    .foregroundStyle(mainTint == nil ? Theme.muted : Theme.text)
+                if typeSize.isAccessibilitySize { Text(meta).font(.detail).foregroundStyle(Theme.muted) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !typeSize.isAccessibilitySize { Text(meta).font(.detail).foregroundStyle(Theme.muted) }
             if mainTint != nil {
                 // Repère en plus de la couleur : la coche de « ✓ Séance du jour » (#236).
                 Image(systemName: "checkmark")

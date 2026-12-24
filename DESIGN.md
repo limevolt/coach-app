@@ -230,7 +230,7 @@ propriétaire le signale.
   rond (le rond = choix unique, `RadioRow`). Exemple : les disciplines de l'assistant.
 - **Séances d'une autre app (#54)** : activité en plus = pastille `Theme.extraFill` + contour `Theme.muted` + icône
   du sport (`ActivityCatalog`, SF Symbol `figure.*`, silhouette générique sinon) ; ligne `ExtraActivityLine` toute
-  en gris. Autre sport choisi comme « Séance principale du jour » = pastille pleine comme une séance faite, avec
+  en gris. Autre sport choisi comme « Séance du jour » = pastille pleine comme une séance faite, avec
   l'icône du sport. Ressenti : `EffortPicker` (5 gros boutons, 2 Facile → 10 Max) partout.
 - **Niveaux (intensité du plan, #57)** : `RadioRow` avec `bars` (barres 1 à 4 `IntensityBars`, couleur du texte
   et gris, jamais citron vert : il reste pour le choix et « Continuer »), `tag` (« Conseillé », étiquette au

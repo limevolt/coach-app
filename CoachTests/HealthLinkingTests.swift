@@ -238,6 +238,17 @@ final class HealthLinkingTests: XCTestCase {
         XCTAssertEqual(day?.replacement?.id, "a1", "pastille : icône du squash")
         XCTAssertEqual(week.doneCount, 1)
         XCTAssertTrue(week.extras.isEmpty)
+
+        // La course prévue, faite avec une autre app et marquée : la séance elle-même, pas un remplacement (#236).
+        let run = HealthActivity(id: "a1", start: start, end: start.addingTimeInterval(5400), kind: "running",
+                                 durationSec: 5400, distanceKm: nil, avgHR: 145, sourceName: "Exercice",
+                                 sourceBundleId: "com.example.autre")
+        let same = HealthLinking.resolve(sessions: plan.sessions, activities: [run], doneByLog: [],
+                                         choices: choices, ownBundlePrefix: nil)
+        let done = WeekOverview.make(plan: plan, isDone: { same.bySession[$0] != nil }, now: start.addingTimeInterval(6000))
+            .decorated(with: same, now: start.addingTimeInterval(6000)).days.first { $0.isToday }
+        XCTAssertEqual(done?.status, .done)
+        XCTAssertNil(done?.replacement)
     }
 
     /// #125 : hier, un autre sport choisi comme séance du jour. Le lendemain, le jour est fait

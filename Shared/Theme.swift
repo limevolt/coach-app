@@ -270,6 +270,8 @@ extension View {
     func primaryActionStyle(compact: Bool = false, large: Bool = false, enabled: Bool = true) -> some View {
         self.font(.coach(large ? .title3 : .body, weight: .bold))
             .foregroundStyle(enabled ? Theme.accentDark : Theme.muted)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, Space.s)
             .frame(maxWidth: .infinity,
                    minHeight: compact ? Theme.minTap : (large ? Theme.largeButtonHeight : Theme.primaryButtonHeight))
             .background(enabled ? Theme.accent : Theme.card2,
@@ -283,6 +285,8 @@ extension View {
     func quietActionStyle(color: Color = Theme.text) -> some View {
         self.font(.coach(.callout, weight: .semibold))
             .foregroundStyle(color)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, Space.s)
             .frame(maxWidth: .infinity, minHeight: Theme.minTap)
             .overlay(RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous)
                 .stroke(Theme.line, lineWidth: 1))

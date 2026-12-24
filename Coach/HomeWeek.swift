@@ -201,7 +201,7 @@ struct DayDot: View {
                 .background(Theme.warm, in: Circle())
                 .overlay(Circle().stroke(Theme.bg, lineWidth: 2))
                 .offset(x: 3, y: -3)
-        } else if day.sessions.count > 1 {
+        } else if day.sessions.count > 1, day.status != .missed {
             Text("\(day.sessions.count)")
                 .font(Theme.badgeTextFont)
                 .foregroundStyle(Theme.bg)
@@ -215,8 +215,10 @@ struct DayDot: View {
     private var accessibilityText: String {
         var text = day.date.formatted(.dateTime.weekday(.wide)).capitalized
         if day.isToday { text += ", aujourd'hui" }
-        let extras = day.extras.isEmpty ? ""
-            : ". En plus : " + day.extras.map { $0.info.label.localizedLowercase }.joined(separator: ", ")
+        func list(_ title: String, _ activities: [HealthActivity]) -> String {
+            activities.isEmpty ? "" : ". \(title) : " + activities.map { $0.info.label.localizedLowercase }.joined(separator: ", ")
+        }
+        let extras = list("Aussi séance du jour", day.moreMains.map(\.activity)) + list("En plus", day.extras)
         guard !day.sessions.isEmpty else { return text + " : repos" + extras }
         if let replacement = day.replacement {
             return text + " : \(replacement.info.label.localizedLowercase), séance du jour à la place de « \(day.main?.title ?? "") »" + extras

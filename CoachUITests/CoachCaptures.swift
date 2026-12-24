@@ -177,7 +177,7 @@ final class CoachCaptures: XCTestCase {
         if tap("aujourd'hui · 55 min", in: app) {
             shot("41-activite-squash")
             audit("Activité en plus", app)
-            if tap("Séance principale du jour", in: app) {
+            if tap("Compter comme séance du jour", in: app) {
                 shot("42-activite-seance-du-jour")
                 back(app)
                 app.swipeDown()
@@ -538,7 +538,7 @@ final class CoachCaptures: XCTestCase {
         shot("60e-resultat-test-grand-texte", settle: 1.5)
     }
 
-    /// #236 : une course faite avec une autre app arrive en gris, devient « Séance principale du jour », puis est
+    /// #236 : une course faite avec une autre app arrive en gris, devient « Séance du jour », puis est
     /// retirée (la course du jour redevient à faire). Un test à part, pour être lancé seul.
     @MainActor
     func testCapturesSeancePrincipale() {
@@ -587,11 +587,6 @@ final class CoachCaptures: XCTestCase {
             }
         }
 
-        // Jours passés sans séance faite, mais avec un autre sport : pastille grise, sans « ! » (#221).
-        app = launchDemo(plan: DemoPlan.json(), activities: ["-1:cycling:45:130", "-2:squash:50:150", "-3:running:30:145"])
-        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
-        shot("79-jours-passes-sport-en-gris")
-
         // Doublon d'une séance faite dans Coach : « Compte comme « X » », sans « Retirer ».
         app = launchDemo(plan: DemoPlan.json(), done: [DemoPlan.sessionIds[0]], activities: ["0:running:52:141"])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
@@ -602,6 +597,39 @@ final class CoachCaptures: XCTestCase {
             }
         }
 
+    }
+
+    /// Séances passées pas faites (#221) : la 1re avec un autre sport le même jour (pastille grise, sans « ! »),
+    /// la 2e sans rien (« ! »).
+    @MainActor
+    func testCapturesJourManqueAvecSport() throws {
+        let app = launchDemo(plan: DemoPlan.json(firstOffset: -2), activities: ["-2:cycling:45:130"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("79-jours-passes-sport-en-gris")
+    }
+
+    /// La séance prévue faite avec une autre app (même sport, même durée), marquée à la main (#236) : « Compte comme ».
+    @MainActor
+    func testCapturesSeancePrevueFaiteAilleurs() throws {
+        let app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:43:145"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        guard tap("aujourd'hui · 43 min", in: app) else { return }
+        shot("75-meme-seance-avant")
+        guard tap("Compter comme séance du jour", in: app) else { return }
+        shot("75b-meme-seance-compte-comme", settle: 1.5)
+    }
+
+    /// Séance encore à faire et activité en gris, en très grand texte (#236) : phrases dans le contenu, bouton fixe.
+    @MainActor
+    func testCapturesActiviteGriseGrandTexte() throws {
+        let app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:12:150"],
+                             arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        for _ in 0..<4 { app.swipeUp() }
+        guard tap("12 min", in: app) else { return }
+        shot("90-xl-a-faire")
+        for _ in 0..<3 { app.swipeUp() }
+        shot("91-xl-a-faire-bas")
     }
 
     /// #236 en très grand texte : 2e séance du jour, avant et après (à part : relancer l'app en fin de test long
@@ -616,13 +644,13 @@ final class CoachCaptures: XCTestCase {
         for _ in 0..<4 { app.swipeUp() }
         if tap("12 min", in: app) {
             shot("87-xl-activite-grise")
-            app.swipeUp()
+            for _ in 0..<3 { app.swipeUp() }
             shot("87b-xl-activite-grise-bas")
             if tap("Compter comme séance du jour", in: app) {
                 app.swipeUp()
                 shot("88-xl-compte-aussi", settle: 1.5)
                 back(app)
-                app.swipeDown()
+                for _ in 0..<4 { app.swipeDown() }
                 app.swipeUp()
                 shot("89-xl-accueil-ligne-sous-la-carte")
             }
