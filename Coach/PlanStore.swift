@@ -297,7 +297,7 @@ final class PlanStore {
         profile.sparedZones.formUnion(RestDayMini.painZones(miniMemory, now: now))
         // Demain annoncé « sport dur » (#232) : comme un jour dur.
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today).map { Day.key($0) }
-        if activityChoices.daysOff.contains(where: { $0.date == tomorrow && $0.dayOff.reason == .hardSport }) {
+        if activityChoices.daysOff.contains(where: { $0.dayOff.date == tomorrow && $0.dayOff.reason == .hardSport }) {
             return .none(.hardNeighbour)
         }
         let goals = (plan?.goals ?? []).compactMap { PlanDate.date($0.date) }.filter { $0 >= today }
@@ -310,7 +310,7 @@ final class PlanStore {
                                                       upperBody: RestDayMini.upperBodyKinds.contains($0.kind))
                                    },
                                    eventDate: goals.min(),
-                                   isDayOff: activityChoices.daysOff.contains { $0.date == Day.key(now) })
+                                   isDayOff: activityChoices.daysOff.contains { $0.dayOff.date == Day.key(now) })
     }
 
     /// Mini-séance faite ce jour-là.
