@@ -129,13 +129,15 @@ final class SessionDurationTests: XCTestCase {
         XCTAssertEqual(block.steps.first?.alert?.zone, 4)
     }
 
-    // Règle : 45 min = la séance prévue, mêmes efforts, échauffement et retour au calme du plan ;
-    // moins de répétitions seulement si elle ne tient pas.
+    // Règle : 45 min = la séance prévue, mêmes efforts, échauffement et retour au calme du plan (sans alerte de
+    // zone FC, #178) ; moins de répétitions seulement si elle ne tient pas.
     func testFortyFiveMinutesKeepsThePlannedEfforts() throws {
         let a = try adapt(intervals, 45)
         XCTAssertEqual(a.level, .normal)
-        XCTAssertEqual(a.session.run?.warmup, intervals.run?.warmup)
-        XCTAssertEqual(a.session.run?.cooldown, intervals.run?.cooldown)
+        XCTAssertEqual(a.session.run?.warmup?.goal, intervals.run?.warmup?.goal)
+        XCTAssertEqual(a.session.run?.cooldown?.goal, intervals.run?.cooldown?.goal)
+        XCTAssertNil(a.session.run?.warmup?.alert)
+        XCTAssertNil(a.session.run?.cooldown?.alert)
         let block = try XCTUnwrap(a.session.run?.blocks.first)
         XCTAssertEqual(block.steps.map { $0.goal.seconds }, [180, 120])
         XCTAssertEqual(block.iterations, 5, "avec 18 min d'échauffement et de retour au calme, 5 × 5 min tiennent")

@@ -247,7 +247,7 @@ final class EasyRunWarmupTests: XCTestCase {
 
     // Récupération nettement en baisse (Recovery) : footing facile encadré.
     func testRecuperationEnBaisseVersionFacileEncadree() {
-        let v = Recovery.todayVersion(fictiveIntervals(date: Day.key(.now)), state: .veryLow)
+        let v = Recovery.todayVersion(fictiveIntervals(), state: .veryLow)
         XCTAssertEqual(v?.title, "Footing facile")
         assertEasyFrame(v?.run, warm: 10, cool: 5, total: 35, "récupération en baisse")
     }
@@ -278,16 +278,42 @@ final class EasyRunWarmupTests: XCTestCase {
 
     // « Adapter » d'un footing à une durée proche ou plus longue : cadre d'une course facile de la nouvelle durée.
     func testAdapterFootingEncadre() {
-        for (planned, chosen) in [(40.0, 45), (40.0, 60), (20.0, 15)] {
-            guard let a = SessionDuration.adapt(fictiveFooting(planned), to: chosen, kneeSpared: false),
-                  a.level == .normal || a.level == .volume else { continue }
-            let frame = RunWorkout.easyFrame(totalMinutes: Double(chosen))
-            assertEasyFrame(a.session.run, warm: frame.warm, cool: frame.cool, total: Double(chosen),
-                            "Adapter footing \(Int(planned)) → \(chosen) min")
-        }
-        let a = SessionDuration.adapt(fictiveFooting(40), to: 45, kneeSpared: false)
-        XCTAssertEqual(a?.level, .normal)
-        assertEasyFrame(a?.session.run, warm: 10, cool: 5, total: 45, "Adapter footing 45 min")
+        let normal = SessionDuration.adapt(fictiveFooting(40), to: 45, kneeSpared: false)
+        XCTAssertEqual(normal?.level, .normal)
+        assertEasyFrame(normal?.session.run, warm: 10, cool: 5, total: 45, "Adapter footing 40 → 45 min")
+        let volume = SessionDuration.adapt(fictiveFooting(40), to: 60, kneeSpared: false)
+        XCTAssertEqual(volume?.level, .volume)
+        assertEasyFrame(volume?.session.run, warm: 10, cool: 5, total: 60, "Adapter footing 40 → 60 min")
+        // Footing de 20 min à 15 min : 25 % plus court, donc intense ; cadre de l'adaptation, sans alerte.
+        let short = SessionDuration.adapt(fictiveFooting(20), to: 15, kneeSpared: false)
+        XCTAssertEqual(short?.level, .intense, "un footing raccourci de 25 % devient plus intense")
+        XCTAssertEqual(short?.warmupMinutes, 4)
+        XCTAssertNil(short?.session.run?.warmup?.alert, "version intense : échauffement sans alerte")
+        XCTAssertNil(short?.session.run?.cooldown?.alert)
+    }
+
+    // Tempo de 35 min plafonné par la plus longue sortie (#179) : pas un footing encadré, il devient la version
+    // facile en zone 2 (`lightened`) au lieu d'être raccourci en gardant la zone 4.
+    func testTempoPlafonneDevientVersionFacile() {
+        let tempo = builder().runWorkout(.tempo, minutes: 35).0
+        XCTAssertEqual(tempo.blocks.first?.steps.first?.alert?.zone, 4)
+        XCTAssertNil(tempo.warmup?.alert)
+        XCTAssertFalse(tempo.isContinuous, "tempo encadré : pas un footing continu")
+        let cal = Calendar.current
+        let monday = cal.date(from: DateComponents(year: 2030, month: 3, day: 4))!
+        let now = cal.date(from: DateComponents(year: 2030, month: 3, day: 5, hour: 8))!
+        func day(_ offset: Int) -> Date { cal.date(byAdding: .day, value: offset, to: monday)! }
+        let history = (1...4).flatMap { w in [0, 2, 4].map { d in
+            LoadItem(date: day(-7 * w + d).addingTimeInterval(43_200), minutes: 25, effort: 4, isRun: true)
+        } }
+        let s = PlannedSession(id: "t", date: Day.key(day(3)), type: .run, title: "Tempo", run: tempo)
+        let d = LoadPlanner.decide(items: history, sessions: [s], isDone: { _ in false }, now: now)
+        let run = d.changed["t"]?.run
+        XCTAssertNotNil(run, "plafond de la plus longue sortie appliqué")
+        XCTAssertTrue(run?.blocks.flatMap(\.steps).allSatisfy { ($0.alert?.zone ?? 0) <= 2 } ?? false,
+                      "plus de zone 4 : version facile")
+        XCTAssertNil(run?.warmup?.alert)
+        XCTAssertLessThan(d.changed["t"]?.plannedMinutes ?? 99, 35)
     }
 
     // « Adapter » plus court et plus dur (explosif, intense) : échauffement et retour au calme sans alerte FC.

@@ -303,10 +303,9 @@ struct SessionGenerator {
             session = session.lightened(factor: 1, note: "Version facile : \(advice.reason ?? "séance dure à côté")")
             session.title = original + " (facile)"
             intensity = .easy
-            // Escaliers : une seule étape en zone 2, à la durée voulue (une étape « libre » n'en a pas).
-            if var run = session.run, !run.blocks.isEmpty, !run.blocks[0].steps.isEmpty {
-                run.blocks[0].steps[0].goal = StepGoal(type: "time", value: Double(length), unit: "min")
-                session.run = run
+            // Escaliers : une course facile en zone 2 à la durée voulue, cadre compris (#178).
+            if let run = session.run, run.isContinuous {
+                session.run = run.retimedContinuous(to: Double(length))
             }
             // Circuit calme : repos plus longs, donc des tours en moins pour tenir dans la durée.
             while var circuit = session.circuit, circuit.rounds > 1,
@@ -372,9 +371,9 @@ struct SessionGenerator {
     /// Footing par défaut (plan importé) à la durée voulue.
     static func retimed(_ session: PlannedSession, minutes: Int) -> PlannedSession {
         var s = session
-        guard var run = s.run, !run.blocks.isEmpty, !run.blocks[0].steps.isEmpty else { return s }
-        run.blocks[0].steps[0].goal = StepGoal(type: "time", value: Double(minutes), unit: "min")
-        s.run = run
+        guard let run = s.run, run.isContinuous else { return s }
+        // Cadre d'une course facile (#178) recalculé pour la nouvelle durée totale.
+        s.run = run.retimedContinuous(to: Double(minutes))
         s.title = "Footing facile \(minutes) min"
         return s
     }

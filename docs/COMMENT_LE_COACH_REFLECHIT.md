@@ -42,6 +42,9 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   de qualité et la séance test gardent leur échauffement, sans alerte non plus. La même règle vaut pour les
   **versions faciles décidées par le coach** (séance allégée après un autre sport, une gêne, une récupération en
   baisse, une semaine trop chargée…), pour le footing proposé par l'app et pour « Adapter » (section 11).
+  Quand le coach ajuste seulement la durée d'une course (plafond de la plus longue sortie, progression), le cadre
+  suit la nouvelle durée ; une séance encadrée plus dure que la zone 2 (un tempo court, par exemple) n'est pas
+  raccourcie telle quelle : elle devient la version facile.
 
 ## 2. Après chaque séance : le retour rapide (#44)
 

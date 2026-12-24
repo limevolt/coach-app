@@ -437,13 +437,20 @@ extension RunWorkout {
     }
 
     /// Une seule étape continue au temps (footing, sortie longue), sans cadre ou avec le cadre d'une course
-    /// facile (#178) : seule sa durée change quand le coach l'ajuste.
+    /// facile (#178) : seule sa durée change quand le coach l'ajuste. Avec un cadre, l'étape principale doit être
+    /// facile (alerte en zone 2 au plus) : un tempo court (échauffement sans alerte, zone 4) n'est pas un footing
+    /// encadré, et le plafond de la plus longue sortie en fait la version facile (`lightened`).
     var isContinuous: Bool {
         guard blocks.count == 1, blocks[0].iterations <= 1, blocks[0].steps.count == 1,
               let mainSec = blocks[0].steps[0].goal.seconds else { return false }
         if warmup == nil && cooldown == nil { return true }
+        guard let alert = blocks[0].steps[0].alert, alert.type == "hrZone", let zone = alert.zone,
+              zone <= Self.easyMaxZone else { return false }
         return hasEasyFrame(mainSeconds: mainSec)
     }
+
+    /// Zone la plus haute du bloc principal d'une course facile encadrée que le coach ajuste en durée seulement.
+    static let easyMaxZone = 2
 
     /// Échauffement et retour au calme sont ceux d'une course facile (#178) de cette durée totale.
     private func hasEasyFrame(mainSeconds: Double) -> Bool {

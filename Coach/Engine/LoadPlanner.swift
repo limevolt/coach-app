@@ -330,7 +330,8 @@ enum LoadPlanner {
             // seule séance soit allégée par semaine (`brakeTarget`, `alreadyLight`).
             let kept: Set<String> = brakeNotes.union([heavyWeekNote, riskLightNote])
             let note = s.coachNote.flatMap { kept.contains($0) ? $0 : nil } ?? longestRunNote
-            // Footing continu, avec ou sans l'échauffement d'une course facile (#178) : seule la durée change.
+            // Footing continu, avec ou sans l'échauffement d'une course facile en zone 2 au plus (#178) : seule la
+            // durée change. Un tempo court encadré n'en est pas un : il devient la version facile ci-dessous.
             if let simple = s.run, simple.isContinuous {
                 var copy = s
                 copy.run = simple.retimedContinuous(to: cap)
