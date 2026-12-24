@@ -139,7 +139,7 @@ enum RunTest {
         }
         let candidates = sessions.filter { s in
             guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end,
-                  !isDone(s.id), !declined.contains(s.id), !s.isGenerated, IntervalFamily.of(s) != nil,
+                  !isDone(s.id), !declined.contains(s.id), !s.isGenerated, !SessionDuration.isAdapted(s), IntervalFamily.of(s) != nil,
                   // Escaliers en continu : jamais remplacés par le test (#243, comme avant qu'ils progressent).
                   IntervalFamily.of(s) != .continuousClimbs,
                   s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == paceNote

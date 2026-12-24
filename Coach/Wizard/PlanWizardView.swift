@@ -355,12 +355,7 @@ struct DisciplinesStep: View {
                 }
             } label: {
                 HStack(spacing: Space.m) {
-                    Image(systemName: Theme.icon(for: module.sessionType))
-                        .font(Theme.tintedIconFont)
-                        .foregroundStyle(Theme.onTint)
-                        .frame(width: Theme.dayDot - 4, height: Theme.dayDot - 4)
-                        .background(Theme.color(for: module.sessionType), in: Circle())
-                        .accessibilityHidden(true)
+                    IconBadge(symbol: Theme.icon(for: module.sessionType), tint: Theme.color(for: module.sessionType))
                     Text(module.label).font(.coach(.body, weight: .semibold)).foregroundStyle(Theme.text)
                     Spacer()
                     CoachCheckbox(isOn: on)

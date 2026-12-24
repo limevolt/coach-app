@@ -154,6 +154,20 @@ final class FeedbackPlannerTests: XCTestCase {
         XCTAssertEqual(d.changed["s2"]?.plannedMinutes, 80)
     }
 
+    // #203 : une séance dont l'utilisateur a choisi la durée (« Adapter ») n'est pas un échec. Faite en entier :
+    // rien ne change ; même faite à moitié, son contenu court n'est pas recopié sur la suivante.
+    func testAdaptedSessionIsNotAShortenedFailure() throws {
+        let q = quality("s1", 5, reps: 6)
+        let adapted = try XCTUnwrap(SessionDuration.adapt(q, to: 15, kneeSpared: false)).session
+        XCTAssertTrue(SessionDuration.isAdapted(adapted))
+        let next = quality("s2", 12, reps: 7)
+        let done = decide(adapted, log(adapted, rpe: 8), [adapted, easy("s3", 7), next])
+        XCTAssertTrue(done.changed.isEmpty)
+        XCTAssertFalse(done.lines.contains { $0.contains("Sans progression (séance raccourcie)") })
+        let half = decide(adapted, log(adapted, rpe: 8, fraction: 0.5), [adapted, easy("s3", 7), next])
+        XCTAssertNil(half.changed["s2"], "pas de « Sans progression (séance raccourcie) » d'après la version courte")
+    }
+
     func testThreeQuartersChangesNothingAhead() {
         let q = quality("s1", 5)
         let d = decide(q, log(q, rpe: 8, fraction: 0.75), [q, quality("s2", 12, reps: 7)])

@@ -254,8 +254,10 @@ enum IntervalPlanner {
 
     /// Minutes d'effort dures (zone 3 et plus, ou répétitions sans zone) : pour la règle des 75 % en facile. Une
     /// étape au km compte pour sa durée estimée, comme dans `LoadPlanner.minutes`.
-    static func hardMinutes(of s: PlannedSession) -> Double {
-        guard s.type == .run, let run = s.run else { return 0 }
+    static func hardMinutes(of session: PlannedSession) -> Double {
+        let s = SessionDuration.isAdapted(session) ? SessionDuration.withoutFiller(session) : session
+        // Version tonique (#203) : 1 à 2 min d'accélérations, un footing facile pour tout le coach.
+        guard s.type == .run, let run = s.run, !SessionDuration.isTonic(s) else { return 0 }
         func minutes(_ g: StepGoal) -> Double {
             if let sec = g.seconds { return sec / 60 }
             if g.type == "distance", let v = g.value { return (g.unit == "m" ? v / 1000 : v) * LoadPlanner.estimatePaceMinPerKm }
@@ -329,6 +331,24 @@ enum IntervalPlanner {
     static func rungIndex(_ f: IntervalFamily, workMinutes: Double) -> Int {
         let l = ladder(f)
         return l.indices.last { l[$0].workMinutes <= workMinutes * 1.05 } ?? 0
+    }
+
+    /// Séance faite lue par les intervalles : seules comptent les séances au contenu du plan ou des intervalles (une
+    /// séance allégée par une autre règle n'est pas un niveau atteint). Une séance raccourcie par l'utilisateur
+    /// (« Adapter », #1) n'est ni un niveau atteint ni un échec (#203) : elle ne compte pas.
+    static func historyResult(_ done: PlannedSession, date: Date, log: SessionLog?) -> IntervalResult? {
+        // Adaptée à une durée plus longue : le footing ajouté n'est pas un effort d'intervalles (#203).
+        let s = SessionDuration.isAdapted(done) ? SessionDuration.withoutFiller(done) : done
+        guard s.coachNote == nil || notes.contains(s.coachNote ?? "") || Recovery.notes.contains(s.coachNote ?? "")
+                || s.coachNote == RunTest.paceNote,
+              !SessionDuration.isShortened(s),
+              let f = IntervalFamily.of(s),
+              let work = workMinutes(of: s), work > 0 else { return nil }
+        return IntervalResult(date: date, family: f, workMinutes: work, rung: exactRung(f, of: s),
+                              rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil,
+                              zone: climbZone(of: s),
+                              timedClimb: f.isClimb && (s.run?.blocks.count ?? 1) > 1,
+                              climbSec: f == .climbs ? s.run?.blocks.last?.steps.first?.goal.seconds : nil)
     }
 
     enum Outcome { case success, same, failure }
@@ -582,7 +602,8 @@ enum IntervalPlanner {
         var changed: [String: PlannedSession] = [:]
         let upcoming = weekSessions.filter { s in
             guard let day = s.dayStart, day >= firstDay, !isDone(s.id), !declined.contains(s.id),
-                  !untouchable.contains(s.id), !s.isGenerated, s.coachNote == nil else { return false }
+                  !untouchable.contains(s.id), !s.isGenerated, s.coachNote == nil,
+                  !SessionDuration.isAdapted(s) else { return false }  // durée choisie par l'utilisateur (#203)
             return IntervalFamily.of(s) != nil
         }.sorted { start($0) < start($1) }
         for s in upcoming {

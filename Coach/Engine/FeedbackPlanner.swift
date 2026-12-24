@@ -192,8 +192,10 @@ enum FeedbackPlanner {
         }
 
         // Séance raccourcie : la suivante du même genre (même titre, ou sortie longue), dans les 10 jours,
-        // ne progresse pas. Plus légère (semaine allégée, affûtage) : on n'y touche pas.
+        // ne progresse pas. Plus légère (semaine allégée, affûtage) : on n'y touche pas. Une séance dont l'utilisateur
+        // a choisi la durée (« Adapter ») n'est pas un modèle : son contenu n'est pas recopié (#203).
         if let fraction = log.doneFraction, fraction <= 0.5, session.role == .quality || session.role == .longRun,
+           !SessionDuration.isAdapted(session),
            let next = future.first(where: { s in
                s.role == session.role && s.type == session.type
                    && (session.role == .longRun || s.title == session.title)

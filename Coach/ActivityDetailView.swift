@@ -107,12 +107,8 @@ struct ActivityDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.m) {
-                Image(systemName: activity.info.symbol)
-                    .font(Theme.tintedIconFont)
-                    .foregroundStyle(counts ? Theme.onTint : Theme.muted)
-                    .frame(width: Theme.dayDot - 4, height: Theme.dayDot - 4)
-                    .background(counts ? tint : Theme.card2, in: Circle())
-                    .accessibilityHidden(true)
+                IconBadge(symbol: activity.info.symbol, tint: counts ? tint : Theme.card2,
+                          foreground: counts ? Theme.onTint : Theme.muted)
                 Text(activity.info.label).font(.display(30)).foregroundStyle(Theme.text)
                     .accessibilityAddTraits(.isHeader)
             }

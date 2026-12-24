@@ -37,6 +37,8 @@ extension PlannedSession {
         case .strength: return .strength
         case .run:
             guard let run else { return .easyRun }
+            // Version tonique d'« Adapter » (#203) : un footing avec quelques accélérations, pas une séance dure.
+            if SessionDuration.isTonic(self) { return .easyRun }
             if hasRunTestContent { return .quality }
             let steps = run.blocks.flatMap(\.steps) + [run.warmup, run.cooldown].compactMap { $0 }
             let highZone = steps.contains { ($0.alert?.zone ?? 0) >= 4 }

@@ -614,15 +614,18 @@ final class PlanStore {
     /// faux) ne lisent pas le profil de l'app.
     var kneeSpared: Bool { connectsToWatch && CoachStorage.loadProfile().sparedZones.contains(.knee) }
 
-    /// Ce que le coach sait du jour pour choisir l'intensité d'une séance raccourcie (#1) : douleur récente,
-    /// fatigue au plafond, risque de blessure, frein demandé, charge en forte hausse, récupération du matin en
-    /// baisse, semaine plus légère du plan et plus longue sortie récente. Calculé une fois à l'ouverture d'« Adapter ».
+    /// Ce que le coach sait du jour pour choisir l'intensité d'une séance raccourcie (#1) : douleur récente (par zone,
+    /// #203), fatigue au plafond, risque de blessure, frein demandé, charge en forte hausse, récupération du matin en
+    /// baisse, semaine plus légère du plan, plus longue sortie récente, séance dure ou clé la veille ou le lendemain et
+    /// part de facile de la semaine (#203). Calculé une fois à l'ouverture d'« Adapter ».
     func durationContext(for slot: PlannedSession, now: Date = .now) -> DurationContext {
         var context = DurationContext(kneeSpared: kneeSpared)
         let monday = PlanWeeks.start(of: now)
         let items = loadItems()
-        if recentPain(now: now) {
-            context.calmReason = "Douleur notée ces derniers jours : la séance reste calme, jamais plus longue que prévu."
+        let pain = SessionDuration.painContext(recentPainZones(now: now))
+        context.painZones = pain.zones
+        if let reason = pain.calmReason {
+            context.calmReason = reason
         } else if currentRecovery(now: now).blocksIncrease {
             context.calmReason = "Récupération en baisse ce matin : la séance reste calme, jamais plus longue que prévu."
         } else if fatigueAboveCeiling(now: now) || injuryRiskLevel(now: now) != .normal
@@ -632,7 +635,37 @@ final class PlanStore {
         }
         context.lighterWeek = plannedLighterWeek(for: slot, now: slot.dayStart ?? now)
         context.longestRecentRunMinutes = LoadPlanner.longestRecentRun(items, now: now, day: slot.dayStart)
+        // Les autres séances dans leur version actuelle (une voisine déjà raccourcie en intense compte dure) ;
+        // la séance elle-même dans sa version de départ.
+        if let day = slot.dayStart {
+            let goals = (plan?.goals ?? []).compactMap { PlanDate.date($0.date) }.map(Calendar.current.startOfDay(for:))
+            context.nearGoal = goals.contains { goal in
+                (0...PlanGenerator.easyDaysBeforeEvent)
+                    .contains(Calendar.current.dateComponents([.day], from: day, to: goal).day ?? -1)
+            }
+        }
+        if let plan {
+            // Une séance passée jamais faite n'a fatigué personne.
+            let sessions = plan.sessions.filter { !isMissed($0) }
+            let week = SessionDuration.weekContext(for: durationBase(for: slot), sessions: sessions,
+                                                   calendar: PlanWeeks.calendar(timeZone: Calendar.current.timeZone))
+            context.hardNeighbor = week.hardNeighbor || hardSportAround(slot)
+            context.weekRunMinutes = week.runMinutes
+            context.weekHardMinutes = week.hardMinutes
+        }
         return context
+    }
+
+    /// Autre sport dur, ou qui charge les jambes, fait la veille ou le jour même (Santé, #203).
+    private func hardSportAround(_ slot: PlannedSession) -> Bool {
+        guard let day = slot.dayStart, let before = Calendar.current.date(byAdding: .day, value: -1, to: day) else { return false }
+        let own = Bundle.main.bundleIdentifier ?? ""
+        return healthActivities.contains { a in
+            let d = Calendar.current.startOfDay(for: a.start)
+            guard d == before || d == day, own.isEmpty || !a.sourceBundleId.hasPrefix(own) else { return false }
+            return ExtraActivityPlanner.loadsLegs(a)
+                || ReplacementPlanner.intensity(of: a, effort: activityChoices.efforts[a.id]) == .hard
+        }
     }
 
     /// Semaine voulue plus légère par le plan, comptée sur les séances telles que prévues : une séance que
@@ -2041,15 +2074,7 @@ final class PlanStore {
     func intervalHistory(sessions: [PlannedSession], now: Date) -> [IntervalResult] {
         let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         func result(_ s: PlannedSession, date: Date, log: SessionLog?) -> IntervalResult? {
-            guard s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || Recovery.notes.contains(s.coachNote ?? "")
-                    || s.coachNote == RunTest.paceNote,
-                  let f = IntervalFamily.of(s),
-                  let work = IntervalPlanner.workMinutes(of: s), work > 0 else { return nil }
-            return IntervalResult(date: date, family: f, workMinutes: work, rung: IntervalPlanner.exactRung(f, of: s),
-                                  rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil,
-                                  zone: IntervalPlanner.climbZone(of: s),
-                                  timedClimb: f.isClimb && (s.run?.blocks.count ?? 1) > 1,
-                                  climbSec: f == .climbs ? s.run?.blocks.last?.steps.first?.goal.seconds : nil)
+            IntervalPlanner.historyResult(s, date: date, log: log)
         }
         var results: [String: IntervalResult] = [:]
         // Plusieurs retours pour une séance : le plus récent.
@@ -2078,11 +2103,15 @@ final class PlanStore {
         return !ProgressionModel.fatigueUnderCeiling(params, loads: loads)
     }
 
-    /// Douleur notée sur n'importe quelle séance dans les 14 derniers jours : les intervalles ne montent pas.
-    private func recentPain(now: Date) -> Bool {
-        logs.contains { $0.archivedAt == nil && $0.pain != nil && $0.completedAt <= now
+    /// Zones des douleurs notées dans les 14 derniers jours (« other » compris).
+    private func recentPainZones(now: Date) -> [String] {
+        logs.filter { $0.archivedAt == nil && $0.completedAt <= now
             && now.timeIntervalSince($0.completedAt) < IntervalPlanner.painWindowDays * 86_400 }
+            .compactMap { $0.pain?.zone }
     }
+
+    /// Douleur notée sur n'importe quelle séance dans les 14 derniers jours : les intervalles ne montent pas.
+    private func recentPain(now: Date) -> Bool { !recentPainZones(now: now).isEmpty }
 
     /// Bornes de la progression : hausse hebdomadaire apprise et durées maximales des réglages.
     private func progressionLimits() -> ProgressionLimits {

@@ -304,14 +304,36 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   **explosif** (8 × 30 s vite, montées rapides, tabata 20 s / 10 s) ; à 30 min, **intense** (2 min en zone 4,
   circuit 40 s / 20 s). Un jour facile (footing, sortie longue) ou une semaine plus légère du plan, 15 et 30 min
   restent **intenses**, sans aller jusqu'à l'explosif.
+- **Un jour facile ne doit pas fatiguer les jambes** (#203) : si la veille ou le lendemain porte une séance clé
+  (fractionné, escaliers, sortie longue) ou une séance dure qui charge les jambes (circuit, renfo des jambes ;
+  un renfo du haut du corps ne compte pas), telle qu'elle est aujourd'hui (une voisine déjà raccourcie en
+  intense compte), ou si la version intense ferait passer la semaine sous 75 % de course facile, le jour facile raccourci devient **tonique** : footing en zone 2 puis
+  jusqu'à 6 accélérations de 20 s (1 min de trot entre deux, jamais plus de la moitié du temps). Genou à
+  ménager : le footing seul. Tonique aussi après un autre sport dur fait la veille ou le jour même, et dans les 3 jours
+  avant ta course. Une séance passée pas faite ne compte pas. Pour le reste du coach, la version tonique reste un footing facile.
 - **Format court** : ni charge lourde, et un seul exercice explosif (celui de la séance, sinon des burpees).
+  Une séance qui n'a que des exercices avec charge devient un circuit tiré d'une liste au poids du corps
+  (squat, pompes, fentes, mountain climbers, gainage, pont fessier, Superman), 4 à 6 exercices, un seul
+  explosif, sans saut ni fente si le genou est à ménager (#203).
+- **Renfo court en charge lourde** (#203, pas encore proposé dans l'app) : au lieu du tabata, les deux exercices principaux en charge
+  lourde, 2 ou 3 séries de 3 à 6 répétitions, au moins 2 min de repos, avec la charge du plan (jamais plus).
 - **45 min** : la séance prévue, avec des répétitions en moins s'il le faut ; **1 h** : plus de volume en
   endurance (zone 2), jamais plus de temps en zone haute que prévu ; renfo : une série de plus au plus.
 - Martial cross à 30 min : le circuit prévu avec des tours en moins. Escaliers : les montées changent par
   répétitions, jamais en temps.
-- **Garde-fous** : genou à ménager = ni saut ni sprint. Séance allégée par le coach, douleur notée ces
-  14 derniers jours, fatigue au plafond, risque de blessure en hausse ou frein demandé = version **calme**
-  seulement, 45 min au plus. L'écran dit toujours pourquoi.
+- **Garde-fous** : genou à ménager = ni saut ni sprint. Séance allégée par le coach, fatigue au plafond, risque
+  de blessure en hausse ou frein demandé = version **calme** seulement, 45 min au plus. L'écran dit toujours
+  pourquoi.
+- **Douleur notée ces 14 derniers jours** (#203) : seule la zone gênée est ménagée. Si la séance la sollicite
+  (les jambes et le dos pour la course, tout pour un circuit) ou si un exercice prévu la charge (Nordic, pont
+  fessier ou hip thrust pour les ischios et la hanche), version calme, sans série en plus ; sinon (une épaule pour un
+  footing, une cheville pour un renfo du haut du corps), la séance peut être plus dure, jamais explosive, sans
+  exercice qui charge la zone. Une douleur « Autre » (zone inconnue) garde la version calme partout.
+- **Zone douloureuse, version calme** (#203) : l'exercice qui charge la zone est retiré, comme tout ce qui saute. S'il en
+  reste moins de deux, le coach met du gainage doux.
+- **Une séance raccourcie par toi n'est pas un échec** (#203) : les intervalles ne la comptent ni comme un
+  niveau atteint ni comme une séance ratée, ne la réécrivent pas, et le retour rapide ne recopie jamais son
+  contenu court sur la séance suivante. Adaptée à 45 min ou 1 h avec toutes ses répétitions, elle compte normalement.
 - Une nouvelle durée repart toujours de la séance prévue (15 puis 60 min = 60 min directement), sauf si le
   coach a changé la séance entre-temps.
 
@@ -459,3 +481,4 @@ bouge pas. Si le plan est recalculé, les jours libérés le restent. Un nouveau
 | 12/2026 | #221 | Type d'activité à corriger (« C'était quoi ? »), escaliers durs par défaut et reliables à la séance d'escaliers de la semaine, longue marche avec du dénivelé lue comme une randonnée |
 | 12/2026 | #232 | Pas dispo un jour ou autre sport : le jour est libéré et la semaine s'arrange, en un geste et annulable |
 | 12/2026 | #205 | Mini-séance de renfo facultative les jours de repos : garde-fous, rotation des exercices, progression par répétitions puis variantes, charge |
+| 12/2026 | #203 | Durée de la séance, suite : jour facile raccourci « tonique » à côté d'une séance dure ou sous 75 % de facile, douleur ménagée seulement là où elle est, renfo court en charge lourde (option), circuit au poids du corps plus varié, une séance raccourcie n'est pas un échec |
