@@ -2098,7 +2098,7 @@ final class PlanStore {
             let start = offset == 0 ? max(cal.startOfDay(for: now), now.addingTimeInterval(-(minutes + 10) * 60)) : noon
             return HealthActivity(id: "demo-activity-\(i)", start: start, end: start.addingTimeInterval(minutes * 60),
                                   kind: p[1], durationSec: minutes * 60,
-                                  distanceKm: p.count > 4 ? Double(p[4]) : nil,
+                                  distanceKm: p.first { $0.hasPrefix("km") }.flatMap { Double($0.dropFirst(2)) },
                                   avgHR: p.count > 3 ? Double(p[3]) : nil,
                                   sourceName: "Exercice", sourceBundleId: "demo.exercice")
         }

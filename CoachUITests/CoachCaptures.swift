@@ -561,7 +561,7 @@ final class CoachCaptures: XCTestCase {
             sessions = out + sessions
         }
         let past = (1...3).flatMap { ["passe-\($0)-1", "passe-\($0)-5"] }
-        let activities = ["-20:running:52:141:8.4", "-12:squash:55:152", "-6:running:61:143:9.8", "-9:cycling:70:125"]
+        let activities = ["-20:running:52:141:km8.4", "-12:squash:55:152", "-6:running:61:143:km9.8", "-9:cycling:70:125"]
         var app = launchDemo(plan: plan, done: past + ["demo-s1"], activities: activities, runTests: [845, 822])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         app.swipeUp()
