@@ -68,6 +68,8 @@ final class PlanDraft {
     var longRunMinutes: Int?
     var gymDays: Set<Int> = []
     var allowTwoSessionsPerDay = false
+    /// Mini-séances les jours de repos (#205) : gardées telles quelles quand on modifie le plan.
+    var restDayMini = false
     var profile: AthleteProfile
     var startLevel: StartLevelSource = .test
     /// Minutes de course par semaine lues dans Santé (niveau « Santé »).
@@ -122,6 +124,7 @@ final class PlanDraft {
         longRunMinutes = s.longRunMinutes
         gymDays = s.gymDays
         allowTwoSessionsPerDay = s.allowTwoSessionsPerDay
+        restDayMini = s.restDayMini
         startLevel = s.startLevel
         chosenIntensity = s.currentIntensity
         name = s.name
@@ -204,6 +207,7 @@ final class PlanDraft {
                              startDate: PlanCalendar.string(today))
         s.longRunMinutes = modules[.run] == nil ? nil : longRunMinutes
         s.allowTwoSessionsPerDay = allowTwoSessionsPerDay
+        s.restDayMini = restDayMini
         if s.name.isEmpty { s.name = s.suggestedName }
         // Gardé pour recalculer plus tard les semaines à venir à l'identique (#46).
         if startLevel == .health { s.startingPoint = startingPoint }

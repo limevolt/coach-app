@@ -536,6 +536,47 @@ final class RunProgressTests: XCTestCase {
         XCTAssertLessThanOrEqual(total, 132, "+10 % au plus")
     }
 
+    /// #236 : footing de lundi pas marqué « séance du jour », mais une course en gris ce jour-là : elle n'est pas
+    /// comptée deux fois (faite + prévue non faite), la semaine peut encore progresser.
+    func testCourseEnGrisPasCompteeDeuxFois() {
+        let sessions = [easy("a", 0, minutes: 40), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]
+        var grey = item(0, 40)
+        grey.isExtra = true
+        let d = LoadPlanner.decide(items: history() + [grey], sessions: sessions, isDone: { _ in false },
+                                   progression: 1.10, now: now)
+        XCTAssertGreaterThan(d.changed["b"]?.plannedMinutes ?? 40, 40, "40 faites + 80 prévues : la hausse reste")
+        // Témoin (avant #236) : comptée deux fois, la semaine paraissait déjà trop chargée.
+        let twice = LoadPlanner.decide(items: history() + [item(0, 40)], sessions: sessions, isDone: { _ in false },
+                                       progression: 1.10, now: now)
+        XCTAssertLessThanOrEqual(twice.changed["b"]?.plannedMinutes ?? 40, 40)
+    }
+
+    /// #236 : un échauffement coupé court (en gris) ne fait pas oublier le reste de la course prévue ce jour-là.
+    func testCourseEnGrisCourteLaisseLeResteDuPrevu() {
+        let sessions = [easy("a", 0, minutes: 40), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]
+        func week(grey minutes: Double) -> Double {
+            var grey = item(0, minutes)
+            grey.isExtra = true
+            let d = LoadPlanner.decide(items: history() + [grey], sessions: sessions, isDone: { _ in false },
+                                       progression: 1.10, now: now)
+            return Double(d.changed["b"]?.plannedMinutes ?? 40)
+        }
+        XCTAssertEqual(week(grey: 8), week(grey: 40), accuracy: 0.01, "8 faites + 32 à faire = 40 faites : même suite")
+    }
+
+    /// Relecture : les minutes en gris d'une course prévue ne sont pas « de l'avance » : une semaine dernière
+    /// incomplète ne fait pas raccourcir celle-ci.
+    func testCourseEnGrisNestPasDeLAvance() {
+        let sessions = [easy("p1", -7, minutes: 40), easy("p2", -5, minutes: 40), easy("p3", -3, minutes: 40),
+                        easy("a", 0, minutes: 40), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]
+        var grey = item(0, 40)
+        grey.isExtra = true
+        let d = LoadPlanner.decide(items: history(last: [40, 35]) + [grey], sessions: sessions,
+                                   isDone: { $0 == "p1" || $0 == "p2" }, progression: 1.0, now: now)
+        XCTAssertGreaterThanOrEqual(d.changed["b"]?.plannedMinutes ?? 40, 40)
+        XCTAssertGreaterThanOrEqual(d.changed["c"]?.plannedMinutes ?? 40, 40)
+    }
+
     func testFatigueBloqueToujours() {
         let sessions = [easy("a", 1, minutes: 28, note: FeedbackPlanner.tiredNote), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]
         XCTAssertTrue(LoadPlanner.decide(items: history(), sessions: sessions, isDone: { _ in false }, progression: 1.10, now: now)

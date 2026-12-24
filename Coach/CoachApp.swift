@@ -27,6 +27,7 @@ struct CoachApp: App {
         .onChange(of: scenePhase) { _, phase in
             // Une fois par jour : reprogramme les prochaines séances sur la montre
             if phase == .active {
+                store.reloadMiniIfNeeded()
                 Task { await store.sync(force: false) }
             }
         }

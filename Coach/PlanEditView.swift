@@ -35,6 +35,10 @@ struct PlanEditView: View {
                         ? line("Jours de salle", value: current.gymDaysValue, kind: .gymDays, id: "reglage-salle") : nil,
                     line("Durée des séances", value: current.durationValue, kind: .duration, id: "reglage-duree"),
                 ])
+                if !isOver {
+                    RestDayMiniToggle(isOn: Binding(get: { store.restDayMiniOn }, set: { store.setRestDayMini($0) }))
+                        .accessibilityIdentifier("reglage-mini-seances")
+                }
                 rows([recalcLine])
             }
             .padding(.horizontal, Theme.screenMargin)

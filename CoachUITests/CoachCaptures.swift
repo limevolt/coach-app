@@ -142,7 +142,8 @@ final class CoachCaptures: XCTestCase {
         shot("10b-accueil-fait")
 
         // 4a bis. Course du jour enregistrée par la montre : chiffres, ressenti d'un appui, mot du coach (#154).
-        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141"])
+        // (Lancée depuis Coach, #236 : reliée d'office ; une course d'une autre app resterait en gris.)
+        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141:\(DemoPlan.sessionIds[0])"])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         shot("10c-accueil-ressenti", settle: 1)
         let soutenu = app.buttons["Soutenu, 6 sur 10"].firstMatch
@@ -154,7 +155,7 @@ final class CoachCaptures: XCTestCase {
             note("Ressenti introuvable sur l'accueil (#154)")
         }
         // Même carte en très grand texte : les 5 boutons passent en colonne.
-        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141"],
+        app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:52:141:\(DemoPlan.sessionIds[0])"],
                          arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         app.swipeUp()
@@ -176,7 +177,7 @@ final class CoachCaptures: XCTestCase {
         if tap("aujourd'hui · 55 min", in: app) {
             shot("41-activite-squash")
             audit("Activité en plus", app)
-            if tap("Séance principale du jour", in: app) {
+            if tap("Compter comme séance du jour", in: app) {
                 shot("42-activite-seance-du-jour")
                 back(app)
                 app.swipeDown()
@@ -535,6 +536,226 @@ final class CoachCaptures: XCTestCase {
                          arguments: ["-runTestResult", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         _ = app.buttons["Terminer"].waitForExistence(timeout: 30)
         shot("60e-resultat-test-grand-texte", settle: 1.5)
+    }
+
+    /// #236 : une course faite avec une autre app arrive en gris, devient « Séance du jour », puis est
+    /// retirée (la course du jour redevient à faire). Un test à part, pour être lancé seul.
+    @MainActor
+    func testCapturesSeancePrincipale() {
+        var app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:12:150"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("70-principale-accueil-gris")
+        app.swipeUp()
+        shot("71-principale-accueil-gris-bas")
+        if tap("aujourd'hui · 12 min", in: app) {
+            shot("72-principale-activite-grise")
+            if tap("Compter comme séance du jour", in: app) {
+                shot("73-principale-marquee", settle: 1.5)
+                audit("Activité — séance du jour", app)
+                back(app)
+                app.swipeDown()
+                shot("74-principale-accueil-faite")
+                // Retour sur l'activité (« Voir le détail » de la carte du jour), puis « Retirer ».
+                if tap("Voir le détail", in: app) {
+                    if !button("Retirer", in: app).waitForExistence(timeout: 3) { _ = tap("Remplacée par", in: app) }
+                    shot("76-principale-activite-avant-retrait")
+                    if tap("Retirer", in: app) {
+                        shot("77-principale-retiree", settle: 1.5)
+                        back(app)
+                        app.swipeDown()
+                        shot("78-principale-accueil-retiree")
+                    }
+                }
+            }
+        }
+
+        // Séance déjà faite (course lancée depuis Coach) + une 2e course en gris, comptée aussi.
+        app = launchDemo(plan: DemoPlan.json(),
+                         activities: ["0:running:30:150:\(DemoPlan.sessionIds[0])", "0:running:12:140"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("80-deuxieme-accueil-faite-et-gris")
+        if tap("aujourd'hui · 12 min", in: app) {
+            shot("81-deuxieme-activite-bouton-discret")
+            if tap("Compter comme séance du jour", in: app) {
+                shot("82-deuxieme-compte-aussi", settle: 1.5)
+                audit("Activité — 2e séance du jour", app)
+                back(app)
+                app.swipeDown()
+                shot("83-deuxieme-accueil-ligne-sous-la-carte")
+                app.swipeUp()
+                shot("84-deuxieme-accueil-ligne-sous-la-carte-bas")
+            }
+        }
+
+        // Doublon d'une séance faite dans Coach : « Compte comme « X » », sans « Retirer ».
+        app = launchDemo(plan: DemoPlan.json(), done: [DemoPlan.sessionIds[0]], activities: ["0:running:52:141"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if tap("Voir le détail", in: app) {
+            shot("85-doublon-seance")
+            if tap("Faite avec", in: app) {
+                shot("86-doublon-compte-comme", settle: 1.5)
+            }
+        }
+
+    }
+
+    /// Séances passées pas faites (#221) : la 1re avec un autre sport le même jour (pastille grise, sans « ! »),
+    /// la 2e sans rien (« ! »).
+    @MainActor
+    func testCapturesJourManqueAvecSport() throws {
+        let app = launchDemo(plan: DemoPlan.json(firstOffset: -2), activities: ["-2:cycling:45:130"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("79-jours-passes-sport-en-gris")
+    }
+
+    /// #221 : séance encore prévue et vélo déjà fait (badge gris), puis « Type d'activité » corrigé en escaliers.
+    @MainActor
+    func testCapturesTypeActivite() throws {
+        let app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:40:165"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("92-type-badge-sport-deja-fait")
+        guard tap("aujourd'hui · 40 min", in: app) else { return }
+        shot("93-type-activite")
+        guard tap("Type d'activité", in: app) else { return }
+        shot("94-type-choix")
+        guard tap("Escaliers", in: app) else { return }
+        shot("95-type-corrige", settle: 1.5)
+    }
+
+    /// Pas dispo un jour, ou autre sport (#232) : la feuille, puis la carte du jour libéré.
+    @MainActor
+    func testCapturesPasDispo() throws {
+        let app = launchDemo(plan: DemoPlan.json())
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        guard tap("Actions du plan", in: app), tap("Pas dispo un jour", in: app) else { return }
+        shot("98-pas-dispo")
+        audit("Pas dispo", app)
+        _ = tap("Sport dur", in: app)
+        shot("99-pas-dispo-sport-dur")
+        guard tap("Appliquer", in: app) else { return }
+        shot("100-pas-dispo-applique", settle: 1.5)
+        guard tap("Reprendre le plan prévu", in: app) else { return }
+        shot("101-pas-dispo-annule", settle: 1.5)
+        audit("Pas dispo — accueil", app)
+    }
+
+    /// Mini-séance d'un jour de repos (#205) : proposée, aperçu, faite en partie, ressenti, option du plan.
+    @MainActor
+    func testCapturesMiniSeance() throws {
+        let plan = DemoPlan.json(firstOffset: 1) { $0 = $0.filter { $0["type"] as? String == "run" } }
+        let app = launchDemo(plan: plan, arguments: ["-restDayMini"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("104-mini-proposee")
+        audit("Mini-séance — accueil", app)
+        guard tap("Voir la mini-séance", in: app) else { return }
+        shot("105-mini-apercu")
+        guard tap("Commencer", in: app) else { return }
+        guard tap("Série faite", in: app, timeout: 20) else { return }
+        shot("106-mini-guidee", settle: 1)
+        guard tap("Quitter la séance", in: app), tap("Terminer", in: app) else { return }
+        shot("107-mini-finie", settle: 1)
+        guard tap("Donner mon ressenti", in: app) else { return }
+        _ = tap("Bien", in: app)
+        if !app.buttons["Bien"].firstMatch.isSelected { note("Mini-séance : « Bien » touché mais pas sélectionné") }
+        _ = tap("Épaule", in: app)
+        if !app.buttons["Épaule"].firstMatch.isSelected { note("Mini-séance : « Épaule » touché mais pas sélectionné") }
+        shot("108-mini-ressenti", settle: 1)
+        audit("Mini-séance — ressenti", app)
+        guard tap("Terminer", in: app) else { return }
+        shot("109-mini-faite", settle: 1)
+    }
+
+    @MainActor
+    func testCapturesMiniSeanceGrandTexte() throws {
+        let plan = DemoPlan.json(firstOffset: 1) { $0 = $0.filter { $0["type"] as? String == "run" } }
+        let app = launchDemo(plan: plan, arguments: ["-restDayMini", "-UIPreferredContentSizeCategoryName",
+                                                     "UICTContentSizeCategoryAccessibilityXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        app.swipeUp()
+        shot("110-xl-mini-proposee")
+        guard tap("Voir la mini-séance", in: app) else { return }
+        shot("111-xl-mini-apercu")
+        guard tap("Commencer", in: app), tap("Série faite", in: app, timeout: 20) else { return }
+        guard tap("Quitter la séance", in: app), tap("Terminer", in: app), tap("Donner mon ressenti", in: app) else { return }
+        shot("112-xl-mini-ressenti", settle: 1)
+        audit("Mini-séance — ressenti, grand texte", app)
+    }
+
+    /// Pas dispo en très grand texte (#232).
+    @MainActor
+    func testCapturesPasDispoGrandTexte() throws {
+        let app = launchDemo(plan: DemoPlan.json(),
+                             arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        guard tap("Actions du plan", in: app), tap("Pas dispo un jour", in: app) else { return }
+        shot("102-xl-pas-dispo")
+        app.swipeUp()
+        shot("103-xl-pas-dispo-bas")
+        guard tap("Appliquer", in: app) else { return }
+        shot("103b-xl-pas-dispo-applique", settle: 1.5)
+    }
+
+    /// Type d'activité en très grand texte (#221).
+    @MainActor
+    func testCapturesTypeActiviteGrandTexte() throws {
+        let app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:40:165"],
+                             arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        for _ in 0..<4 { app.swipeUp() }
+        guard tap("40 min", in: app) else { return }
+        for _ in 0..<2 { app.swipeUp() }
+        shot("96-xl-type-activite")
+        guard tap("Type d'activité", in: app) else { return }
+        shot("97-xl-type-choix")
+    }
+
+    /// La séance prévue faite avec une autre app (même sport, même durée), marquée à la main (#236) : « Compte comme ».
+    @MainActor
+    func testCapturesSeancePrevueFaiteAilleurs() throws {
+        let app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:43:145"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        guard tap("aujourd'hui · 43 min", in: app) else { return }
+        shot("75-meme-seance-avant")
+        guard tap("Compter comme séance du jour", in: app) else { return }
+        shot("75b-meme-seance-compte-comme", settle: 1.5)
+    }
+
+    /// Séance encore à faire et activité en gris, en très grand texte (#236) : phrases dans le contenu, bouton fixe.
+    @MainActor
+    func testCapturesActiviteGriseGrandTexte() throws {
+        let app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:12:150"],
+                             arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        for _ in 0..<4 { app.swipeUp() }
+        guard tap("12 min", in: app) else { return }
+        shot("90-xl-a-faire")
+        for _ in 0..<3 { app.swipeUp() }
+        shot("91-xl-a-faire-bas")
+    }
+
+    /// #236 en très grand texte : 2e séance du jour, avant et après (à part : relancer l'app en fin de test long
+    /// échoue parfois sur un Mac chargé).
+    @MainActor
+    func testCapturesSeancePrincipaleGrandTexte() {
+        let app = launchDemo(plan: DemoPlan.json(),
+                         activities: ["0:running:30:150:\(DemoPlan.sessionIds[0])", "0:running:12:140"],
+                         arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        // Très grand texte : la ligne est tout en bas, sous la barre d'onglets si on ne descend pas d'abord.
+        for _ in 0..<4 { app.swipeUp() }
+        if tap("12 min", in: app) {
+            shot("87-xl-activite-grise")
+            for _ in 0..<3 { app.swipeUp() }
+            shot("87b-xl-activite-grise-bas")
+            if tap("Compter comme séance du jour", in: app) {
+                app.swipeUp()
+                shot("88-xl-compte-aussi", settle: 1.5)
+                back(app)
+                for _ in 0..<4 { app.swipeDown() }
+                app.swipeUp()
+                shot("89-xl-accueil-ligne-sous-la-carte")
+            }
+        }
     }
 
     /// Création d'un plan puis « Modifier le plan » : un test à part, pour que ces écrans soient capturés

@@ -397,22 +397,7 @@ struct AdaptSessionView: View {
                                     return nil   // la séance change de jour, la fiche la suit
                                 }
                             } label: {
-                                VStack(spacing: Space.hairline) {
-                                    Text(day.formatted(.dateTime.weekday(.abbreviated)))
-                                        .font(.label)
-                                        .foregroundStyle(Theme.muted)
-                                    Text(day.formatted(.dateTime.day()))
-                                        .font(.coach(.headline))
-                                        .foregroundStyle(Theme.text)
-                                    Circle()
-                                        .fill(training ? Theme.accent : Color.clear)
-                                        .frame(width: Theme.trainingDayDot, height: Theme.trainingDayDot)
-                                }
-                                .padding(.horizontal, Theme.segmentSpacing)
-                                .frame(minWidth: Theme.dayTileWidth, minHeight: Theme.dayTileHeight)
-                                .overlay(RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous)
-                                    .strokeBorder(Theme.line, lineWidth: Theme.quietStroke))
-                                .contentShape(Rectangle())
+                                DayTile(day: day, hasDot: training)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide))

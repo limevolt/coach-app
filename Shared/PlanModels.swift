@@ -242,7 +242,10 @@ struct SessionLog: Codable, Identifiable, Hashable {
     var note: String?
     var sets: [SetLog]?
     var title: String?
-    var kind: String?         // nil = séance du plan, "libre" = minuteur libre
+    var kind: String?         // nil = séance du plan, "libre" = minuteur libre, `replacedKind` = voir ci-dessous
+    /// Retour d'une séance dont l'activité était en fait un autre sport (« C'était quoi ? », #221) : il ne rend plus
+    /// la séance faite, mais il est gardé (la douleur notée compte toujours, et on peut revenir en arrière).
+    static let replacedKind = "remplacee"
     /// Plan réinitialisé : le journal reste dans l'historique mais n'est plus relié à une séance.
     var archivedAt: Date? = nil
     /// Retour rapide après séance (#44, B2).
@@ -250,6 +253,8 @@ struct SessionLog: Codable, Identifiable, Hashable {
     /// Séance raccourcie : part faite (0,25 / 0,5 / 0,75).
     var doneFraction: Double? = nil
     var fatigued: Bool? = nil
+    /// « Je l'ai faite » : noté après coup, `completedAt` n'est pas l'heure réelle (#236). nil = heure réelle.
+    var declared: Bool? = nil
 }
 
 /// Douleur signalée après une séance : zone (`BodyZone`, ou « other ») et gêne légère ou douleur marquée.
@@ -315,6 +320,9 @@ extension PlannedSession {
     var isStairs: Bool {
         type == .run && foldedTitle.contains(anyOf: ["escalier", "stair"]) && !isHillsOrStairs
     }
+
+    /// Des escaliers faits avec une autre app peuvent être cette séance (#221).
+    var acceptsStairs: Bool { isStairs || isHillsOrStairs }
 
     /// « Côtes ou escaliers » du coach : des côtes quand on n'a pas d'escalier (CoachModules).
     var isHillsOrStairs: Bool {

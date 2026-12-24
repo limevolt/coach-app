@@ -136,6 +136,7 @@ struct DayDot: View {
             dot
                 .frame(width: Theme.dayDot, height: Theme.dayDot)
                 .overlay(alignment: .topTrailing) { badge }
+                .overlay(alignment: .bottomTrailing) { extraBadge }
         }
         .frame(maxWidth: .infinity, minHeight: Theme.minTap)
         .contentShape(Rectangle())
@@ -145,8 +146,9 @@ struct DayDot: View {
 
     @ViewBuilder private var dot: some View {
         switch day.status {
-        case .rest where !day.extras.isEmpty:
-            // Repos, mais un autre sport fait (#54) : comme une séance faite, en gris.
+        case .rest where !day.extras.isEmpty, .missed where !day.extras.isEmpty:
+            // Repos ou séance prévue pas faite, mais un autre sport fait (#54, #221) : comme une séance faite, en gris.
+            // Une journée avec du sport n'a jamais l'air vide.
             let extra = Circle().fill(Theme.extraFill)
                 .overlay(Circle().strokeBorder(Theme.muted, lineWidth: 1.5))
                 .overlay(Image(systemName: day.extras[0].info.symbol)
@@ -192,7 +194,7 @@ struct DayDot: View {
 
     /// « ! » orange : séance passée pas faite. Sinon « 2 » quand le jour a plusieurs séances.
     @ViewBuilder private var badge: some View {
-        if day.status == .missed {
+        if day.status == .missed, day.extras.isEmpty {
             Image(systemName: "exclamationmark")
                 .font(Theme.badgeFont)
                 .foregroundStyle(Theme.onTint)
@@ -200,7 +202,7 @@ struct DayDot: View {
                 .background(Theme.warm, in: Circle())
                 .overlay(Circle().stroke(Theme.bg, lineWidth: 2))
                 .offset(x: 3, y: -3)
-        } else if day.sessions.count > 1 {
+        } else if day.sessions.count > 1, day.status != .missed {
             Text("\(day.sessions.count)")
                 .font(Theme.badgeTextFont)
                 .foregroundStyle(Theme.bg)
@@ -211,12 +213,27 @@ struct DayDot: View {
         }
     }
 
+    /// Séance encore prévue, mais un sport déjà fait ce jour-là (#221) : petite pastille grise avec son icône.
+    @ViewBuilder private var extraBadge: some View {
+        if day.status == .planned, let extra = day.extras.first {
+            Image(systemName: extra.info.symbol)
+                .font(Theme.badgeFont)
+                .foregroundStyle(Theme.text)
+                .frame(width: Theme.sportBadge, height: Theme.sportBadge)
+                .background(Theme.extraFill, in: Circle())
+                .overlay(Circle().stroke(Theme.bg, lineWidth: 2))
+                .offset(x: 3, y: 3)
+        }
+    }
+
     private var accessibilityText: String {
         var text = day.date.formatted(.dateTime.weekday(.wide)).capitalized
         if day.isToday { text += ", aujourd'hui" }
-        let extras = day.extras.isEmpty ? ""
-            : ". En plus : " + day.extras.map { $0.info.label.localizedLowercase }.joined(separator: ", ")
-        guard !day.sessions.isEmpty else { return text + " : repos" + extras }
+        func list(_ title: String, _ activities: [HealthActivity]) -> String {
+            activities.isEmpty ? "" : ". \(title) : " + activities.map { $0.info.label.localizedLowercase }.joined(separator: ", ")
+        }
+        let extras = list("Aussi séance du jour", day.moreMains.map(\.activity)) + list("En plus", day.extras)
+        guard !day.sessions.isEmpty else { return text + " : \(day.dayOff?.dayOff.reason.dayLabel ?? "repos")" + extras }
         if let replacement = day.replacement {
             return text + " : \(replacement.info.label.localizedLowercase), séance du jour à la place de « \(day.main?.title ?? "") »" + extras
         }
@@ -242,19 +259,23 @@ struct SelectedDayCard: View {
     let day: WeekOverview.Day
     /// Jour sans séance, aujourd'hui ou plus tard : « Générer une séance » (#159).
     var generate: (() -> Void)? = nil
+    /// « Pas dispo ce jour-là » (#232).
+    var chooseDayOff: (() -> Void)? = nil
     @State private var effortFor: HealthActivity?
+    @State private var cancelling = false
 
     /// « mardi 18 nov. · repos », « jeudi 20 nov. · course et renfo »
     static func title(for day: WeekOverview.Day) -> String {
-        let date = day.date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
-        let what = day.sessions.isEmpty ? "repos"
+        let date = Calendar.current.isDateInToday(day.date) ? "Aujourd'hui"
+            : day.date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
+        let what = day.sessions.isEmpty ? (day.dayOff?.dayOff.reason.dayLabel ?? "repos")
             : day.sessions.map(\.typeLabel.localizedLowercase).joined(separator: " et ")
         return "\(date) · \(what)"
     }
 
     /// État d'une séance du jour touché, à droite de la ligne.
     private func trailing(_ session: PlannedSession) -> String {
-        if let link = store.healthLink(for: session.id), link.kind == .main {
+        if let link = store.healthLink(for: session.id), store.replaces(link, session) {
             return "remplacée : \(link.activity.info.label.localizedLowercase)"
         }
         if store.isDone(session.id) { return "faite" }
@@ -267,10 +288,14 @@ struct SelectedDayCard: View {
             .first { store.activityChoices.efforts[$0.id] == nil }
     }
 
+    private var moreMains: [WeekOverview.MoreMain] { day.moreMains }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             Eyebrow(text: Self.title(for: day))
-            if day.sessions.isEmpty {
+            if let off = day.dayOff {
+                DayOffLines(change: off)
+            } else if day.sessions.isEmpty {
                 Text("Pas de séance du plan ce jour-là.").font(.detail).foregroundStyle(Theme.muted)
                 if let generate, !day.isPast {
                     EmptyDayButtons(generate: generate)
@@ -278,7 +303,7 @@ struct SelectedDayCard: View {
             }
             VStack(spacing: 0) {
                 ForEach(Array(day.sessions.enumerated()), id: \.element.id) { i, session in
-                    let last = i == day.sessions.count - 1 && day.extras.isEmpty
+                    let last = i == day.sessions.count - 1 && day.extras.isEmpty && moreMains.isEmpty
                     Group {
                         if let link = store.healthLink(for: session.id), link.kind == .main {
                             NavigationLink(value: link.activity) {
@@ -292,12 +317,39 @@ struct SelectedDayCard: View {
                     }
                     .buttonStyle(.plain)
                 }
+                // Séances principales de plus (#236) : même ligne qu'une activité en plus, icône en couleur.
+                ForEach(Array(moreMains.enumerated()), id: \.element.activity.id) { i, item in
+                    NavigationLink(value: item.activity) {
+                        ExtraActivityLine(activity: item.activity,
+                                          showsSeparator: i < moreMains.count - 1 || !day.extras.isEmpty,
+                                          showsDay: false, mainTint: Theme.color(for: item.type))
+                    }
+                    .buttonStyle(.plain)
+                }
                 ForEach(Array(day.extras.enumerated()), id: \.element.id) { i, activity in
                     NavigationLink(value: activity) {
                         ExtraActivityLine(activity: activity, showsSeparator: i < day.extras.count - 1, showsDay: false)
                     }
                     .buttonStyle(.plain)
                 }
+            }
+            if let off = day.dayOff, store.canCancel(off) {
+                Button {
+                    cancelling = true
+                    Task {
+                        await store.cancelDayOff(off.dayOff.date)
+                        cancelling = false
+                    }
+                } label: {
+                    // Le texte garde sa place : le bouton ne change pas de taille.
+                    Text("Reprendre le plan prévu").opacity(cancelling ? 0 : 1)
+                        .overlay { if cancelling { ProgressView().tint(Theme.text) } }
+                }
+                .buttonStyle(.coachQuiet())
+                .disabled(cancelling)
+            } else if let chooseDayOff, !day.isPast, day.sessions.contains(where: { !store.isDone($0.id) }) {
+                Button(action: chooseDayOff) { Text("Pas dispo ce jour-là") }
+                    .buttonStyle(.coachQuiet())
             }
             if let activity = effortToNote {
                 Button { effortFor = activity } label: { Text("Noter mon effort") }
@@ -327,6 +379,8 @@ struct TodayCard: View {
     var newPlan: () -> Void = {}
     /// Jour de repos : « Générer une séance » (#159).
     var generate: (() -> Void)? = nil
+    /// Mini-séance d'un jour de repos (#205).
+    var openMini: (MiniTarget) -> Void = { _ in }
     /// Jour de la carte quand ce n'est pas aujourd'hui (jour passé touché dans la semaine, #125) :
     /// même carte que ce jour-là, seul « aujourd'hui » devient « hier » ou le nom du jour.
     var date: Date? = nil
@@ -404,7 +458,7 @@ struct TodayCard: View {
                             .labelStyle(EyebrowLabelStyle(color: Theme.accent))
                         Label { Text(link.activity.info.label) } icon: { Image(systemName: link.activity.info.symbol) }
                             .font(.number).foregroundStyle(Theme.text)
-                        Text("À la place de « \(session.title) » · enregistrée avec \(link.activity.sourceName)")
+                        Text("\(store.replaces(link, session) ? "À la place de" : "Compte comme") « \(session.title) » · enregistrée avec \(link.activity.sourceName)")
                             .font(.detail).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -491,6 +545,7 @@ struct TodayCard: View {
                 heading(eyebrow: "Aujourd'hui · Repos", color: Theme.muted,
                         title: Self.restTitle,
                         detail: next.map { Self.nextLine($0.effective) })
+                if date == nil { RestDayMiniTile(open: openMini) }
                 if let generate {
                     EmptyDayButtons(generate: generate, openTimers: openTimers)
                 } else {

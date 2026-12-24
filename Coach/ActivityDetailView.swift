@@ -1,15 +1,22 @@
 // ActivityDetailView.swift — détail d'une séance enregistrée avec une autre app (#54) :
-// chiffres de Santé, ressenti, et « Séance principale du jour » (avec retour en arrière).
+// chiffres de Santé, ressenti, et « Séance du jour » (avec « Retirer » à tout moment, #236).
 
 import SwiftUI
 
 struct ActivityDetailView: View {
-    let activity: HealthActivity
-    @Environment(PlanStore.self) private var store
+    /// L'activité ouverte ; son type peut avoir été corrigé depuis (#221).
+    let opened: HealthActivity
+    private var activity: HealthActivity { store.healthActivities.first { $0.id == opened.id } ?? opened }
 
-    private var link: HealthLinks.Link? {
-        store.healthLinks.session(for: activity.id).flatMap { store.healthLinks.bySession[$0] }
-    }
+    init(activity: HealthActivity) { opened = activity }
+
+    @Environment(PlanStore.self) private var store
+    /// Très grand texte : les phrases du bas défilent avec le reste, seul le bouton reste fixe (#236).
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var correctingKind = false
+
+    /// Séance principale (marquée à la main, ou lancée depuis Coach), une ou plusieurs par séance (#236).
+    private var link: HealthLinks.Link? { store.healthLinks.link(for: activity.id) }
 
     private var linkedSession: PlannedSession? {
         store.healthLinks.session(for: activity.id).flatMap { id in store.plan?.sessions.first { $0.id == id } }
@@ -41,6 +48,18 @@ struct ActivityDetailView: View {
                         set: { if let v = $0 { Task { await store.rateActivity(v, for: activity) } } }))
                 }
                 coachSection
+                if store.canCorrectKind(of: activity) {
+                    // La montre s'est trompée de sport (#221) : le coach suit le type choisi ici.
+                    Button { correctingKind = true } label: {
+                        PlanLine(title: "Type d'activité", trailing: activity.info.label)
+                    }
+                    .buttonStyle(.plain)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
+                    .accessibilityHint("Corriger le sport enregistré")
+                }
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: Space.s) { barNotes }
+                }
             }
             .padding(.horizontal, Theme.screenMargin)
             .padding(.top, Space.s)
@@ -48,34 +67,22 @@ struct ActivityDetailView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let link, link.kind == .auto {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Ce n'était pas cette séance", systemImage: "xmark.circle") {
-                            Task { await store.unlink(activity) }
-                        }
-                    } label: {
-                        BarIcon(systemName: "ellipsis").accessibilityLabel("Actions")
-                    }
-                    // L'app est teintée citron vert : les boutons du haut restent blancs (#64).
-                    .tint(Theme.text)
-                }
-            }
-        }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .sensoryFeedback(.success, trigger: isMain) { _, now in now }
+        .sheet(isPresented: $correctingKind) { ActivityKindSheet(activity: activity) }
     }
 
-    /// Phrase au-dessus de « Ce n'est plus la séance du jour ».
+    /// Phrase au-dessus de « Retirer ».
     private func undoSentence(_ session: PlannedSession) -> String {
+        // Une autre séance principale, ou la séance faite dans Coach, reste (#236).
+        if store.staysDone(session.id, without: activity.id) { return "Si tu retires : « \(session.title) » reste faite." }
         if let copy = store.doneCoachCopy(for: activity) {
             return "« \(copy.title) » a déjà été refaite \(ReplacementPlanner.dayLabel(copy.date)) : elle reste faite. Le reste redevient comme avant."
         }
         if store.activityChoices.adaptations[activity.id] != nil {
-            return "« \(session.title) » redevient à faire et le planning redevient comme avant."
+            return "Si tu retires : « \(session.title) » redevient à faire et le planning redevient comme avant."
         }
-        return "« \(session.title) » redevient à faire."
+        return "Si tu retires : « \(session.title) » redevient à faire."
     }
 
     private var distance: String? {
@@ -83,7 +90,16 @@ struct ActivityDetailView: View {
         return km.formatted(.number.precision(.fractionLength(1)))
     }
 
-    private var isMain: Bool { link?.kind == .main }
+    /// Séance du jour (marquée, ou lancée depuis Coach, #236).
+    private var isMain: Bool { link != nil }
+
+    /// Compte pour une séance du plan (séance du jour, ou doublon d'une séance faite dans Coach) : icône en couleur.
+    private var counts: Bool { isMain || absorbedSession != nil }
+
+    /// La première séance du jour de cette séance : elle seule la remplace (#236).
+    private var isFirst: Bool {
+        linkedSession.map { store.healthLinks.bySession[$0.id]?.activity.id == activity.id } ?? false
+    }
 
 
     // MARK: En-tête
@@ -93,9 +109,9 @@ struct ActivityDetailView: View {
             HStack(spacing: Space.m) {
                 Image(systemName: activity.info.symbol)
                     .font(Theme.tintedIconFont)
-                    .foregroundStyle(isMain ? Theme.onTint : Theme.muted)
+                    .foregroundStyle(counts ? Theme.onTint : Theme.muted)
                     .frame(width: Theme.dayDot - 4, height: Theme.dayDot - 4)
-                    .background(isMain ? tint : Theme.card2, in: Circle())
+                    .background(counts ? tint : Theme.card2, in: Circle())
                     .accessibilityHidden(true)
                 Text(activity.info.label).font(.display(30)).foregroundStyle(Theme.text)
                     .accessibilityAddTraits(.isHeader)
@@ -125,17 +141,16 @@ struct ActivityDetailView: View {
         VStack(alignment: .leading, spacing: Space.s) {
             Eyebrow(text: "Pour le coach").accessibilityAddTraits(.isHeader)
             if let link, let session = linkedSession {
-                if link.kind == .main {
-                    Label { Text("Séance principale du jour") } icon: { Image(systemName: "checkmark") }
-                        .font(.coach(.body, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                        .labelStyle(TintedIconLabelStyle(color: Theme.accent))
-                    Text("À la place de « \(session.title) », comptée comme faite.")
-                        .font(.detail).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    countsAs(session)
-                }
+                // Toutes les séances du jour s'affichent pareil (#236).
+                Label { Text("Séance du jour") } icon: { Image(systemName: "checkmark") }
+                    .font(.coach(.body, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .labelStyle(TintedIconLabelStyle(color: Theme.accent))
+                Text(!isFirst ? "Compte aussi pour « \(session.title) »."
+                     : store.replaces(link, session) ? "À la place de « \(session.title) », comptée comme faite."
+                     : "Compte comme « \(session.title) ».")
+                    .font(.detail).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if let session = absorbedSession {
                 countsAs(session)
             } else {
@@ -147,45 +162,98 @@ struct ActivityDetailView: View {
     }
 
     private func countsAs(_ session: PlannedSession) -> some View {
-        Text("Compte comme « \(session.title) » : même jour, même type de séance.")
+        Text("Compte comme « \(session.title) ».")
             .font(.text).foregroundStyle(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Bas d'écran
 
+    /// Séance que cette activité peut faire ou remplacer (activité en gris).
+    private var markable: PlannedSession? {
+        link == nil && absorbedSession == nil ? store.replaceable(for: activity) : nil
+    }
+
+    /// « Prévu aujourd'hui », « Prévu ce jour-là », ou « Prévu jeudi » (escaliers faits un autre jour, #221).
+    private func plannedLabel(_ session: PlannedSession) -> String {
+        let sameDay = session.startDate.map { Calendar.current.isDate($0, inSameDayAs: activity.start) } ?? true
+        guard sameDay else { return "Prévu \(ReplacementPlanner.dayLabel(session.date))" }
+        return Calendar.current.isDateInToday(activity.start) ? "Prévu aujourd'hui" : "Prévu ce jour-là"
+    }
+
+    /// Ce que fait le bouton du bas.
+    @ViewBuilder private var barNotes: some View {
+        if link != nil, let session = linkedSession {
+            Text(undoSentence(session))
+                .font(.detail).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let session = markable {
+            Label {
+                Text("\(plannedLabel(session)) : \(session.title)")
+            } icon: {
+                Image(systemName: Theme.icon(for: session.type)).foregroundStyle(Theme.color(for: session.type))
+            }
+            .font(.detail).foregroundStyle(Theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            Text(store.replacementSentence(for: activity, replacing: session))
+                .font(.detail).foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     @ViewBuilder private var bottomBar: some View {
-        if isMain, let session = linkedSession {
+        // Séance du jour, marquée ou lancée depuis Coach : « Retirer » à tout moment (#236). (Le doublon d'une séance
+        // faite dans Coach n'a pas de « Retirer » : son journal ne s'efface que par « Marquer comme non faite ».)
+        if link != nil, linkedSession != nil {
             bar {
-                Text(undoSentence(session))
-                    .font(.detail).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !typeSize.isAccessibilitySize { barNotes }
+                if let stairs = weekStairs { otherButton(stairs) }
                 Button {
                     Task { await store.unlink(activity) }
                 } label: {
-                    Text("Ce n'est plus la séance du jour")
+                    Text("Retirer")
                 }
                 .buttonStyle(.coachQuiet())
+                .accessibilityHint("Ne compte plus comme séance du jour")
             }
-        } else if link == nil, absorbedSession == nil, let session = store.replaceable(for: activity) {
+        } else if let session = markable {
             bar {
-                Label {
-                    Text("\(Calendar.current.isDateInToday(activity.start) ? "Prévu aujourd'hui" : "Prévu ce jour-là") : \(session.title)")
-                } icon: {
-                    Image(systemName: Theme.icon(for: session.type)).foregroundStyle(Theme.color(for: session.type))
+                if !typeSize.isAccessibilitySize { barNotes }
+                // Séance déjà faite : bouton discret, ce n'est plus l'action du moment (#236).
+                if store.isDone(session.id) {
+                    markButton(session).buttonStyle(.coachQuiet())
+                } else {
+                    markButton(session).buttonStyle(.coachPrimary())
                 }
-                .font(.detail).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                Text(store.replacementSentence(for: activity, replacing: session))
-                    .font(.detail).foregroundStyle(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button {
-                    Task { await store.markMain(activity, replacing: session.id) }
-                } label: {
-                    Text("Séance principale du jour")
+                // Escaliers faits un jour où autre chose était prévu (#221) : au choix.
+                ForEach(store.replaceables(for: activity).dropFirst()) { other in
+                    otherButton(other)
                 }
-                .buttonStyle(.coachPrimary())
             }
+        }
+    }
+
+    /// Déjà séance du jour, mais des escaliers sont prévus un autre jour de la semaine (#221) : les compter pour eux.
+    private var weekStairs: PlannedSession? {
+        guard link?.kind == .main else { return nil }
+        return store.replaceables(for: activity).first {
+            $0.id != linkedSession?.id && HealthLinking.isWeekStairs(activity, $0)
+        }
+    }
+
+    /// Autre séance possible pour cette activité : « Plutôt pour « Escaliers » (jeudi) ».
+    private func otherButton(_ session: PlannedSession) -> some View {
+        Button { Task { await store.markMain(activity, replacing: session.id) } } label: {
+            Text("Plutôt pour « \(session.title) » (\(ReplacementPlanner.dayLabel(session.date)))")
+        }
+        .buttonStyle(.coachQuiet())
+    }
+
+    private func markButton(_ session: PlannedSession) -> some View {
+        Button {
+            Task { await store.markMain(activity, replacing: session.id) }
+        } label: {
+            Text("Compter comme séance du jour")
         }
     }
 
@@ -194,7 +262,7 @@ struct ActivityDetailView: View {
     }
 }
 
-/// Étiquette dont seule l'icône est teintée (« ✓ Séance principale du jour »).
+/// Étiquette dont seule l'icône est teintée (« ✓ Séance du jour »).
 struct TintedIconLabelStyle: LabelStyle {
     let color: Color
 
@@ -214,21 +282,33 @@ struct ExtraActivityLine: View {
     var showsSeparator = true
     /// Dans la carte d'un jour, le jour est déjà dit : durée et distance seulement.
     var showsDay = true
+    /// Séance principale de plus (#236) : icône de la couleur de la séance, nom en blanc.
+    var mainTint: Color? = nil
+    /// Très grand texte : jour et durée passent sous le nom, comme `PlanLine`.
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: Space.m) {
             Image(systemName: activity.info.symbol)
                 .font(Theme.smallIconFont)
-                .foregroundStyle(Theme.muted)
+                .foregroundStyle(mainTint ?? Theme.muted)
                 .frame(width: Theme.minTap / 2)
                 .accessibilityHidden(true)
-            Text(activity.info.label)
-                .font(.text)
-                .foregroundStyle(Theme.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(meta)
-                .font(.coach(.subheadline))
-                .foregroundStyle(Theme.muted)
+            VStack(alignment: .leading, spacing: Space.hairline) {
+                Text(activity.info.label)
+                    .font(.text)
+                    .foregroundStyle(mainTint == nil ? Theme.muted : Theme.text)
+                if typeSize.isAccessibilitySize { Text(meta).font(.detail).foregroundStyle(Theme.muted) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !typeSize.isAccessibilitySize { Text(meta).font(.detail).foregroundStyle(Theme.muted) }
+            if mainTint != nil {
+                // Repère en plus de la couleur : la coche de « ✓ Séance du jour » (#236).
+                Image(systemName: "checkmark")
+                    .font(Theme.smallIconFont)
+                    .foregroundStyle(Theme.accent)
+                    .accessibilityHidden(true)
+            }
             RowChevron()
         }
         .padding(.vertical, Space.s)
@@ -238,6 +318,8 @@ struct ExtraActivityLine: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        // La couleur ne porte pas seule l'information (DESIGN.md).
+        .accessibilityValue(mainTint == nil ? "" : "Séance du jour")
     }
 
     /// « aujourd'hui · 55 min », « mar. · 1 h 40 »
@@ -251,6 +333,70 @@ struct ExtraActivityLine: View {
             return "\(duration) · " + km.formatted(.number.precision(.fractionLength(1))) + " km"
         }
         return duration
+    }
+}
+
+// MARK: - Type d'activité
+
+/// « C'était quoi ? » (#221) : corriger le sport enregistré par la montre. Un appui choisit et ferme.
+struct ActivityKindSheet: View {
+    let activity: HealthActivity
+    @Environment(PlanStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.blockSpacing) {
+                VStack(alignment: .leading, spacing: Space.s) {
+                    Text("C'était quoi ?").font(.coach(.title3, weight: .semibold)).foregroundStyle(Theme.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Rien ne change dans Santé.")
+                        .font(.detail).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                list("Les plus courants", ActivityCatalog.frequent)
+                list("Autres sports", ActivityCatalog.others)
+            }
+            .padding(Theme.screenMargin)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.card)
+    }
+
+    private func list(_ title: String, _ entries: [ActivityCatalog.Entry]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Eyebrow(text: title).accessibilityAddTraits(.isHeader)
+            ForEach(entries, id: \.key) { row($0) }
+        }
+    }
+
+    private func row(_ entry: ActivityCatalog.Entry) -> some View {
+        let on = entry.key == activity.kind
+        return Button {
+            Task { await store.correctKind(entry.key, for: activity) }
+            dismiss()
+        } label: {
+            HStack(spacing: Space.m) {
+                Image(systemName: entry.symbol)
+                    .font(Theme.smallIconFont)
+                    .foregroundStyle(Theme.muted)
+                    .frame(width: Theme.minTap / 2)
+                    .accessibilityHidden(true)
+                Text(entry.label).font(.text).foregroundStyle(Theme.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if on {
+                    Image(systemName: "checkmark").font(Theme.smallIconFont).foregroundStyle(Theme.accent)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: Theme.rowHeight)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

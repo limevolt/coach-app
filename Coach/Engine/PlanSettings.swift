@@ -30,6 +30,8 @@ struct PlanSettings: Codable, Equatable {
     /// Autoriser deux séances le même jour (ex. renfo jambes juste après une course dure, #48).
     /// Désactivé par défaut : une seule séance par jour.
     var allowTwoSessionsPerDay: Bool = false
+    /// Mini-séance de renfo facultative les jours de repos (#205). Désactivée par défaut.
+    var restDayMini: Bool = false
     /// Jours (parmi `trainingDays`) avec accès à la salle.
     var gymDays: Set<Int>
     /// Choix unique dans l'assistant validé (#45) ; s'applique à chaque module.
@@ -118,6 +120,7 @@ extension PlanSettings {
         sessionMinutes = try c.decodeIfPresent(Int.self, forKey: .sessionMinutes) ?? 60
         longRunMinutes = try c.decodeIfPresent(Int.self, forKey: .longRunMinutes)
         allowTwoSessionsPerDay = try c.decodeIfPresent(Bool.self, forKey: .allowTwoSessionsPerDay) ?? false
+        restDayMini = (try? c.decodeIfPresent(Bool.self, forKey: .restDayMini)) ?? false
         gymDays = Set(try c.decodeIfPresent([Int].self, forKey: .gymDays) ?? [])
         startLevel = (try? c.decodeIfPresent(StartLevelSource.self, forKey: .startLevel)) ?? .test
         intensity = (try? c.decodeIfPresent(PlanIntensity.self, forKey: .intensity)) ?? .moderate

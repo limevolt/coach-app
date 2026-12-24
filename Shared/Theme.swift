@@ -160,6 +160,8 @@ enum Theme {
     static let dayDot: CGFloat = 40
     /// Petit badge sur une pastille (séance manquée, deux séances le même jour).
     static let dotBadge: CGFloat = 16
+    /// Sport déjà fait un jour où la séance reste à faire (#221).
+    static let sportBadge: CGFloat = 20
     /// Indicateur de page sous la semaine (#164) : point, et trait de la semaine affichée.
     static let pageDot: CGFloat = 6
     static let pageDotCurrent: CGFloat = 18
@@ -270,6 +272,8 @@ extension View {
     func primaryActionStyle(compact: Bool = false, large: Bool = false, enabled: Bool = true) -> some View {
         self.font(.coach(large ? .title3 : .body, weight: .bold))
             .foregroundStyle(enabled ? Theme.accentDark : Theme.muted)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, Space.s)
             .frame(maxWidth: .infinity,
                    minHeight: compact ? Theme.minTap : (large ? Theme.largeButtonHeight : Theme.primaryButtonHeight))
             .background(enabled ? Theme.accent : Theme.card2,
@@ -283,6 +287,8 @@ extension View {
     func quietActionStyle(color: Color = Theme.text) -> some View {
         self.font(.coach(.callout, weight: .semibold))
             .foregroundStyle(color)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, Space.s)
             .frame(maxWidth: .infinity, minHeight: Theme.minTap)
             .overlay(RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous)
                 .stroke(Theme.line, lineWidth: 1))

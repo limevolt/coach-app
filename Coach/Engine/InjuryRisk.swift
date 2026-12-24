@@ -95,7 +95,9 @@ enum InjuryRisk {
                         km: isRun ? (a.distanceKm ?? 0) : 0,
                         intenseKm: isRun ? (zoneTime?.intenseKm(distanceKm: a.distanceKm) ?? 0) : 0,
                         hard: isRun && HeartRateZones.isHardSession(zoneTime: zoneTime,
-                                                                    plannedIntense: session?.role == .quality, rpe: rpe),
+                                                                    plannedIntense: session?.role == .quality
+                                                                        || ReplacementPlanner.isHardStairs(a),
+                                                                    rpe: rpe),
                         effort: rpe.map(Double.init))
     }
 
