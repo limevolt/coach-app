@@ -26,6 +26,8 @@ enum DemoMode {
     /// Temps fictifs de tests 3 km (#168, lot 3), en secondes, du plus ancien au plus récent : « 845,822,798 ».
     static let runTestSeconds: [Double] = (ProcessInfo.processInfo.environment["COACH_DEMO_RUNTESTS"] ?? "")
         .split(separator: ",").compactMap { Double($0) }
+    /// Record fictif d'un WOD (#219), en secondes.
+    static let renfoRecordSeconds: Int? = ProcessInfo.processInfo.environment["COACH_DEMO_RENFO_RECORD"].flatMap { Int($0) }
     /// Ouvre l'écran du résultat du dernier test au lancement.
     static let showsRunTestResult: Bool = ProcessInfo.processInfo.arguments.contains("-runTestResult")
     #else
@@ -37,6 +39,7 @@ enum DemoMode {
     static let watchSessionId: String? = nil
     static let recovery: String? = nil
     static let runTestSeconds: [Double] = []
+    static let renfoRecordSeconds: Int? = nil
     static let showsRunTestResult = false
     #endif
 

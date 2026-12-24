@@ -560,6 +560,11 @@ final class CoachCaptures: XCTestCase {
         if openSession("Renfo A", in: app) {
             shot("73-renfo-3-parties-grand-texte", settle: 1.5)
         }
+        app = launchDemo(plan: plan, renfoRecord: 522)
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if openSession("Renfo A", in: app) {
+            shot("74-renfo-record", settle: 1.5)
+        }
     }
 
     /// Séance renfo fictive au format `renfo` (docs/PLAN_FORMAT.md).

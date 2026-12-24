@@ -39,6 +39,50 @@ struct RenfoRecord: Codable, Hashable {
     var increase = 0
     /// Variante : 0 = base ; chaque niveau rend un exercice plus dur.
     var level = 0
+    /// Dernière fois : réussi, mais les répétitions n'ont pas monté, pour cette raison (#169).
+    var held: RenfoHold?
+
+    init(key: String? = nil, bestSec: Int? = nil, bestRounds: Double? = nil, bestReps: Int? = nil,
+         targetSec: Int? = nil, targetReps: Int? = nil, increase: Int = 0, level: Int = 0, held: RenfoHold? = nil) {
+        self.key = key
+        self.bestSec = bestSec
+        self.bestRounds = bestRounds
+        self.bestReps = bestReps
+        self.targetSec = targetSec
+        self.targetReps = targetReps
+        self.increase = increase
+        self.level = level
+        self.held = held
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decodeIfPresent(String.self, forKey: .key)
+        bestSec = try c.decodeIfPresent(Int.self, forKey: .bestSec)
+        bestRounds = try c.decodeIfPresent(Double.self, forKey: .bestRounds)
+        bestReps = try c.decodeIfPresent(Int.self, forKey: .bestReps)
+        targetSec = try c.decodeIfPresent(Int.self, forKey: .targetSec)
+        targetReps = try c.decodeIfPresent(Int.self, forKey: .targetReps)
+        increase = try c.decode(Int.self, forKey: .increase)
+        level = try c.decode(Int.self, forKey: .level)
+        // Raison d'une version plus récente : ignorée, jamais au prix du record.
+        held = try? c.decodeIfPresent(RenfoHold.self, forKey: .held)
+    }
+}
+
+/// Pourquoi un WOD réussi ne fait pas monter les répétitions.
+enum RenfoHold: String, Codable, Hashable {
+    case effortMax, effortTwice, tired, pain, recovery
+
+    var label: String {
+        switch self {
+        case .effortMax: return "effort 10"
+        case .effortTwice: return "effort 9 ou plus deux fois de suite"
+        case .tired: return "fatigue notée"
+        case .pain: return "douleur notée"
+        case .recovery: return "récupération en baisse"
+        }
+    }
 }
 
 /// Résultat d'un WOD fait (chrono, ou tours et répétitions).
@@ -49,6 +93,8 @@ struct RenfoResult: Hashable {
     var reps: Int?
     /// Séance ressentie très dure ou douleur signalée : pas de montée.
     var hard = false
+    /// Ce qui empêche la montée quand `hard` est vrai.
+    var hold: RenfoHold?
 }
 
 enum RenfoZone: String, Codable, Hashable {
@@ -153,7 +199,12 @@ enum RenfoProgress {
             if !same || better { r.bestSec = sec }
         }
         if !same { r.key = key }
-        guard success, !result.hard, !blocksIncrease else { return r }
+        r.held = nil
+        guard success else { return r }
+        guard !result.hard, !blocksIncrease else {
+            r.held = result.hard ? result.hold : .recovery
+            return r
+        }
         r.targetSec = r.bestSec.map { Int((Double($0) * targetSlack).rounded()) }
         r.targetReps = r.bestReps
         r.increase += 1

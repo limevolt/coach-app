@@ -345,6 +345,8 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   « Deux de suite » : deux séances guidées avec chrono notées 9 ou plus (un 10 puis un 9 aussi) ; un effort
   non noté ne casse pas la série. Après une montée, les séances de renfo à venir avec ce WOD sont refaites au nouveau niveau,
   sauf une séance que tu as créée toi-même ou que le coach a déjà changée (douleur, forme du jour).
+- **L'écran dit où tu en es** : ton record du WOD, ou l'objectif quand il vient de monter. Record battu sans montée :
+  la raison est écrite dessous (« Mêmes répétitions : effort 9 ou plus deux fois de suite. », fatigue, douleur, récupération).
 - **Plus de variante plus dure possible** (toutes faites, ou interdites par une zone à ménager) : les répétitions
   continuent de monter, jusqu'à +5 par tour, au lieu de retomber.
 - **Un record par version du WOD** : le WOD du haut avec tractions, haltères ou rowing sous une table a chacun
@@ -389,3 +391,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
 | 12/2026 | #219 (étape 2) | Séances renfo du plan en trois parties ; forme du jour, durée choisie et allègement changent la longueur |
 | 12/2026 | #219 (étape 3) | Records des WOD comptés après chaque séance guidée ; séances à venir refaites au nouveau niveau |
+| 12/2026 | #219, #169 | Séance de renfo : record du WOD ou objectif affiché, et la raison quand il ne monte pas |
