@@ -255,23 +255,27 @@ Sur un jour de repos ou un jour libre, « Générer une séance » propose une s
 avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
 
 - **« Mieux vaut te reposer »** : récupération de cette nuit nettement en baisse (seulement pour aujourd'hui),
-  ou douleur marquée notée dans les 3 jours d'avant (#169).
+  ou douleur marquée notée dans les 3 jours d'avant (#169 ; « facile » seulement pour l'épaule ou le poignet).
   Si tu t'entraînes quand même : footing de récupération ou gainage, 30 min au plus.
-- **« Plutôt une séance facile »** : récupération en baisse, douleur signalée deux fois au même endroit (avec
-  le conseil de consulter), séance dure la veille ou le lendemain, séance clé le lendemain (sortie longue
+- **« Plutôt une séance facile »** : récupération en baisse, douleur ou gêne notée deux fois au même endroit en
+  14 jours (avec le conseil de consulter), séance dure la veille ou le lendemain, séance clé le lendemain (sortie longue
   comprise), 3 jours ou moins avant l'épreuve, semaine allégée ou affûtage. Un footing tranquille reste
   normal (un footing facile à côté d'une séance dure, c'est la règle « dur / facile ») ; le renfo passe au
   haut du corps ; escaliers et martial cross perdent leur intensité (zone 2, circuit calme sans sauts ni
-  sprints, 30 min au plus). Aussi (#169) : une gêne notée dans les 3 jours d'avant, un autre sport dur le jour
-  même ou la veille (squash, boxe…), et cette semaine seulement : fatigue élevée, risque de blessure en hausse,
-  semaine dernière très chargée.
+  sprints, 30 min au plus).
+  Aussi (#169) : une gêne dans les 3 jours d'avant ; le jour même ou la veille, un autre sport dur ou qui charge les
+  jambes, ou « très fatigué » ; une sortie longue la veille ; fatigue au plafond ou cœur plus haut que d'habitude
+  (cette semaine et les 2 jours qui viennent) ; risque de blessure en hausse ou semaine dernière très chargée (cette
+  semaine).
+- **Zone douloureuse** (#169) : elle est ménagée. Douleur marquée : mobilité et gainage doux à la place,
+  si l'activité charge la zone. Gêne : séance allégée de 30 %. Après une douleur marquée, la zone reste ménagée 7 jours.
 - **« C'est bon, tu peux t'entraîner »** sinon : la séance suit le plan, à la durée habituelle.
 - **La séance choisie compte aussi** (#169) : même un bon jour, elle devient facile, avec la raison, si ta semaine a
-  déjà ses séances dures (2 le plus souvent, selon l'intensité choisie), ou si elle porte la charge de la semaine en
-  cours à plus de 30 % au-dessus de tes 4 dernières semaines.
+  déjà ses jours exigeants (2 le plus souvent, autres sports compris), ou si elle fait dépasser le seuil de charge du
+  lundi (1,3 fois l'habitude, chapitre sur la charge). Dans ce cas, un footing passe à 20 ou 30 min.
 - Une séance passée que tu n'as pas faite ne compte pas. Les zones à ménager sont respectées comme ailleurs
   (pas d'escaliers avec un genou à ménager), et une course ne dépasse jamais +10 % de la plus longue course
-  **faite** sur les 30 jours d'avant (ou prévue, si l'app n'en connaît aucune).
+  **faite** sur les 30 jours d'avant (ou prévue, si l'app n'a jamais vu de course). Après plus de 30 jours sans courir : 30 min.
 - **Une séance que tu as générée t'appartient** (#235) : une fois ajoutée, le coach ne la change plus jamais
   (ni allègement, ni raccourcissement, ni déplacement), même si la semaine est chargée ou la nuit mauvaise.
   Son avis, il te l'a donné avant de choisir. Sa charge compte quand même pour la suite du plan : si une règle

@@ -2196,40 +2196,44 @@ extension PlanStore {
                                 sessions: plan?.sessions ?? [],
                                 recovery: connectsToWatch ? currentRecovery(now: .now) : .unknown,
                                 doneIds: doneSessionIds,
-                                painZones: connectsToWatch ? Set(BodyZone.allCases.filter(CoachStorage.loadMemory().hasRepeatedMarkedPain)) : [],
-                                recentPains: recentPains(),
-                                hardSports: hardSports(),
+                                pains: notedPains(),
+                                tiredDays: Set(logs.filter { $0.fatigued == true }.map { PlanCalendar.string($0.completedAt) }),
+                                hardSports: otherSports { a, effort in ReplacementPlanner.intensity(of: a, effort: effort) == .hard },
+                                legSports: otherSports { a, _ in ExtraActivityPlanner.loadsLegs(a) },
+                                replacedIds: Set(healthLinks.bySession.filter { $0.value.kind == .main }.keys),
+                                fatigue: connectsToWatch ? currentFatigue(now: .now) : nil,
                                 caution: connectsToWatch ? weekCaution(now: .now) : nil,
                                 loads: loadItems())
     }
 
-    /// Douleurs notées après une séance (#169) : le générateur garde celles des derniers jours.
-    private func recentPains() -> [SessionGenerator.RecentPain] {
+    /// Douleurs notées après une séance (#169), d'un ancien plan comprises : le corps, lui, n'a pas changé.
+    private func notedPains() -> [SessionGenerator.RecentPain] {
         logs.compactMap { log in
-            guard log.archivedAt == nil, let pain = log.pain else { return nil }
-            return .init(date: log.completedAt, zone: BodyZone(rawValue: pain.zone), marked: pain.marked)
+            log.pain.map { .init(date: log.completedAt, zone: BodyZone(rawValue: $0.zone), marked: $0.marked) }
         }
     }
 
-    /// Autres sports durs déjà faits (#169) : jour → nom (« Squash »).
-    private func hardSports() -> [String: String] {
+    /// Autres sports déjà faits qui répondent à `matches` (#169) : jour → nom (« Squash »).
+    private func otherSports(_ matches: (HealthActivity, Int?) -> Bool) -> [String: String] {
         let main = healthLinks.bySession.values.filter { $0.kind == .main }.map(\.activity)
-        let hard = (healthLinks.extras + main).filter {
-            LoadPlanner.countsForLoad($0) && ReplacementPlanner.intensity(of: $0, effort: activityChoices.efforts[$0.id]) == .hard
+        let found = (healthLinks.extras + main).filter {
+            LoadPlanner.countsForLoad($0) && matches($0, activityChoices.efforts[$0.id])
         }
-        return Dictionary(hard.map { (PlanCalendar.string($0.start), $0.info.label) }, uniquingKeysWith: { a, _ in a })
+        return Dictionary(found.map { (PlanCalendar.string($0.start), $0.info.label) }, uniquingKeysWith: { a, _ in a })
     }
 
-    /// Raison de rester prudent cette semaine (#169) : mêmes signaux que pour une séance raccourcie (#1).
-    private func weekCaution(now: Date) -> String? {
-        let monday = PlanWeeks.start(of: now)
+    /// Fatigue au plafond ou frein (#168) : mêmes signaux que pour une séance raccourcie (#1).
+    private func currentFatigue(now: Date) -> String? {
         if fatigueAboveCeiling(now: now) { return "Fatigue élevée en ce moment" }
-        if injuryRiskLevel(now: now) != .normal { return "Risque de blessure en hausse cette semaine" }
-        if (LoadPlanner.ratio(loadItems(), weekStart: monday) ?? 0) > LoadPlanner.noProgressionRatio {
-            return "Semaine dernière très chargée"
-        }
-        if defaults.bool(forKey: Self.brakeKeyPrefix + Day.key(monday)) { return "Semaine à garder plus légère" }
-        return nil
+        return defaults.bool(forKey: Self.brakeKeyPrefix + Day.key(PlanWeeks.start(of: now))) ? "Cœur ou récupération à surveiller" : nil
+    }
+
+    /// Raison de rester prudent cette semaine (#169).
+    private func weekCaution(now: Date) -> String? {
+        let ratio = LoadPlanner.ratio(loadItems(), weekStart: PlanWeeks.start(of: now)) ?? 1
+        if ratio > LoadPlanner.noProgressionRatio { return "Semaine dernière très chargée" }
+        // Semaine dernière plus légère que d'habitude : le risque appris ne freine pas (comme pour le plan).
+        return ratio >= 1 && injuryRiskLevel(now: now) != .normal ? "Risque de blessure en hausse cette semaine" : nil
     }
 
     /// Ajoute une séance générée au plan (même version du plan), puis met la montre à jour.

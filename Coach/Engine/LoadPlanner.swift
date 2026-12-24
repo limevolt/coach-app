@@ -193,11 +193,6 @@ enum LoadPlanner {
     /// Charge de la semaine qui précède `weekStart`, rapportée à la moyenne des semaines couvertes parmi
     /// les 4 qui précèdent `weekStart` (nil : données dans moins de 3 de ces semaines).
     static func ratio(_ items: [LoadItem], weekStart: Date) -> Double? {
-        recentWeeks(items, before: weekStart).map { $0.last / $0.average }
-    }
-
-    /// Charge de la semaine qui précède `weekStart`, et moyenne des semaines couvertes parmi les 4 qui précèdent.
-    static func recentWeeks(_ items: [LoadItem], before weekStart: Date) -> (last: Double, average: Double)? {
         let week: Double = 7 * 86_400
         var byWeek = [Double](repeating: 0, count: weeks)
         var seen = Set<Int>()
@@ -212,7 +207,7 @@ enum LoadPlanner {
         guard seen.count >= minWeeksWithData, let oldest = seen.max() else { return nil }
         let average = byWeek.reduce(0, +) / Double(oldest + 1)
         guard average > 0 else { return nil }
-        return (byWeek[0], average)
+        return byWeek[0] / average
     }
 
     /// Décision de la semaine : règles de charge, risque et progression, puis la sécurité de la plus longue

@@ -9,12 +9,16 @@
 //     comme DayPlacer : rien pour les jambes la veille), 3 jours ou moins avant l'épreuve, semaine allégée
 //     ou affûtage. Une séance passée non faite ne compte pas.
 //   Ajouts de #169 (décisions par défaut) :
-//   - « Mieux vaut te reposer » aussi les 3 jours après une douleur marquée ; « plutôt facile » après une gêne.
-//   - « Plutôt facile » le jour et le lendemain d'un autre sport dur, et cette semaine si la fatigue, le risque ou la
-//     charge sont déjà hauts.
+//   - Douleur au même endroit deux fois en 14 jours : conseil de consulter, avant toute autre raison.
+//   - Douleur marquée dans les 3 jours d'avant : « repos » (« facile » pour l'épaule ou le poignet) ; gêne : « facile ».
+//   - « Plutôt facile » aussi : très fatigué, autre sport dur ou qui charge les jambes le jour même ou la veille, sortie
+//     longue la veille ; fatigue au plafond ou frein (cette semaine, et au moins les 2 jours qui viennent) ; risque ou
+//     semaine dernière très chargée (cette semaine).
 //   - « C'est bon, tu peux t'entraîner » sinon.
-// La séance elle-même compte (#169) : version facile, avec la raison, si le plan a déjà ses séances dures de la semaine, ou
-// si elle fait dépasser de plus de 30 % la charge habituelle (cette semaine seulement : ensuite, on ne sait pas encore).
+// La séance elle-même compte (#169) : version facile, avec la raison, si la semaine a déjà ses jours durs, ou si elle
+// dépasse le seuil de charge du lundi (1,3, `LoadPlanner.ratio`, cette semaine seulement) ; une course passe à 20-30 min.
+// Zone douloureuse sollicitée : séance sans impact (douleur marquée) ou allégée (gêne), comme `FeedbackPlanner` : une
+// séance générée n'est plus jamais changée ensuite (#235), elle doit être juste tout de suite.
 // Séance proposée selon le niveau :
 //   - Course : footing d'endurance fondamentale (un footing facile à côté d'une séance dure reste la norme) ;
 //     footing de récupération si « repos ».
@@ -24,7 +28,8 @@
 //   - Zones à ménager (profil) et zone douloureuse deux fois : `WeekComposer.spared`, comme le moteur.
 // Durée : « Auto » = moyenne des séances du même genre dans le plan, sinon une valeur de départ. Une durée
 // choisie est respectée, sauf en version douce (30 min au plus) et pour la course : jamais plus de +10 % de la
-// plus longue course faite sur les 30 jours d'avant (#179), ou prévue si on n'en connaît aucune de faite. Renfo : séries puis exercices retirés pour tenir.
+// plus longue course faite sur les 30 jours d'avant (#179) ; 30 min après plus de 30 jours sans courir ; la plus longue
+// prévue si l'app n'a jamais vu de course. Renfo : séries puis exercices retirés pour tenir.
 // Plan du coach : contenu du moteur (`SessionBuilder`, phase de la semaine). Plan importé : séances par défaut.
 // « Autre proposition » : séance type suivante de la liste (renfo, course), ou ateliers différents (circuit).
 
@@ -97,13 +102,18 @@ struct SessionGenerator {
     var today: Date = .now
     /// Séances faites : une séance passée non faite ne compte pas comme voisine.
     var doneIds: Set<String> = []
-    /// Zones avec une douleur marquée deux fois de suite (#44).
-    var painZones: Set<BodyZone> = []
-    /// Douleurs notées récemment (#169), avec leur jour.
-    var recentPains: [RecentPain] = []
-    /// Autres sports durs déjà faits : jour (« 2030-03-05 ») → nom.
+    /// Douleurs notées après une séance (#169), avec leur jour.
+    var pains: [RecentPain] = []
+    /// Jours où l'utilisateur s'est noté très fatigué (« 2030-03-05 »).
+    var tiredDays: Set<String> = []
+    /// Autres sports déjà faits, durs ou qui chargent les jambes : jour → nom.
     var hardSports: [String: String] = [:]
-    /// Raison de rester prudent cette semaine (fatigue, risque de blessure, semaine d'avant trop chargée).
+    var legSports: [String: String] = [:]
+    /// Séances du plan remplacées par un autre sport : leur contenu n'a pas été fait.
+    var replacedIds: Set<String> = []
+    /// Fatigue au plafond ou frein : vaut cette semaine, et au moins les 2 jours qui viennent.
+    var fatigue: String?
+    /// Raison de rester prudent cette semaine seulement (risque de blessure, semaine d'avant trop chargée).
     var caution: String?
     /// Séances faites, pour la charge de la semaine et la plus longue course.
     var loads: [LoadItem] = []
@@ -126,8 +136,15 @@ struct SessionGenerator {
     /// Course : pas plus de +10 % de la plus longue course des 30 jours d'avant (#179).
     static let runCapFactor = 1.1
     static let runCapDays = 30
-    /// Une douleur compte encore ce nombre de jours après (comme le retour de séance, #44).
-    static let painDays = 3
+    /// Après plus de 30 jours sans courir, et quand la semaine est déjà bien remplie.
+    static let shortRunMinutes = 30
+    static let minRunMinutes = 20
+    /// Une douleur marquée ménage encore la zone ce nombre de jours (l'avis, lui, change après `FeedbackPlanner.painDays`).
+    static let markedPainDays = 7
+    /// Zones qui n'empêchent pas de courir.
+    static let armZones: Set<BodyZone> = [.shoulder, .wrist]
+    /// Effort prévu d'une version facile.
+    static let easyEffort = 4
     /// Durées proposées dans la feuille (nil = Auto).
     static let durationChoices: [Int?] = [nil, 30, 45]
 
@@ -149,8 +166,20 @@ struct SessionGenerator {
 
     /// Séances dures la veille et le lendemain de `date`.
     func hardNeighbours(of date: Date) -> (before: PlannedSession?, after: PlannedSession?) {
-        (onDay(date, offset: -1).first { $0.countsAsHard }, onDay(date, offset: 1).first { $0.countsAsHard })
+        (onDay(date, offset: -1).first(where: isHard), onDay(date, offset: 1).first(where: isHard))
     }
+
+    /// Séance vraiment dure : ni une version facile déjà générée, ni une séance remplacée par un autre sport.
+    private func isHard(_ s: PlannedSession) -> Bool { s.countsAsHard && !Self.isEasyVersion(s) && !replacedIds.contains(s.id) }
+
+    /// Version douce : elle garde le type de la séance d'origine, mais pas sa dureté.
+    static func isEasyVersion(_ s: PlannedSession) -> Bool {
+        s.title == gentleTitle || [easyNote, noImpactNote].contains { s.coachNote?.hasPrefix($0) == true }
+    }
+
+    static let easyNote = "Version facile"
+    static let noImpactNote = "Sans impact"
+    static let gentleTitle = "Gainage et mobilité"
 
     /// « Martial cross demain », « Renfo complet hier ».
     static func reason(before: PlannedSession?, after: PlannedSession?) -> String? {
@@ -165,24 +194,34 @@ struct SessionGenerator {
     func advice(on date: Date) -> DayAdvice {
         let cal = calendar
         let isToday = cal.isDate(date, inSameDayAs: today)
+        let recent = pains(on: date, days: FeedbackPlanner.painDays)
+        let painLevel: AdviceLevel? = recent.contains { p in p.marked && !(p.zone.map(Self.armZones.contains) ?? false) }
+            ? .rest : recent.isEmpty ? nil : .easyOnly
+        if let zone = repeatedPain(on: date) {
+            return DayAdvice(level: isToday && recovery == .veryLow ? .rest : painLevel ?? .easyOnly,
+                             reason: "Douleur (\(zone.label.localizedLowercase)) notée deux fois, consulte si ça persiste")
+        }
         if isToday && recovery == .veryLow {
             return DayAdvice(level: .rest, reason: "Récupération nettement en baisse cette nuit")
         }
-        let pains = pains(on: date)
-        if let pain = pains.first(where: \.marked) { return DayAdvice(level: .rest, reason: Self.reason(pain)) }
+        if let painLevel, let pain = recent.first(where: \.marked) ?? recent.first, painLevel == .rest || !(isToday && recovery == .low) {
+            return DayAdvice(level: painLevel, reason: Self.reason(pain))
+        }
         if isToday && recovery == .low {
             return DayAdvice(level: .easyOnly, reason: "Récupération en baisse cette nuit")
         }
-        if let zone = painZones.sorted(by: { $0.rawValue < $1.rawValue }).first {
-            return DayAdvice(level: .easyOnly,
-                             reason: "Douleur (\(zone.label.localizedLowercase)) signalée deux fois, consulte si ça persiste")
+        let eve = cal.date(byAdding: .day, value: -1, to: date).map(PlanCalendar.string) ?? ""
+        let day = PlanCalendar.string(date)
+        if tiredDays.contains(day) || tiredDays.contains(eve) {
+            return DayAdvice(level: .easyOnly, reason: tiredDays.contains(day) ? "Très fatigué ce jour-là" : "Très fatigué la veille")
         }
-        if let pain = pains.first { return DayAdvice(level: .easyOnly, reason: Self.reason(pain)) }
-        if let sport = hardSports[PlanCalendar.string(date)] { return DayAdvice(level: .easyOnly, reason: "\(sport) le même jour") }
+        if let sport = hardSports[day] ?? legSports[day] { return DayAdvice(level: .easyOnly, reason: "\(sport) le même jour") }
         let (before, after) = hardNeighbours(of: date)
         if let reason = Self.reason(before: before, after: after) { return DayAdvice(level: .easyOnly, reason: reason) }
-        if let eve = cal.date(byAdding: .day, value: -1, to: date), let sport = hardSports[PlanCalendar.string(eve)] {
-            return DayAdvice(level: .easyOnly, reason: "\(sport) hier")
+        if let sport = hardSports[eve] ?? legSports[eve] { return DayAdvice(level: .easyOnly, reason: "\(sport) la veille") }
+        // Sortie longue la veille : comme le moteur, il faut récupérer.
+        if let long = onDay(date, offset: -1).first(where: { $0.role == .longRun && !replacedIds.contains($0.id) }) {
+            return DayAdvice(level: .easyOnly, reason: "\(long.title) hier")
         }
         if let key = onDay(date, offset: 1).first(where: \.isKey) {
             return DayAdvice(level: .easyOnly, reason: "\(key.title) demain")
@@ -197,6 +236,7 @@ struct SessionGenerator {
             if w.phase == .taper { return DayAdvice(level: .easyOnly, reason: "Affûtage : garde des forces") }
             if w.isDeload { return DayAdvice(level: .easyOnly, reason: "Semaine allégée : garde des forces") }
         }
+        if let fatigue, isThisWeek(date) || daysFromToday(date) <= 2 { return DayAdvice(level: .easyOnly, reason: fatigue) }
         if let caution, isThisWeek(date) { return DayAdvice(level: .easyOnly, reason: caution) }
         return DayAdvice(level: .go, reason: nil, fresh: isToday && recovery == .fresh)
     }
@@ -207,12 +247,27 @@ struct SessionGenerator {
         return pain.zone.map { "\(what) (\($0.label.localizedLowercase))" } ?? what
     }
 
-    /// Douleurs qui comptent encore le jour `date`.
-    private func pains(on date: Date) -> [RecentPain] {
-        recentPains.filter { p in
-            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: p.date), to: calendar.startOfDay(for: date)).day ?? 99
-            return (0...Self.painDays).contains(days)
-        }
+    private func days(from a: Date, to b: Date) -> Int {
+        calendar.dateComponents([.day], from: calendar.startOfDay(for: a), to: calendar.startOfDay(for: b)).day ?? .max
+    }
+
+    private func daysFromToday(_ date: Date) -> Int { days(from: today, to: date) }
+
+    /// Douleurs notées dans les `days` jours avant `date` (ce jour compris).
+    private func pains(on date: Date, days: Int) -> [RecentPain] {
+        pains.filter { (0...days).contains(self.days(from: $0.date, to: date)) }
+    }
+
+    /// Même zone douloureuse deux fois en 14 jours, comme après une séance (`FeedbackPlanner`).
+    private func repeatedPain(on date: Date) -> BodyZone? {
+        let zones = pains(on: date, days: FeedbackPlanner.windowDays).compactMap(\.zone)
+        return BodyZone.allCases.first { z in zones.filter { $0 == z }.count >= 2 }
+    }
+
+    /// Zones à ménager dans la séance : gêne récente, douleur marquée de la semaine, douleur répétée.
+    private func painfulZones(on date: Date) -> Set<BodyZone> {
+        let marked = pains(on: date, days: Self.markedPainDays).filter(\.marked)
+        return Set((pains(on: date, days: FeedbackPlanner.painDays) + marked).compactMap(\.zone) + [repeatedPain(on: date)].compactMap { $0 })
     }
 
     private func isThisWeek(_ date: Date) -> Bool {
@@ -221,27 +276,37 @@ struct SessionGenerator {
 
     // MARK: La séance dans sa semaine (#169)
 
-    /// Pourquoi cette séance serait de trop dans sa semaine ; nil : elle y a sa place.
-    func overload(_ session: PlannedSession, on date: Date) -> String? {
+    private func week(around date: Date) -> [PlannedSession] {
         let monday = PlanCalendar.monday(of: date)
-        let week = sessions.filter { s in
+        return sessions.filter { s in
             guard counts(s), let day = s.dayStart else { return false }
             return calendar.isDate(PlanCalendar.monday(of: day), inSameDayAs: monday)
         }
-        if let settings, session.countsAsHard {
-            let hard = week.filter(\.countsAsHard).count
-            if hard >= settings.intensity.hardCap(sessions: week.count + 1) {
-                return hard == 1 ? "Déjà une séance dure cette semaine-là" : "Déjà \(hard) séances dures cette semaine-là"
-            }
+    }
+
+    /// Jours durs déjà faits ou prévus : une séance dure de trop dans la semaine de `date` ?
+    func hardDaysReached(by session: PlannedSession, on date: Date) -> String? {
+        guard let settings, isHard(session) else { return nil }
+        let week = week(around: date), monday = PlanCalendar.monday(of: date)
+        let sports = hardSports.keys.filter { key in
+            StrictDate.date(key).map { calendar.isDate(PlanCalendar.monday(of: $0), inSameDayAs: monday) } ?? false
         }
-        guard isThisWeek(date), let usual = LoadPlanner.recentWeeks(loads, before: monday)?.average else { return nil }
-        let planned = (week + [session]).filter { !doneIds.contains($0.id) }.reduce(0) { sum, s in
-            sum + LoadPlanner.minutes(of: s) * Double(s.role.expectedEffort)
+        let hard = Set(week.filter(isHard).map(\.date) + sports).count
+        guard hard > 0, hard >= settings.intensity.hardCap(sessions: week.count + 1) else { return nil }
+        return (hard == 1 ? "Déjà un jour exigeant" : "Déjà \(hard) jours exigeants") + (isThisWeek(date) ? " cette semaine" : " cette semaine-là")
+    }
+
+    /// La semaine en cours dépasserait-elle le seuil de charge du lundi avec cette séance ?
+    func overloads(_ session: PlannedSession, on date: Date) -> Bool {
+        let monday = PlanCalendar.monday(of: date)
+        guard isThisWeek(date), let next = calendar.date(byAdding: .day, value: 7, to: monday) else { return false }
+        var planned = week(around: date).filter { !doneIds.contains($0.id) }
+        planned.append(session)
+        let items = planned.map { s in
+            LoadItem(date: s.dayStart ?? date, minutes: LoadPlanner.minutes(of: s),
+                     effort: Double(Self.isEasyVersion(s) ? Self.easyEffort : s.role.expectedEffort))
         }
-        let done = loads.filter { $0.date >= monday && $0.date <= today }.reduce(0) { $0 + $1.load }
-        let ratio = (done + planned) / usual
-        guard ratio > LoadPlanner.noProgressionRatio else { return nil }
-        return "Avec elle, ta semaine serait à +\(Int(((ratio - 1) * 100).rounded())) %"
+        return (LoadPlanner.ratio(loads.filter { $0.date <= today } + items, weekStart: next) ?? 0) > LoadPlanner.noProgressionRatio
     }
 
     // MARK: Proposition
@@ -291,16 +356,18 @@ struct SessionGenerator {
     /// aux 5 min en dessous (nil : aucune course).
     func runCap(on date: Date) -> Int? {
         let day = calendar.startOfDay(for: date)
-        if let done = LoadPlanner.longestRecentRun(loads, now: today, day: min(date, today)) { return Self.capped(done) }
+        if let done = LoadPlanner.longestRecentRun(loads, now: today, day: min(date, today)) {
+            return max(15, Int(done * Self.runCapFactor))
+        }
+        // A déjà couru, mais rien depuis plus de 30 jours : reprise en douceur, comme dans le plan.
+        if loads.contains(where: { $0.isRun && !$0.isStairs && $0.date < today }) { return Self.shortRunMinutes }
         guard let from = calendar.date(byAdding: .day, value: -Self.runCapDays, to: day) else { return nil }
         let longest = sessions.filter { s in
             guard s.type == .run, !s.isStairs, let d = s.dayStart else { return false }
             return d >= from && d < day
         }.compactMap(\.plannedMinutes).max()
-        return longest.map { Self.capped(Double($0)) }
+        return longest.map { max(15, Int(Double($0) * Self.runCapFactor) / 5 * 5) }
     }
-
-    private static func capped(_ longest: Double) -> Int { max(15, Int(longest * runCapFactor) / 5 * 5) }
 
     /// Durée de la séance : celle choisie, sinon Auto ; plafonnée en version douce et pour la course.
     func minutes(for choice: ActivityChoice, chosen: Int?, level: AdviceLevel, on date: Date? = nil) -> Int {
@@ -336,9 +403,19 @@ struct SessionGenerator {
                  id: String? = nil) -> SessionProposal {
         let advice = self.advice(on: date)
         let first = propose(choice, on: date, minutes: chosen, variant: variant, id: id, advice: advice)
-        guard advice.level == .go, let reason = overload(first.session, on: date) else { return first }
-        return propose(choice, on: date, minutes: chosen, variant: variant, id: first.session.id,
-                       advice: DayAdvice(level: .easyOnly, reason: reason))
+        guard advice.level == .go else { return first }
+        func easier(_ reason: String, minutes: Int?) -> SessionProposal {
+            propose(choice, on: date, minutes: minutes, variant: variant, id: first.session.id,
+                    advice: DayAdvice(level: .easyOnly, reason: reason))
+        }
+        if let reason = hardDaysReached(by: first.session, on: date) { return easier(reason, minutes: chosen) }
+        guard overloads(first.session, on: date) else { return first }
+        let full = "Semaine déjà bien remplie"
+        guard choice == .run else { return easier(full, minutes: chosen) }
+        // Un footing est déjà facile : il devient plus court.
+        let length = first.session.plannedMinutes ?? Self.shortRunMinutes
+        let short = easier(full, minutes: min(length, Self.shortRunMinutes))
+        return overloads(short.session, on: date) ? easier(full, minutes: min(length, Self.minRunMinutes)) : short
     }
 
     private func propose(_ choice: ActivityChoice, on date: Date, minutes chosen: Int?, variant: Int,
@@ -348,7 +425,7 @@ struct SessionGenerator {
         let key = PlanCalendar.string(date)
         let sessionId = id ?? Self.idPrefix + key + "-" + String(UUID().uuidString.prefix(6)).lowercased()
         let length = self.minutes(for: choice, chosen: chosen, level: level, on: date)
-        let painful = painZones.union(pains(on: date).compactMap(\.zone))
+        let painful = painfulZones(on: date)
         let zones = profile.sparedZones.union(painful)
         // Zone douloureuse : ménagée comme une zone du profil, aussi dans le choix des exercices (SessionBuilder).
         var effectiveProfile = profile
@@ -367,7 +444,7 @@ struct SessionGenerator {
             var kind = list[variant % list.count]
             // Zones à ménager et zone douloureuse : même remplacement que le moteur (#47, #44).
             kind = WeekComposer.spared(kind, zones: zones).kind
-            if !painful.isEmpty && kind.countsAsHard && kind.module == .run { kind = .easyRun }
+            if !painful.isSubset(of: Self.armZones) && kind.countsAsHard && kind.module == .run { kind = .easyRun }
             var planWeek = self.week(of: date)
             // Autre circuit : ateliers tirés d'un autre départ (rotation par semaine du moteur).
             if kind.module == .martialCross { planWeek.index += variant }
@@ -388,7 +465,7 @@ struct SessionGenerator {
         }
         if calm {
             let original = session.title
-            session = session.lightened(factor: 1, note: "Version facile : \(advice.reason ?? "séance dure à côté")")
+            session = session.lightened(factor: 1, note: "\(Self.easyNote) : \(advice.reason ?? "séance dure à côté")")
             session.title = original + " (facile)"
             intensity = .easy
             // Escaliers : une seule étape en zone 2, à la durée voulue (une étape « libre » n'en a pas).
@@ -402,6 +479,20 @@ struct SessionGenerator {
                 circuit.rounds -= 1
                 session.circuit = circuit
             }
+        }
+        let recent = pains(on: date, days: FeedbackPlanner.painDays).compactMap { p in p.zone.map { (zone: $0, marked: p.marked) } }
+            .filter { session.stressedZones.contains($0.zone.rawValue) }
+        if !recent.isEmpty {
+            let marked = recent.filter(\.marked), hurt = Set((marked.isEmpty ? recent : marked).map(\.zone))
+            let names = hurt.map { $0.label.localizedLowercase }.sorted().joined(separator: ", ")
+            if !marked.isEmpty {
+                session = session.noImpact(note: "\(Self.noImpactNote) (douleur : \(names))", sparing: Set(recent.map(\.zone.rawValue)))
+                session.notes = nil
+            } else if !calm {
+                session = session.painLight(note: "\(Self.easyNote) (gêne : \(names))",
+                                            zone: hurt.contains(.knee) ? BodyZone.knee.rawValue : nil)
+            }
+            intensity = .easy
         }
         return SessionProposal(session: session, isGentle: gentle, reason: gentle ? advice.reason : nil,
                                intensityLabel: Self.label(intensity), level: level)
@@ -429,7 +520,7 @@ struct SessionGenerator {
             ex("Gainage latéral", sets: 2, sec: 20, rest: 30, notes: "Chaque côté"),
             ex("Pont fessier", sets: 2, reps: 12, rest: 30)
         ])
-        return PlannedSession(id: id, date: date, time: nil, type: .strength, title: "Gainage et mobilité",
+        return PlannedSession(id: id, date: date, time: nil, type: .strength, title: gentleTitle,
                               notes: "Version douce : rien de lourd pour les jambes aujourd'hui.",
                               run: nil, strength: workout, circuit: nil, equipment: nil, originalDate: nil,
                               replaces: nil)
