@@ -144,7 +144,7 @@ extension PlannedSession {
                 // Sans intensité : moins de tours, plus de récupération, ni sauts ni sprints.
                 let planned = c.totalSeconds
                 c.rounds = max(1, Int((Double(c.rounds) * factor).rounded()))
-                // Autant de repos que d'effort, 1 min au plus, après chaque exercice (repos propres compris, #49).
+                // Autant de repos que d'effort, 40 s au plus, après chaque exercice (repos propres compris, #49).
                 c.restSec = max(c.restSec, min(c.workSec, ReplacementPlanner.lightCircuitMaxRestSec))
                 func rested(_ e: Exercise) -> Exercise {
                     var e = e
@@ -186,7 +186,12 @@ extension PlannedSession {
                 }
                 // Allégée : jamais plus longue que la séance prévue.
                 while c.rounds > 1, c.totalSeconds > planned { c.rounds -= 1 }
+                while c.restSec > (circuit?.restSec ?? 0), c.totalSeconds > planned { c.restSec -= 5 }
+                c.roundRestSec = c.roundRestSec.map { max($0, c.restSec) }
                 s.circuit = c
+                // Les chiffres de la consigne du plan ne valent plus.
+                s.notes = s.notes?.replacingOccurrences(of: SessionBuilder.martialNote, with: SessionBuilder.adjustedMartialNote)
+                    .replacingOccurrences(of: SessionBuilder.oldMartialNote, with: SessionBuilder.oldAdjustedMartialNote)
             }
         }
         s.coachNote = note
@@ -216,8 +221,8 @@ struct ReplacementDecision: Equatable {
 enum ReplacementPlanner {
     static let longRunMinutes = 75
     static let lightFactor = 0.7
-    /// Circuit allégé : repos d'1 min au plus entre deux exercices.
-    static let lightCircuitMaxRestSec = 60
+    /// Circuit allégé : 40 s de repos au plus entre deux exercices.
+    static let lightCircuitMaxRestSec = 40
     /// Endurance qui charge les jambes : au-delà, pas de séance clé le lendemain.
     static let legsEnduranceMinutes = 60
     static let movedPrefix = "Déplacée par le coach"

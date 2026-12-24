@@ -843,7 +843,8 @@ enum SessionDuration {
     }
 
     private static func circuitSummary(_ c: CircuitWorkout) -> String {
-        "\(c.rounds) tours · \(c.workSec) s effort / \(c.restSec) s repos · \(c.exercises.count) exercices"
+        c.hasOwnRests ? "\(c.rounds) tours de \(Durations.label(c.roundSeconds)) · \(c.exercises.count) exercices"
+            : "\(c.rounds) tours · \(c.workSec) s effort / \(c.restSec) s repos · \(c.exercises.count) exercices"
     }
 
     private static func framedNotes(_ notes: String?, warm: Int, cool: Int) -> String {

@@ -56,6 +56,60 @@ final class MartialRoundsTests: XCTestCase {
         }
     }
 
+    // #49 : jambes différentes d'une semaine à l'autre, et à deux semaines d'écart ; genou ménagé compris.
+    func testLegsChangeFromWeekToWeek() {
+        for spared: Set<BodyZone> in [[], [.knee]] {
+            let weeks = (0..<6).map { w -> [String] in
+                let c = builder(gym: Equipment.fullGym, week: w, spared: spared).martialCircuit(minutes: 45, atGym: true)
+                return (1...c.rounds).map { c.exercises(round: $0)[2].name }
+            }
+            for w in 0..<4 {
+                XCTAssertNotEqual(weeks[w], weeks[w + 1], "\(spared) : \(weeks)")
+                XCTAssertNotEqual(weeks[w], weeks[w + 2], "\(spared) : \(weeks)")
+            }
+        }
+    }
+
+    // #49 : épaule ou poignet à ménager : pas d'appui sur les mains à l'atelier renfo.
+    func testSparedShoulderGetsGentleCore() {
+        for zone in [BodyZone.shoulder, .wrist] {
+            let c = builder(gym: Equipment.fullGym, spared: [zone]).martialCircuit(minutes: 60, atGym: true)
+            for r in 1...c.rounds { XCTAssertTrue(SessionBuilder.gentleUpperMoves.contains(c.exercises(round: r)[3].name)) }
+        }
+    }
+
+    // #49 : une seule chose monte à la fois : circuit monté (même déjà fait) ou plus de circuit à venir → vitesse gardée.
+    func testCardioWaitsWhenTheCircuitRises() {
+        let monday = PlanWeeks.start(of: StrictDate.date("2030-01-07")!)
+        let week = DateInterval(start: monday, duration: 7 * 86_400)
+        let circuit = builder(gym: Equipment.fullGym).martialCircuit(minutes: 45, atGym: true)
+        func session(_ date: String, _ note: String?) -> PlannedSession {
+            var s = martial([]).with(circuit: circuit)
+            s.id = date
+            s.date = date
+            s.coachNote = note
+            return s
+        }
+        func holds(_ list: [PlannedSession], done: Set<String> = []) -> Bool {
+            MartialCardio.holdsRise(list, week: week, firstDay: monday, isDone: done.contains)
+        }
+        let a = session("2030-01-08", CircuitPlanner.upNote), b = session("2030-01-10", nil)
+        XCTAssertTrue(holds([a, b]))
+        XCTAssertTrue(holds([a, b], done: [a.id]), "circuit monté déjà fait")
+        XCTAssertFalse(holds([b]))
+        XCTAssertTrue(holds([b], done: [b.id]), "plus de circuit cette semaine")
+    }
+
+    // #49 : circuit allégé avant la mise à jour : son long repos reste.
+    func testOldLightCircuitKeepsItsRest() {
+        var s = martial([Exercise(name: "Rameur", durationSec: 120, restSec: 20), Exercise(name: "Crunch", durationSec: 40, restSec: 20)])
+        s.circuit?.restSec = 120
+        s.coachNote = "Allégée par le coach (semaine très chargée)"
+        let plan = TrainingPlan(schemaVersion: 1, planId: "demo", version: 1, title: "Plan de démo", notes: nil, goals: nil, sessions: [s])
+        let c = Bodyweight.withoutRunInPlace(plan, kneeSpared: false).sessions[0].circuit
+        XCTAssertEqual(c.map { c in c.exercises.map { c.rest(after: $0) } }, [120, 120])
+    }
+
     // #49 : la séance guidée suit le repos de chaque exercice ; 0 = pas d'écran de repos.
     func testGuidedTimelineUsesOwnRests() throws {
         let c = CircuitWorkout(rounds: 1, workSec: 60, restSec: 20, roundRestSec: nil, prepareSec: 5, exercises: [
@@ -69,12 +123,12 @@ final class MartialRoundsTests: XCTestCase {
 
     // Allégée : jamais plus longue que prévue (les ateliers de 2 ou 3 min ne donnent plus 2 ou 3 min de repos partout).
     func testLightVersionIsNeverLonger() {
-        for minutes in [45, 60] {
+        for minutes in [30, 45, 60] {
             let c = builder(gym: Equipment.fullGym).martialCircuit(minutes: minutes, atGym: true)
             let light = martial([]).with(circuit: c).lightened(note: "Allégée (test)").circuit
             XCTAssertLessThan(light?.totalSeconds ?? .max, c.totalSeconds)
             XCTAssertGreaterThanOrEqual(light?.rounds ?? 0, 2)
-            XCTAssertEqual(light?.restSec, 60)
+            XCTAssertEqual(light?.restSec, 40)
             XCTAssertFalse(light?.hasOwnRests ?? true)
         }
     }

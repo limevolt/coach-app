@@ -274,6 +274,7 @@ struct SessionBuilder {
     /// Atelier renfo (#49) : un exercice de jambes puis un de poussée ou de gainage dynamique, pour que chaque muscle récupère.
     static let legMoves = ["Squat sauté", "Fentes alternées", "Squat", "Kettlebell swing", "Pont fessier", "Jumping jacks"]
     static let upperMoves = ["Pompes", "Mountain climbers", "Pompes piquées"]
+    static let gentleUpperMoves = ["Dead bug", "Gainage planche"]
     static let strengthMoves = legMoves + upperMoves + ["Burpees"]
     /// Intervalles de l'atelier renfo (#49) : 2 exercices dans un atelier de 2 min, 3 dans un atelier de 3 min.
     static let strengthWorkSec = 40
@@ -319,7 +320,8 @@ struct SessionBuilder {
                                         jumpRope: available([.jumpRope], atHome: home) && !knee)
         let homeJumpRope = profile.homeEquipment.contains(.jumpRope) && !knee
         let legs = allowed(Self.legMoves.filter { $0 != "Kettlebell swing" || available([.kettlebell], atHome: home) })
-        let upper = Self.upperMoves.filter { $0 != "Pompes piquées" || !profile.sparedZones.contains(.shoulder) }
+        // Épaule ou poignet à ménager : du gainage sans appui sur les mains.
+        let upper = profile.sparedZones.isDisjoint(with: [.shoulder, .wrist]) ? Self.upperMoves : Self.gentleUpperMoves
         let movesPerStation = station / (Self.strengthWorkSec + Self.strengthRestSec)
         /// Atelier cardio du tour `r` sur `count` : cible du tour ; une machine (ou la corde) garde une variante sans
         /// matériel qui reste du cardio (corde à sauter si on en a une, sinon course dehors), jamais de burpees.
@@ -382,7 +384,7 @@ struct SessionBuilder {
                 explosive = explosive || Self.isExplosive(cardio)
                 // Jambes, haut du corps, jambes… : `pick` évite ce que l'atelier a déjà donné aux tours d'avant.
                 let moves = (0..<movesPerStation).map { k in
-                    k % 2 == 0 ? pick(2, legs, 3 * w + r + k, calm: r == 0) : pick(6, upper, w + r, calm: r == 0)
+                    k % 2 == 0 ? pick(2, legs, 7 * w + r + k, calm: r == 0) : pick(6, upper, w + r, calm: r == 0)
                 }
                 let bag = pick(4, boxing, 2 * w + r)
                 let a = [1, 3, 5].enumerated().map { k, slot in pick(slot, abs, w + 2 * k + 3 * r, calm: r == 0) }
@@ -563,6 +565,17 @@ enum MartialCardio {
     /// Séances plus vieilles : elles ne disent plus rien du niveau actuel.
     static let maxAgeDays = 28
     static let note = "Cardio recalé sur ton ressenti des derniers martial cross"
+
+    /// Un seul réglage à la fois (#49) : la vitesse ne monte pas la semaine où le circuit gagne un niveau (séance faite
+    /// comprise), ni sans martial cross encore à venir cette semaine : la hausse tomberait la semaine d'après, en même
+    /// temps que le niveau suivant.
+    static func holdsRise(_ sessions: [PlannedSession], week: DateInterval, firstDay: Date, isDone: (String) -> Bool) -> Bool {
+        let circuits = sessions.filter { s in
+            SessionBuilder.hasCardioTargets(s) && (s.dayStart.map { $0 >= week.start && $0 < week.end } ?? false)
+        }
+        return circuits.contains { $0.coachNote == CircuitPlanner.upNote }
+            || !circuits.contains { !isDone($0.id) && ($0.dayStart ?? .distantPast) >= firstDay }
+    }
 
     /// Cran : -1 (baisser), +1 (monter) ou 0. Il faut 2 séances récentes avec un ressenti, dont la plus récente
     /// faite après la dernière séance déjà utilisée (`after`) : les mêmes séances ne servent pas deux fois.

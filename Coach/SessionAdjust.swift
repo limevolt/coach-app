@@ -236,7 +236,17 @@ enum Bodyweight {
         }
         for i in plan.sessions.indices {
             if let c = plan.sessions[i].circuit {
-                let exercises = c.exercises.map(migrateWithRounds)
+                var exercises = c.exercises.map(migrateWithRounds)
+                // Circuit allégé avant #49 : seul le repos commun était allongé, celui des exercices (alors ignoré) est resté court.
+                if plan.sessions[i].coachNote != nil, c.exercises.count > 1, c.restSec >= c.workSec {
+                    func rested(_ e: Exercise) -> Exercise {
+                        var e = e
+                        if let rest = e.restSec, rest < c.restSec { e.restSec = nil }
+                        e.perRound = e.perRound?.map(rested)
+                        return e
+                    }
+                    exercises = exercises.map(rested)
+                }
                 if exercises != c.exercises { plan.sessions[i].circuit?.exercises = exercises }
             }
         }
