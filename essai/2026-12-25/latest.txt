@@ -1,0 +1,103 @@
+commit: 443a6d1b78f86014ecafc84153231f4d506d2dcb
+branche: essai/2026-12-25
+ios: success
+watch: success
+tests: success
+
+===== ERREURS / AVERTISSEMENTS iOS =====
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:30:61: warning: main actor-isolated static property 'key' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:30:80: warning: main actor-isolated static property 'endedKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:34:72: warning: main actor-isolated static property 'recoveryAutoKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:34:99: warning: main actor-isolated static property 'engineVersionsKey' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:37:109: warning: main actor-isolated static property 'riskKeyPrefix' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:37:48: warning: main actor-isolated static property 'recoveryKeptPrefix' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:37:78: warning: main actor-isolated static property 'recoveryStatePrefix' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:38:108: warning: main actor-isolated static property 'brakeKeyPrefix' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:38:48: warning: main actor-isolated static property 'progressionKeyPrefix' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:38:80: warning: main actor-isolated static property 'midweekKeyPrefix' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:39:48: warning: main actor-isolated static property 'decidedKeyPrefix' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Backup.swift:39:76: warning: main actor-isolated static property 'runTestShownPrefix' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+/Users/runner/work/coach-app/coach-app/Coach/Engine/SessionDuration.swift:347:23: warning: value 'strength' was defined but never used; consider replacing with boolean test
+
+===== ERREURS / AVERTISSEMENTS MONTRE =====
+
+===== TESTS UNITAIRES =====
+Test Case '-[CoachTests.StrengthClockTests testGetReadyThenFirstSetWaitsForSetDone]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testPauseDuringSetAndDuringRest]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testPreviousGoesBackToTheLastSetOfThePreviousExercise]' passed (0.005 seconds).
+Test Case '-[CoachTests.StrengthClockTests testPreviousNeverGoesBeforeTheFirstSetNorBackToGetReady]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testPreviousUndoesAMistakenSetDone]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testRenfoCanBeGuidedOnTheIPhone]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testRepsOfTheSetJustDoneCanBeCorrectedDuringTheRest]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testSetDoneRecordsTheSetAndStartsTheRest]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testSetSummary]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testSkippedSetIsNotRecorded]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testSkipWhilePausedResumes]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testSyncSentToThePhoneRoundTrips]' passed (0.002 seconds).
+Test Case '-[CoachTests.StrengthClockTests testTimedExerciseRunsByItselfAndSessionEnds]' passed (0.001 seconds).
+Test Case '-[CoachTests.StrengthClockTests testZeroRestGoesStraightToTheNextSet]' passed (0.001 seconds).
+	 Executed 19 tests, with 0 failures (0 unexpected) in 0.030 (0.042) seconds
+Test Case '-[CoachTests.SwapFollowDayTests testAfterACopyTheSameSessionStays]' passed (0.008 seconds).
+Test Case '-[CoachTests.SwapFollowDayTests testAfterASwapTheSheetShowsTheClassicRun]' passed (0.007 seconds).
+Test Case '-[CoachTests.SwapFollowDayTests testHillsOnlyTitleIsNotAClassicRun]' passed (0.008 seconds).
+Test Case '-[CoachTests.SwapFollowDayTests testRevertAfterAMoveKeepsTheSameSession]' passed (0.005 seconds).
+Test Case '-[CoachTests.SwapFollowDayTests testRevertAfterASwapShowsTheSessionBackOnThatDay]' passed (0.006 seconds).
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.034 (0.036) seconds
+Test Case '-[CoachTests.TrainingDaysTests testClassDayCounts]' passed (0.003 seconds).
+Test Case '-[CoachTests.TrainingDaysTests testLaunchFillsOnlyWhenEmpty]' passed (0.004 seconds).
+Test Case '-[CoachTests.TrainingDaysTests testPlanCreationFillsTrainingDays]' passed (0.002 seconds).
+Test Case '-[CoachTests.TrainingDaysTests testSettingsChangeKeepsTheClassDayApart]' passed (0.001 seconds).
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.010 (0.066) seconds
+Test Case '-[CoachTests.WatchSyncQueueTests testBackgroundUpdateKeepsTheScreenUsable]' passed (0.321 seconds).
+Test Case '-[CoachTests.WatchSyncQueueTests testCloseChangesAreGrouped]' passed (1.039 seconds).
+Test Case '-[CoachTests.WatchSyncQueueTests testEditKeepsTheDailySyncDueUntilDone]' passed (1.022 seconds).
+Test Case '-[CoachTests.WatchSyncQueueTests testMovingASessionDoesNotWaitForTheWatch]' passed (0.007 seconds).
+Test Case '-[CoachTests.WatchSyncQueueTests testResetWaitsForTheRunningUpdateThenRemoves]' passed (0.327 seconds).
+Test Case '-[CoachTests.WatchSyncQueueTests testUpdatesNeverOverlap]' passed (0.626 seconds).
+	 Executed 6 tests, with 0 failures (0 unexpected) in 3.341 (3.344) seconds
+Test Case '-[CoachTests.WatchSyncTests testCloseRequestsAreAnsweredOnce]' passed (0.003 seconds).
+Test Case '-[CoachTests.WatchSyncTests testEachSendIsNew]' passed (0.003 seconds).
+Test Case '-[CoachTests.WatchSyncTests testRecentStartRequestIsKept]' passed (0.008 seconds).
+Test Case '-[CoachTests.WatchSyncTests testTooBigFallsBackToToday]' passed (1.021 seconds).
+Test Case '-[CoachTests.WatchSyncTests testWatchPayloadFitsWatchConnectivity]' passed (0.217 seconds).
+Test Case '-[CoachTests.WatchSyncTests testWindowKeepsUsefulDaysAndRequestedSession]' passed (0.206 seconds).
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.458 (1.463) seconds
+Test Case '-[CoachTests.WeekOverviewTests testDoneLabelNamesTheDay]' passed (0.617 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testFutureDoneDayHasNoDoneCard]' passed (0.004 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testNextWeekPageKeepsTodayFromNow]' passed (0.001 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testPastDoneDayKeepsItsCard]' passed (0.001 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testPlanEnded]' passed (0.001 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testPlannedMinutes]' passed (2.597 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testPlannedMinutesUnits]' passed (0.002 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testRestDayShowsNextSessionAndUpcoming]' passed (0.001 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testSeveralSessionsSameDay]' passed (0.004 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testTodayToDoThenDone]' passed (0.002 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testUpcomingPageTitleAndLine]' passed (0.593 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testUpcomingSkipsDoneSessions]' passed (0.003 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testWeekBeforePlanStarts]' passed (0.001 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testWeekHasSevenDaysWithStatuses]' passed (0.002 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testWeekLineAcrossMonths]' passed (0.001 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testWeekOutsidePlanHasNoNumber]' passed (0.034 seconds).
+Test Case '-[CoachTests.WeekOverviewTests testWeekStartsOnMondayWhateverTheRegion]' passed (0.005 seconds).
+	 Executed 17 tests, with 0 failures (0 unexpected) in 3.870 (9.739) seconds
+	 Executed 1292 tests, with 0 failures (0 unexpected) in 75.579 (84.832) seconds
+	 Executed 1292 tests, with 0 failures (0 unexpected) in 75.579 (84.864) seconds
+
+===== DESIGN SYSTÈME (valeurs en dur) =====
+Design : 138 valeur(s) en dur dans les vues (utiliser les jetons du thème).
+    52  style de texte hors échelle
+    34  taille de texte en dur
+    19  espace en dur
+     9  marge en dur
+     7  couleur en dur
+     6  matière ou ombre hors thème
+     5  rayon en dur
+     3  graisse très grasse (retirée par #40)
+     3  hauteur minimale en dur
+  iPhone et Shared : 73 · Montre : 65
+
+Coach/ActivityDetailView.swift:142: style de texte hors échelle : .font(.coach(.body, weight: .semibold))
+Coach/ActivityDetailView.swift:347: style de texte hors échelle : Text("C'était quoi ?").font(.coach(.title3, weight: .semibold)).foregroundStyle(Theme.text)
+
+===== FIN DU JOURNAL iOS =====
+** BUILD SUCCEEDED **
