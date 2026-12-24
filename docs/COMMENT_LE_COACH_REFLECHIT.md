@@ -135,7 +135,8 @@ et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
   dès +10 %). Sans réussite, la séance ne dépasse jamais celle du plan.
 - **Après une pause** : dernière séance du même type il y a plus de 3 semaines → pas de hausse ; plus de
   6 semaines → un cran en dessous.
-- **Limites** : au moins trois quarts du temps de course en facile, durée de séance choisie dans les réglages
+- **Limites** : au moins trois quarts du temps de course en facile (footings comptés après le plafond de la plus
+  longue sortie, #169), durée de séance choisie dans les réglages
   respectée, plafonds d'environ 24 min d'effort (courts), 25 min (longs) et 40 min (seuil).
 - Une semaine voulue légère par le plan reste légère ; la séance test, les sorties longues et les séances au km
   ne sont jamais modifiées. Échauffement, retour au calme et consignes du plan restent, avec une phrase
@@ -389,4 +390,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
-| 12/2026 | #169 (suite) | « Générer une séance » tient compte des douleurs récentes, des autres sports durs, de la fatigue et de la charge de la semaine |
+| 12/2026 | #169 (suite) | « Générer une séance » tient compte des douleurs récentes, des autres sports durs, de la fatigue et de la charge de la semaine ; part de course facile comptée après le plafond de la plus longue sortie |

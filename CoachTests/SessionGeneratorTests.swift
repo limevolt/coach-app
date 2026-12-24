@@ -367,6 +367,16 @@ final class SessionGeneratorTests: XCTestCase {
         }
     }
 
+    // Déjà version facile : la douleur récente ne la raccourcit pas une seconde fois.
+    func testHealingZoneDoesNotShortenTwice() {
+        var g = pained(.ankle, marked: true)
+        g.sessions = [quality("q", 11)]
+        let hurt = g.propose(.martial, on: at(10))
+        g.pains = []
+        XCTAssertEqual(hurt.session.plannedMinutes, g.propose(.martial, on: at(10)).session.plannedMinutes)
+        XCTAssertTrue(hurt.isGentle)
+    }
+
     func testEasyVersionTomorrowIsNotAKeySession() {
         var circuit = quality("q", 7)
         circuit.coachNote = "Version facile : Squash la veille"

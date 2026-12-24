@@ -502,10 +502,14 @@ struct SessionGenerator {
             .filter { Self.stresses(session, $0) }
         if recent.isEmpty, !healing.isEmpty {
             let names = healing.map { $0.label.localizedLowercase }.sorted().joined(separator: ", ")
-            session = session.type == .strength
-                ? session.noImpact(note: "\(Self.noImpactNote) (douleur récente : \(names))", sparing: Set(healing.map(\.rawValue)))
-                : session.painLight(note: "\(Self.easyNote) (douleur récente : \(names))",
-                                    zone: healing.contains(.knee) ? BodyZone.knee.rawValue : nil)
+            if session.type == .strength {
+                session = session.noImpact(note: "\(Self.noImpactNote) (douleur récente : \(names))", sparing: Set(healing.map(\.rawValue)))
+                session.notes = nil
+            } else if !calm {
+                // Déjà sans intensité ni sauts : pas raccourcie une seconde fois.
+                session = session.painLight(note: "\(Self.easyNote) (douleur récente : \(names))",
+                                            zone: healing.contains(.knee) ? BodyZone.knee.rawValue : nil)
+            }
             intensity = .easy
             reason = reason ?? "Douleur récente (\(names))"
         }

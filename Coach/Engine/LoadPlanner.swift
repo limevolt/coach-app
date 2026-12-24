@@ -251,8 +251,7 @@ enum LoadPlanner {
             let current = sessions.map { d.changed[$0.id] ?? $0 }
             let capped = cappedToLongestRun(items: items, sessions: current, isDone: isDone, declined: declined, week: week,
                                             now: now, cal: cal, ownChanges: Set(d.changed.keys), firstDay: firstDay)
-            let real = current.map { s in IntervalFamily.of(s) == nil ? capped[s.id] ?? s : s }
-            for (id, s) in IntervalPlanner.adjusted(sessions: real, history: intervals,
+            for (id, s) in IntervalPlanner.adjusted(sessions: current, capped: capped, history: intervals,
                                                     signals: signals,
                                                     isDone: isDone, declined: declined, week: week,
                                                     firstDay: cal.startOfDay(for: max(firstDay ?? now, now)),
