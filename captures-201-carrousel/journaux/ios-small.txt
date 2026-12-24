@@ -1,0 +1,44 @@
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' passed (1118.791 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesCreerEtModifierLePlan]' passed (324.317 seconds).
+-----
+    t =   317.96s     Wait for com.limevolt.coachapp to idle
+    t =   318.93s Tap Button (First Match)
+    t =   318.93s     Wait for com.limevolt.coachapp to idle
+    t =   318.94s     Find the Button (First Match)
+    t =   319.02s     Check for interrupting elements affecting "BackButton" Button
+    t =   319.09s     Synthesize event
+    t =   319.44s     Wait for com.limevolt.coachapp to idle
+    t =   320.40s Checking existence of `"onglet-Réglages" Button`
+    t =   320.55s Tap "onglet-Réglages" Button
+    t =   320.55s     Wait for com.limevolt.coachapp to idle
+    t =   320.56s     Find the "onglet-Réglages" Button
+    t =   320.71s     Check for interrupting elements affecting "onglet-Réglages" Button
+    t =   320.79s     Synthesize event
+    t =   321.12s     Wait for com.limevolt.coachapp to idle
+    t =   322.99s Added attachment named '29i-reglages-mon-plan'
+    t =   322.99s Checking existence of `"onglet-Plan" Button`
+    t =   323.13s Tap "onglet-Plan" Button
+    t =   323.13s     Wait for com.limevolt.coachapp to idle
+    t =   323.14s     Find the "onglet-Plan" Button
+    t =   323.27s     Check for interrupting elements affecting "onglet-Plan" Button
+    t =   323.38s     Synthesize event
+    t =   323.71s     Wait for com.limevolt.coachapp to idle
+    t =   323.79s Tear Down
+Test Case '-[CoachUITests.CoachCaptures testCapturesCreerEtModifierLePlan]' passed (324.317 seconds).
+Test Suite 'CoachCaptures' passed at 2026-12-24 09:52:17.287.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1443.108 (1443.118) seconds
+Test Suite 'CoachUITests.xctest' passed at 2026-12-24 09:52:17.288.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1443.108 (1443.119) seconds
+Test Suite 'All tests' passed at 2026-12-24 09:52:17.288.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1443.108 (1443.121) seconds
+2026-12-24 09:52:22.325 xcodebuild[76441:195886] [MT] IDETestOperationsObserverDebug: 1594.769 elapsed -- Testing started completed.
+2026-12-24 09:52:22.326 xcodebuild[76441:195886] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 09:52:22.326 xcodebuild[76441:195886] [MT] IDETestOperationsObserverDebug: 1594.769 sec, +1594.769 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/ios-small.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

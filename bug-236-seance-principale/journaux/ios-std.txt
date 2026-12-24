@@ -1,0 +1,50 @@
+** TEST EXECUTE FAILED **
+/Users/runner/work/coach-app/coach-app/CapturesSupport/DemoPlan.swift:121: error: -[CoachUITests.CoachCaptures testCaptures] : Failed to get matching snapshot: Timed out while evaluating UI query.
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' failed (1107.615 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesActiviteGriseGrandTexte]' passed (28.158 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesCreerEtModifierLePlan]' passed (316.298 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesJourManqueAvecSport]' passed (12.104 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesSeancePrevueFaiteAilleurs]' passed (28.442 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesSeancePrincipale]' passed (114.492 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesSeancePrincipaleGrandTexte]' passed (49.013 seconds).
+-----
+    t =    42.47s     Swipe down Target Application 'com.limevolt.coachapp'
+    t =    42.47s         Wait for com.limevolt.coachapp to idle
+    t =    42.47s         Find the Target Application 'com.limevolt.coachapp'
+    t =    42.58s         Check for interrupting elements affecting "Coach" Application
+    t =    42.65s         Synthesize event
+    t =    43.08s         Wait for com.limevolt.coachapp to idle
+    t =    43.97s     Swipe down Target Application 'com.limevolt.coachapp'
+    t =    43.97s         Wait for com.limevolt.coachapp to idle
+    t =    43.97s         Find the Target Application 'com.limevolt.coachapp'
+    t =    44.04s         Check for interrupting elements affecting "Coach" Application
+    t =    44.09s         Synthesize event
+    t =    44.52s         Wait for com.limevolt.coachapp to idle
+    t =    45.00s     Swipe up Target Application 'com.limevolt.coachapp'
+    t =    45.00s         Wait for com.limevolt.coachapp to idle
+    t =    45.01s         Find the Target Application 'com.limevolt.coachapp'
+    t =    45.05s         Check for interrupting elements affecting "Coach" Application
+    t =    45.09s         Synthesize event
+    t =    45.51s         Wait for com.limevolt.coachapp to idle
+    t =    48.75s Added attachment named '89-xl-accueil-ligne-sous-la-carte'
+    t =    48.75s Tear Down
+Test Case '-[CoachUITests.CoachCaptures testCapturesSeancePrincipaleGrandTexte]' passed (49.013 seconds).
+Test Suite 'CoachCaptures' failed at 2026-12-24 17:18:08.255.
+	 Executed 7 tests, with 1 failure (0 unexpected) in 1656.123 (1656.132) seconds
+Test Suite 'CoachUITests.xctest' failed at 2026-12-24 17:18:08.256.
+	 Executed 7 tests, with 1 failure (0 unexpected) in 1656.123 (1656.133) seconds
+Test Suite 'All tests' failed at 2026-12-24 17:18:08.256.
+	 Executed 7 tests, with 1 failure (0 unexpected) in 1656.123 (1656.137) seconds
+2026-12-24 17:19:00.229 xcodebuild[3577:13825] [MT] IDETestOperationsObserverDebug: 1897.091 elapsed -- Testing started completed.
+2026-12-24 17:19:00.229 xcodebuild[3577:13825] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 17:19:00.229 xcodebuild[3577:13825] [MT] IDETestOperationsObserverDebug: 1897.091 sec, +1897.091 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/ios-std.xcresult
+
+Failing tests:
+	CoachCaptures.testCaptures()
+
+** TEST EXECUTE FAILED **
+
+Testing started

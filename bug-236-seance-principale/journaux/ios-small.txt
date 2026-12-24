@@ -1,0 +1,51 @@
+** TEST EXECUTE SUCCEEDED **
+2026-12-24 17:22:20.659117+0000 CoachUITests-Runner[79448:204535] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-24 17:22:20.700619+0000 CoachUITests-Runner[79448:204536] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' passed (772.908 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesActiviteGriseGrandTexte]' passed (25.396 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesCreerEtModifierLePlan]' passed (293.079 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesJourManqueAvecSport]' passed (8.218 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesSeancePrevueFaiteAilleurs]' passed (22.692 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesSeancePrincipale]' passed (113.362 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesSeancePrincipaleGrandTexte]' passed (48.151 seconds).
+-----
+    t =    38.07s     Check for interrupting elements affecting "Coach" Application
+    t =    38.10s     Synthesize event
+    t =    38.53s     Wait for com.limevolt.coachapp to idle
+    t =    40.63s Swipe down Target Application 'com.limevolt.coachapp'
+    t =    40.63s     Wait for com.limevolt.coachapp to idle
+    t =    40.63s     Find the Target Application 'com.limevolt.coachapp'
+    t =    40.67s     Check for interrupting elements affecting "Coach" Application
+    t =    40.71s     Synthesize event
+    t =    41.13s     Wait for com.limevolt.coachapp to idle
+    t =    43.23s Swipe down Target Application 'com.limevolt.coachapp'
+    t =    43.23s     Wait for com.limevolt.coachapp to idle
+    t =    43.24s     Find the Target Application 'com.limevolt.coachapp'
+    t =    43.28s     Check for interrupting elements affecting "Coach" Application
+    t =    43.32s     Synthesize event
+    t =    43.75s     Wait for com.limevolt.coachapp to idle
+    t =    44.22s Swipe up Target Application 'com.limevolt.coachapp'
+    t =    44.22s     Wait for com.limevolt.coachapp to idle
+    t =    44.22s     Find the Target Application 'com.limevolt.coachapp'
+    t =    44.26s     Check for interrupting elements affecting "Coach" Application
+    t =    44.30s     Synthesize event
+    t =    44.72s     Wait for com.limevolt.coachapp to idle
+    t =    47.89s Added attachment named '89-xl-accueil-ligne-sous-la-carte'
+    t =    47.89s Tear Down
+Test Case '-[CoachUITests.CoachCaptures testCapturesSeancePrincipaleGrandTexte]' passed (48.151 seconds).
+Test Suite 'CoachCaptures' passed at 2026-12-24 17:44:28.209.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1283.805 (1283.818) seconds
+Test Suite 'CoachUITests.xctest' passed at 2026-12-24 17:44:28.210.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1283.805 (1283.819) seconds
+Test Suite 'All tests' passed at 2026-12-24 17:44:28.210.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1283.805 (1283.825) seconds
+2026-12-24 17:44:30.672 xcodebuild[75979:193028] [MT] IDETestOperationsObserverDebug: 1505.370 elapsed -- Testing started completed.
+2026-12-24 17:44:30.672 xcodebuild[75979:193028] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 17:44:30.672 xcodebuild[75979:193028] [MT] IDETestOperationsObserverDebug: 1505.370 sec, +1505.370 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/ios-small.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

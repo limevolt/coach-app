@@ -1,0 +1,45 @@
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' passed (794.916 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesCreerEtModifierLePlan]' passed (285.935 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesRenfoTroisParties]' passed (56.782 seconds).
+-----
+    t =    46.02s Open com.limevolt.coachapp
+    t =    46.02s     Launch com.limevolt.coachapp
+2026-12-24 21:31:00.840 xcodebuild[72423:182945] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-24 21:31:00.840 xcodebuild[72423:182945] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    47.18s         Setting up automation session
+    t =    49.47s         Wait for com.limevolt.coachapp to idle
+    t =    51.67s Wait for com.limevolt.coachapp to become Running Foreground
+    t =    51.67s Waiting 30.0s for "onglet-Plan" Button to exist
+    t =    52.71s     Checking `Expect predicate `existsNoRetry == 1` for object "onglet-Plan" Button`
+    t =    52.71s         Checking existence of `"onglet-Plan" Button`
+    t =    52.89s Waiting 5.0s for Button (First Match) to exist
+    t =    53.91s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    53.91s         Checking existence of `Button (First Match)`
+    t =    54.05s Get number of matches for: Elements matching predicate 'label BEGINSWITH[c] "Renfo A"'
+    t =    54.13s Find the Button (Element at index 0)
+    t =    54.24s Tap Button (Element at index 0)
+    t =    54.24s     Wait for com.limevolt.coachapp to idle
+    t =    54.25s     Find the Button (Element at index 0)
+    t =    54.33s     Check for interrupting elements affecting "Renfo A — poids du corps, demain" Button
+    t =    54.44s     Synthesize event
+    t =    54.76s     Wait for com.limevolt.coachapp to idle
+    t =    56.42s Added attachment named '74-renfo-record'
+    t =    56.42s Tear Down
+Test Case '-[CoachUITests.CoachCaptures testCapturesRenfoTroisParties]' passed (56.782 seconds).
+Test Suite 'CoachCaptures' passed at 2026-12-24 21:31:11.597.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 1137.633 (1137.637) seconds
+Test Suite 'CoachUITests.xctest' passed at 2026-12-24 21:31:11.601.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 1137.633 (1137.642) seconds
+Test Suite 'All tests' passed at 2026-12-24 21:31:11.602.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 1137.633 (1137.647) seconds
+2026-12-24 21:31:14.191 xcodebuild[72423:182945] [MT] IDETestOperationsObserverDebug: 1304.164 elapsed -- Testing started completed.
+2026-12-24 21:31:14.191 xcodebuild[72423:182945] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 21:31:14.191 xcodebuild[72423:182945] [MT] IDETestOperationsObserverDebug: 1304.164 sec, +1304.164 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/ios-small.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

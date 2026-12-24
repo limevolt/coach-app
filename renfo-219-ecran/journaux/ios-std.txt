@@ -1,0 +1,48 @@
+** TEST EXECUTE FAILED **
+/Users/runner/work/coach-app/coach-app/CapturesSupport/DemoPlan.swift:122: error: -[CoachUITests.CoachCaptures testCaptures] : Failed to get matching snapshot: Timed out while evaluating UI query.
+2026-12-24 20:43:13.564905+0000 CoachUITests-Runner[4967:21929] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-24 20:43:13.608265+0000 CoachUITests-Runner[4967:21923] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+Test Case '-[CoachUITests.CoachCaptures testCaptures]' failed (1087.713 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesCreerEtModifierLePlan]' passed (327.915 seconds).
+Test Case '-[CoachUITests.CoachCaptures testCapturesRenfoTroisParties]' passed (49.928 seconds).
+-----
+2026-12-24 21:08:04.537 xcodebuild[3670:14189] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    41.21s             Setting up automation session
+    t =    42.77s             Wait for com.limevolt.coachapp to idle
+    t =    44.79s     Wait for com.limevolt.coachapp to become Running Foreground
+    t =    44.79s     Waiting 30.0s for "onglet-Plan" Button to exist
+    t =    45.83s         Checking `Expect predicate `existsNoRetry == 1` for object "onglet-Plan" Button`
+    t =    45.83s             Checking existence of `"onglet-Plan" Button`
+    t =    45.99s     Waiting 5.0s for Button (First Match) to exist
+    t =    47.04s         Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    47.04s             Checking existence of `Button (First Match)`
+    t =    47.13s     Get number of matches for: Elements matching predicate 'label BEGINSWITH[c] "Renfo A"'
+    t =    47.17s     Find the Button (Element at index 0)
+    t =    47.25s     Tap Button (Element at index 0)
+    t =    47.25s         Wait for com.limevolt.coachapp to idle
+    t =    47.26s         Find the Button (Element at index 0)
+    t =    47.35s         Check for interrupting elements affecting "Renfo A — poids du corps, demain" Button
+    t =    47.44s         Synthesize event
+    t =    47.77s         Wait for com.limevolt.coachapp to idle
+    t =    49.58s Added attachment named '74-renfo-record'
+    t =    49.58s Tear Down
+Test Case '-[CoachUITests.CoachCaptures testCapturesRenfoTroisParties]' passed (49.928 seconds).
+Test Suite 'CoachCaptures' failed at 2026-12-24 21:08:14.255.
+	 Executed 3 tests, with 1 failure (0 unexpected) in 1465.556 (1465.562) seconds
+Test Suite 'CoachUITests.xctest' failed at 2026-12-24 21:08:14.256.
+	 Executed 3 tests, with 1 failure (0 unexpected) in 1465.556 (1465.565) seconds
+Test Suite 'All tests' failed at 2026-12-24 21:08:14.256.
+	 Executed 3 tests, with 1 failure (0 unexpected) in 1465.556 (1465.816) seconds
+2026-12-24 21:09:07.436 xcodebuild[3670:14189] [MT] IDETestOperationsObserverDebug: 1725.023 elapsed -- Testing started completed.
+2026-12-24 21:09:07.437 xcodebuild[3670:14189] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 21:09:07.437 xcodebuild[3670:14189] [MT] IDETestOperationsObserverDebug: 1725.023 sec, +1725.023 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/coach-app/coach-app/results/ios-std.xcresult
+
+Failing tests:
+	CoachCaptures.testCaptures()
+
+** TEST EXECUTE FAILED **
+
+Testing started
