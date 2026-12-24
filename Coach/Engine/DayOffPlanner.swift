@@ -45,6 +45,10 @@ struct DayOffChange: Codable, Hashable {
     var moved: [PlannedSession] {
         before.compactMap { b in version(b.id).flatMap { $0.date == b.date ? nil : $0 } }
     }
+    /// Où finit chaque séance touchée ("" : supprimée).
+    var outcome: [String: String] {
+        Dictionary(before.map { ($0.id, version($0.id)?.date ?? "") }, uniquingKeysWith: { a, _ in a })
+    }
     var dropped: [PlannedSession] { before.filter { version($0.id) == nil } }
     var lightened: [PlannedSession] {
         before.compactMap { b in version(b.id).flatMap { $0.date == b.date ? $0 : nil } }
@@ -334,7 +338,8 @@ struct DayOffPlanner {
         return Edited(plan: replayed.plan, changes: kept + replayed.changes,
                       change: replayed.changes.first { $0.dayOff.date == date } ?? DayOffChange(dayOff: new ?? DayOff(date: date, reason: .unavailable)),
                       rearrangesOthers: replayed.changes.contains { c in
-                          c.dayOff.date != date && changes.first { $0.dayOff.date == c.dayOff.date }?.after != c.after
+                          // Seulement ce qui se voit : une séance sur un autre jour, ou supprimée.
+                          c.dayOff.date != date && changes.first { $0.dayOff.date == c.dayOff.date }?.outcome != c.outcome
                       })
     }
 
