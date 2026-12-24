@@ -759,53 +759,112 @@ final class CoachCaptures: XCTestCase {
         }
     }
 
-    /// Ouvre une séance depuis l'accueil (#54) : la pastille affiche le jour, puis la ligne de la carte ouvre la séance.
+    /// Ouvre une séance depuis l'accueil (#54, #201), par les identifiants d'accessibilité :
+    /// « seance-<id> » sur chaque lien qui ouvre une séance (carte du jour, jour touché, « À venir »,
+    /// « Semaines passées ») et « jour-AAAA-MM-JJ » sur chaque pastille du carrousel des semaines (#164).
+    /// Repart toujours de « Cette semaine », en haut : un retour depuis une séance garde la semaine affichée.
     @MainActor
     func openSession(_ text: String, in app: XCUIApplication) -> Bool {
-        if button(text, in: app).waitForExistence(timeout: 5) { return openVisible(text, in: app) }
-        // Séance passée (capture lancée un lundi) : « Semaines passées », repliée sous l'accueil.
+        showCurrentWeek(app)
+        // 1. Un lien déjà sur l'accueil (carte du jour, « À venir »).
+        if openRow(text, in: app, timeout: 3) { return true }
+        // 2. La pastille du jour, semaine par semaine (cette semaine et les 2 suivantes) : elle affiche
+        //    la carte du jour, dont la ligne ouvre la séance. Seule la semaine affichée est lisible.
+        for page in 0..<3 {
+            let dot = sessionDot(text, in: app)
+            if dot.waitForExistence(timeout: 2) {
+                scrollToTop(app)
+                if dot.isHittable {
+                    dot.tap()
+                    Thread.sleep(forTimeInterval: 0.6)
+                    if openRow(text, in: app, timeout: 3) { return true }
+                }
+            }
+            if page < 2, !swipeWeek(left: true, in: app) { break }
+        }
+        // 3. Séance passée (capture lancée un lundi) : « Semaines passées », repliée sous l'accueil.
+        showCurrentWeek(app)
         if button("Semaines passées", in: app).exists, tap("Semaines passées", in: app) {
             Thread.sleep(forTimeInterval: 0.6)
-            if button(text, in: app).waitForExistence(timeout: 2) { return tap(text, in: app) }
-        }
-        // Séance d'une semaine suivante : on fait glisser la rangée des jours (#164), deux semaines au plus.
-        for _ in 0..<2 {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.3))
-            from.press(forDuration: 0.05, thenDragTo: to)
-            Thread.sleep(forTimeInterval: 0.8)
-            if button(text, in: app).waitForExistence(timeout: 2) { return openVisible(text, in: app) }
+            if openRow(text, in: app, timeout: 2) { return true }
         }
         note("Séance introuvable : « \(text) »")
         return false
     }
 
-    /// Touche le jour (pastille) puis la ligne de la séance dans la carte du jour.
+    /// Lien qui ouvre la séance (`seance-<id>`) : son identifiant (plan d'exemple) ou son libellé désigne la
+    /// séance. Amené à l'écran (sans passer sous la barre d'onglets), puis touché.
     @MainActor
-    private func openVisible(_ text: String, in app: XCUIApplication) -> Bool {
-        // D'abord une ligne qui commence par le nom (« À venir », carte du jour) : elle ouvre la séance.
-        let direct = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", text))
-        for i in 0..<min(direct.count, 4) where direct.element(boundBy: i).isHittable {
-            direct.element(boundBy: i).tap()
-            return true
+    private func openRow(_ text: String, in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        let ids = DemoPlan.sessionIds(titled: text).map { "seance-\($0)" }
+        let rows = app.buttons.matching(NSPredicate(
+            format: "identifier IN %@ OR (identifier BEGINSWITH 'seance-' AND label CONTAINS[c] %@)", ids, text))
+        guard rows.firstMatch.waitForExistence(timeout: timeout) else { return false }
+        let row = rows.firstMatch
+        // Petit iPhone (#95) : la ligne peut être sous le bord de l'écran ; petits glissements vers elle.
+        for _ in 0..<6 where !row.isHittable || row.frame.maxY > app.frame.maxY * 0.85
+                             || row.frame.minY < app.frame.minY + 60 {
+            let up = row.frame.midY > app.frame.midY
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.65 : 0.35))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.4 : 0.6))
+            from.press(forDuration: 0.05, thenDragTo: to)
+            Thread.sleep(forTimeInterval: 0.3)
         }
-        // Sinon la pastille du jour, puis la ligne de sa carte.
-        guard tap(text, in: app) else { return false }
-        let matches = app.buttons.containing(NSPredicate(format: "label CONTAINS[c] %@", text))
-        guard matches.count > 1 else { return true }
-        let row = matches.element(boundBy: 1)
-        // Petit iPhone (#95) : la ligne de séance peut être sous le bord de l'écran ; on fait défiler jusqu'à elle.
-        if row.waitForExistence(timeout: 3) {
-            for _ in 0..<4 where !row.isHittable {
-                app.swipeUp(velocity: .slow)
-                Thread.sleep(forTimeInterval: 0.3)
-            }
-        }
-        guard row.exists, row.isHittable else {
-            note("Ligne de séance introuvable : « \(text) »")
+        guard row.isHittable else {
+            note("Ligne de séance hors écran : « \(text) »")
             return false
         }
+        Thread.sleep(forTimeInterval: 0.3)   // laisser le défilement s'arrêter : sinon l'appui ne fait que le stopper
         row.tap()
         return true
+    }
+
+    /// Pastilles de la semaine affichée (les autres semaines sont cachées à l'accessibilité).
+    @MainActor
+    private func dots(in app: XCUIApplication) -> XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'jour-'"))
+    }
+
+    /// Pastille de la semaine affichée dont une séance a `text` dans son titre.
+    @MainActor
+    private func sessionDot(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        dots(in: app).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+    }
+
+    /// Remonte en haut de l'accueil, où se trouve le carrousel des semaines.
+    @MainActor
+    private func scrollToTop(_ app: XCUIApplication) {
+        let dot = dots(in: app).firstMatch
+        for _ in 0..<5 where !(dot.exists && dot.isHittable && dot.frame.minY > app.frame.minY + 80) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+            from.press(forDuration: 0.05, thenDragTo: to)
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+    }
+
+    /// Fait glisser le carrousel d'une semaine, sur la rangée des pastilles. Renvoie false sans carrousel.
+    @MainActor
+    @discardableResult
+    private func swipeWeek(left: Bool, in app: XCUIApplication) -> Bool {
+        scrollToTop(app)
+        let dot = dots(in: app).firstMatch
+        guard dot.exists, dot.isHittable else { return false }
+        let y = dot.frame.midY / app.frame.height
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.9 : 0.1, dy: y))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.1 : 0.9, dy: y))
+        from.press(forDuration: 0.05, thenDragTo: to)
+        Thread.sleep(forTimeInterval: 0.8)
+        return true
+    }
+
+    /// Accueil sur « Cette semaine » (1re page du carrousel), en haut de la page.
+    @MainActor
+    private func showCurrentWeek(_ app: XCUIApplication) {
+        let title = app.staticTexts["Cette semaine"]
+        for _ in 0..<3 where !title.exists {
+            guard swipeWeek(left: false, in: app) else { break }
+        }
+        scrollToTop(app)
     }
 }
