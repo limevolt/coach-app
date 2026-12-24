@@ -24,6 +24,7 @@ final class CoachCaptures: XCTestCase {
     func testCapturesEscaliersDouleur() {
         let app = launchDemo(plan: DemoPlan.json(firstOffset: -2), done: Array(DemoPlan.sessionIds.prefix(2)), pain: "knee")
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        app.swipeUp()   // le conseil douleur pousse « À venir » sous l'écran
         guard openSession("Fractionné", in: app), tap("Adapter", in: app), tap("Escaliers", in: app) else {
             return note("Alerte douleur : « Adapter » › « Escaliers » introuvable")
         }
