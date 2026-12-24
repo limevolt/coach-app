@@ -19,6 +19,11 @@ final class CoachCaptures: XCTestCase {
         return f
     }()
 
+    /// Lundi de cette semaine.
+    static var monday: Date {
+        Calendar(identifier: .iso8601).dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+    }
+
     @MainActor
     func testCaptures() {
         // 1. Accueil, séance du jour
@@ -535,6 +540,57 @@ final class CoachCaptures: XCTestCase {
                          arguments: ["-runTestResult", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         _ = app.buttons["Terminer"].waitForExistence(timeout: 30)
         shot("60e-resultat-test-grand-texte", settle: 1.5)
+    }
+
+    /// « Mes progrès » (#220) : jalon et record du jour sur la carte, puis la page ; plan neuf ; très grand texte.
+    @MainActor
+    func testCapturesProgres() {
+        // 3 semaines finies (2 séances chacune), puis la séance d'aujourd'hui faite.
+        let monday = Self.monday
+        let plan = DemoPlan.json { sessions in
+            let model = sessions[0]
+            var out: [[String: Any]] = []
+            for week in 1...3 {
+                for day in [1, 5] {
+                    var s = model
+                    s["id"] = "passe-\(week)-\(day)"
+                    s["date"] = Self.dayFormat.string(from: Calendar.current.date(byAdding: .day, value: day - 7 * week, to: monday)!)
+                    out.append(s)
+                }
+            }
+            sessions = out + sessions
+        }
+        let past = (1...3).flatMap { ["passe-\($0)-1", "passe-\($0)-5"] }
+        let activities = ["-20:running:52:141:8.4", "-12:squash:55:152", "-6:running:61:143:9.8", "-9:cycling:70:125"]
+        var app = launchDemo(plan: plan, done: past + ["demo-s1"], activities: activities, runTests: [845, 822])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        app.swipeUp()
+        shot("140-progres-jalon", settle: 1.5)
+        audit("Accueil — jalon", app)
+        openProgress(app)
+        shot("141-progres-page", settle: 1)
+        audit("Mes progrès", app)
+
+        app = launchDemo(plan: DemoPlan.json())
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        openProgress(app)
+        shot("142-progres-debut", settle: 1)
+
+        app = launchDemo(plan: plan, done: past + ["demo-s1"], activities: activities, runTests: [845, 822], arguments: [
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        openProgress(app)
+        shot("143-xl-progres-page", settle: 1)
+        app.swipeUp()
+        shot("144-xl-progres-bas", settle: 1)
+    }
+
+    @MainActor
+    private func openProgress(_ app: XCUIApplication) {
+        let row = button("Mes progrès", in: app)
+        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        if row.exists { row.tap() } else { note("Ligne « Mes progrès » introuvable") }
+        Thread.sleep(forTimeInterval: 0.8)
     }
 
     /// Création d'un plan puis « Modifier le plan » : un test à part, pour que ces écrans soient capturés

@@ -460,6 +460,8 @@ struct TodayCard: View {
                     })
                     .id(Self.debriefAnchor)
                 }
+                // Jalon ou record du jour (#220).
+                if let news = store.progressNews(for: session) { ProgressNewsTile(news: news) }
                 // Séance test faite (#168, lot 3) : revoir le résultat, ou saisir le temps s'il n'a pas pu être lu.
                 if session.isRunTest, !waiting {
                     if let result = store.runTestResult(for: stored.id) {

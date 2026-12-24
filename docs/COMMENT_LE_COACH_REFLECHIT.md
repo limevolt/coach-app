@@ -347,7 +347,21 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   un exercice explosif, deux fois pour un exercice « par jambe »), en fourchette ± 10 %. Trop long : le
   Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le WOD.
 
-## 14. Ce qui vient ensuite
+## 14. Mes progrès : semaines tenues, jalons, records (#220)
+
+- **Une semaine est tenue** quand toutes ses séances sont faites. Une séance d'écart est acceptée si 4 séances ou plus
+  étaient prévues, ou si tu as fait un autre sport cette semaine-là (la marche et le yoga ne comptent pas).
+- **La série compte des semaines, pas des jours** : le repos ne la casse jamais. Une semaine manquée la met en pause ; il
+  en faut deux de suite pour repartir de zéro. Une semaine avec une douleur marquée ou de la fatigue signalée ne compte ni
+  pour ni contre toi. La semaine en cours s'ajoute quand tout est fait.
+- **La série continue d'un plan à l'autre**, sauf après plus de 4 semaines sans plan.
+- **Jalons** : jours de sport (autres sports compris), semaines tenues, mi-parcours du plan, pompes faites en séance.
+- **Records** : ta plus longue course et ton meilleur 3 km.
+- **Le jour même**, la carte de la séance faite montre le jalon ou le record. Jamais quand une douleur ou de la fatigue est
+  signalée. La plus longue course n'est fêtée que si c'était la course prévue par le coach.
+- Rien de tout ça ne change ton plan, et tout reste sur ton iPhone.
+
+## 15. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
@@ -377,3 +391,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
+| 12/2026 | #220 | Mes progrès : semaines tenues, jalons et records, sans jamais pousser à ignorer une douleur ou le repos |
