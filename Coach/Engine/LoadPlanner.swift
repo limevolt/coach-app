@@ -246,7 +246,12 @@ enum LoadPlanner {
                 || (d.ratio ?? 0) > noProgressionRatio
             signals.volumeFactor = brake ? min(progression ?? 1, 1) : (progression ?? 1)
             if signals.sessionMinutes == nil { signals.sessionMinutes = limits.sessionMinutes }
-            for (id, s) in IntervalPlanner.adjusted(sessions: sessions.map { d.changed[$0.id] ?? $0 }, history: intervals,
+            // Au moins 75 % de la course en facile (#169) : compté avec les footings tels qu'ils seront vraiment, après
+            // le plafond de la plus longue sortie.
+            let current = sessions.map { d.changed[$0.id] ?? $0 }
+            let capped = cappedToLongestRun(items: items, sessions: current, isDone: isDone, declined: declined, week: week,
+                                            now: now, cal: cal, ownChanges: Set(d.changed.keys), firstDay: firstDay)
+            for (id, s) in IntervalPlanner.adjusted(sessions: current, capped: capped, history: intervals,
                                                     signals: signals,
                                                     isDone: isDone, declined: declined, week: week,
                                                     firstDay: cal.startOfDay(for: max(firstDay ?? now, now)),
