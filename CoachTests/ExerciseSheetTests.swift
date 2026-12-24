@@ -109,7 +109,7 @@ final class ExerciseSheetTests: XCTestCase {
         "Rowing inversé sous une table", "Rowing inversé pieds surélevés", "Tractions", "Nordic curl", "Crunch",
         "Crunch bicyclette", "Développé au-dessus de la tête", "Relevés de jambes", "Russian twist", "Hollow hold",
         "Kettlebell swing", "Rameur", "Tapis de course",
-        "Shadow boxing en déplacement", "Cardio maison : burpees et jumping jacks",
+        "Shadow boxing en déplacement",
         // Sac de frappe (martial cross).
         "Jab-cross au sac", "Crochets au sac", "Uppercuts au sac", "Jab-cross-crochet au sac",
         "Coups de pied bas au sac", "Genoux au sac", "Enchaînement libre au sac"
@@ -123,6 +123,36 @@ final class ExerciseSheetTests: XCTestCase {
                        "exercices du moteur sans fiche complète, ni dans la liste des lots suivants")
         XCTAssertEqual(Self.remaining.subtracting(missing).sorted(), [],
                        "fiche faite ou exercice plus proposé : retirer ces noms de la liste")
+    }
+
+    /// Chaque fiche complète propose une version plus facile.
+    func testEveryCompleteSheetHasAnEasierVersion() {
+        for sheet in ExerciseSteps.catalogue where !sheet.mistakes.isEmpty && !sheet.muscles.isEmpty {
+            XCTAssertTrue(sheet.steps.contains { $0.contains("Plus facile") }, "pas de « Plus facile » : \(sheet.keys[0])")
+        }
+    }
+
+    /// Une fiche qui masque l'animation devinée ne masque jamais celle d'un exercice dessiné.
+    func testHidingKeysNeverMatchAnAnimatedExercise() {
+        for animation in ExerciseLibrary.all {
+            XCTAssertFalse(ExerciseSteps.sheet(forName: animation.name)?.hidesNameAnimation ?? false, animation.name)
+            XCTAssertEqual(ExerciseLibrary.animation(forName: animation.name)?.id, animation.id, animation.name)
+        }
+    }
+
+    /// Étirements : marqués comme tels (muscles étirés en puces neutres) ; échauffement : non.
+    func testCooldownSheetsAreStretches() {
+        for zone in [RenfoZone.lower, .upper, .full, .core] {
+            let b = RenfoBuilder(zone: zone, length: .long)
+            for name in b.cooldown().map(\.name) {
+                let e = Exercise(name: name)
+                XCTAssertTrue(ExerciseSteps.isStretch(e, animation: ExerciseLibrary.animation(for: e)), name)
+            }
+            for name in b.warmup().map(\.name) {
+                let e = Exercise(name: name)
+                XCTAssertFalse(ExerciseSteps.isStretch(e, animation: ExerciseLibrary.animation(for: e)), name)
+            }
+        }
     }
 
     func testWarmupAndCooldownAllHaveSheets() {
@@ -148,6 +178,8 @@ final class ExerciseSheetTests: XCTestCase {
         XCTAssertNil(ExerciseLibrary.animation(forName: "Burpees avec pompe"))
         XCTAssertNil(ExerciseLibrary.animation(forName: "Fente avec rotation du buste"))
         XCTAssertNil(ExerciseLibrary.animation(forName: "Pompes inclinées"))
+        XCTAssertNil(ExerciseLibrary.animation(forName: "Cardio maison : burpees et jumping jacks"))
+        XCTAssertEqual(ExerciseLibrary.animation(forName: "Jumping jacks")?.id, "jumpingJack")
         XCTAssertEqual(ExerciseLibrary.animation(forName: "Mollets debout")?.id, "calfRaise")
         XCTAssertEqual(ExerciseLibrary.animation(forName: "Pompes")?.id, "pushup")
         XCTAssertEqual(ExerciseLibrary.animation(forName: "Squat lent avec pause")?.id, "squat")

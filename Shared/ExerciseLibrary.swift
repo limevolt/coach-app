@@ -25,12 +25,18 @@ enum ExerciseLibrary {
         return animation(forName: exercise.name)
     }
 
+    /// Animation devinée d'après le nom, calculée une fois par nom (les vues la redemandent à chaque affichage).
     static func animation(forName name: String) -> ExerciseAnimation? {
+        nameCache.value(for: name) { guessAnimation(forName: name) }
+    }
+
+    private static let nameCache = NameCache<ExerciseAnimation?>()
+
+    private static func guessAnimation(forName name: String) -> ExerciseAnimation? {
         // Fiche écrite d'un autre exercice que celui dessiné (« Étirement des mollets au mur », « Pompes piquées ») :
         // aucune animation plutôt qu'une fausse.
         if ExerciseSteps.sheet(forName: name)?.hidesNameAnimation == true { return nil }
-        let n = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
-            .lowercased()
+        let n = ExerciseSteps.folded(name)
         let rules: [(keys: [String], id: String)] = [
             (["squat saut", "jump squat", "squat jump"], "squatJump"),
             (["squat"], "squat"),
