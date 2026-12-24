@@ -1597,6 +1597,7 @@ final class PlanStore {
     private func progressionLimits() -> ProgressionLimits {
         let settings = CoachStorage.loadSettings()
         return ProgressionLimits(weeklyIncrease: CoachStorage.loadMemory().weeklyIncreaseLimit,
+                                 learnedIncrease: CoachStorage.loadProfile().maxLearnedIncrease,
                                  sessionMinutes: settings.map { Double($0.sessionMinutes) },
                                  longRunMinutes: settings.map { Double($0.defaultLongRunMinutes) })
     }

@@ -224,6 +224,8 @@ struct AthleteProfile: Codable, Equatable {
     var staircases: [Staircase] = []
     var sparedZones: Set<BodyZone> = []
     var strengthGoals: Set<StrengthGoal> = [.supportRunning]
+    /// Tranche d'âge (#210), facultative : nil = pas donnée, rien ne change.
+    var ageBand: AgeBand?
 
     init() {}
 
@@ -235,6 +237,54 @@ struct AthleteProfile: Codable, Equatable {
         staircases = (try? c.decodeIfPresent([Staircase].self, forKey: .staircases)) ?? []
         sparedZones = LossyDecoding.set(BodyZone.self, in: c, forKey: .sparedZones) ?? []
         strengthGoals = LossyDecoding.set(StrengthGoal.self, in: c, forKey: .strengthGoals) ?? [.supportRunning]
+        ageBand = (try? c.decodeIfPresent(AgeBand.self, forKey: .ageBand)) ?? nil
+    }
+
+    // MARK: Règles d'âge (#210)
+
+    /// Hausse de volume de course par semaine, au plus.
+    var maxWeeklyIncrease: Double { ageBand?.maxWeeklyIncrease ?? CoachMemory.maxWeeklyIncrease }
+    /// Hausse d'une semaine à l'autre quand le modèle appris propose plus (#168).
+    var maxLearnedIncrease: Double { ageBand?.maxLearnedIncrease ?? LoadPlanner.progressionMaxIncrease }
+    /// Paires de jours durs d'affilée permises, au plus.
+    var maxHardPairs: Int { ageBand?.maxHardPairs ?? .max }
+}
+
+/// Tranche d'âge (#210). Les études ne montrent pas de récupération nettement plus lente à âge égal d'entraînement :
+/// les règles restent légères et ne baissent jamais l'intensité des séances elles-mêmes.
+enum AgeBand: String, Codable, CaseIterable, Hashable {
+    case under50, fifties, sixtyPlus
+
+    var label: String {
+        switch self {
+        case .under50: return "Moins de 50 ans"
+        case .fifties: return "50 à 59 ans"
+        case .sixtyPlus: return "60 ans et plus"
+        }
+    }
+
+    var maxWeeklyIncrease: Double {
+        switch self {
+        case .under50: return CoachMemory.maxWeeklyIncrease
+        case .fifties: return 0.08
+        case .sixtyPlus: return 0.05
+        }
+    }
+
+    var maxLearnedIncrease: Double {
+        switch self {
+        case .under50: return LoadPlanner.progressionMaxIncrease
+        case .fifties: return 0.20
+        case .sixtyPlus: return 0.15
+        }
+    }
+
+    var maxHardPairs: Int {
+        switch self {
+        case .under50: return .max
+        case .fifties: return 1
+        case .sixtyPlus: return 0
+        }
     }
 }
 

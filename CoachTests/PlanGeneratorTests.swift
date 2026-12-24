@@ -169,6 +169,54 @@ final class PlanGeneratorTests: XCTestCase {
         XCTAssertLessThanOrEqual(capped.max()!, 120)
     }
 
+    // MARK: Âge (#210) : la même équipe fictive, avec des âges différents
+
+    private func athlete(_ age: AgeBand?) -> AthleteProfile {
+        var p = AthleteProfile()
+        p.ageBand = age
+        return p
+    }
+
+    func testAgeIsOptionalAndChangesNothingBefore50() throws {
+        let old = Data(#"{"schemaVersion":1}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(AthleteProfile.self, from: old).ageBand)
+        let unknown = Data(#"{"schemaVersion":1,"ageBand":"autre"}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(AthleteProfile.self, from: unknown).ageBand)
+        var s = settings(objective: .event(name: "Course de démo", date: "2030-05-26"), days: [2, 3, 4, 6, 7])
+        s.intensity = .intense
+        let start = StartingPoint(runMinutesPerWeek: 150)
+        XCTAssertEqual(try generate(s, profile: athlete(nil), start: start).plan,
+                       try generate(s, profile: athlete(.under50), start: start).plan)
+    }
+
+    func testOlderAthletesProgressMoreGently() throws {
+        for level in PlanIntensity.allCases {
+            var s = settings(objective: .event(name: "Course de démo", date: "2030-05-26"),
+                             modules: [ModuleChoice(module: .run), ModuleChoice(module: .strength)],
+                             days: [1, 2, 3, 4, 6, 7], minutes: 90)
+            s.intensity = level
+            var totals: [Int] = []
+            for age in [AgeBand.under50, .fifties, .sixtyPlus] {
+                let g = try generate(s, profile: athlete(age), start: StartingPoint(runMinutesPerWeek: 120))
+                XCTAssertTrue(g.weeks.allSatisfy { !$0.sessions.isEmpty }, "\(level), \(age)")
+                totals.append(g.weeks.flatMap(\.sessions).filter { $0.kind.module == .run }.reduce(0) { $0 + $1.minutes })
+                let hard = g.weeks.flatMap { w in (1...7).map { d in w.sessions.contains { $0.isoDay == d && $0.kind.countsAsHard } } }
+                if age == .sixtyPlus {
+                    XCTAssertFalse(zip(hard, hard.dropFirst()).contains { $0 && $1 }, "\(level) : deux jours durs d'affilée")
+                }
+                XCTAssertTrue(hard.contains(true), "\(level), \(age) : l'intensité reste")
+            }
+            XCTAssertGreaterThanOrEqual(totals[0], totals[1], "\(level)")
+            XCTAssertGreaterThanOrEqual(totals[1], totals[2], "\(level)")
+        }
+    }
+
+    func testLearnedIncreaseDependsOnAge() {
+        XCTAssertEqual(athlete(nil).maxLearnedIncrease, 0.30)
+        XCTAssertEqual(athlete(.fifties).maxLearnedIncrease, 0.20)
+        XCTAssertEqual(athlete(.sixtyPlus).maxLearnedIncrease, 0.15)
+    }
+
     // MARK: Scénarios fictifs
 
     func testBeginnerTwoDaysFitness() throws {

@@ -563,6 +563,16 @@ struct EquipmentStep: View {
                     }
                 }
             }
+            WizardSection(title: "Ton âge (facultatif)",
+                          footer: "À partir de 50 ans, le volume monte plus doucement et les jours durs sont plus espacés.") {
+                ChipFlow {
+                    ForEach(AgeBand.allCases, id: \.self) { age in
+                        SelectChip(title: age.label, isOn: draft.profile.ageBand == age) {
+                            draft.profile.ageBand = draft.profile.ageBand == age ? nil : age
+                        }
+                    }
+                }
+            }
         }
     }
 

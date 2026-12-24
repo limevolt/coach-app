@@ -221,7 +221,9 @@ struct PlanGenerator {
         let chosen = settings.intensity
         let history = settings.startLevel == .health ? start.plausibleSessionsPerWeek : nil
         let ceiling = PlanIntensity.startCeiling(sessionsPerWeek: history)
-        func increase(_ level: PlanIntensity) -> Double { min(memory.weeklyIncreaseLimit, level.maxWeeklyIncrease) }
+        func increase(_ level: PlanIntensity) -> Double {
+            min(memory.weeklyIncreaseLimit, level.maxWeeklyIncrease, profile.maxWeeklyIncrease)
+        }
         let weeks = PlanCalendar.weeks(firstDay: firstDay, eventDate: eventDate, deloadEvery: chosen.deloadEvery)
         let chosenByWeek = weeks.map { settings.intensity(forWeek: $0.monday) }
         let days = WeekComposer.usableDays(settings)
@@ -235,6 +237,10 @@ struct PlanGenerator {
         if let message = PlanIntensity.rampNote(chosen: chosen, history: history, weekCount: weeks.count) { note(message) }
         for zone in profile.sparedZones.sorted(by: { $0.rawValue < $1.rawValue }) {
             note("\(zone.label) à ménager : les séances qui sollicitent cette zone sont remplacées ou raccourcies. Si la gêne persiste, consulte.")
+        }
+
+        if let age = profile.ageBand, age != .under50 {
+            note("\(age.label) : le volume monte plus doucement, et les jours durs sont plus espacés. Les séances gardent leur intensité.")
         }
 
         // Volume de course : départ prudent si le niveau est inconnu ou la donnée Santé invraisemblable.
@@ -329,10 +335,10 @@ struct PlanGenerator {
             // Sortie longue : la durée d'une séance au départ si le niveau est inconnu, puis +10 % (ou +5 min) au plus.
             var maxLong = Int(longCap)
             if let lastBuildLong {
-                // Doux : le plancher de +5 min une semaine sur deux, pour rester près de +5 %.
-                let floorStep = (weekChosen == .gentle && week.index % 2 == 1) ? 0 : 5
+                // Doux, ou 60 ans et plus (#210) : le plancher de +5 min une semaine sur deux, pour rester près de +5 %.
+                let floorStep = ((weekChosen == .gentle || profile.ageBand == .sixtyPlus) && week.index % 2 == 1) ? 0 : 5
                 maxLong = min(maxLong, max(lastBuildLong + floorStep,
-                                           Int(Double(lastBuildLong) * (1 + weekChosen.maxWeeklyIncrease) / 5) * 5))
+                                           Int(Double(lastBuildLong) * (1 + min(weekChosen.maxWeeklyIncrease, profile.maxWeeklyIncrease)) / 5) * 5))
             } else if known == nil {
                 maxLong = min(maxLong, settings.sessionMinutes)
             }
@@ -360,7 +366,7 @@ struct PlanGenerator {
             let monday = week.monday
             let placer = DayPlacer(usableDays: weekDays, gymDays: settings.gymDays.intersection(Set(weekDays)),
                                    allowTwoSessionsPerDay: settings.allowTwoSessionsPerDay,
-                                   hardPairs: intensity.hardPairsPerWeek, legsPairAllowed: intensity.legsPairAllowed,
+                                   hardPairs: min(intensity.hardPairsPerWeek, profile.maxHardPairs), legsPairAllowed: intensity.legsPairAllowed,
                                    previousSunday: previousSunday, previousSaturday: previousSaturday,
                                    nextMonday: nextMonday, fixedLoads: current?.keptLoads ?? [:],
                                    allowed: { kind, iso in
