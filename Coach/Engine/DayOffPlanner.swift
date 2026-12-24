@@ -120,11 +120,13 @@ struct DayOffPlanner {
         let hardSportDays = hardSportDone.union(offs.filter { $0.reason == .hardSport }.map(\.date))
         var current = sessions
         var dropped: [PlannedSession] = []
+        // Séances du jour libéré pas encore recasées : elles vont partir, elles ne comptent pas comme voisines.
+        var waiting: Set<String> = []
 
         func shift(_ d: Date, _ n: Int) -> Date { cal.date(byAdding: .day, value: n, to: d) ?? d }
         func onDay(_ d: Date, without id: String) -> [PlannedSession] {
             let key = Day.key(d)
-            return current.filter { $0.date == key && $0.id != id }
+            return current.filter { $0.date == key && $0.id != id && !waiting.contains($0.id) }
         }
         func isHardDay(_ d: Date, without id: String) -> Bool {
             hardSportDays.contains(Day.key(d)) || onDay(d, without: id).contains { $0.countsAsHard || $0.isKey }
@@ -206,7 +208,9 @@ struct DayOffPlanner {
 
         let toMove = current.filter { $0.date == off.date && canMove($0, today: today) }
             .enumerated().sorted { (Self.rank($0.element), $0.offset) < (Self.rank($1.element), $1.offset) }.map(\.element)
+        waiting = Set(toMove.map(\.id))
         for s in toMove {
+            waiting.remove(s.id)
             if isClass(s) {
                 drop(s)
                 change.classes.insert(s.id)
