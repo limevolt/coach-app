@@ -348,7 +348,8 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
     garde au plus 3 séances dures : 1 qualité, le trail et le renfo jambes ; le renfo « socle coureur » (et tout autre
     renfo, puis le martial cross seul) saute ces semaines-là, même avec deux séances par jour. Cette règle n'abaisse
     jamais le plafond de l'intensité : en « Intense », il reste à 4. Elle vaut aussi quand la semaine en cours est
-    recalculée après un changement de réglages : le trail et le renfo jambes restent. En « Doux », le trail suit la
+    recalculée après un changement de réglages : le trail et le renfo jambes restent, sauf si la semaine a déjà ses
+    séances dures (alors le renfo jambes, puis le trail, partent en dernier recours : jamais plus que le plafond). En « Doux », le trail suit la
     règle générale (il devient un footing quand la semaine a trop de séances dures) ;
   - plat : intervalles longs ; puis intervalles longs et allure soutenue ; près de l'épreuve, allure soutenue et
     intervalles courts.

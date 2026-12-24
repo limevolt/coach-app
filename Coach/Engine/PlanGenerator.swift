@@ -654,8 +654,8 @@ struct PlanGenerator {
             }
         }
         // Plafond de la semaine entière : on retire d'abord les séances dures qui ne sont pas clés.
-        // Montagne (#177) : même plafond que `capIntensity` ; socle coureur et martial cross seul partent d'abord,
-        // jamais le trail ni le renfo jambes.
+        // Montagne (#177) : même plafond que `capIntensity` ; socle coureur et martial cross seul partent d'abord, le
+        // trail et le renfo jambes en tout dernier (jamais de dépassement du plafond).
         var cap = intensity.hardCap(sessions: s.count + current.consumed.count)
         let trailFirst = mountainTrailFirst(intensity) && (s.contains { $0.kind == .trailRun }
             || current.consumed.contains { $0.title == SessionKind.trailRun.label })
@@ -665,7 +665,10 @@ struct PlanGenerator {
               let i = (trailFirst ? Self.mountainSpare(s) : nil)
                 ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !$0.kind.isKeySession
                                         && !protected.contains($0.kind) })
-                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !protected.contains($0.kind) }) {
+                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !protected.contains($0.kind) })
+                // Dernier recours (semaine déjà chargée) : le renfo jambes, puis le trail, plutôt que dépasser le plafond.
+                ?? s.lastIndex(where: { $0.kind == .strengthLower && $0.fixedDay == nil })
+                ?? s.lastIndex(where: { $0.kind == .trailRun && $0.fixedDay == nil }) {
             s.remove(at: i)
         }
         // Volume : ce qui reste de la semaine prévue ; footings raccourcis, puis retirés.

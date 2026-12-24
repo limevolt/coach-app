@@ -155,6 +155,26 @@ final class GoalProfileTests: XCTestCase {
         XCTAssertLessThanOrEqual(rest.filter(\.kind.countsAsHard).count + current.keptHard, 3)
     }
 
+    /// Semaine déjà chargée (3 séances dures faites) puis objectif montagne en « Modéré » : jamais plus de 3 séances
+    /// dures ; en dernier recours, le renfo jambes puis le trail partent.
+    func testMontagneMilieuDeSemaineDejaChargeeNeDepassePasLePlafond() {
+        let week = [ComposedSession(kind: .hillsOrStairs, minutes: 50), ComposedSession(kind: .longIntervals, minutes: 50),
+                    ComposedSession(kind: .tempo, minutes: 50), ComposedSession(kind: .trailRun, minutes: 50),
+                    ComposedSession(kind: .longRunEasy, minutes: 90), ComposedSession(kind: .runnerCore, minutes: 60),
+                    ComposedSession(kind: .strengthLower, minutes: 60)]
+        let current = CurrentWeek(monday: "2030-03-04", openDays: [5, 6, 7],
+                                  keptLoads: [1: DayLoad(hard: true, legs: true), 2: DayLoad(hard: true, legs: true),
+                                              4: DayLoad(hard: true, legs: true)],
+                                  consumed: [.init(role: .quality, title: SessionKind.hillsOrStairs.label),
+                                             .init(role: .quality, title: SessionKind.longIntervals.label),
+                                             .init(role: .quality, title: SessionKind.tempo.label)],
+                                  keptHard: 3, keptRunMinutes: 150, plannedRunMinutes: 290)
+        let rest = mountainGenerator(.moderate).rest(of: week, current: current, intensity: .moderate, runVolume: 290)
+        XCTAssertLessThanOrEqual(rest.filter(\.kind.countsAsHard).count + current.keptHard, 3, "\(rest.map(\.kind))")
+        XCTAssertFalse(rest.contains { $0.kind.countsAsHard }, "\(rest.map(\.kind))")
+        XCTAssertTrue(rest.contains { $0.kind == .longRunEasy })
+    }
+
     /// La règle montagne n'abaisse jamais le plafond de l'intensité : « Intense » garde 4 séances dures.
     func testMontagneNAbaissePasLePlafondEnIntense() {
         XCTAssertEqual(PlanGenerator.mountainHardCap(2), 3)
