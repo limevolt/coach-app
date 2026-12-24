@@ -385,8 +385,6 @@ struct RecalcPlanSheet: View {
         var done: Set<String>
     }
 
-    /// Changements visibles avant « N autres séances ».
-    private static let firstChanges = 3
     /// Le chargement ne s'affiche que si le calcul dure : pas de clignotement.
     private static let statusDelay: Duration = .milliseconds(400)
 
@@ -440,26 +438,7 @@ struct RecalcPlanSheet: View {
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if !preview.changes.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(Array(preview.changes.prefix(Self.firstChanges).enumerated()), id: \.offset) { _, change in
-                    SessionChangeRow(change: change)
-                }
-                let rest = Array(preview.changes.dropFirst(Self.firstChanges))
-                if !rest.isEmpty {
-                    DisclosureGroup {
-                        VStack(spacing: 0) {
-                            ForEach(Array(rest.enumerated()), id: \.offset) { _, change in SessionChangeRow(change: change) }
-                        }
-                    } label: {
-                        Text(rest.count > 1 ? "\(rest.count) autres séances" : "1 autre séance")
-                            .font(.text).foregroundStyle(Theme.text)
-                    }
-                    .disclosureGroupStyle(RowDisclosureStyle())
-                }
-            }
-            .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: 1) }
-        }
+        if !preview.changes.isEmpty { SessionChangeList(changes: preview.changes) }
     }
 
     enum Outcome { case success(Preview), failure(String) }
@@ -518,6 +497,36 @@ struct RecalcPlanSheet: View {
                 working = false
             }
         }
+    }
+}
+
+/// Séances qui changent : les 3 premières, puis « N autres séances » à déplier (« Recalculer le plan »,
+/// « Plan recalculé » de l'objectif).
+struct SessionChangeList: View {
+    let changes: [SessionChange]
+
+    /// Changements visibles avant « N autres séances ».
+    static let firstChanges = 3
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(changes.prefix(Self.firstChanges).enumerated()), id: \.offset) { _, change in
+                SessionChangeRow(change: change)
+            }
+            let rest = Array(changes.dropFirst(Self.firstChanges))
+            if !rest.isEmpty {
+                DisclosureGroup {
+                    VStack(spacing: 0) {
+                        ForEach(Array(rest.enumerated()), id: \.offset) { _, change in SessionChangeRow(change: change) }
+                    }
+                } label: {
+                    Text(rest.count > 1 ? "\(rest.count) autres séances" : "1 autre séance")
+                        .font(.text).foregroundStyle(Theme.text)
+                }
+                .disclosureGroupStyle(RowDisclosureStyle())
+            }
+        }
+        .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
     }
 }
 

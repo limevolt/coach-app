@@ -90,13 +90,16 @@ struct PlanSettings: Codable, Equatable {
         return goal
     }
 
+    /// Nom d'un plan dont l'épreuve n'a pas de nom.
+    static let defaultName = "Mon plan"
+
     /// Nom proposé à la fin de l'assistant.
     var suggestedName: String {
         switch objective {
         case .event(let name, let date):
             let year = date.split(separator: "-").first.map(String.init)
             let trimmed = name.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { return "Mon plan" }
+            guard !trimmed.isEmpty else { return Self.defaultName }
             if let year, !trimmed.contains(year) { return "\(trimmed) \(year)" }
             return trimmed
         case .fitness:

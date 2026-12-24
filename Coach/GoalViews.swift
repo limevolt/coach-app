@@ -23,7 +23,7 @@ struct EventGoalCard: View {
                         if let tag = goal.terrainTag { Chip(text: tag) }
                     } else {
                         Text("Ajoute ton objectif").font(.number).foregroundStyle(Theme.text)
-                        Text("Distance, parcours, ambition : le coach en tire tes séances clés.")
+                        Text("Le coach en tire tes séances clés.")
                             .font(.detail).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -42,9 +42,15 @@ struct EventGoalCard: View {
         .accessibilityIdentifier("objectif-du-plan")
     }
 
-    private var title: String {
-        if case .event(let name, _) = settings.objective, !name.trimmingCharacters(in: .whitespaces).isEmpty { return name }
-        return settings.name
+    private var title: String { Self.title(settings) }
+
+    /// Nom de l'épreuve s'il est renseigné (et n'est pas le nom par défaut), sinon un titre tiré de l'objectif.
+    static func title(_ settings: PlanSettings) -> String {
+        if case .event(let name, _) = settings.objective {
+            let trimmed = name.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty, trimmed != PlanSettings.defaultName { return trimmed }
+        }
+        return settings.goal?.title ?? settings.name
     }
 
     /// « 10 avril · dans 18 sem. · finir à l'aise ».
@@ -223,7 +229,7 @@ struct GoalSheet: View {
     }
 
     private func distanceLabel(_ d: GoalDistance, _ g: GoalProfile) -> String {
-        guard d == .other, goal.distance == .other, let km = g.otherKm, km > 0 else { return d.label }
+        guard d == .other, goal.distance == .other, let km = g.otherKm.flatMap(GoalProfile.validKm) else { return d.label }
         return "Autre · " + km.formatted(.number.precision(.fractionLength(0...1))) + " km"
     }
 
@@ -261,12 +267,7 @@ struct GoalSheet: View {
                  : changes.count == 1 ? "1 séance à venir ajustée" : "\(changes.count) séances à venir ajustées")
                 .font(.detail).foregroundStyle(Theme.muted)
         }
-        if !changes.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(Array(changes.enumerated()), id: \.offset) { _, change in SessionChangeRow(change: change) }
-            }
-            .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
-        }
+        if !changes.isEmpty { SessionChangeList(changes: changes) }
         InfoLine(text: "Les séances faites ne bougent jamais.")
     }
 

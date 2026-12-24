@@ -59,6 +59,25 @@ enum GoalTerrain: String, Codable, CaseIterable, Hashable {
         }
     }
 
+    /// Après un nom masculin (« 10 km vallonné », « Semi en montagne »).
+    var masculineLabel: String {
+        switch self {
+        case .flat: return "plat"
+        case .hilly: return "vallonné"
+        case .mountain: return "en montagne"
+        case .stairs: return "en escaliers"
+        }
+    }
+
+    /// Après « Course » (« Course vallonnée »).
+    var feminineLabel: String {
+        switch self {
+        case .flat: return "plate"
+        case .hilly: return "vallonnée"
+        case .mountain, .stairs: return masculineLabel
+        }
+    }
+
     /// Parcours qui monte : côtes ou marches comptent.
     var climbs: Bool { self != .flat }
 }
@@ -99,10 +118,12 @@ struct GoalProfile: Codable, Hashable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         disciplines = LossyDecoding.set(GoalDiscipline.self, in: c, forKey: .disciplines) ?? [.run]
         distance = try? c.decodeIfPresent(GoalDistance.self, forKey: .distance)
-        otherKm = try? c.decodeIfPresent(Double.self, forKey: .otherKm)
+        // Valeurs d'un fichier importé : hors bornes, elles sont ignorées (jamais de plantage ni de négatif affiché).
+        otherKm = (try? c.decodeIfPresent(Double.self, forKey: .otherKm)).flatMap { $0 }.flatMap(Self.validKm)
         terrain = try? c.decodeIfPresent(GoalTerrain.self, forKey: .terrain)
         ambition = (try? c.decodeIfPresent(GoalAmbition.self, forKey: .ambition)) ?? .comfortable
-        targetSeconds = try? c.decodeIfPresent(Int.self, forKey: .targetSeconds)
+        targetSeconds = (try? c.decodeIfPresent(Int.self, forKey: .targetSeconds)).flatMap { $0 }
+            .flatMap { $0 > 0 && $0 <= Self.maxTargetSeconds ? $0 : nil }
     }
 
     /// Une épreuve de course : distance et parcours ont un sens (sinon ils disparaissent de l'écran).
@@ -114,13 +135,20 @@ struct GoalProfile: Codable, Hashable {
         return terrain ?? (disciplines.contains(.stairs) ? .stairs : nil)
     }
 
-    var km: Double? { isRace ? distance?.km(other: otherKm) : nil }
+    var km: Double? { isRace ? distance?.km(other: otherKm.flatMap(Self.validKm)) : nil }
+
+    /// Distance « Autre » acceptée (km) : un nombre fini entre 0,1 et 1000.
+    static let kmRange: ClosedRange<Double> = 0.1...1000
+    /// Temps visé le plus long accepté : 48 h.
+    static let maxTargetSeconds = 48 * 3600
+
+    static func validKm(_ km: Double) -> Double? { km.isFinite && kmRange.contains(km) ? km : nil }
 
     /// Profil complet : au moins une discipline, une distance valable pour « Autre », un temps pour « Viser un temps ».
     var isComplete: Bool {
         guard !disciplines.isEmpty else { return false }
-        if isRace, distance == .other, (otherKm ?? 0) <= 0 { return false }
-        if ambition == .targetTime, (targetSeconds ?? 0) <= 0 { return false }
+        if isRace, distance == .other, otherKm.flatMap(Self.validKm) == nil { return false }
+        if ambition == .targetTime, !(1...Self.maxTargetSeconds).contains(targetSeconds ?? 0) { return false }
         return true
     }
 
@@ -237,23 +265,53 @@ struct GoalProfile: Codable, Hashable {
 
     /// 2520 → « 42:00 », 5400 → « 1:30:00 ».
     static func timeLabel(_ seconds: Int) -> String {
+        let seconds = min(max(seconds, 0), maxTargetSeconds)
         let h = seconds / 3600, m = (seconds % 3600) / 60, s = seconds % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 
-    /// « 42:00 », « 42 », « 1:30:00 » → secondes ; nil si illisible. Un nombre seul = des minutes.
+    /// « 42:00 », « 42 », « 1:30:00 » → secondes ; nil si illisible ou au-delà de 48 h. Un nombre seul = des minutes.
+    /// Chaque partie est bornée avant le calcul : un très grand nombre tapé ne déborde jamais.
     static func parseTime(_ text: String) -> Int? {
-        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":").map { Int($0) }
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":")
+            .map { Int($0) }
         guard !parts.isEmpty, parts.allSatisfy({ $0 != nil && $0! >= 0 }) else { return nil }
         let p = parts.compactMap { $0 }
+        let maxMinutes = maxTargetSeconds / 60, maxHours = maxTargetSeconds / 3600
         let total: Int
         switch p.count {
-        case 1: total = p[0] * 60
-        case 2: guard p[1] < 60 else { return nil }; total = p[0] * 60 + p[1]
-        case 3: guard p[1] < 60, p[2] < 60 else { return nil }; total = p[0] * 3600 + p[1] * 60 + p[2]
+        case 1: guard p[0] <= maxMinutes else { return nil }; total = p[0] * 60
+        case 2: guard p[0] <= maxMinutes, p[1] < 60 else { return nil }; total = p[0] * 60 + p[1]
+        case 3:
+            guard p[0] <= maxHours, p[1] < 60, p[2] < 60 else { return nil }
+            total = p[0] * 3600 + p[1] * 60 + p[2]
         default: return nil
         }
-        return total > 0 ? total : nil
+        return total > 0 && total <= maxTargetSeconds ? total : nil
+    }
+
+    /// Titre de la carte de l'objectif quand l'épreuve n'a pas de nom : « 10 km vallonné », « Semi plat »,
+    /// « Course 10 km », « Escaliers », « Renfo et combat ». Rien de propre à une course précise.
+    var title: String {
+        guard isRace else {
+            let labels = GoalDiscipline.allCases.filter(disciplines.contains).map(\.label)
+            guard let first = labels.first else { return "Objectif" }
+            return Self.joined([first] + labels.dropFirst().map { $0.lowercased() })
+        }
+        let terrain = effectiveTerrain
+        guard let distance else {
+            return terrain.map { "Course " + $0.feminineLabel } ?? "Course"
+        }
+        var name = distance.label
+        if distance == .other {
+            guard let km else { return terrain.map { "Course " + $0.feminineLabel } ?? "Course" }
+            name = km.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "fr_FR"))) + " km"
+        }
+        if let terrain { return name + " " + terrain.masculineLabel }
+        switch distance {
+        case .half, .marathon: return name
+        default: return "Course " + name
+        }
     }
 
     /// Étiquette du parcours sur la carte de l'objectif (« ESCALIERS »), ou nil.

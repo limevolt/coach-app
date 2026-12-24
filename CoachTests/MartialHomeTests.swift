@@ -329,6 +329,27 @@ final class MartialCardioEngineTests: XCTestCase {
         XCTAssertEqual(Exercise(name: "Crunch").guidedTitle, "Crunch")
     }
 
+    // Relecture de sécurité : une vitesse ou une puissance absurde d'un plan importé est ignorée, sans plantage.
+    func testCibleCardioAbsurdeIgnoree() {
+        for speed in [1e300, .infinity, -.infinity, .nan, 0, -4, 100, 150] {
+            var e = Exercise(name: "Tapis de course", durationSec: 180)
+            e.targetSpeedKmh = speed
+            XCTAssertNil(e.cardioTarget, "\(speed)")
+            XCTAssertEqual(e.guidedTitle, "Tapis de course", "\(speed)")
+            XCTAssertNil(Exercise.speedLabel(speed), "\(speed)")
+        }
+        for watts in [0, -10, 2000, Int.max, Int.min] {
+            var e = Exercise(name: "Rameur", durationSec: 180)
+            e.targetWatts = watts
+            XCTAssertNil(e.cardioTarget, "\(watts)")
+        }
+        var e = Exercise(name: "Rameur", durationSec: 180)
+        e.targetWatts = 1999
+        XCTAssertEqual(e.cardioTarget, "1999 W")
+        e.targetSpeedKmh = 99.9
+        XCTAssertEqual(e.cardioTarget, "99,9 km/h")
+    }
+
 
     func testNoJumpsWhenKneeIsSpared() {
         for week in 0..<8 {

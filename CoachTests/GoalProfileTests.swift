@@ -186,4 +186,74 @@ final class GoalProfileTests: XCTestCase {
         XCTAssertNil(GoalProfile.parseTime("1:75"))
         XCTAssertEqual(GoalProfile.timeLabel(5400), "1:30:00")
     }
+
+    // MARK: Relecture de sécurité : saisies et fichiers hors bornes
+
+    func testTempsTresGrandOuAuDelaDe48HeuresEstRefuseSansPlanter() {
+        for text in ["999999999999999999", "9999999999999999:0:0", "9999999999999999:00", "99999999999999999999",
+                     "48:00:01", "2881", "172801:00", "-5", "0", "1:-1"] {
+            XCTAssertNil(GoalProfile.parseTime(text), text)
+        }
+        XCTAssertEqual(GoalProfile.parseTime("48:00:00"), GoalProfile.maxTargetSeconds)
+        XCTAssertEqual(GoalProfile.parseTime("2880"), GoalProfile.maxTargetSeconds)
+    }
+
+    func testDistanceEtTempsHorsBornesDuFichierSontIgnores() throws {
+        for (km, seconds) in [("-3", "-60"), ("0", "0"), ("1e300", "172801"), ("0.05", "9223372036854775807")] {
+            let json = Data(#"{"disciplines":["run"],"distance":"other","otherKm":\#(km),"ambition":"targetTime","targetSeconds":\#(seconds)}"#.utf8)
+            let goal = try Coding.decoder.decode(GoalProfile.self, from: json)
+            XCTAssertNil(goal.otherKm, km)
+            XCTAssertNil(goal.targetSeconds, seconds)
+            XCTAssertFalse(goal.isComplete)
+        }
+        let ok = try Coding.decoder.decode(GoalProfile.self, from: Data(
+            #"{"disciplines":["run"],"distance":"other","otherKm":6.5,"ambition":"targetTime","targetSeconds":2520}"#.utf8))
+        XCTAssertEqual(ok.otherKm, 6.5)
+        XCTAssertEqual(ok.targetSeconds, 2520)
+        XCTAssertTrue(ok.isComplete)
+    }
+
+    func testDistanceAutreNonFinieOuHorsBornesRendLeProfilIncomplet() {
+        for km in [Double.infinity, -.infinity, .nan, 0, 0.05, 1000.5, 1e300] {
+            let goal = GoalProfile(distance: .other, otherKm: km)
+            XCTAssertFalse(goal.isComplete, "\(km)")
+            XCTAssertNil(goal.km, "\(km)")
+        }
+        XCTAssertTrue(GoalProfile(distance: .other, otherKm: 0.1).isComplete)
+        XCTAssertTrue(GoalProfile(distance: .other, otherKm: 1000).isComplete)
+        XCTAssertFalse(GoalProfile(ambition: .targetTime, targetSeconds: GoalProfile.maxTargetSeconds + 1).isComplete)
+    }
+
+    func testEtiquetteDuTempsJamaisNegative() {
+        XCTAssertEqual(GoalProfile.timeLabel(-60), "0:00")
+        XCTAssertEqual(GoalProfile.timeLabel(Int.max), "48:00:00")
+    }
+
+    // MARK: Titre de la carte de l'objectif
+
+    func testTitreTireDeLObjectif() {
+        XCTAssertEqual(GoalProfile(distance: .k10, terrain: .hilly).title, "10 km vallonné")
+        XCTAssertEqual(GoalProfile(distance: .half, terrain: .flat).title, "Semi plat")
+        XCTAssertEqual(GoalProfile(distance: .marathon, terrain: .mountain).title, "Marathon en montagne")
+        XCTAssertEqual(GoalProfile(distance: .k10).title, "Course 10 km")
+        XCTAssertEqual(GoalProfile(distance: .half).title, "Semi")
+        XCTAssertEqual(GoalProfile(distance: .other, otherKm: 6.5).title, "Course 6,5 km")
+        XCTAssertEqual(GoalProfile(disciplines: [.run, .stairs], distance: .k5).title, "5 km en escaliers")
+        XCTAssertEqual(GoalProfile(terrain: .hilly).title, "Course vallonnée")
+        XCTAssertEqual(GoalProfile().title, "Course")
+        XCTAssertEqual(GoalProfile(disciplines: [.stairs]).title, "Escaliers")
+        XCTAssertEqual(GoalProfile(disciplines: [.strength]).title, "Renfo")
+        XCTAssertEqual(GoalProfile(disciplines: [.combat]).title, "Combat")
+        XCTAssertEqual(GoalProfile(disciplines: [.strength, .combat]).title, "Renfo et combat")
+    }
+
+    func testCarteGardeLeNomDeLEpreuveSinonLeTitreDeLObjectif() {
+        let goal = GoalProfile(distance: .k10, terrain: .hilly)
+        XCTAssertEqual(EventGoalCard.title(settings(goal: goal)), "Course fictive")
+        for name in ["", "  ", PlanSettings.defaultName] {
+            var s = settings(goal: goal, objective: .event(name: name, date: "2030-06-01"))
+            s.name = PlanSettings.defaultName
+            XCTAssertEqual(EventGoalCard.title(s), "10 km vallonné", "« \(name) »")
+        }
+    }
 }

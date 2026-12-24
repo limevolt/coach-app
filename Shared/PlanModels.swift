@@ -514,15 +514,21 @@ extension Exercise {
         return s
     }
 
+    /// Vitesse plausible (km/h) : une valeur non finie, nulle ou énorme d'un plan importé est ignorée.
+    static let speedRange: Range<Double> = 0.1..<100
+    /// Puissance plausible (W), même règle.
+    static let wattsRange: Range<Int> = 1..<2000
+
     /// Cible de l'atelier cardio (#223) : « 10,5 km/h » (course) ou « 140 W » (rameur), sinon nil.
     var cardioTarget: String? {
-        if let targetSpeedKmh, targetSpeedKmh > 0 { return Self.speedLabel(targetSpeedKmh) }
-        if let targetWatts, targetWatts > 0 { return "\(targetWatts) W" }
+        if let targetSpeedKmh, let label = Self.speedLabel(targetSpeedKmh) { return label }
+        if let targetWatts, Self.wattsRange.contains(targetWatts) { return "\(targetWatts) W" }
         return nil
     }
 
-    /// 10.5 → « 10,5 km/h », 11 → « 11 km/h ».
-    static func speedLabel(_ kmh: Double) -> String {
+    /// 10.5 → « 10,5 km/h », 11 → « 11 km/h » ; nil hors de `speedRange` (jamais de plantage à l'arrondi).
+    static func speedLabel(_ kmh: Double) -> String? {
+        guard kmh.isFinite, speedRange.contains(kmh) else { return nil }
         let tenths = Int((kmh * 10).rounded())
         let text = tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10),\(tenths % 10)"
         return text + " km/h"
