@@ -209,6 +209,14 @@ enum ReplacementPlanner {
         note.hasPrefix("Allégée par le coach (") && note != FeedbackPlanner.tiredNote
             && (note.hasSuffix(" la veille)") || note.hasSuffix(" plus tôt)"))
     }
+    /// Sorties longues suivantes ramenées après une sortie longue remplacée par un autre sport et pas refaite.
+    static func longRunReplacedNote(_ sportName: String) -> String {
+        "Allégée par le coach (sortie longue remplacée par du \(sportName))"
+    }
+    /// Note de `longRunReplacedNote` : la sortie longue ne bouge pas, les autres courses progressent (#243).
+    static func isLongRunReplacedNote(_ note: String) -> Bool {
+        note.hasPrefix("Allégée par le coach (sortie longue remplacée par ")
+    }
     static let legWords = ["squat", "fente", "lunge", "souleve", "deadlift", "step", "saut", "jump", "burpee",
                            "chaise", "mollet", "pistol", "box"]
     static let explosiveWords = ["saut", "jump", "burpee", "sprint", "skater", "plyo", "box jump", "mountain climber"]
@@ -287,7 +295,7 @@ enum ReplacementPlanner {
             fate = .notRescheduled
             if replaced.role == .longRun, let minutes = replaced.plannedMinutes {
                 for (id, s) in capLongRuns(after: sportDay, startingAt: minutes, sessions: others, isDone: isDone,
-                                           note: "Allégée par le coach (sortie longue remplacée par du \(sportName))")
+                                           note: longRunReplacedNote(sportName))
                 where lightened[id] == nil {
                     lightened[id] = s
                 }

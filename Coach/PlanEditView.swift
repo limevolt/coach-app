@@ -105,7 +105,7 @@ extension PlanChangePlanner {
 
     /// « Ma Je », ou « Aucun ».
     var gymDaysValue: String {
-        let days = settings.gymDays.intersection(settings.effectiveTrainingDays)
+        let days = settings.usableGymDays
         return days.isEmpty ? "Aucun" : days.sorted().map { DayGrid.short[$0 - 1] }.joined(separator: " ")
     }
 
@@ -251,9 +251,9 @@ struct DraftPlanSheet: View {
         case .disciplines:
             DisciplinesStep(draft: draft, showsPrincipal: false)
             // Ce qu'une discipline ajoutée demande, sans changer de feuille : jours de salle, escaliers.
-            if showsGymDays && draft.needsGymDays && !draft.trainingDays.isEmpty {
+            if showsGymDays && draft.needsGymDays && !draft.gymDayChoices.isEmpty {
                 WizardSection(title: "Jours à la salle") {
-                    DayGrid(selection: $draft.gymDays, days: draft.trainingDays.sorted())
+                    DayGrid(selection: $draft.gymDays, days: draft.gymDayChoices)
                 }
             }
             if showsStairs && draft.usesStairs { StaircasesSection(draft: draft) }
@@ -262,7 +262,7 @@ struct DraftPlanSheet: View {
         case .duration:
             SessionDurationFields(draft: draft)
         case .gymDays:
-            DayGrid(selection: $draft.gymDays, days: draft.trainingDays.sorted())
+            DayGrid(selection: $draft.gymDays, days: draft.gymDayChoices)
                 .sensoryFeedback(.selection, trigger: draft.gymDays)
         }
     }

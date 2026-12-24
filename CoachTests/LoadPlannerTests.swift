@@ -134,6 +134,13 @@ final class LoadPlannerTests: XCTestCase {
         XCTAssertEqual(d.changed["q"]?.coachNote, "Sans progression (semaine chargée)")
     }
 
+    /// #175 : règle de charge seule, même cas limite : une course n'est jamais rendue plus longue que prévu.
+    func testModeratelyHeavyWeekNeverLengthensAShortRun() {
+        let sessions = [easy("e0", ago(0, 1), minutes: 5), easy("e", at(8), minutes: 10)]
+        let d = LoadPlanner.decide(items: lastWeek(extra: 50), sessions: sessions, isDone: { _ in false }, now: now)
+        XCTAssertNil(d.changed["e"], "10 min ne passe pas à 15 min")
+    }
+
     /// Escalier court : montées libres (durée inconnue), comme le moteur les crée.
     private func stairs(_ id: String, _ day: Date, climbs: Int) -> PlannedSession {
         var s = PlannedSession(id: id, date: date(day), type: .run, title: "Escaliers",

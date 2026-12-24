@@ -454,10 +454,10 @@ private struct AvailabilityStep: View {
                 DayGrid(selection: $draft.trainingDays)
             }
             WizardSection(title: "Durée") { SessionDurationFields(draft: draft) }
-            if draft.needsGymDays && !draft.trainingDays.isEmpty {
+            if draft.needsGymDays && !draft.gymDayChoices.isEmpty {
                 WizardSection(title: "Jours à la salle",
                               footer: "Renfo en salle et martial cross (sac de frappe) ces jours-là.") {
-                    DayGrid(selection: $draft.gymDays, days: draft.trainingDays.sorted())
+                    DayGrid(selection: $draft.gymDays, days: draft.gymDayChoices)
                 }
             }
             WizardSection(title: "Organisation") {
@@ -542,9 +542,9 @@ struct EquipmentStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-            if draft.missingGymDay && !draft.trainingDays.isEmpty {
+            if draft.missingGymDay && !draft.gymDayChoices.isEmpty {
                 WizardSection(title: "Jours à la salle", footer: "Choisis au moins un jour, ou un sac de frappe à la maison.") {
-                    DayGrid(selection: $draft.gymDays, days: draft.trainingDays.sorted())
+                    DayGrid(selection: $draft.gymDays, days: draft.gymDayChoices)
                 }
             }
             WizardSection(title: "À la maison") {
@@ -855,7 +855,7 @@ private struct SummaryStep: View {
     private var equipmentLabel: String {
         var parts: [String] = []
         if !draft.profile.homeEquipment.isEmpty { parts.append("maison") }
-        if !draft.gymDays.intersection(draft.trainingDays).isEmpty { parts.append("salle") }
+        if !draft.gymDays.intersection(draft.gymDayChoices).isEmpty { parts.append("salle") }
         let stairs = draft.usesStairs ? draft.profile.staircases.count : 0
         if stairs > 0 { parts.append("\(stairs) escalier\(stairs > 1 ? "s" : "")") }
         return parts.isEmpty ? "Sans matériel" : parts.joined(separator: " · ").capitalizingFirst

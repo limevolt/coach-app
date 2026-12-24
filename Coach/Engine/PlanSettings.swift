@@ -68,6 +68,13 @@ struct PlanSettings: Codable, Equatable {
         return days
     }
 
+    /// Jours de salle utilisables : pas le jour d'un cours collectif, où le moteur ne place rien d'autre que le
+    /// cours (#200). Choisi seul, il ferait disparaître chaque semaine le renfo réservé à la salle.
+    var usableGymDays: Set<Int> {
+        let classDays = Set(modules.compactMap { $0.hasClass ? $0.classDay : nil })
+        return gymDays.intersection(effectiveTrainingDays).subtracting(classDays)
+    }
+
     /// Jours choisis dans Réglages (#106), qui affiche `effectiveTrainingDays`. Le jour d'un cours collectif
     /// ne devient pas un jour d'entraînement ordinaire : il reste lié au cours (déplacer le cours le déplace).
     func choosingTrainingDays(_ days: Set<Int>) -> PlanSettings {
@@ -466,7 +473,7 @@ extension PlanSettings {
         }
 
         // Salle : renfo réservé à la salle, ou matériel indispensable présent seulement à la salle.
-        let hasGymDay = !gymDays.intersection(effectiveTrainingDays).isEmpty
+        let hasGymDay = !usableGymDays.isEmpty
         for choice in modules {
             if choice.module == .strength, choice.variants == [.gym], !hasGymDay {
                 issues.append(.gymNeededWithoutGymDay(.strength))

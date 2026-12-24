@@ -60,6 +60,8 @@ enum PlanChangeError: Error, Equatable {
     case notAllowed(IntensityOption)
     case invalidSettings([PlanSettingsIssue])
     case invalidPlan
+    /// Le profil existe mais n'a pas pu être lu (iPhone pas encore déverrouillé) : aucun calcul (#200).
+    case profileUnreadable
 }
 
 struct PlanChangePlanner {
@@ -68,6 +70,13 @@ struct PlanChangePlanner {
     var memory: CoachMemory = CoachMemory()
     /// Point de départ de la création (`settings.startingPoint`, ou relu dans Santé pour un ancien plan).
     var start: StartingPoint = .unknown
+    /// Profil présent mais illisible : `profile` est le profil par défaut, tout calcul est refusé (#200).
+    var profileUnreadable = false
+
+    /// Refuse un calcul fait avec le profil par défaut à la place d'un profil illisible (zones à ménager perdues).
+    func checkProfile() throws {
+        if profileUnreadable { throw PlanChangeError.profileUnreadable }
+    }
 
     /// Le plan de l'app correspond-il à ces réglages ?
     func matches(_ plan: TrainingPlan?) -> Bool {
@@ -168,6 +177,7 @@ struct PlanChangePlanner {
     /// sont recalculées.
     func recalculate(with newSettings: PlanSettings, plan: TrainingPlan, done: Set<String>,
                      today: Date) throws -> PlanChangeResult {
+        try checkProfile()
         guard let startDay = StrictDate.date(settings.startDate) else { throw PlanChangeError.invalidPlan }
         var newSettings = newSettings
         // Ancien plan : le point de départ relu dans Santé est gardé, pour que les prochains calculs soient identiques.

@@ -23,6 +23,14 @@
 //   libres d'un escalier court). Une montée de plus, puis des montées plus longues ; récupération toujours en
 //   proportion (le temps de redescendre). Leur plan ne monte presque pas tout seul : « juste » garde le niveau
 //   atteint, même au-dessus du plan ; semaine légère = volume de course de la semaine sous 90 % de la précédente.
+// - Durée de séance au maximum (#243) : un escalier long réussi dont le cran suivant ne tient plus dans la durée
+//   des réglages passe, à temps d'effort égal, à des montées plus longues (4 × 90 s → 3 × 120 s → 2 × 180 s), jamais
+//   plus longues qu'une montée complète rapide de l'escalier (80 % de sa montée tranquille). Le niveau atteint reste
+//   tant que la séance n'est pas ratée (plus longue montée réussie depuis le dernier échec, sur 28 jours, au même temps
+//   d'effort ; escalier de la séance retrouvé par son nom). Plus rien possible : la consigne dit combien de minutes de plus feraient
+//   progresser (« Tu es au maximum de tes séances de 30 min ; 15 min de plus te feraient progresser. »).
+// - Escaliers en continu (#243) : même principe, une minute de plus par séance réussie (jamais deux, même en forme),
+//   dans la durée des réglages, et au plus +25 % de la plus longue séance en continu tenue.
 // - Seulement les séances à venir non faites, non touchées par une autre règle, entièrement au temps ; jamais une
 //   séance test ni une sortie longue. Échauffement, retour au calme et consignes du plan gardés.
 
@@ -36,9 +44,11 @@ enum IntervalFamily: String, CaseIterable {
     case hills
     /// Escalier court : montées complètes, sans durée fixée (bouton en haut).
     case freeClimbs
+    /// Escaliers en continu (fin du plan) : un seul bloc au temps, zone 3 (#243).
+    case continuousClimbs
 
     /// Escaliers ou côtes : zone cardiaque ou montée libre, jamais une allure à plat.
-    var isClimb: Bool { self == .climbs || self == .hills || self == .freeClimbs }
+    var isClimb: Bool { self == .climbs || self == .hills || self == .freeClimbs || self == .continuousClimbs }
 
     /// Séance « Côtes ou escaliers » : la famille se lit dans son dernier bloc (montée puis récupération au temps ;
     /// une montée chronométrée peut le précéder).
@@ -50,12 +60,20 @@ enum IntervalFamily: String, CaseIterable {
         return rest / work >= 1.75 ? .hills : .climbs
     }
 
+    /// Escaliers en continu : un bloc d'une seule étape d'effort, au temps.
+    private static func continuous(_ s: PlannedSession) -> IntervalFamily? {
+        guard let core = s.run?.blocks.last, core.iterations <= 1, core.steps.count == 1, core.steps[0].purpose == "work",
+              let sec = core.steps[0].goal.seconds, sec > 0 else { return nil }
+        return .continuousClimbs
+    }
+
     /// Famille lue dans le titre de la séance (titres du plan généré, `SessionKind.label`).
     static func of(_ s: PlannedSession) -> IntervalFamily? {
         guard s.type == .run, s.role != .longRun else { return nil }
         let t = s.title.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
         guard !t.contains("test"), !t.contains("longue") else { return nil }
         if s.isHillsOrStairs { return climb(s) }
+        if s.isStairs && t.contains("continu") { return continuous(s) }
         if t.contains("intervalles courts") { return .short }
         if t.contains("intervalles longs") { return .long }
         if t.contains("tempo") || t.contains("seuil") { return .threshold }
@@ -69,6 +87,7 @@ enum IntervalFamily: String, CaseIterable {
         case .long: return "Soutenu mais tenable jusqu'à la dernière, trot entre deux."
         case .threshold: return "Allure que tu tiendrais environ une heure : contrôlée, sans finir à bout."
         case .climbs, .hills, .freeClimbs: return "Montées régulières, redescends en marchant."
+        case .continuousClimbs: return "Rythme régulier, que tu tiens jusqu'au bout."
         }
     }
 }
@@ -107,6 +126,8 @@ struct IntervalResult: Equatable {
     var zone: Int? = nil
     /// La séance commençait par une montée chronométrée : moins de répétitions, mais pas un niveau plus bas.
     var timedClimb = false
+    /// Durée d'une montée (escalier long, au temps), en secondes : montées plus longues à effort égal (#243).
+    var climbSec: Double? = nil
 }
 
 struct IntervalSignals: Equatable {
@@ -118,6 +139,9 @@ struct IntervalSignals: Equatable {
     var volumeFactor: Double = 1
     /// Durée maximale d'une séance (réglages), en minutes.
     var sessionMinutes: Double? = nil
+    /// Escaliers du profil : celui de la séance (retrouvé par son nom dans la consigne) borne les montées plus
+    /// longues (#243). Escalier inconnu : pas de montées plus longues.
+    var staircases: [Staircase] = []
 }
 
 enum IntervalPlanner {
@@ -133,7 +157,9 @@ enum IntervalPlanner {
     static let upNote = "Intervalles montés par le coach (séance précédente réussie)"
     static let sameNote = "Intervalles ajustés par le coach (à ton niveau)"
     static let downNote = "Intervalles allégés par le coach (à ton niveau)"
-    static let notes: Set<String> = [upNote, sameNote, downNote]
+    /// Montées au maximum de la durée de séance des réglages : seule la consigne change (#243).
+    static let maxNote = "Au maximum de ta durée de séance"
+    static let notes: Set<String> = [upNote, sameNote, downNote, maxNote]
 
     static func ladder(_ f: IntervalFamily) -> [IntervalRung] {
         switch f {
@@ -156,6 +182,9 @@ enum IntervalPlanner {
                 .map { IntervalRung(reps: $0.0, workSec: Double($0.1), restSec: Double($0.1) * 2, zone: 4) }
         case .freeClimbs:
             return freeLadder(restSec: 60)
+        case .continuousClimbs:
+            // Une minute de plus par cran (≤ +20 % dès 5 min, moins de 10 % au-delà de 10 min).
+            return (5...60).map { IntervalRung(reps: 1, workSec: Double($0 * 60), restSec: 0, zone: 3) }
         }
     }
 
@@ -180,7 +209,9 @@ enum IntervalPlanner {
     /// moins que la séance du plan.
     static let climbBaseMinutes = 10.5, climbMaxMinutes = 18.0
     static func climbCap(_ s: PlannedSession) -> Double {
-        climbZone(of: s) == 5 ? climbMaxMinutes : max(climbBaseMinutes, workMinutes(of: s) ?? 0)
+        // Escaliers en continu (zone 3) : seulement la durée de séance des réglages et la part de temps facile.
+        if IntervalFamily.of(s) == .continuousClimbs { return .infinity }
+        return climbZone(of: s) == 5 ? climbMaxMinutes : max(climbBaseMinutes, workMinutes(of: s) ?? 0)
     }
 
     /// Zone cardiaque des montées (nil : montée libre, ou pas une séance de montées).
@@ -207,7 +238,8 @@ enum IntervalPlanner {
     static func workMinutes(of s: PlannedSession) -> Double? {
         guard let run = s.run else { return nil }
         if let f = IntervalFamily.of(s), f.isClimb, let core = run.blocks.last {
-            let sec = core.steps[0].goal.seconds ?? (core.steps[1].goal.seconds ?? 0) * freeClimbShare
+            let sec = core.steps[0].goal.seconds
+                ?? (core.steps.count > 1 ? core.steps[1].goal.seconds ?? 0 : 0) * freeClimbShare
             return Double(max(1, core.iterations)) * sec / 60
         }
         var total = 0.0
@@ -273,6 +305,10 @@ enum IntervalPlanner {
     /// Cran exact du contenu de la séance (mêmes séries, répétitions, durées et récupération), s'il est sur l'échelle.
     static func exactRung(_ f: IntervalFamily, of s: PlannedSession) -> Int? {
         guard let run = s.run else { return nil }
+        if f == .continuousClimbs {
+            guard let core = run.blocks.last, core.steps.count == 1 else { return nil }
+            return ladder(f).firstIndex { $0.workSec == core.steps[0].goal.seconds }
+        }
         if f.isClimb {
             guard let core = run.blocks.last, core.steps.count == 2 else { return nil }
             return ladder(f, for: s).firstIndex { r in
@@ -381,7 +417,8 @@ enum IntervalPlanner {
             return ClimbLevel(index: best, best: best, held: false, succeeded: true)
         }
         var target = min(rungs.count - 1, best + 1)
-        if signals.formAhead, signals.volumeFactor < singleRungFactor, best + 2 < rungs.count,
+        // Escaliers en continu : une minute de plus au plus, même en forme (#243).
+        if f != .continuousClimbs, signals.formAhead, signals.volumeFactor < singleRungFactor, best + 2 < rungs.count,
            rungs[best + 2].workMinutes <= rungs[best].workMinutes * climbDoubleRise { target = best + 2 }
         return ClimbLevel(index: target, best: best, held: false, succeeded: true)
     }
@@ -390,6 +427,7 @@ enum IntervalPlanner {
     /// nombre de montées de la consigne suit.
     private static func rewrittenClimbs(_ s: PlannedSession, family f: IntervalFamily, rung r: IntervalRung,
                                         note: String) -> PlannedSession {
+        if f == .continuousClimbs { return rewrittenContinuous(s, rung: r, note: note) }
         guard var run = s.run, var core = run.blocks.last, core.steps.count == 2 else { return s }
         var copy = s
         core.iterations = r.reps
@@ -410,6 +448,106 @@ enum IntervalPlanner {
         }
         copy.coachNote = note
         return copy
+    }
+
+    /// Escaliers en continu réécrits : seule la durée du bloc continu change ; la consigne commence par cette durée.
+    private static func rewrittenContinuous(_ s: PlannedSession, rung r: IntervalRung, note: String) -> PlannedSession {
+        guard var run = s.run, var core = run.blocks.last, core.steps.count == 1 else { return s }
+        var copy = s
+        core.steps[0].goal = StepGoal(type: "time", value: r.workSec / 60, unit: "min")
+        run.blocks[run.blocks.count - 1] = core
+        copy.run = run
+        let label = "\(Int(r.workMinutes)) min d'escaliers en continu."
+        let pattern = "^\\d+ min d'escaliers en continu\\."
+        if let notes = s.notes, let range = notes.range(of: pattern, options: .regularExpression) {
+            copy.notes = notes.replacingCharacters(in: range, with: label)
+        } else {
+            copy.notes = [label, s.notes].compactMap { $0 }.joined(separator: " ")
+        }
+        copy.coachNote = note
+        return copy
+    }
+
+    // MARK: Durée de séance au maximum (#243)
+
+    /// Escaliers en continu : au plus +25 % de la plus longue séance tenue tant qu'une durée n'a pas été tenue.
+    static let continuousSafeRise = 1.25
+
+    /// Durée maximale des prochains escaliers en continu, en minutes : +25 % de la plus longue séance en continu
+    /// tenue (faite jusqu'au bout, sans douleur ni effort trop dur). Aucune : pas de limite ici.
+    static func continuousSafeMax(_ history: [IntervalResult], now: Date) -> Double {
+        history.filter { $0.family == .continuousClimbs && $0.date < now && outcome($0) != .failure }
+            .map(\.workMinutes).max().map { $0 * continuousSafeRise } ?? .infinity
+    }
+
+    /// Escalier de la séance : son nom ouvre une ligne de la consigne (« Grand escalier : … ») ou suit « Escaliers en continu »
+    /// (« Escaliers en continu (Grand escalier) »). Le nom le plus long l'emporte si plusieurs correspondent ; deux escaliers
+    /// du même nom : le plus court, par prudence (montées jamais plus longues que l'escalier).
+    static func staircase(of s: PlannedSession, in staircases: [Staircase]) -> Staircase? {
+        guard let notes = s.notes else { return nil }
+        let lines = notes.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+        let matches = staircases.filter { st in
+            // Nom tel qu'écrit dans la consigne, ou sans ses espaces autour.
+            let names = Set([st.name, st.name.trimmingCharacters(in: .whitespaces)]).filter { !$0.isEmpty }
+            return st.isValid && names.contains { name in
+                lines.contains { $0.hasPrefix(name + " :") } || notes.contains("(\(name))")
+            }
+        }
+        let longest = matches.map { $0.name.trimmingCharacters(in: .whitespaces).count }.max()
+        return matches.filter { $0.name.trimmingCharacters(in: .whitespaces).count == longest }
+            .min { ($0.estimatedClimbSec ?? .max) < ($1.estimatedClimbSec ?? .max) }
+    }
+
+    /// Montée tranquille complète de l'escalier de la séance, en secondes (nil : escalier inconnu).
+    static func fullClimbSec(of s: PlannedSession, signals: IntervalSignals) -> Double? {
+        staircase(of: s, in: signals.staircases)?.estimatedClimbSec.map(Double.init)
+    }
+
+    /// Montées plus longues, à temps d'effort égal (valeurs de #243).
+    static let longerClimbSecs: [Double] = [120, 180]
+    /// Montée complète rapide ≈ 80 % de la montée tranquille (comme la montée chronométrée, #47).
+    static let fastClimbShare = 0.8
+
+    /// Escalier long au cran `base` : la même chose en montées de `sec` secondes (même temps d'effort, même durée),
+    /// ou nil si le temps d'effort ne se partage pas en au moins 2 montées de cette durée.
+    static func longerClimbs(_ base: IntervalRung, sec: Double) -> IntervalRung? {
+        let work = Double(base.reps) * base.workSec
+        let reps = (work / sec).rounded()
+        guard sec > base.workSec, reps >= 2, abs(reps * sec - work) < 1 else { return nil }
+        return IntervalRung(reps: Int(reps), workSec: sec, restSec: sec * 1.5, zone: base.zone)
+    }
+
+    /// Plus longue montée réussie au temps d'effort de `rung` (escalier long, même zone), depuis le dernier échec et
+    /// sur 28 jours, comme le niveau des montées (`climbLevel`) : une semaine de montée chronométrée ou une semaine
+    /// allégée ne l'efface pas. 0 : aucune à ce temps d'effort. nil : dernière séance ratée (pas de montées plus
+    /// longues).
+    static func longestClimbSec(_ history: [IntervalResult], for s: PlannedSession, rung: IntervalRung, now: Date) -> Double? {
+        let results = history.filter { $0.family == .climbs && $0.zone == climbZone(of: s) && $0.date < now }
+            .sorted { $0.date < $1.date }
+        guard let last = results.last, outcome(last) != .failure else { return nil }
+        let failure = results.last { outcome($0) == .failure }
+        return results.filter { r in
+            (failure.map { r.date > $0.date } ?? true) && now.timeIntervalSince(r.date) / 86_400 <= climbStaleDays
+                && abs(r.workMinutes - rung.workMinutes) < 0.05
+        }.compactMap(\.climbSec).max() ?? 0
+    }
+
+    /// Minutes à ajouter à la durée de séance des réglages pour que `next` y tienne (prochaine durée proposée par
+    /// les réglages), nil si aucune ne suffit. Échauffement et retour au calme comme le plan généré.
+    static func extraMinutes(for next: IntervalRung, session s: PlannedSession, limit: Double) -> Int? {
+        let warmCool = [s.run?.warmup, s.run?.cooldown].compactMap { $0?.goal.seconds }.reduce(0, +) / 60
+        let fixed = overheadMinutes(of: s) - warmCool
+        for c in PlanSettings.sessionMinuteChoices where Double(c) > limit {
+            let (w, cool) = SessionBuilder.warmCool(minutes: c)
+            if fixed + w + cool + next.totalMinutes <= Double(c) { return c - Int(limit) }
+        }
+        return nil
+    }
+
+    /// Phrase de la consigne quand la durée de séance empêche de progresser.
+    static func maxMessage(limit: Double, extra: Int?) -> String {
+        let base = "Tu es au maximum de tes séances de \(Int(limit)) min"
+        return extra.map { base + " ; \($0) min de plus te feraient progresser." } ?? base + "."
     }
 
     /// La séance réécrite au cran donné : échauffement, retour au calme et consignes du plan gardés.
@@ -471,28 +609,60 @@ enum IntervalPlanner {
             } else if !(interval?.rises ?? false) {
                 index = min(index, plannedIndex)
             }
+            // Escaliers en continu (#243) : tant qu'une durée n'a pas été tenue, au plus 25 % de plus que la plus
+            // longue séance en continu tenue (même sous le plan).
+            let safeMax = f == .continuousClimbs ? continuousSafeMax(history, now: now) : .infinity
+            let rungs = ladder(f, for: s)
+            while index > 0, rungs[index].workMinutes > safeMax + 0.001 { index -= 1 }
             // ≥ 75 % du temps de course en facile, durée de séance des réglages : le cran redescend (pas sous le plan).
             let planHard = f.isClimb ? planned : hardMinutes(of: s), overhead = overheadMinutes(of: s)
-            let rungs = ladder(f, for: s)
             let cap = f.isClimb ? climbCap(s) : .infinity
-            func fits(_ i: Int) -> Bool {
-                let r = rungs[i]
-                let shareOK = runMinutes <= 0 || hard - planHard + r.workMinutes <= runMinutes * maxHardShare
-                let lengthOK = signals.sessionMinutes.map { overhead + r.totalMinutes <= $0 } ?? true
-                return shareOK && lengthOK && r.workMinutes <= cap
-            }
+            func shareOK(_ i: Int) -> Bool { runMinutes <= 0 || hard - planHard + rungs[i].workMinutes <= runMinutes * maxHardShare }
+            func lengthOK(_ i: Int) -> Bool { signals.sessionMinutes.map { overhead + rungs[i].totalMinutes <= $0 } ?? true }
+            func fits(_ i: Int) -> Bool { shareOK(i) && lengthOK(i) && rungs[i].workMinutes <= cap }
             while index > plannedIndex, !fits(index) { index -= 1 }
-            // Même niveau que le plan : la séance du plan reste telle quelle (même sous une autre forme).
-            guard index != plannedIndex else { continue }
-            let rung = rungs[index]
+            // Durée de séance au maximum (#243) : la montée voulue ne tient plus seulement à cause de la durée.
+            let atLengthMax = climb.map { $0.succeeded && !$0.held && $0.index > index } ?? false
+                && rungs.indices.contains(index + 1) && !lengthOK(index + 1) && shareOK(index + 1)
+                && rungs[index + 1].workMinutes <= cap && rungs[index + 1].workMinutes <= safeMax + 0.001
+            var longer: IntervalRung?
+            var progressedLonger = false
+            if f == .climbs, let full = fullClimbSec(of: s, signals: signals), (s.run?.blocks.count ?? 0) == 1,
+               let best = longestClimbSec(history, for: s, rung: rungs[index], now: now) {
+                let options = longerClimbSecs.compactMap { sec in
+                    sec <= full * fastClimbShare ? longerClimbs(rungs[index], sec: sec) : nil
+                }
+                // Niveau déjà atteint en montées plus longues (même temps d'effort) : il reste, même après une semaine
+                // de montée chronométrée ou une semaine allégée.
+                let reached = options.last { $0.workSec <= best }
+                if atLengthMax, let next = options.first(where: { $0.workSec > best }), reached != nil || best <= rungs[index].workSec {
+                    longer = next
+                    progressedLonger = true
+                } else {
+                    longer = reached
+                }
+            }
+            let maxed = atLengthMax && !progressedLonger
+            // Même niveau que le plan : la séance du plan reste telle quelle (même sous une autre forme), sauf montées
+            // plus longues ou consigne de durée au maximum.
+            guard index != plannedIndex || longer != nil || maxed else { continue }
+            let rung = longer ?? rungs[index]
             // Plus bas que le plan mais plus long (récupérations ajoutées à un effort continu) au-delà de la durée
             // des réglages : la séance du plan reste.
             let total = overhead + rung.totalMinutes, plannedTotal = LoadPlanner.minutes(of: s)
             if index < plannedIndex, let limit = signals.sessionMinutes, total > limit, total > plannedTotal { continue }
             // Montées : « montés » seulement au-dessus du niveau déjà tenu.
-            let rises = climb.map { index > $0.best } ?? true
-            let note = index > plannedIndex ? (rises ? upNote : sameNote) : downNote
-            changed[s.id] = rewritten(s, family: f, rung: rung, note: note)
+            let rises = progressedLonger || (climb.map { index > $0.best } ?? true)
+            let note: String
+            if index < plannedIndex { note = downNote }
+            else if rises && (index > plannedIndex || longer != nil) { note = upNote }
+            else { note = index == plannedIndex && longer == nil ? maxNote : sameNote }  // maxNote : seulement la consigne
+            var new = rewritten(s, family: f, rung: rung, note: note)
+            if maxed, let limit = signals.sessionMinutes {
+                let message = maxMessage(limit: limit, extra: extraMinutes(for: rungs[index + 1], session: s, limit: limit))
+                new.notes = [new.notes, message].compactMap { $0 }.joined(separator: "\n")
+            }
+            changed[s.id] = new
             hard += rung.workMinutes - planHard
             runMinutes += total - plannedTotal
         }
