@@ -1380,8 +1380,7 @@ final class PlanStore {
         let sessions = Dictionary((plan?.sessions ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let efforts = activityChoices.efforts
         // Un seul journal par séance (le dernier), comme pour « faite ».
-        let active = Set(logs.filter { $0.archivedAt == nil && $0.kind == nil }.map(\.sessionId))
-            .compactMap { DoneState.activeLog(for: $0, in: logs) }
+        let active = activeLogs
         var items: [T] = active.compactMap { l in
             guard let session = sessions[l.sessionId] else { return nil }
             // Aussi enregistrée par la montre (#154) : sa vraie durée, avec le ressenti noté dans Coach.
@@ -1394,11 +1393,7 @@ final class PlanStore {
         for (sessionId, link) in links.bySession where LoadPlanner.countsForLoad(link.activity) {
             items.append(health(link.activity, link.kind == .auto ? sessions[sessionId] : nil, efforts[link.activity.id]))
         }
-        // Sport en plus qui recouvre une séance faite dans Coach (faite un autre jour que prévu) : la même séance.
-        let margin: TimeInterval = 15 * 60
-        for a in links.extras where LoadPlanner.countsForLoad(a) && !active.contains(where: { l in
-            l.completedAt >= a.start.addingTimeInterval(-margin) && l.completedAt <= a.end.addingTimeInterval(margin)
-        }) {
+        for a in separateExtras(active) {
             items.append(health(a, nil, efforts[a.id]))
         }
         // Avant un nouveau plan : toutes les séances Santé, celles écrites par Coach sur la montre comprises
@@ -1409,6 +1404,34 @@ final class PlanStore {
             }
         }
         return items
+    }
+
+    /// Un seul journal par séance du plan faite (le dernier), comme pour « faite ».
+    private var activeLogs: [SessionLog] {
+        Set(logs.filter { $0.archivedAt == nil && $0.kind == nil }.map(\.sessionId))
+            .compactMap { DoneState.activeLog(for: $0, in: logs) }
+    }
+
+    /// Sports en plus, sans ceux qui recouvrent une séance faite dans Coach un autre jour que prévu : la même séance.
+    private func separateExtras(_ active: [SessionLog]) -> [HealthActivity] {
+        let margin: TimeInterval = 15 * 60
+        return healthLinks.extras.filter { a in
+            LoadPlanner.countsForLoad(a) && !active.contains { l in
+                l.completedAt >= a.start.addingTimeInterval(-margin) && l.completedAt <= a.end.addingTimeInterval(margin)
+            }
+        }
+    }
+
+    /// Séances du plan, celles déjà faites au jour où elles l'ont vraiment été.
+    private func sessionsOnRealDays() -> [PlannedSession] {
+        var days = healthLinks.bySession.mapValues { PlanCalendar.string($0.activity.start) }
+        for log in activeLogs { days[log.sessionId] = PlanCalendar.string(log.completedAt) }
+        return (plan?.sessions ?? []).map { s in
+            guard let day = days[s.id], isDone(s.id) else { return s }
+            var s = s
+            s.date = day
+            return s
+        }
     }
 
     /// Séances faites pour le calcul de charge.
@@ -1579,9 +1602,9 @@ final class PlanStore {
     }
 
     /// Fatigue actuelle au-dessus du plafond (modèle de progression fiable) : les intervalles ne montent pas.
-    private func fatigueAboveCeiling(now: Date) -> Bool {
+    private func fatigueAboveCeiling(_ known: [LoadItem]? = nil, now: Date) -> Bool {
         guard let params = CoachStorage.loadMemory().runProgression, ProgressionModel.isReliable(params) else { return false }
-        let items = loadItems().filter { $0.date < now }
+        let items = (known ?? loadItems()).filter { $0.date < now }
         guard let start = items.map(\.date).min() else { return false }
         let loads = ProgressionModel.dailyLoads(items, from: start, through: now, cal: Calendar.current)
         return !ProgressionModel.fatigueUnderCeiling(params, loads: loads)
@@ -2191,9 +2214,10 @@ extension PlanStore {
     func sessionGenerator() -> SessionGenerator {
         // Magasins de test : jamais les réglages ni le profil du coach de l'appareil.
         let settings = connectsToWatch ? CoachStorage.loadSettings().flatMap { $0.id == plan?.planId ? $0 : nil } : nil
+        let items = loadItems()
         return SessionGenerator(settings: settings,
                                 profile: connectsToWatch ? CoachStorage.loadProfile() : AthleteProfile(),
-                                sessions: plan?.sessions ?? [],
+                                sessions: sessionsOnRealDays(),
                                 recovery: connectsToWatch ? currentRecovery(now: .now) : .unknown,
                                 doneIds: doneSessionIds,
                                 pains: notedPains(),
@@ -2201,9 +2225,9 @@ extension PlanStore {
                                 hardSports: otherSports { a, effort in ReplacementPlanner.intensity(of: a, effort: effort) == .hard },
                                 legSports: otherSports { a, _ in ExtraActivityPlanner.loadsLegs(a) },
                                 replacedIds: Set(healthLinks.bySession.filter { $0.value.kind == .main }.keys),
-                                fatigue: connectsToWatch ? currentFatigue(now: .now) : nil,
-                                caution: connectsToWatch ? weekCaution(now: .now) : nil,
-                                loads: loadItems())
+                                fatigue: connectsToWatch ? currentFatigue(items, now: .now) : nil,
+                                caution: connectsToWatch ? weekCaution(items, now: .now) : nil,
+                                loads: items)
     }
 
     /// Douleurs notées après une séance (#169), d'un ancien plan comprises : le corps, lui, n'a pas changé.
@@ -2216,21 +2240,21 @@ extension PlanStore {
     /// Autres sports déjà faits qui répondent à `matches` (#169) : jour → nom (« Squash »).
     private func otherSports(_ matches: (HealthActivity, Int?) -> Bool) -> [String: String] {
         let main = healthLinks.bySession.values.filter { $0.kind == .main }.map(\.activity)
-        let found = (healthLinks.extras + main).filter {
-            LoadPlanner.countsForLoad($0) && matches($0, activityChoices.efforts[$0.id])
+        let found = (separateExtras(activeLogs) + main.filter(LoadPlanner.countsForLoad)).filter {
+            matches($0, activityChoices.efforts[$0.id])
         }
         return Dictionary(found.map { (PlanCalendar.string($0.start), $0.info.label) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// Fatigue au plafond ou frein (#168) : mêmes signaux que pour une séance raccourcie (#1).
-    private func currentFatigue(now: Date) -> String? {
-        if fatigueAboveCeiling(now: now) { return "Fatigue élevée en ce moment" }
+    private func currentFatigue(_ items: [LoadItem], now: Date) -> String? {
+        if fatigueAboveCeiling(items, now: now) { return "Fatigue élevée en ce moment" }
         return defaults.bool(forKey: Self.brakeKeyPrefix + Day.key(PlanWeeks.start(of: now))) ? "Cœur ou récupération à surveiller" : nil
     }
 
     /// Raison de rester prudent cette semaine (#169).
-    private func weekCaution(now: Date) -> String? {
-        let ratio = LoadPlanner.ratio(loadItems(), weekStart: PlanWeeks.start(of: now)) ?? 1
+    private func weekCaution(_ items: [LoadItem], now: Date) -> String? {
+        let ratio = LoadPlanner.ratio(items, weekStart: PlanWeeks.start(of: now)) ?? 1
         if ratio > LoadPlanner.noProgressionRatio { return "Semaine dernière très chargée" }
         // Semaine dernière plus légère que d'habitude : le risque appris ne freine pas (comme pour le plan).
         return ratio >= 1 && injuryRiskLevel(now: now) != .normal ? "Risque de blessure en hausse cette semaine" : nil

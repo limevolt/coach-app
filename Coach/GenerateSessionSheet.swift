@@ -24,7 +24,7 @@ struct GenerateSessionSheet: View {
     /// Coach local lu une fois à l'ouverture (réglages, profil, mémoire sur le disque).
     @State private var cached: SessionGenerator?
 
-    private var generator: SessionGenerator { cached ?? store.sessionGenerator() }
+    private var generator: SessionGenerator { cached ?? SessionGenerator(sessions: []) }
 
     /// Ordre des tuiles : course, escaliers, renfo, martial cross.
     static let choices: [ActivityChoice] = [.run, .stairs, .strength, .martial]
@@ -34,7 +34,8 @@ struct GenerateSessionSheet: View {
 
     var body: some View {
         NavigationStack {
-            chooser
+            // Rien avant la lecture du coach (réglages, charge) : elle ne se fait qu'une fois, dans `onAppear`.
+            Group { if cached == nil { Color.clear } else { chooser } }
                 .navigationTitle("Nouvelle séance")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

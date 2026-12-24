@@ -268,11 +268,13 @@ avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
   (cette semaine et les 2 jours qui viennent) ; risque de blessure en hausse ou semaine dernière très chargée (cette
   semaine).
 - **Zone douloureuse** (#169) : elle est ménagée. Douleur marquée : mobilité et gainage doux à la place,
-  si l'activité charge la zone. Gêne : séance allégée de 30 %. Après une douleur marquée, la zone reste ménagée 7 jours.
+  si l'activité charge la zone. Gêne : séance allégée d'environ 30 %. De 4 à 7 jours après une douleur marquée,
+  l'avis redevient normal, mais une séance qui charge la zone reste allégée ou sans impact.
 - **« C'est bon, tu peux t'entraîner »** sinon : la séance suit le plan, à la durée habituelle.
 - **La séance choisie compte aussi** (#169) : même un bon jour, elle devient facile, avec la raison, si ta semaine a
   déjà ses jours exigeants (2 le plus souvent, autres sports compris), ou si elle fait dépasser le seuil de charge du
-  lundi (1,3 fois l'habitude, chapitre sur la charge). Dans ce cas, un footing passe à 20 ou 30 min.
+  lundi (1,3 fois l'habitude, chapitre sur la charge). La charge n'est regardée que pour la semaine en cours. Dans ce cas, un footing passe à
+  20 ou 30 min, et le renfo devient du gainage.
 - Une séance passée que tu n'as pas faite ne compte pas. Les zones à ménager sont respectées comme ailleurs
   (pas d'escaliers avec un genou à ménager), et une course ne dépasse jamais +10 % de la plus longue course
   **faite** sur les 30 jours d'avant (ou prévue, si l'app n'a jamais vu de course). Après plus de 30 jours sans courir : 30 min.

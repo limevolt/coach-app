@@ -223,7 +223,7 @@ struct SessionGenerator {
         if let long = onDay(date, offset: -1).first(where: { $0.role == .longRun && !replacedIds.contains($0.id) }) {
             return DayAdvice(level: .easyOnly, reason: "\(long.title) hier")
         }
-        if let key = onDay(date, offset: 1).first(where: \.isKey) {
+        if let key = onDay(date, offset: 1).first(where: { $0.isKey && !Self.isEasyVersion($0) && !replacedIds.contains($0.id) }) {
             return DayAdvice(level: .easyOnly, reason: "\(key.title) demain")
         }
         if let event = settings?.objective.eventDate,
@@ -302,8 +302,9 @@ struct SessionGenerator {
         guard isThisWeek(date), let next = calendar.date(byAdding: .day, value: 7, to: monday) else { return false }
         var planned = week(around: date).filter { !doneIds.contains($0.id) }
         planned.append(session)
+        // À midi : minuit pile, le lundi, tomberait dans la semaine d'avant.
         let items = planned.map { s in
-            LoadItem(date: s.dayStart ?? date, minutes: LoadPlanner.minutes(of: s),
+            LoadItem(date: calendar.startOfDay(for: s.dayStart ?? date).addingTimeInterval(12 * 3_600), minutes: LoadPlanner.minutes(of: s),
                      effort: Double(Self.isEasyVersion(s) ? Self.easyEffort : s.role.expectedEffort))
         }
         return (LoadPlanner.ratio(loads.filter { $0.date <= today } + items, weekStart: next) ?? 0) > LoadPlanner.noProgressionRatio
@@ -352,11 +353,11 @@ struct SessionGenerator {
 
     static func rounded5(_ m: Double) -> Int { max(5, Int((m / 5).rounded()) * 5) }
 
-    /// Plafond d'une course (#179) : +10 % de la plus longue course du plan dans les 30 jours d'avant, arrondi
-    /// aux 5 min en dessous (nil : aucune course).
+    /// Plafond d'une course (#179) : +10 % de la plus longue course faite dans les 30 jours d'avant ; du plan, arrondi
+    /// aux 5 min en dessous, si l'app n'a jamais vu de course (nil : aucune non plus).
     func runCap(on date: Date) -> Int? {
         let day = calendar.startOfDay(for: date)
-        if let done = LoadPlanner.longestRecentRun(loads, now: today, day: min(date, today)) {
+        if let done = LoadPlanner.longestRecentRun(loads, now: today, day: date) {
             return max(15, Int(done * Self.runCapFactor))
         }
         // A déjà couru, mais rien depuis plus de 30 jours : reprise en douceur, comme dans le plan.
@@ -406,7 +407,7 @@ struct SessionGenerator {
         guard advice.level == .go else { return first }
         func easier(_ reason: String, minutes: Int?) -> SessionProposal {
             propose(choice, on: date, minutes: minutes, variant: variant, id: first.session.id,
-                    advice: DayAdvice(level: .easyOnly, reason: reason))
+                    advice: DayAdvice(level: .easyOnly, reason: reason), coreOnly: true)
         }
         if let reason = hardDaysReached(by: first.session, on: date) { return easier(reason, minutes: chosen) }
         guard overloads(first.session, on: date) else { return first }
@@ -418,8 +419,9 @@ struct SessionGenerator {
         return overloads(short.session, on: date) ? easier(full, minutes: min(length, Self.minRunMinutes)) : short
     }
 
+    /// `coreOnly` : renfo sans charge (semaine déjà pleine), le haut du corps compterait encore comme une séance dure.
     private func propose(_ choice: ActivityChoice, on date: Date, minutes chosen: Int?, variant: Int,
-                         id: String?, advice: DayAdvice) -> SessionProposal {
+                         id: String?, advice: DayAdvice, coreOnly: Bool = false) -> SessionProposal {
         let level = advice.level
         let gentle = level != .go
         let key = PlanCalendar.string(date)
@@ -437,7 +439,7 @@ struct SessionGenerator {
         var intensity: SessionIntensity
         let list = kinds(for: choice, level: level)
         // Renfo : gainage si « repos » ; plan importé (pas de moteur) : gainage aussi dès que l'avis n'est pas au vert.
-        if choice == .strength && (level == .rest || (settings == nil && gentle)) {
+        if choice == .strength && (level == .rest || coreOnly || (settings == nil && gentle)) {
             session = Self.gentleStrength(id: sessionId, date: key)
             intensity = .easy
         } else if let settings {
@@ -481,7 +483,7 @@ struct SessionGenerator {
             }
         }
         let recent = pains(on: date, days: FeedbackPlanner.painDays).compactMap { p in p.zone.map { (zone: $0, marked: p.marked) } }
-            .filter { session.stressedZones.contains($0.zone.rawValue) }
+            .filter { Self.stresses(session, $0.zone) }
         if !recent.isEmpty {
             let marked = recent.filter(\.marked), hurt = Set((marked.isEmpty ? recent : marked).map(\.zone))
             let names = hurt.map { $0.label.localizedLowercase }.sorted().joined(separator: ", ")
@@ -494,8 +496,27 @@ struct SessionGenerator {
             }
             intensity = .easy
         }
-        return SessionProposal(session: session, isGentle: gentle, reason: gentle ? advice.reason : nil,
+        var reason = gentle ? advice.reason : nil
+        // Quatre à sept jours après une douleur marquée, l'avis est de nouveau bon, mais la zone n'a pas été retestée.
+        let healing = Set(pains(on: date, days: Self.markedPainDays).filter(\.marked).compactMap(\.zone))
+            .filter { Self.stresses(session, $0) }
+        if recent.isEmpty, !healing.isEmpty {
+            let names = healing.map { $0.label.localizedLowercase }.sorted().joined(separator: ", ")
+            session = session.type == .strength
+                ? session.noImpact(note: "\(Self.noImpactNote) (douleur récente : \(names))", sparing: Set(healing.map(\.rawValue)))
+                : session.painLight(note: "\(Self.easyNote) (douleur récente : \(names))",
+                                    zone: healing.contains(.knee) ? BodyZone.knee.rawValue : nil)
+            intensity = .easy
+            reason = reason ?? "Douleur récente (\(names))"
+        }
+        return SessionProposal(session: session, isGentle: gentle || !healing.isEmpty, reason: reason,
                                intensityLabel: Self.label(intensity), level: level)
+    }
+
+    /// La séance fait-elle travailler cette zone ? Le pont fessier compte aussi pour les ischios et la hanche.
+    static func stresses(_ session: PlannedSession, _ zone: BodyZone) -> Bool {
+        session.stressedZones.contains(zone.rawValue)
+            || ([.hamstring, .hip].contains(zone) && (session.strength?.exercises ?? []).contains { $0.name.contains("Pont fessier") })
     }
 
     static func label(_ intensity: SessionIntensity) -> String {

@@ -338,15 +338,55 @@ final class SessionGeneratorTests: XCTestCase {
         let g = pained(.calf, marked: false)
         XCTAssertEqual(g.advice(on: at(6)).level, .easyOnly)
         XCTAssertEqual(g.advice(on: at(6)).reason, "Gêne notée il y a peu (mollet, achille)")
-        XCTAssertEqual(g.propose(.run, on: at(6), minutes: 40).session.plannedMinutes, 28)
+        XCTAssertEqual(g.propose(.run, on: at(6), minutes: 40).session.plannedMinutes, 30, "−30 %, arrondi aux 5 min")
         XCTAssertEqual(g.propose(.run, on: at(9), minutes: 40).session.plannedMinutes, 40)
     }
 
     // L'avis repasse au vert après 3 jours, mais la zone reste ménagée une semaine : pas d'escaliers sur ce genou.
     func testMarkedPainSparesTheZoneForAWeek() {
         let g = pained(.knee, marked: true)
-        XCTAssertEqual(g.propose(.stairs, on: at(11)).session.title.contains("Footing"), true)
-        XCTAssertFalse(g.propose(.stairs, on: at(13)).session.title.contains("Footing"))
+        XCTAssertEqual(g.advice(on: at(11)).level, .go)
+        XCTAssertEqual(g.propose(.stairs, on: at(11)).session.title, SessionKind.easyRun.label)
+        XCTAssertEqual(g.propose(.stairs, on: at(11)).reason, "Douleur récente (genou)")
+        XCTAssertNotEqual(g.propose(.stairs, on: at(13)).session.title, SessionKind.easyRun.label)
+    }
+
+    // Chaque zone × chaque activité : le lendemain, rien ne sollicite la zone ; cinq jours après, rien de dur dessus.
+    func testMarkedPainNeverLoadsItsZone() {
+        for zone in BodyZone.allCases {
+            let g = pained(zone, marked: true)
+            for choice in [ActivityChoice.run, .stairs, .martial, .strength] {
+                let next = g.propose(choice, on: at(6)), later = g.propose(choice, on: at(10))
+                XCTAssertTrue(!SessionGenerator.stresses(next.session, zone) || next.session.coachNote?.hasPrefix("Sans impact") == true,
+                              "\(zone) \(choice.label)")
+                XCTAssertTrue(!SessionGenerator.stresses(later.session, zone) || SessionGenerator.isEasyVersion(later.session),
+                              "\(zone) \(choice.label), 5 jours après")
+                let names = (next.session.strength?.exercises ?? []).map(\.name)
+                if zone == .hamstring || zone == .hip { XCTAssertFalse(names.contains("Pont fessier"), "\(zone) \(choice.label)") }
+            }
+        }
+    }
+
+    func testEasyVersionTomorrowIsNotAKeySession() {
+        var circuit = quality("q", 7)
+        circuit.coachNote = "Version facile : Squash la veille"
+        XCTAssertEqual(generator([circuit]).advice(on: at(6)).level, .go)
+    }
+
+    // Lundi : la séance du jour compte dans cette semaine, pas dans celle d'avant.
+    func testMondaySessionCountsInItsOwnWeek() {
+        var g = generator([])
+        g.today = at(4)
+        g.loads = usualWeeks(minutes: 20, effort: 5)
+        XCTAssertEqual(g.propose(.martial, on: at(4)).reason, "Semaine déjà bien remplie")
+        g.loads = usualWeeks(minutes: 90, effort: 5)
+        XCTAssertNil(g.propose(.martial, on: at(4)).reason)
+    }
+
+    func testFullWeekGivesCoreOnlyStrength() {
+        var g = generator([quality("a", 4), quality("b", 7)])
+        g.today = at(4)
+        XCTAssertEqual(g.propose(.strength, on: at(10)).session.title, SessionGenerator.gentleTitle)
     }
 
     func testRepeatedPainAlwaysSaysToConsult() {
