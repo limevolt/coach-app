@@ -11,7 +11,8 @@ Le détail des valeurs et des décisions est dans les issues citées entre paren
 - **Les règles de sécurité gardent le dernier mot.** Un modèle appris peut proposer de pousser ; une
   douleur, une fatigue ou une charge inhabituelle passent toujours avant.
 - **Une seule chose change à la fois**, et chaque changement porte une note visible
-  (« Allégée par le coach (…) », « Allongée par le coach (…) ») qui dit pourquoi.
+  (« Allégée par le coach (…) », « Allongée par le coach (…) ») qui dit pourquoi. « Pourquoi ? », sur la séance,
+  ouvre la raison en clair, la règle et tes chiffres (#170).
 - **Jamais de rattrapage** : une séance manquée n'est pas ajoutée ailleurs.
 - **Jamais le jour même** : une fois la semaine affichée, le coach ne change que les séances à partir du
   lendemain (la séance du jour est peut-être déjà sur la montre).
@@ -573,3 +574,4 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #177 (lot 1) | L'épreuve visée (parcours, distance, ambition) choisit la séance clé, le renfo de soutien et la sortie longue |
 | 12/2026 | #177, #223 | Montagne : le trail passe avant la 2e qualité, 3 séances dures au plus ; martial cross : consigne « une phrase » et vitesse du cardio recalée sur le ressenti |
 | 12/2026 | #49 | Martial cross : renfo en intervalles 40 s / 20 s, cardio et sac enchaînés avec les abdos, séance allégée jamais plus longue |
+| 12/2026 | #170 | « Pourquoi ? » : raison, règle et chiffres d'un changement du coach ; page « Comment le coach décide » |

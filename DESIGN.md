@@ -257,6 +257,10 @@ propriétaire le signale.
   bouton discret, jamais citron vert : le repos reste la proposition normale. Feuille `RestDayMiniSheet` : `ExerciseGrid`,
   « Commencer », séance guidée habituelle, puis « C'était comment ? » (`SegmentedChoice` Facile / Bien / Dur), « Une gêne ? »
   (`SelectChip`) et, en bas, « Retirer cette mini-séance » en rouge avec confirmation. « Plus tard » ramène à l'accueil.
+- **« Pourquoi ? » (#170)** : sur le détail d'une séance changée par le coach, sous l'étiquette du changement, un lien citron vert
+  « Pourquoi ? ». Feuille `CoachWhySheet` : la raison (`.number`), ce qui a changé, « Tes chiffres » (valeur puis libellé gris),
+  « La règle », puis « Comment le coach décide » (aussi dans Réglages). Rien n'est ajouté sur l'accueil. Une raison inconnue :
+  pas de lien, l'écran n'invente rien.
 - **Modifier le plan (#46, maquette « Coach — modifier le plan (#46) », validée le 12/12/2026)** : page `PlanEditView`,
   ouverte par une seule ligne « Modifier le plan » (sous-titre : l'objectif) sur l'écran Plan et dans Réglages › Mon plan.
   Titre `.screenTitle`, puis 3 blocs de `PlanLine` sans petits titres : Disciplines (icônes des types), Intensité,

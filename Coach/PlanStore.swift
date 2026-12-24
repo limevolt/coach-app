@@ -2641,6 +2641,44 @@ final class PlanStore {
         return nil
     }
 
+    /// « Pourquoi ? » (#170) : raison du changement, règle et chiffres regardés, et ce qui a changé. nil : rien à expliquer.
+    func why(for sessionId: String, now: Date = .now) -> (why: CoachWhy, change: String?)? {
+        guard let session = plan?.sessions.first(where: { $0.id == sessionId }), let note = session.coachNote,
+              let day = session.dayStart else { return nil }
+        var facts = CoachFacts()
+        let items = loadItems()
+        facts.loadRatio = LoadPlanner.ratio(items, weekStart: min(PlanWeeks.start(of: day), PlanWeeks.start(of: now)))
+        facts.longestRunMinutes = LoadPlanner.longestRecentRun(items, now: now, day: day)
+        // Semaine de course comparée par la progression : celle d'avant la semaine de la séance.
+        let weekStart = min(PlanWeeks.start(of: day), PlanWeeks.start(of: now))
+        if let before = Calendar.current.date(byAdding: .day, value: -7, to: weekStart) {
+            let minutes = items.filter { $0.isRun && $0.date >= before && $0.date < weekStart }.reduce(0) { $0 + $1.minutes }
+            facts.lastWeekRunMinutes = minutes > 0 ? minutes : nil
+        }
+        // Le test de cette séance-ci n'explique pas la séance : seulement ceux d'avant.
+        let runDays = items.filter { $0.isRun && !$0.isStairs }.map(\.date)
+        facts.testSeconds = RunTest.currentReference(
+            runTests().filter { $0.sessionId != sessionId && $0.date < session.date },
+            runDays: runDays, now: min(now, day))?.seconds
+        if let family = IntervalFamily.of(session) {
+            let zone = IntervalPlanner.climbZone(of: session)
+            let last = intervalHistory(sessions: plan?.sessions ?? [], now: min(now, day))
+                .filter { $0.family == family && (!family.isClimb || $0.zone == zone) }
+                .max { $0.date < $1.date }
+            facts.lastSame = last.map { .init(rpe: $0.rpe, shortened: ($0.doneFraction ?? 1) < 1, pain: $0.anyPain) }
+        }
+        guard let why = CoachWhy.explain(note: note, facts: facts) else { return nil }
+        let original = (Array(activityChoices.byFeedback.values) + Array(activityChoices.adaptations.values))
+            .filter { $0.lightNotes[sessionId] == note }
+            .compactMap { $0.originals.first { $0.id == sessionId } }.first
+        // Rien à dire quand la durée et le contenu n'ont pas bougé (allure tirée du test, consigne seule).
+        let change = original.flatMap { o -> String? in
+            let summary = Recovery.changeSummary(from: o, to: session)
+            return summary == Recovery.changeSummary(from: o, to: o) ? nil : summary
+        }
+        return (why, change)
+    }
+
     /// Séances changées après le retour `log`, avec leur version d'origine (détail « Ce que le coach a changé »).
     func feedbackChanges(of log: SessionLog) -> [(session: PlannedSession, original: PlannedSession)] {
         guard let a = activityChoices.byFeedback[log.id.uuidString], let plan else { return [] }

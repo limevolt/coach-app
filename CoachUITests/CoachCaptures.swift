@@ -792,6 +792,28 @@ final class CoachCaptures: XCTestCase {
         }
     }
 
+    /// « Pourquoi ? » d'une séance changée par le coach (#170) et « Comment le coach décide ».
+    @MainActor
+    func testCapturesPourquoi() {
+        let plan = DemoPlan.json(firstOffset: -2) { sessions in
+            guard let i = sessions.firstIndex(where: { ($0["title"] as? String ?? "").contains("Fractionné") }) else { return }
+            sessions[i]["coachNote"] = "Raccourcie par le coach (plus longue que tes sorties récentes)"
+        }
+        for (suffix, size) in [("", nil), ("-grand-texte", "UICTContentSizeCategoryAccessibilityL")] as [(String, String?)] {
+            let app = launchDemo(plan: plan, done: Array(DemoPlan.sessionIds.prefix(2)),
+                                 arguments: size.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? [])
+            _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+            guard openSession("Fractionné", in: app) else { continue }
+            shot("130-seance-changee\(suffix)")
+            guard tap("Pourquoi le coach a changé cette séance", in: app) else { continue }
+            shot("131-pourquoi\(suffix)", settle: 1)
+            audit("Pourquoi ?\(suffix)", app)
+            guard tap("Comment le coach décide", in: app) else { continue }
+            shot("132-comment-le-coach-decide\(suffix)", settle: 1)
+            audit("Comment le coach décide\(suffix)", app)
+        }
+    }
+
     /// Création d'un plan puis « Modifier le plan » : un test à part, pour que ces écrans soient capturés
     /// même si une étape plus haut bloque (les captures ne s'arrêtent alors pas au premier écran en échec).
     @MainActor

@@ -7,6 +7,7 @@ struct SessionDetailView: View {
     /// Séance affichée quand « Adapter » a mis une autre séance à ce jour (échange, #160) ; nil = `initial`.
     @State private var shownId: String?
     @Environment(PlanStore.self) private var store
+    @State private var showWhy = false
     @State private var showFeedback = false
     @State private var showAdapt = false
     @State private var confirmRevert = false
@@ -81,6 +82,7 @@ struct SessionDetailView: View {
                 hasWatch = PhoneConnectivity.shared.hasWatch
             }
         }
+        .sheet(isPresented: $showWhy) { CoachWhySheet(sessionId: sessionId) }
         .sheet(isPresented: $showFeedback) { FeedbackSheet(session: session) }
         .sheet(isPresented: $showAdapt) { AdaptSessionView(sessionId: sessionId) { shownId = $0 } }
         .sheet(item: $guide) { ExerciseGuideView(exercise: $0) }
@@ -110,6 +112,9 @@ struct SessionDetailView: View {
         store.plan?.sessions.contains(where: { $0.id == sessionId }) == true
     }
 
+    /// Changée par le coach pour une raison qu'il sait expliquer (#170).
+    private var showsWhy: Bool { stored.coachNote.flatMap { CoachWhy.explain(note: $0) } != nil }
+
     // MARK: En-tête
 
     private var hero: some View {
@@ -124,6 +129,17 @@ struct SessionDetailView: View {
             }
             if let change = stored.changeLabel {
                 badge(change, icon: "arrow.left.arrow.right", color: Theme.warm)
+            }
+            if showsWhy {
+                Button { showWhy = true } label: {
+                    Label("Pourquoi ?", systemImage: "questionmark.circle")
+                        .font(.coach(.subheadline, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: Theme.minTap)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Pourquoi le coach a changé cette séance")
             }
             if store.feedbackChange(for: sessionId) != nil && !store.isDone(sessionId) {
                 // Changée après un retour de séance (#44, B2) : revenir à la séance prévue.

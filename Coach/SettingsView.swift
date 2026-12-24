@@ -136,6 +136,11 @@ struct SettingsView: View {
                     } label: {
                         Label("Bibliothèque d'exercices animés", systemImage: "figure.strengthtraining.functional")
                     }
+                    NavigationLink {
+                        CoachRulesView().tabBarSpace()
+                    } label: {
+                        Label("Comment le coach décide", systemImage: "bubble.left")
+                    }
                 }
 
                 Section {
