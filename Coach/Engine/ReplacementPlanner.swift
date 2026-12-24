@@ -252,7 +252,8 @@ enum ReplacementPlanner {
     }
     static let legWords = ["squat", "fente", "lunge", "souleve", "deadlift", "step", "saut", "jump", "burpee",
                            "chaise", "mollet", "pistol", "box"]
-    static let explosiveWords = ["saut", "jump", "burpee", "sprint", "skater", "plyo", "box jump", "mountain climber"]
+    static let explosiveWords = ["saut", "jump", "burpee", "sprint", "skater", "plyo", "box jump", "mountain climber",
+                                "wall ball"]
     /// Sports « jambes » de la famille endurance.
     static let legsEnduranceKinds: Set<String> = ["cycling", "crossCountrySkiing", "hiking", "downhillSkiing",
                                                   "stairClimbing", "elliptical", "snowboarding"]

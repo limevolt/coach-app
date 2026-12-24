@@ -480,14 +480,33 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   sauf une séance que tu as créée toi-même ou que le coach a déjà changée (douleur, forme du jour).
 - **Plus de variante plus dure possible** (toutes faites, ou interdites par une zone à ménager) : les répétitions
   continuent de monter, jusqu'à +5 par tour, au lieu de retomber.
-- **Un record par version du WOD** : le WOD du haut avec tractions, haltères ou rowing sous une table a chacun
-  son record (maison et salle ne se mélangent pas).
+- **Un record par version du WOD** : le WOD du haut avec tractions, haltères, élastique ou rowing sous une table a
+  chacun son record, comme le WOD du bas avec kettlebell et le WOD complet avec wall ball ou corde à sauter
+  (maison et salle ne se mélangent pas). Cocher ou décocher du matériel qui change le contenu d'un WOD le fait
+  donc repartir d'un nouveau record (première fois : le record est posé, sans montée).
+- **Ton matériel à la maison** (#225) : le coach se sert de ce que tu as coché, en plus du poids du corps.
+  - Élastiques : rowing (s'il n'y a ni barre ni haltères), tirage vers le visage, pont fessier (sans charge),
+    Pallof press (« par côté », temps compté deux fois ; Finisher du socle coureur).
+  - Barre de traction : tractions, relevés de genoux suspendu (Finisher du socle coureur et du haut du corps).
+  - Socle coureur : soulevé de terre, pont fessier, mollets et Nordic curl gardent leur place dans la Force ; le
+    gainage avec matériel ne vient qu'après. Un Finisher n'a qu'un exercice qui lève la cuisse (relevés de genoux
+    ou mountain climbers).
+  - Kettlebell : le swing remplace les burpees dans un WOD du bas.
+  - Médecine-ball : le wall ball remplace le squat sauté dans un WOD complet ; sinon la corde à sauter.
+  - Corde à sauter : à la place des jumping jacks à l'échauffement, et dans le Finisher du bas quand le WOD n'a
+    pas déjà un exercice explosif. 50 sauts par tour dans un WOD, +10 sauts à chaque montée (au lieu de +1).
+    Elle compte comme un saut : au plus un exercice explosif par WOD, et rien pour un mollet, une cheville, un
+    tibia ou un pied à ménager.
+  - Dos à ménager : pas de swing ni de wall ball ; épaule à ménager : ni wall ball ni exercice suspendu ; hanche
+    à ménager : pas de relevés de genoux.
+  - Le wall ball compte comme un exercice explosif partout : une séance allégée après une gêne le retire.
+  - Corde à sauter et médecine-ball sont du matériel de la maison : la salle ne les suppose pas.
 - **Zones à ménager** : genou = ni sauts ni fentes ; mollet, cheville, tibia, pied = aucun saut ; hanche = ni
-  montées de genoux ni mountain climbers ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ;
+  montées de genoux, ni mountain climbers, ni relevés de genoux ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ;
   épaule = ni poussée au-dessus de la tête ni dips ; poignet = aucun appui sur les mains. Un exercice retiré du
   WOD est remplacé par un exercice sûr.
 - **Durée affichée** : effort + récupérations + 10 s de passage par exercice + 3 s par répétition (5 s pour
-  un exercice explosif, deux fois pour un exercice « par jambe »), en fourchette ± 10 %. Trop long : le
+  un exercice explosif, deux fois pour un exercice « par jambe » ou « par côté »), en fourchette ± 10 %. Trop long : le
   Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le WOD.
 
 ## 14. Pas dispo un jour, ou un autre sport (#232)
@@ -641,3 +660,4 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #178 | Courses faciles : 10 min d'échauffement sans alerte cardiaque (5 min sous 25 min), 5 min de retour au calme ; plus d'alerte pendant l'échauffement des séances de qualité ; même cadre pour les séances allégées par le coach et dans « Adapter » |
 | 12/2026 | #219 (étape 2) | Séances renfo du plan en trois parties ; forme du jour, durée choisie et allègement changent la longueur |
 | 12/2026 | #219 (étape 3) | Records des WOD comptés après chaque séance guidée ; séances à venir refaites au nouveau niveau |
+| 12/2026 | #225 | Renfo : exercices avec le matériel de la maison (élastiques, barre, kettlebell, médecine-ball, corde) |

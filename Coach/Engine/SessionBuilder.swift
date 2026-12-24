@@ -307,7 +307,8 @@ struct SessionBuilder {
     static let kneeLoadingWords = ["saut", "burpee", "jumping", "fente", "genoux au sac", "coups de pied",
                                    "montees de genoux"]
     /// Muscles qui lèvent la cuisse : un seul de ces ateliers par tour.
-    static let hipFlexorWords = ["montees de genoux", "genoux au sac", "mountain climber", "releves de jambes"]
+    static let hipFlexorWords = ["montees de genoux", "genoux au sac", "mountain climber", "releves de jambes",
+                                  "releves de genoux"]
 
     static func folded(_ s: String) -> String {
         s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")).lowercased()
