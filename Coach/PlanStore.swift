@@ -1559,7 +1559,8 @@ final class PlanStore {
             return IntervalResult(date: date, family: f, workMinutes: work, rung: IntervalPlanner.exactRung(f, of: s),
                                   rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil,
                                   zone: IntervalPlanner.climbZone(of: s),
-                                  timedClimb: f.isClimb && (s.run?.blocks.count ?? 1) > 1)
+                                  timedClimb: f.isClimb && (s.run?.blocks.count ?? 1) > 1,
+                                  climbSec: f == .climbs ? s.run?.blocks.last?.steps.first?.goal.seconds : nil)
         }
         var results: [String: IntervalResult] = [:]
         // Plusieurs retours pour une séance : le plus récent.
@@ -1627,7 +1628,8 @@ final class PlanStore {
             // frais → cran double possible pour les intervalles.
             let sportLightened = current.sessions.contains { s in
                 (s.dayStart.map { PlanWeeks.start(of: $0) == monday } ?? false)
-                    && (s.isCoachCopy || ReplacementPlanner.isSportLightNote(s.coachNote ?? ""))
+                    && (s.isCoachCopy || ReplacementPlanner.isSportLightNote(s.coachNote ?? "")
+                        || ReplacementPlanner.isLongRunReplacedNote(s.coachNote ?? ""))
             }
             let d = LoadPlanner.decide(items: loadItems(), sessions: current.sessions, isDone: isDone,
                                        declined: declined, risk: injuryRiskLevel(now: now),
@@ -1641,7 +1643,9 @@ final class PlanStore {
                                        intervalSignals: IntervalSignals(
                                            formAhead: signals.formAhead || currentRecovery(now: now).allowsPush,
                                            noIncrease: recentPain(now: now) || fatigueAboveCeiling(now: now)
-                                               || currentRecovery(now: now).blocksIncrease),
+                                               || currentRecovery(now: now).blocksIncrease,
+                                           // Escalier de chaque séance retrouvé par son nom : montées plus longues (#243).
+                                           staircases: CoachStorage.loadProfile().staircases),
                                        // Autre sport dur cette semaine : hausse permise, mais sous le plafond de fatigue (#230).
                                        noVolumeIncrease: currentRecovery(now: now).blocksIncrease
                                            || (sportLightened && fatigueAboveCeiling(now: now)),

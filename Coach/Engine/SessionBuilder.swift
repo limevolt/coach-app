@@ -52,10 +52,12 @@ struct SessionBuilder {
         RunStep(purpose: purpose, goal: StepGoal(type: "open", value: nil, unit: nil), alert: nil)
     }
 
+    /// Échauffement et retour au calme proportionnés, en minutes : la séance tient dans la durée choisie.
+    static func warmCool(minutes: Int) -> (warmup: Double, cooldown: Double) { minutes < 40 ? (10, 5) : (15, 10) }
+
     func runWorkout(_ kind: SessionKind, minutes: Int) -> (RunWorkout, String?) {
         let m = Double(minutes)
-        // Échauffement et retour au calme proportionnés : la séance tient dans la durée choisie.
-        let (w, c): (Double, Double) = minutes < 40 ? (10, 5) : (15, 10)
+        let (w, c) = Self.warmCool(minutes: minutes)
         let warm = step(w, zone: 2)
         let cool = step(c, zone: nil)
         let main = max(5, m - w - c)

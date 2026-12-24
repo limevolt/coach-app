@@ -456,7 +456,9 @@ enum LoadPlanner {
         guard !thisWeek.contains(where: { s in s.coachNote.map { !progressionNotes.contains($0) && !brakeNotes.contains($0)
             && !IntervalPlanner.notes.contains($0)
             // Autre sport (#230) : la séance allégée ou déplacée reste telle quelle, les autres courses progressent.
-            && !ReplacementPlanner.isSportLightNote($0) && !$0.hasPrefix(ReplacementPlanner.movedPrefix) } ?? false })
+            && !ReplacementPlanner.isSportLightNote($0) && !$0.hasPrefix(ReplacementPlanner.movedPrefix)
+            // Sortie longue ramenée après une sortie longue remplacée (#243) : elle reste, les footings progressent.
+            && !ReplacementPlanner.isLongRunReplacedNote($0) } ?? false })
         else { return [:] }
         // Minutes retirées à cause d'un autre sport : comptées comme prévues, jamais données aux autres courses.
         let lightenedAway = thisWeek.filter { $0.type == .run && ReplacementPlanner.isSportLightNote($0.coachNote ?? "") }
@@ -469,7 +471,16 @@ enum LoadPlanner {
             total + plannedRunMinutes(of: s)
         }
         // Semaine voulue nettement plus légère par le plan (récupération à 65 %, affûtage) : jamais d'allongement.
-        let lighterWeek = plannedBefore > 0 && plannedNow < plannedBefore * 0.90
+        // Sortie longue ramenée après un remplacement (#243) : comparaison sans les sorties longues des deux semaines
+        // (la baisse vient du remplacement, pas d'une semaine voulue légère).
+        let longRunCapped = thisWeek.contains { $0.role == .longRun && ReplacementPlanner.isLongRunReplacedNote($0.coachNote ?? "") }
+        func longRuns(_ w: DateInterval) -> Double {
+            sessions.filter { $0.type == .run && $0.role == .longRun && inWeek($0, w) }.reduce(0) { $0 + plannedRunMinutes(of: $1) }
+        }
+        let lighterWeek = longRunCapped
+            ? plannedBefore - longRuns(lastWeekInterval) > 0
+                && plannedNow - longRuns(week) < (plannedBefore - longRuns(lastWeekInterval)) * 0.90
+            : plannedBefore > 0 && plannedNow < plannedBefore * 0.90
         func runDone(from start: Date, to end: Date) -> Double {
             items.filter { $0.isRun && $0.date >= start && $0.date < end }.reduce(0) { $0 + $1.minutes }
         }
