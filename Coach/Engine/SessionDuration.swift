@@ -386,7 +386,8 @@ enum SessionDuration {
         // Montées libres ou à la distance : le temps d'effort est inconnu, les répétitions se comparent.
         func reps(_ s: PlannedSession) -> Int { s.run?.blocks.reduce(0) { $0 + max(1, $1.iterations) } ?? 0 }
         let a = withoutFiller(s), b = withoutFiller(out)
-        guard s.run != nil else { return false }
+        // Un footing raccourci n'a pas de répétitions à perdre.
+        guard s.run != nil, IntervalFamily.of(a) != nil || reps(a) > 1 else { return false }
         if reps(b) < reps(a) { return true }
         guard let before = IntervalPlanner.workMinutes(of: a), before > 0 else { return false }
         return (IntervalPlanner.workMinutes(of: b) ?? 0) < before - 0.01

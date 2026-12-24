@@ -627,6 +627,21 @@ final class SessionDurationTests: XCTestCase {
         XCTAssertNil(IntervalPlanner.historyResult(less, date: date, log: nil))
     }
 
+    // #203 (relecture) : un matin de récupération en baisse, une séance allongée n'est jamais rendue plus dure.
+    func testLowRecoveryNeverHardensALongerSession() throws {
+        let short = session(.run, "Intervalles courts 2 × 10", run: RunWorkout(
+            location: nil, warmup: step(600, zone: 2, nil),
+            blocks: [RunBlock(iterations: 10, steps: [step(30, zone: 5), step(15, zone: 1, "recovery")]),
+                     RunBlock(iterations: 10, steps: [step(30, zone: 5), step(15, zone: 1, "recovery")])],
+            cooldown: step(600, zone: 1, nil)))
+        let longer = try adapt(short, 60).session
+        XCTAssertEqual(IntervalPlanner.hardMinutes(of: longer), IntervalPlanner.hardMinutes(of: short), accuracy: 0.01)
+        for state in [RecoveryState.low, .veryLow] {
+            let easier = try XCTUnwrap(Recovery.todayVersion(longer, state: state))
+            XCTAssertLessThanOrEqual(IntervalPlanner.hardMinutes(of: easier), IntervalPlanner.hardMinutes(of: short), "\(state)")
+        }
+    }
+
     // #203 (relecture) : calme avec une douleur = l'exercice qui charge la zone est retiré, comme les explosifs.
     func testCalmRemovesExercisesOnThePainfulZone() throws {
         let list = [Exercise(name: "Nordic curl", sets: 3, reps: 6), Exercise(name: "Pompes", sets: 3, reps: 12),

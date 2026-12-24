@@ -254,7 +254,8 @@ enum IntervalPlanner {
 
     /// Minutes d'effort dures (zone 3 et plus, ou répétitions sans zone) : pour la règle des 75 % en facile. Une
     /// étape au km compte pour sa durée estimée, comme dans `LoadPlanner.minutes`.
-    static func hardMinutes(of s: PlannedSession) -> Double {
+    static func hardMinutes(of session: PlannedSession) -> Double {
+        let s = SessionDuration.isAdapted(session) ? SessionDuration.withoutFiller(session) : session
         // Version tonique (#203) : 1 à 2 min d'accélérations, un footing facile pour tout le coach.
         guard s.type == .run, let run = s.run, !SessionDuration.isTonic(s) else { return 0 }
         func minutes(_ g: StepGoal) -> Double {

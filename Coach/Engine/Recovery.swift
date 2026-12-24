@@ -177,8 +177,11 @@ enum Recovery {
 
     /// Version plus dure ou plus facile de la séance du jour ; nil si rien à proposer. `allowHarder` : aucun
     /// signal ne bloque une hausse (douleur, fatigue, risque, frein, semaine légère ou forte hausse de volume).
-    static func todayVersion(_ s: PlannedSession, state: RecoveryState, allowHarder: Bool = true,
+    static func todayVersion(_ session: PlannedSession, state: RecoveryState, allowHarder: Bool = true,
                              sessionMinutes: Double? = nil) -> PlannedSession? {
+        // Séance allongée : le footing ajouté n'est pas un effort d'intervalles, sinon « un cran de moins » serait plus dur
+        // que la séance prévue (#203).
+        let s = SessionDuration.isAdapted(session) ? SessionDuration.withoutFiller(session) : session
         // Durée choisie par l'utilisateur (« Adapter », #203) : jamais rallongée, mais toujours allégée si besoin.
         let harder = state.allowsPush && allowHarder && !SessionDuration.isAdapted(s)
         guard harder || state.blocksIncrease, isEligible(s, harder: harder) else { return nil }
