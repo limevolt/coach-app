@@ -349,16 +349,21 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 
 ## 14. Mes progrès : semaines tenues, jalons, records (#220)
 
-- **Une semaine est tenue** quand toutes ses séances sont faites. Une séance d'écart est acceptée si 4 séances ou plus
-  étaient prévues, ou si tu as fait un autre sport cette semaine-là (la marche et le yoga ne comptent pas).
+- **Une semaine est tenue** quand ses séances sont faites. Une séance d'écart est acceptée dès 3 séances prévues, et une
+  de plus si tu as fait un autre sport cette semaine-là (la marche et le yoga ne comptent pas). Il faut toujours au moins
+  la moitié des séances. Une séance que tu as ajoutée toi-même n'est jamais comptée comme manquée.
 - **La série compte des semaines, pas des jours** : le repos ne la casse jamais. Une semaine manquée la met en pause ; il
-  en faut deux de suite pour repartir de zéro. Une semaine avec une douleur marquée ou de la fatigue signalée ne compte ni
-  pour ni contre toi. La semaine en cours s'ajoute quand tout est fait.
+  en faut trois de suite pour repartir de zéro, donc deux semaines de vacances ne coûtent rien.
+- **Se reposer ne coûte rien.** Après une douleur marquée, ou la même gêne deux fois en 14 jours, la semaine et les deux
+  suivantes ne comptent jamais contre toi. De la fatigue signalée excuse la semaine (et la suivante si c'est le week-end).
+  Une séance sautée un matin où le coach conseillait le repos n'est pas comptée. Si tu fais quand même les séances
+  adaptées, la semaine compte.
 - **La série continue d'un plan à l'autre**, sauf après plus de 4 semaines sans plan.
 - **Jalons** : jours de sport (autres sports compris), semaines tenues, mi-parcours du plan, pompes faites en séance.
-- **Records** : ta plus longue course et ton meilleur 3 km.
+- **Records** : ta plus longue course (parmi celles que Coach a lues) et ton meilleur 3 km.
 - **Le jour même**, la carte de la séance faite montre le jalon ou le record. Jamais quand une douleur ou de la fatigue est
-  signalée. La plus longue course n'est fêtée que si c'était la course prévue par le coach.
+  signalée, ni un matin où le coach conseillait le repos. La plus longue course n'est fêtée que si c'était la course prévue,
+  à 10 % près : jamais de bravo pour avoir largement dépassé le plan.
 - Rien de tout ça ne change ton plan, et tout reste sur ton iPhone.
 
 ## 15. Ce qui vient ensuite

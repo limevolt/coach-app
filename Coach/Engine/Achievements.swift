@@ -1,7 +1,7 @@
 // Achievements.swift — progrès (#220) : semaines tenues, jalons et records.
 // Calcul pur, à partir de ce qui est déjà sur l'iPhone. Rien n'est envoyé ailleurs, aucun classement.
-// Garde-fous : le repos ne casse jamais la série, une semaine de douleur ou de fatigue ne compte pas contre toi,
-// une seule semaine manquée ne remet rien à zéro, et rien n'est fêté le jour où une douleur est signalée.
+// Garde-fous : le repos ne casse jamais la série, une douleur, la fatigue ou un repos conseillé ne comptent
+// jamais contre toi, deux semaines de vacances ne remettent rien à zéro, et rien n'est fêté un jour de douleur.
 
 import Foundation
 
@@ -16,25 +16,57 @@ enum Achievements {
         var done: Int
         /// Au moins un jour de sport fait hors du plan (#221).
         var extra: Bool = false
-        /// Douleur marquée ou fatigue signalée : la semaine ne compte ni pour ni contre.
+        /// Douleur ou fatigue signalée : la semaine ne compte jamais contre toi.
         var excused: Bool = false
     }
 
     enum WeekState: Equatable { case held, neutral, missed }
 
     /// À partir de ce nombre de séances prévues, une séance manquée ne fait pas perdre la semaine.
-    static let toleranceFrom = 4
+    static let toleranceFrom = 3
+    /// Semaines manquées de suite qui font repartir la série de zéro.
+    static let missedToReset = 3
     /// Semaines sans plan au-delà desquelles la série repart.
     static let maxGapWeeks = 4
 
-    /// Semaine finie. Tenue : toutes les séances faites. Une séance d'écart est acceptée dès 4 séances prévues,
-    /// ou s'il y a eu un jour de sport hors du plan (mais jamais sans aucune séance faite).
+    /// Semaine finie. Tenue : toutes les séances faites, à une près dès 3 séances prévues, et à une de plus près
+    /// s'il y a eu un autre sport ; toujours au moins la moitié des séances du plan.
     static func state(_ week: Week) -> WeekState {
         guard week.planned > 0 else { return .neutral }
+        let allowed = (week.planned >= toleranceFrom ? 1 : 0) + (week.extra ? 1 : 0)
         let missing = week.planned - week.done
-        if missing <= 0 { return .held }
-        if missing == 1, week.done > 0, week.planned >= toleranceFrom || week.extra { return .held }
+        if missing <= 0 || (missing <= allowed && week.done * 2 >= week.planned) { return .held }
         return week.excused ? .neutral : .missed
+    }
+
+    /// Ce que l'utilisateur a signalé après une séance.
+    struct Signal {
+        var date: Date
+        var painZone: String?
+        var marked = false
+        var fatigued = false
+    }
+
+    /// Semaines (lundis) excusées. Douleur marquée, ou même gêne deux fois en 14 jours : la semaine et les deux
+    /// suivantes, car on se repose sans rien noter. Fatigue : la semaine, et la suivante si elle est notée le week-end.
+    static func excusedWeeks(_ signals: [Signal], calendar cal: Calendar = PlanWeeks.calendar()) -> Set<String> {
+        var out: Set<String> = []
+        func add(_ date: Date, weeks: Int) {
+            for i in 0..<weeks {
+                if let day = cal.date(byAdding: .weekOfYear, value: i, to: PlanWeeks.start(of: date, calendar: cal)) {
+                    out.insert(Day.key(day))
+                }
+            }
+        }
+        for s in signals {
+            let again = s.painZone != nil && signals.contains {
+                $0.painZone == s.painZone && $0.date < s.date
+                    && s.date.timeIntervalSince($0.date) <= Double(FeedbackPlanner.windowDays) * 86_400
+            }
+            if s.marked || again { add(s.date, weeks: 3) }
+            if s.fatigued { add(s.date, weeks: cal.isDateInWeekend(s.date) ? 2 : 1) }
+        }
+        return out
     }
 
     struct Streak: Equatable {
@@ -43,7 +75,7 @@ enum Achievements {
     }
 
     /// Série de semaines tenues. La semaine en cours compte dès que tout est fait, jamais contre toi.
-    /// Une semaine manquée met la série en pause ; deux de suite la font repartir de zéro.
+    /// Une semaine manquée met la série en pause ; trois de suite la font repartir de zéro.
     static func streak(_ weeks: [Week], currentWeek: String) -> Streak {
         var streak = Streak()
         var missedInARow = 0
@@ -61,10 +93,10 @@ enum Achievements {
                 case .held:
                     streak.current += 1
                     missedInARow = 0
-                case .neutral: break
+                case .neutral: missedInARow = 0
                 case .missed:
                     missedInARow += 1
-                    if missedInARow >= 2 { streak.current = 0 }
+                    if missedInARow >= missedToReset { streak.current = 0 }
                 }
             }
             streak.best = max(streak.best, streak.current)
@@ -81,7 +113,8 @@ enum Achievements {
 
     // MARK: Jalons
 
-    enum Family: String, CaseIterable { case days, weeks, halfway, pushups }
+    /// Dans l'ordre d'importance quand plusieurs tombent le même jour.
+    enum Family: String, CaseIterable { case weeks, halfway, days, pushups }
 
     struct Milestone: Identifiable, Equatable {
         let family: Family
@@ -113,10 +146,10 @@ enum Achievements {
 
     static func targets(_ family: Family) -> [Int] {
         switch family {
-        case .days: return [1, 10, 25, 50, 100, 200, 365]
-        case .weeks: return [4, 8, 12, 26, 52]
+        case .days: return [1, 10, 25, 50, 100, 150, 200, 365]
+        case .weeks: return [2, 4, 8, 12, 18, 26, 52]
         case .halfway: return []   // dépend du plan
-        case .pushups: return [100, 500, 1000, 5000]
+        case .pushups: return [100, 500, 1000, 2500, 5000]
         }
     }
 
@@ -177,6 +210,12 @@ enum Achievements {
         var activityId: String
     }
 
+    /// Une course bien plus longue que prévu ne se fête pas : même marge que le plafond du coach.
+    static func respectsPlan(minutes: Int, planned: Int?) -> Bool {
+        guard let planned, planned > 0 else { return false }
+        return Double(minutes) <= Double(planned) * (1 + LoadPlanner.longestRunSpike)
+    }
+
     /// Écart minimal pour parler d'un nouveau record de distance (précision du GPS).
     static let minGainKm = 0.2
 
@@ -196,6 +235,18 @@ enum Achievements {
         var weeks: [Week] = []
         /// Premier jour de sport compté (« AAAA-MM-JJ ») : l'historique Santé d'avant l'app ne compte pas.
         var since: String?
+        /// Jours où le coach a conseillé le repos (nuit nettement en baisse) : « AAAA-MM-JJ ».
+        var restDays: Set<String>?
+
+        init() {}
+
+        /// Un champ absent (ancienne version de l'app) ne rend pas le fichier illisible.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            weeks = try c.decodeIfPresent([Week].self, forKey: .weeks) ?? []
+            since = try c.decodeIfPresent(String.self, forKey: .since)
+            restDays = try c.decodeIfPresent(Set<String>.self, forKey: .restDays)
+        }
 
         /// Range les semaines d'un plan qui se termine. Même semaine déjà rangée (nouveau plan créé en milieu de
         /// semaine) : la meilleure des deux est gardée.

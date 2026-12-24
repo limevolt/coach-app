@@ -15,22 +15,50 @@ final class AchievementsTests: XCTestCase {
 
     func testWeekState() {
         XCTAssertEqual(Achievements.state(week(0, 3, 3)), .held)
-        XCTAssertEqual(Achievements.state(week(0, 2, 3)), .missed)
-        XCTAssertEqual(Achievements.state(week(0, 2, 3, extra: true)), .held, "un jour de sport hors plan compense une séance")
-        XCTAssertEqual(Achievements.state(week(0, 3, 4)), .held, "une séance d'écart dès 4 prévues")
-        XCTAssertEqual(Achievements.state(week(0, 2, 4, extra: true)), .missed)
+        XCTAssertEqual(Achievements.state(week(0, 2, 3)), .held, "une séance d'écart dès 3 prévues")
+        XCTAssertEqual(Achievements.state(week(0, 1, 2)), .missed)
+        XCTAssertEqual(Achievements.state(week(0, 1, 2, extra: true)), .held, "un autre sport compense une séance")
+        XCTAssertEqual(Achievements.state(week(0, 3, 5)), .missed)
+        XCTAssertEqual(Achievements.state(week(0, 3, 5, extra: true)), .held)
+        XCTAssertEqual(Achievements.state(week(0, 1, 3, extra: true)), .missed, "au moins la moitié du plan")
+        XCTAssertEqual(Achievements.state(week(0, 4, 4, excused: true)), .held, "séances adaptées faites malgré une douleur")
         XCTAssertEqual(Achievements.state(week(0, 0, 1, extra: true)), .missed, "jamais sans aucune séance faite")
         XCTAssertEqual(Achievements.state(week(0, 1, 4, excused: true)), .neutral, "douleur ou fatigue : ni pour ni contre")
         XCTAssertEqual(Achievements.state(week(0, 0, 0)), .neutral, "semaine de repos")
     }
 
-    func testStreakIsPausedByOneMissedWeekAndResetByTwo() {
-        let one = [week(0, 3, 3), week(1, 3, 3), week(2, 0, 3), week(3, 3, 3)]
-        XCTAssertEqual(Achievements.streak(one, currentWeek: mondays[4]), .init(current: 3, best: 3))
-        let two = [week(0, 3, 3), week(1, 3, 3), week(2, 0, 3), week(3, 1, 3), week(4, 3, 3)]
-        XCTAssertEqual(Achievements.streak(two, currentWeek: mondays[5]), .init(current: 1, best: 2))
-        let excused = [week(0, 3, 3), week(1, 0, 3, excused: true), week(2, 0, 3, excused: true), week(3, 3, 3)]
-        XCTAssertEqual(Achievements.streak(excused, currentWeek: mondays[4]).current, 2)
+    func testStreakIsPausedByHolidaysAndResetByThreeMissedWeeks() {
+        let holidays = [week(0, 3, 3), week(1, 3, 3), week(2, 0, 3), week(3, 0, 3), week(4, 3, 3)]
+        XCTAssertEqual(Achievements.streak(holidays, currentWeek: mondays[5]), .init(current: 3, best: 3))
+        let long = [week(0, 3, 3), week(1, 0, 3), week(2, 0, 3), week(3, 0, 3), week(4, 3, 3)]
+        XCTAssertEqual(Achievements.streak(long, currentWeek: mondays[5]), .init(current: 1, best: 1))
+        // Une semaine neutre coupe la suite de semaines manquées.
+        let mixed = [week(0, 3, 3), week(1, 0, 3), week(2, 0, 3), week(3, 0, 3, excused: true), week(4, 0, 3)]
+        XCTAssertEqual(Achievements.streak(mixed, currentWeek: mondays[5]).current, 1)
+    }
+
+    func testExcusedWeeksCoverTheRestAfterPain() throws {
+        let cal = PlanWeeks.calendar()
+        func day(_ s: String) throws -> Date { try XCTUnwrap(PlanDate.date(s)).addingTimeInterval(12 * 3600) }
+        // Douleur marquée un jeudi : cette semaine et les deux suivantes.
+        XCTAssertEqual(Achievements.excusedWeeks([.init(date: try day("2030-01-10"), painZone: "knee", marked: true)], calendar: cal),
+                       [mondays[0], mondays[1], mondays[2]])
+        // Gêne légère : rien la première fois, pareil qu'une douleur marquée la deuxième.
+        let light = Achievements.Signal(date: try day("2030-01-10"), painZone: "knee")
+        XCTAssertEqual(Achievements.excusedWeeks([light], calendar: cal), [])
+        XCTAssertEqual(Achievements.excusedWeeks([light, .init(date: try day("2030-01-17"), painZone: "knee")], calendar: cal),
+                       [mondays[1], mondays[2], mondays[3]])
+        XCTAssertEqual(Achievements.excusedWeeks([light, .init(date: try day("2030-01-17"), painZone: "ankle")], calendar: cal), [])
+        // Fatigue en semaine, puis le week-end.
+        XCTAssertEqual(Achievements.excusedWeeks([.init(date: try day("2030-01-09"), fatigued: true)], calendar: cal), [mondays[0]])
+        XCTAssertEqual(Achievements.excusedWeeks([.init(date: try day("2030-01-13"), fatigued: true)], calendar: cal),
+                       [mondays[0], mondays[1]])
+    }
+
+    func testARunMuchLongerThanPlannedIsNotCelebrated() {
+        XCTAssertTrue(Achievements.respectsPlan(minutes: 44, planned: 40))
+        XCTAssertFalse(Achievements.respectsPlan(minutes: 60, planned: 40))
+        XCTAssertFalse(Achievements.respectsPlan(minutes: 40, planned: nil))
     }
 
     func testCurrentWeekCountsOnlyOnceComplete() {
@@ -50,11 +78,11 @@ final class AchievementsTests: XCTestCase {
     func testMilestones() {
         var totals = Achievements.Totals(days: 9, bestWeeks: 3, planned: 9, done: 4, pushups: 0)
         let next = Achievements.next(Achievements.milestones(totals))
-        XCTAssertEqual(next.map(\.id), ["days-10", "weeks-4", "halfway-5"], "pas de pompes tant qu'il n'y en a pas")
+        XCTAssertEqual(next.map(\.id), ["weeks-4", "halfway-5", "days-10"], "pas de pompes tant qu'il n'y en a pas")
         let before = totals
         totals.days = 10
         totals.done = 5
-        XCTAssertEqual(Achievements.gained(from: before, to: totals).map(\.id), ["days-10", "halfway-5"])
+        XCTAssertEqual(Achievements.gained(from: before, to: totals).map(\.id), ["halfway-5", "days-10"])
         XCTAssertTrue(Achievements.gained(from: totals, to: totals).isEmpty)
         // Plusieurs jalons de la même famille d'un coup : seulement le plus haut.
         XCTAssertEqual(Achievements.gained(from: .init(), to: .init(pushups: 600)).map(\.id), ["pushups-500"])
@@ -141,5 +169,110 @@ final class AchievementsTests: XCTestCase {
         store.logs[0].pain = SessionPain(zone: "knee", marked: false)
         XCTAssertNil(store.progressNews(for: today, now: noon), "rien n'est fêté avec une douleur")
         XCTAssertEqual(store.progress(now: noon).totals.days, 1, "mais la séance compte")
+    }
+
+    @MainActor
+    func testAdvisedRestAndAddedSessionsNeverCostTheWeek() async throws {
+        let isolated = try IsolatedStore(self)
+        let store = isolated.store
+        store.runSync = { _ in "ok" }
+        store.runRemoveAll = {}
+        let cal = Calendar.current
+        let monday = cal.date(byAdding: .day, value: -7, to: PlanWeeks.start(of: .now))!
+        let days = [0, 2].map { cal.date(byAdding: .day, value: $0, to: monday)! }
+        try await store.apply(plan("a", days))
+        isolated.defaults.removeObject(forKey: "lastReset")
+        store.logs = [SessionLog(id: UUID(), sessionId: "s0", completedAt: days[0].addingTimeInterval(9 * 3600))]
+        XCTAssertEqual(store.progress().streak.current, 0, "1 séance sur 2")
+        store.rememberRestDay(days[1])
+        XCTAssertEqual(store.progress().streak.current, 1, "repos conseillé et suivi")
+    }
+
+    /// Semaine passée fictive : lundi, mercredi, vendredi.
+    @MainActor
+    private func lastWeek(_ offsets: [Int] = [0, 2, 4]) -> [Date] {
+        let monday = Calendar.current.date(byAdding: .day, value: -7, to: PlanWeeks.start(of: .now))!
+        return offsets.map { Calendar.current.date(byAdding: .day, value: $0, to: monday)! }
+    }
+
+    @MainActor
+    private func log(_ id: String, _ day: Date) -> SessionLog {
+        SessionLog(id: UUID(), sessionId: id, completedAt: day.addingTimeInterval(9 * 3600))
+    }
+
+    @MainActor
+    private func quietStore() throws -> IsolatedStore {
+        let isolated = try IsolatedStore(self)
+        isolated.store.runSync = { _ in "ok" }
+        isolated.store.runRemoveAll = {}
+        return isolated
+    }
+
+    @MainActor
+    func testUpdateOfTheSamePlanKeepsTheStreak() async throws {
+        let isolated = try quietStore()
+        let store = isolated.store
+        let days = lastWeek()
+        let first = plan("a", days)
+        try await store.apply(first)
+        isolated.defaults.removeObject(forKey: "lastReset")
+        store.logs = days.enumerated().map { log("s\($0.offset)", $0.element) }
+        XCTAssertEqual(store.progress().streak.current, 1)
+        // Même version réimportée : rien n'est compté deux fois.
+        try await store.apply(first)
+        XCTAssertEqual(store.progress().streak, .init(current: 1, best: 1))
+        // Mise à jour sans le passé, comme le format le demande.
+        var next = first
+        next.version = 2
+        next.sessions = [PlannedSession(id: "n0", date: Day.key(.now), type: .run, title: "Footing démo")]
+        try await store.apply(next)
+        XCTAssertEqual(store.progress().streak, .init(current: 1, best: 1))
+    }
+
+    @MainActor
+    func testChangingThePlanNeverHidesMissedSessions() async throws {
+        let isolated = try quietStore()
+        let store = isolated.store
+        // Une seule séance faite sur trois la semaine passée, puis un nouveau plan.
+        let days = lastWeek()
+        try await store.apply(plan("a", days))
+        isolated.defaults.removeObject(forKey: "lastReset")
+        store.logs = [log("s0", days[0])]
+        try await store.apply(plan("b", [.now]))
+        XCTAssertEqual(store.progress().streak, .init(current: 0, best: 0))
+    }
+
+    @MainActor
+    func testCoachWorkoutIsNotAnotherSport() async throws {
+        let isolated = try quietStore()
+        let store = isolated.store
+        let days = lastWeek([0, 2])
+        try await store.apply(plan("a", days))
+        isolated.defaults.removeObject(forKey: "lastReset")
+        store.logs = [log("s0", days[0])]
+        func activity(_ source: String, _ day: Date) -> HealthActivity {
+            let start = day.addingTimeInterval(8.5 * 3600)
+            return HealthActivity(id: source + Day.key(day), start: start, end: start.addingTimeInterval(1800), kind: "squash",
+                                  durationSec: 1800, distanceKm: nil, avgHR: nil, sourceName: "Démo", sourceBundleId: source)
+        }
+        store.setHealthActivitiesForTesting([activity((Bundle.main.bundleIdentifier ?? "") + ".watchkitapp", days[0])])
+        XCTAssertEqual(store.progress().streak.current, 0, "la séance de Coach elle-même n'est pas un autre sport")
+        store.setHealthActivitiesForTesting([activity("demo.autre", Calendar.current.date(byAdding: .day, value: 3, to: days[0])!)])
+        XCTAssertEqual(store.progress().streak.current, 1, "un vrai autre sport compense")
+    }
+
+    @MainActor
+    func testDamagedFileIsSetAside() async throws {
+        let isolated = try quietStore()
+        let url = isolated.directory.appending(path: "progress.json")
+        try Data("pas du json".utf8).write(to: url)
+        let days = lastWeek()
+        try await isolated.store.apply(plan("a", days))
+        isolated.defaults.removeObject(forKey: "lastReset")
+        isolated.store.logs = days.enumerated().map { log("s\($0.offset)", $0.element) }
+        try await isolated.store.apply(plan("b", [.now]))
+        XCTAssertEqual(isolated.store.progress().streak.current, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: isolated.directory.appending(path: "progress-illisible.json").path))
+        XCTAssertNoThrow(try Coding.decoder.decode(Achievements.Kept.self, from: Data("{}".utf8)))
     }
 }

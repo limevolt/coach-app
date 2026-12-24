@@ -11,6 +11,12 @@ enum ProgressText {
     static func km(_ value: Double) -> String {
         value.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR"))) + " km"
     }
+    static func longest(_ km: Double) -> String { "\(Self.km(km)), ta plus longue course dans Coach" }
+    /// Lu par VoiceOver à la suite du mot du coach.
+    static func spoken(_ news: PlanStore.ProgressNews) -> String {
+        [news.longestRun.map { longest($0.km) }, news.milestone.map { "Jalon atteint : \($0.title)" }]
+            .compactMap { $0 }.joined(separator: ". ")
+    }
     static func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).year()) }
 }
 
@@ -24,6 +30,7 @@ struct ProgressLine: View {
             PlanLine(title: "Mes progrès", trailing: weeks > 0 ? ProgressText.weeks(weeks) : "", showsSeparator: false)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(weeks > 0 ? "Mes progrès, \(ProgressText.weeks(weeks)) tenue\(weeks > 1 ? "s" : "")" : "Mes progrès")
         .accessibilityHint("Semaines tenues, jalons et records")
     }
 }
@@ -162,7 +169,7 @@ struct ProgressNewsTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             if let run = news.longestRun, let gain = run.gainKm {
-                line(symbol: "trophy.fill", title: "\(ProgressText.km(run.km)), ta plus longue course",
+                line(symbol: "trophy.fill", title: ProgressText.longest(run.km),
                      detail: "+\(ProgressText.km(gain))")
             }
             if let milestone = news.milestone {

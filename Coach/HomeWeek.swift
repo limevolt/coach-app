@@ -445,8 +445,9 @@ struct TodayCard: View {
                                 await store.rateDone(session, effort: value)
                                 onRated()
                                 if let debrief = store.debrief(for: session) {
+                                    let news = store.progressNews(for: session).map { " " + ProgressText.spoken($0) } ?? ""
                                     AccessibilityNotification.Announcement(
-                                        CoachDebriefView(debrief: debrief).announcement).post()
+                                        CoachDebriefView(debrief: debrief).announcement + news).post()
                                 }
                             }
                         }))
