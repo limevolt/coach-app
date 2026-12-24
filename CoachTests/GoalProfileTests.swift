@@ -91,38 +91,54 @@ final class GoalProfileTests: XCTestCase {
         XCTAssertTrue(with.contains(.trailRun))
     }
 
-    /// Montagne avec Renfo (décision du 24/12/2026) : le trail passe avant la 2e séance de qualité dans le plafond de
-    /// séances dures. C'est la 2e qualité qui devient un footing ; le renfo jambes reste.
+    private func mountainPlan(_ intensity: PlanIntensity, twoPerDay: Bool) throws -> GeneratedPlan {
+        var s = PlanSettings(id: "demo", name: "Plan de démo", objective: .event(name: "Trail fictif", date: "2030-06-16"),
+                             modules: [ModuleChoice(module: .run, variants: [.urban, .trail]), ModuleChoice(module: .strength)],
+                             principal: .run, trainingDays: [1, 2, 3, 4, 6, 7], sessionMinutes: 60, gymDays: [],
+                             startLevel: .health, intensity: intensity, startDate: "2030-01-07")
+        s.allowTwoSessionsPerDay = twoPerDay
+        s.goal = GoalProfile(distance: .half, terrain: .mountain)
+        let start = StartingPoint(runMinutesPerWeek: 200, sessionsPerWeek: 5)
+        let today = Calendar.current.date(from: DateComponents(year: 2030, month: 1, day: 7, hour: 12))!
+        return try PlanGenerator(settings: s, profile: AthleteProfile(), start: start).generate(today: today)
+    }
+
+    /// Montagne avec Renfo (décisions du 24/12/2026), 4 courses + 2 renfos en « Modéré » : le trail passe avant la
+    /// 2e qualité (elle devient un footing) ; au plus 3 séances dures (1 qualité, trail, renfo jambes) : le socle
+    /// coureur saute ces semaines-là, même avec deux séances par jour.
     @MainActor
     func testMontagneAvecRenfoLeTrailPasseAvantLaDeuxiemeQualite() throws {
         for twoPerDay in [true, false] {
-            var s = PlanSettings(id: "demo", name: "Plan de démo", objective: .event(name: "Trail fictif", date: "2030-06-16"),
-                                 modules: [ModuleChoice(module: .run, variants: [.urban, .trail]), ModuleChoice(module: .strength)],
-                                 principal: .run, trainingDays: [1, 2, 3, 4, 6, 7], sessionMinutes: 60, gymDays: [],
-                                 startLevel: .health, intensity: .moderate, startDate: "2030-01-07")
-            s.allowTwoSessionsPerDay = twoPerDay
-            s.goal = GoalProfile(distance: .half, terrain: .mountain)
-            let start = StartingPoint(runMinutesPerWeek: 200, sessionsPerWeek: 5)
-            let today = Calendar.current.date(from: DateComponents(year: 2030, month: 1, day: 7, hour: 12))!
-            let plan = try PlanGenerator(settings: s, profile: AthleteProfile(), start: start).generate(today: today)
             var checked = 0
-            for w in plan.weeks where !w.isPartial && !w.week.isDeload && w.week.phase != .taper {
+            for w in try mountainPlan(.moderate, twoPerDay: twoPerDay).weeks
+            where !w.isPartial && !w.week.isDeload && w.week.phase != .taper {
                 let kinds = w.sessions.map(\.kind)
                 let label = "semaine \(w.week.index + 1), 2 séances par jour : \(twoPerDay)"
                 XCTAssertEqual(kinds.filter { $0.module == .run }.count, 4, label)
-                // Une séance par jour : 4 séances dures ne tiennent pas sans deux jours durs d'affilée, un renfo part
-                // (règle générale), jamais celui des jambes.
-                XCTAssertEqual(kinds.filter { $0.module == .strength }.count, twoPerDay ? 2 : 1, label)
                 XCTAssertTrue(kinds.contains(.trailRun), "trail chaque semaine (\(label))")
-                XCTAssertTrue(kinds.contains(.strengthLower), "renfo jambes gardé (\(label))")
+                XCTAssertEqual(kinds.filter { $0.module == .strength }, [.strengthLower], "renfo jambes seul (\(label))")
                 let qualities = kinds.filter {
                     $0.module == .run && $0.countsAsHard && ![.trailRun, .longRunEasy, .longRunProgressive].contains($0)
                 }
                 XCTAssertEqual(qualities.count, 1, "une qualité gardée, la 2e devient un footing (\(label))")
+                XCTAssertLessThanOrEqual(kinds.filter(\.countsAsHard).count, 3, label)
                 checked += 1
             }
             XCTAssertGreaterThan(checked, 4)
         }
+    }
+
+    /// En « Doux », le trail suit la règle générale : il devient un footing quand le renfo remplit la semaine.
+    @MainActor
+    func testMontagneEnDouxLeTrailSuitLaRegleGenerale() throws {
+        var checked = 0
+        for w in try mountainPlan(.gentle, twoPerDay: false).weeks
+        where !w.isPartial && !w.week.isDeload && w.week.phase != .taper {
+            let kinds = w.sessions.map(\.kind)
+            XCTAssertFalse(kinds.contains(.trailRun), "semaine \(w.week.index + 1) : \(kinds)")
+            checked += 1
+        }
+        XCTAssertGreaterThan(checked, 4)
     }
 
     func testParcoursQuiMonteRenfoJambesDAbord() {

@@ -1749,8 +1749,9 @@ final class PlanStore {
         return changes
     }
 
-    /// Niveau du cardio du martial cross (#223) : recalé au plus d'un cran le lundi, sur l'effort ressenti des
-    /// 2 derniers martial cross seuls faits, puis gardé dans la mémoire du coach. nil : valeurs de départ.
+    /// Niveau du cardio du martial cross (#223) : recalé d'un cran au plus par semaine (n'importe quel jour, à la mise
+    /// à jour du plan), sur l'effort ressenti des 2 derniers martial cross seuls faits, puis gardé dans la mémoire du
+    /// coach (lue et écrite d'un coup, sans attente entre les deux). nil : valeurs de départ.
     private func martialCardioLevel(sessions: [PlannedSession], monday: Date, now: Date) -> MartialCardioLevel? {
         var memory = CoachStorage.loadMemory()
         let done = sessions.filter { $0.isMartial && SessionBuilder.hasCardioTargets($0) && isDone($0.id) }

@@ -515,11 +515,13 @@ struct SessionBuilder {
 // MARK: Cardio du martial cross recalé sur le ressenti (#223, décision du 24/12/2026)
 
 /// Vitesse et puissance du tour 1 de l'atelier cardio, apprises sur l'effort ressenti des derniers martial cross.
-/// Gardées dans la mémoire du coach ; `week` = lundi (« AAAA-MM-JJ ») du dernier cran.
+/// Gardées dans la mémoire du coach ; `week` = lundi (« AAAA-MM-JJ ») de la semaine du dernier cran,
+/// `lastSession` = la plus récente des séances qui l'ont décidé (elle ne sert pas une seconde fois).
 struct MartialCardioLevel: Codable, Equatable {
     var speedKmh: Double
     var watts: Int
     var week: String
+    var lastSession: Date?
 }
 
 enum MartialCardio {
@@ -546,12 +548,12 @@ enum MartialCardio {
     static let maxAgeDays = 28
     static let note = "Cardio recalé sur ton ressenti des derniers martial cross"
 
-    /// Cran de la semaine : -1 (baisser), +1 (monter) ou 0. Il faut 2 séances récentes avec un ressenti, dont la plus
-    /// récente faite depuis le dernier cran (`since`) : les mêmes séances ne servent pas deux fois.
-    static func step(_ done: [Done], since: Date?, now: Date, fatigue: Bool) -> Int {
+    /// Cran : -1 (baisser), +1 (monter) ou 0. Il faut 2 séances récentes avec un ressenti, dont la plus récente
+    /// faite après la dernière séance déjà utilisée (`after`) : les mêmes séances ne servent pas deux fois.
+    static func step(_ done: [Done], after: Date?, now: Date, fatigue: Bool) -> Int {
         let recent = done.filter { $0.date <= now && now.timeIntervalSince($0.date) < Double(maxAgeDays) * 86_400 }
             .sorted { $0.date < $1.date }.suffix(sessionsCounted)
-        guard recent.count == sessionsCounted, let last = recent.last, since.map({ last.date >= $0 }) ?? true else { return 0 }
+        guard recent.count == sessionsCounted, let last = recent.last, after.map({ last.date > $0 }) ?? true else { return 0 }
         let mean = Double(recent.map(\.effort).reduce(0, +)) / Double(recent.count)
         if mean >= hardEffort { return -1 }
         if mean <= easyEffort && !fatigue && !recent.contains(where: \.pain) { return 1 }
@@ -570,19 +572,21 @@ enum MartialCardio {
         return out == s ? nil : out
     }
 
-    /// Niveau à garder ce lundi (`monday`, « AAAA-MM-JJ ») ; nil si rien ne change (déjà décidé cette semaine,
-    /// ou pas de cran). Départ : 10 km/h et 110 W.
+    /// Niveau à garder (`monday` = lundi de la semaine en cours, « AAAA-MM-JJ ») ; nil si rien ne change (déjà un
+    /// cran cette semaine, pas de nouvelle séance, ou pas de cran). Calculé à chaque mise à jour du plan, donc
+    /// n'importe quel jour. Départ : 10 km/h et 110 W.
     static func next(_ current: MartialCardioLevel?, done: [Done], monday: String, now: Date,
                      fatigue: Bool) -> MartialCardioLevel? {
         guard current?.week != monday else { return nil }
-        let delta = step(done, since: current.flatMap { PlanDate.date($0.week) }, now: now, fatigue: fatigue)
+        let delta = step(done, after: current?.lastSession, now: now, fatigue: fatigue)
         guard delta != 0 else { return nil }
         let speed = current?.speedKmh ?? SessionBuilder.cardioBaseSpeedKmh
         let watts = current?.watts ?? SessionBuilder.cardioBaseWatts
         let level = MartialCardioLevel(
             speedKmh: min(speedRange.upperBound, max(speedRange.lowerBound, speed + Double(delta) * speedStepKmh)),
             watts: min(wattsRange.upperBound, max(wattsRange.lowerBound, watts + delta * wattsStep)),
-            week: monday)
+            week: monday,
+            lastSession: done.filter { $0.date <= now }.map(\.date).max())
         guard level.speedKmh != speed || level.watts != watts else { return nil }
         return level
     }

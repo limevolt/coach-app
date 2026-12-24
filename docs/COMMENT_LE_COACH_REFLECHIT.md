@@ -44,11 +44,12 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   - « Sans matériel » : le tapis ou le rameur devient de la corde à sauter si on en a une, sinon de la course
     dehors à la même vitesse. Une séance allégée garde la vitesse du tour 1 à chaque tour.
   - Repère pendant l'atelier : « Baisse de 0,5 km/h si tu ne peux plus dire une phrase. » (au rameur : 10 W).
-  - **Recalé sur ton ressenti** (décision du 24/12/2026) : chaque lundi, le coach regarde l'effort ressenti des
-    2 derniers martial cross seuls faits (moins de 4 semaines, dont au moins un depuis le dernier changement).
+  - **Recalé sur ton ressenti** (décision du 24/12/2026) : à chaque mise à jour du plan (n'importe quel jour), le
+    coach regarde l'effort ressenti des 2 derniers martial cross seuls faits (moins de 4 semaines, dont au moins un
+    fait après les séances qui ont décidé le dernier changement : une même séance ne sert jamais deux fois).
     Moyenne de 9 ou plus : tour 1 plus lent de 0,5 km/h (et 10 W de moins au rameur). Moyenne de 6 ou moins, sans
     douleur notée sur ces séances ni fatigue (douleur récente, fatigue au plafond, récupération en baisse) :
-    0,5 km/h (et 10 W) de plus. Sinon rien. Jamais plus d'un cran par semaine ; tour 1 entre 7 et 14 km/h et entre
+    0,5 km/h (et 10 W) de plus. Sinon rien. Jamais plus d'un cran par semaine (du lundi au dimanche) ; tour 1 entre 7 et 14 km/h et entre
     70 et 200 W ; départ à 10 km/h et 110 W. Le test 3 km garde la priorité pour la vitesse quand il existe.
 
 ## 2. Après chaque séance : le retour rapide (#44)
@@ -342,10 +343,11 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
   - escaliers : côtes ou escaliers en base ; puis côtes ou escaliers et intervalles longs ; près de l'épreuve,
     escaliers en continu et côtes ou escaliers (sans escalier encodé : côtes ou escaliers, puis allure soutenue) ;
   - vallonné ou montagne : côtes ; puis côtes et intervalles longs ; près de l'épreuve, côtes et allure soutenue.
-    En montagne, un trail chaque semaine (au lieu d'une sur deux) si Trail est coché. Il passe avant la 2e séance
-    de qualité (décision du 24/12/2026) : quand la semaine a trop de séances dures, c'est elle qui devient un footing,
-    et le trail reste à côté de la 1re qualité, même si le renfo remplit déjà le plafond. S'il faut encore retirer un
-    renfo pour éviter deux jours durs d'affilée, le renfo jambes reste ;
+    En montagne, un trail chaque semaine (au lieu d'une sur deux) si Trail est coché. En intensité « Modéré » ou plus,
+    il passe avant la 2e séance de qualité (décisions du 24/12/2026) : c'est elle qui devient un footing. La semaine
+    garde au plus 3 séances dures : 1 qualité, le trail et le renfo jambes ; le renfo « socle coureur » (et tout autre
+    renfo) saute ces semaines-là, même avec deux séances par jour. En « Doux », le trail suit la règle générale
+    (il devient un footing quand la semaine a trop de séances dures) ;
   - plat : intervalles longs ; puis intervalles longs et allure soutenue ; près de l'épreuve, allure soutenue et
     intervalles courts.
   Un parcours choisi remplace la règle des escaliers cochés (#230) : avec un objectif « Plat », par exemple, pas
@@ -385,4 +387,4 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | Suite de #191 | Après une mise à jour de l'app, le plan se met à jour tout seul, dès lundi prochain |
 | 12/2026 | #223 | Martial cross : atelier cardio en course ou rameur, vitesse ou puissance qui monte de tour en tour |
 | 12/2026 | #177 (lot 1) | L'épreuve visée (parcours, distance, ambition) choisit la séance clé, le renfo de soutien et la sortie longue |
-| 12/2026 | #177, #223 | Montagne : le trail passe avant la 2e qualité ; martial cross : consigne « une phrase » et vitesse du cardio recalée sur le ressenti |
+| 12/2026 | #177, #223 | Montagne : le trail passe avant la 2e qualité, 3 séances dures au plus ; martial cross : consigne « une phrase » et vitesse du cardio recalée sur le ressenti |

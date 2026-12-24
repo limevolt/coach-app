@@ -546,11 +546,13 @@ struct PlanGenerator {
         if hardCount() > cap, let i = s.firstIndex(where: { $0.kind == .longRunProgressive }) {
             s[i].kind = .longRunEasy
         }
-        // Objectif en montagne (#177, décision du 24/12/2026) : le trail de la semaine passe avant la 2e qualité ;
-        // c'est elle qui devient un footing. Le trail est gardé comme la 1re qualité (le renfo jambes reste aussi),
-        // même si le renfo remplit déjà le plafond.
-        let trailFirst = settings.eventGoal?.weeklyTrail == true
-        let keepTrail = trailFirst && s.contains { $0.kind == .trailRun } ? 1 : 0
+        // Objectif en montagne (#177, décisions du 24/12/2026), en « Modéré » ou plus : le trail de la semaine passe
+        // avant la 2e qualité, c'est elle qui devient un footing. Au plus 3 séances dures : 1 qualité, le trail et le
+        // renfo jambes ; les autres renfos (socle coureur d'abord) sautent ces semaines-là. En « Doux » : règle générale.
+        let trailFirst = settings.eventGoal?.weeklyTrail == true && intensity >= .moderate
+            && s.contains { $0.kind == .trailRun }
+        if trailFirst { cap = min(cap, Self.mountainHardCap) }
+        let keepTrail = trailFirst ? 1 : 0
         while hardCount() > cap {
             var qualities = s.indices.filter { s[$0].kind.module == .run && s[$0].kind.countsAsHard && !s[$0].isTest }
             if trailFirst, let t = qualities.firstIndex(where: { s[$0].kind == .trailRun }), t > 1 {
@@ -560,8 +562,18 @@ struct PlanGenerator {
             guard qualities.count + tests > keep + keepTrail, let i = qualities.last else { break }
             s[i].kind = .easyRun
         }
+        if trailFirst {
+            while hardCount() > Self.mountainHardCap,
+                  let i = s.lastIndex(where: { $0.kind.module == .strength && $0.kind != .strengthLower })
+                    ?? s.lastIndex(where: { $0.kind == .martialCrossSolo }) {
+                s.remove(at: i)
+            }
+        }
         return s
     }
+
+    /// Montagne (#177) : au plus 3 séances dures dans la semaine (1 qualité, le trail, le renfo jambes).
+    static let mountainHardCap = 3
 
     /// Hausse de volume réelle (#47) : au plus +10 % par rapport à la dernière semaine de progression complète,
     /// et aucune hausse juste après une semaine allégée. On raccourcit d'abord les footings, puis le reste.
