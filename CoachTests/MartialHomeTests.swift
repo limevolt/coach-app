@@ -174,7 +174,7 @@ final class MartialHomeTests: XCTestCase {
     }
 
     func testMostPreciseStepsWin() {
-        XCTAssertEqual(ExerciseSteps.steps(forName: "Jab-cross-crochet au sac")?.last?.contains("Crochet"), true)
+        XCTAssertEqual(ExerciseSteps.steps(forName: "Jab-cross-crochet au sac")?.contains { $0.hasPrefix("Crochet") }, true)
         XCTAssertEqual(ExerciseSteps.steps(forName: "Montées de genoux")?.first?.contains("Cours sur place"), true)
         XCTAssertNil(ExerciseSteps.steps(forName: "Rétractions scapulaires"), "« traction » seulement en début de mot")
         XCTAssertNil(ExerciseSteps.steps(forName: "Exercice inconnu"))
