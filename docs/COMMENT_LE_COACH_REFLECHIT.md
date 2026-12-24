@@ -69,12 +69,14 @@ Une séance lue dans Santé (squash, vélo, autre app de course…) :
   une sortie longue est refait plus tard dans la semaine si un jour libre le permet ;
 - un sport dur ou qui charge les jambes allège la séance dure ou clé suivante ;
 - **« Type d'activité »** : si la montre s'est trompée (escaliers enregistrés comme une course), tu corriges le sport
-  sur l'activité. Le coach juge alors ton ressenti pour ce sport-là, plus pour la séance prévue. Des escaliers sont
-  durs par défaut et ne comptent pas dans ton allure de course. Une course lancée depuis Coach puis corrigée
-  **remplace** la séance prévue : la journée reste faite, mais la séance prévue ne progresse pas ;
-- **escaliers faits un autre jour que prévu** : tu peux les compter pour la séance d'escaliers de la même semaine ;
-- **marche** : une marche tranquille ne compte pas. À partir de 30 min avec au moins 150 m de montée ou une
-  fréquence cardiaque moyenne de 110, elle compte comme un sport léger (effort 3).
+  sur l'activité. Le coach juge alors ton ressenti pour ce sport-là, plus pour la séance prévue. Sans
+  ressenti, des escaliers de 20 min ou plus sont durs ; ils ne comptent pas dans ton allure de course. Une course lancée depuis Coach puis corrigée
+  **remplace** la séance prévue : la journée reste faite, mais la séance prévue ne progresse pas.
+  Rien n'est effacé : revenir au bon type remet tout comme avant, et une douleur notée compte toujours ;
+- **escaliers faits un autre jour que prévu** : tu peux les compter pour la séance d'escaliers de la même semaine
+  (au moins 70 % de sa durée), ou à la place de la séance du jour ;
+- **marche** : elle ne compte pas, pour que des balades ne freinent jamais ta progression. À partir de 60 min avec au
+  moins 300 m de montée, c'est une randonnée, comptée comme telle.
 
 ## 4. Chaque lundi : la charge de la semaine (#115, #166, #168, #179)
 
@@ -399,4 +401,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
 | 12/2026 | #236, #221 | Plus de liaison automatique d'une activité Santé : seule une course lancée depuis Coach est reliée d'office ; plusieurs séances du jour (la première seule remplace), toujours retirables ; course en gris pas comptée deux fois dans le volume |
-| 12/2026 | #221 | Type d'activité à corriger (« C'était quoi ? »), escaliers durs par défaut et reliables à la séance d'escaliers de la semaine, marche active comptée comme un sport léger |
+| 12/2026 | #221 | Type d'activité à corriger (« C'était quoi ? »), escaliers durs par défaut et reliables à la séance d'escaliers de la semaine, longue marche avec du dénivelé lue comme une randonnée |

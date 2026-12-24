@@ -122,9 +122,9 @@ enum LoadPlanner {
 
     // MARK: Charge d'une séance
 
-    /// Un sport fait ailleurs compte dans la charge, sauf les sports calmes (marche tranquille, yoga…).
-    /// Marche active (dénivelé ou FC haute, #221) : comptée comme un sport léger.
-    static func countsForLoad(_ a: HealthActivity) -> Bool { a.info.family != .calm || a.isActiveWalk }
+    /// Un sport fait ailleurs compte dans la charge, sauf les sports calmes (marche, yoga…).
+    /// (Une longue marche avec du dénivelé est lue comme une randonnée, #221.)
+    static func countsForLoad(_ a: HealthActivity) -> Bool { a.info.family != .calm }
 
     /// Effort par défaut d'un sport fait ailleurs, selon son intensité (#115).
     static func defaultEffort(_ i: ReplacementPlanner.Intensity) -> Double {

@@ -360,11 +360,20 @@ final class HealthLinkingTests: XCTestCase {
         var stairs = session("st", "2030-03-07", .run)
         stairs.title = "Escaliers"
         let easy = session("s1", "2030-03-05", .run)
-        var a = activity("a1", "2030-03-05", "stairClimbing", minutes: 40)
+        var a = activity("a1", "2030-03-05", "stairClimbing", minutes: 60)
         XCTAssertEqual(HealthLinking.replaceable(for: a, sessions: [easy, stairs], isDone: { _ in false })?.id, "st")
         var choices = ActivityChoices()
         choices.mainFor["a1"] = "st"
         XCTAssertEqual(resolve([easy, stairs], [a], choices: choices).bySession["st"]?.activity.id, "a1")
+        // Le titre que le coach donne le plus souvent.
+        stairs.title = "Côtes ou escaliers"
+        XCTAssertEqual(resolve([easy, stairs], [a], choices: choices).bySession["st"]?.activity.id, "a1")
+        XCTAssertEqual(HealthLinking.replaceables(for: a, sessions: [easy, stairs], isDone: { _ in false }).map(\.id),
+                       ["st", "s1"], "au choix : les escaliers de la semaine, ou la séance du jour")
+        // Trop courts : la séance reste à faire le jour prévu.
+        a.durationSec = 10 * 60
+        XCTAssertEqual(HealthLinking.replaceable(for: a, sessions: [easy, stairs], isDone: { _ in false })?.id, "s1")
+        a.durationSec = 60 * 60
         // Autre semaine, ou autre sport : jamais.
         stairs.date = "2030-03-12"
         XCTAssertNil(resolve([easy, stairs], [a], choices: choices).bySession["st"])
@@ -373,18 +382,39 @@ final class HealthLinkingTests: XCTestCase {
         XCTAssertEqual(HealthLinking.replaceable(for: a, sessions: [easy, stairs], isDone: { _ in false })?.id, "s1")
     }
 
-    func testOnlyActiveWalksCountForLoad() {
-        var walk = activity("w", "2030-03-04", "walking", minutes: 45)
-        walk.avgHR = 95
-        XCTAssertFalse(LoadPlanner.countsForLoad(walk), "marche tranquille")
-        walk.avgHR = 112
-        XCTAssertTrue(LoadPlanner.countsForLoad(walk), "FC haute")
-        XCTAssertEqual(LoadPlanner.item(activity: walk, effort: nil, plannedAs: nil).effort, 3, "sport léger")
-        walk.avgHR = nil
-        walk.ascentM = 200
-        XCTAssertTrue(LoadPlanner.countsForLoad(walk), "dénivelé")
-        walk.durationSec = 20 * 60
-        XCTAssertFalse(LoadPlanner.countsForLoad(walk), "trop courte")
+    /// Corrigée en marche par erreur : l'activité reste visible, on peut revenir en arrière.
+    func testShortActivityCorrectedToWalkStaysVisible() {
+        var choices = ActivityChoices()
+        choices.kinds["w"] = "walking"
+        XCTAssertEqual(resolve([], [activity("w", "2030-03-04", "walking", minutes: 20)], choices: choices).extras.count, 1)
+    }
+
+    /// Fichier d'une version d'avant : lu sans perte.
+    func testOldChoicesFileIsRead() throws {
+        let json = #"{"mainFor":{"a":"s"},"detached":[],"efforts":{"a":6}}"#
+        let c = try JSONDecoder().decode(ActivityChoices.self, from: Data(json.utf8))
+        XCTAssertEqual(c.efforts["a"], 6)
+        XCTAssertTrue(c.kinds.isEmpty && c.converted.isEmpty)
+    }
+
+    /// Une balade ne compte pas ; longue et avec du dénivelé, c'est une randonnée.
+    func testOnlyHillyLongWalkIsAHike() {
+        XCTAssertEqual(ActivityCatalog.key(for: .walking, minutes: 90, ascentM: 400), "hiking")
+        XCTAssertEqual(ActivityCatalog.key(for: .walking, minutes: 90, ascentM: 120), "walking")
+        XCTAssertEqual(ActivityCatalog.key(for: .walking, minutes: 40, ascentM: 400), "walking")
+        XCTAssertEqual(ActivityCatalog.key(for: .walking, minutes: 90, ascentM: nil), "walking")
+        XCTAssertFalse(LoadPlanner.countsForLoad(activity("w", "2030-03-04", "walking", minutes: 90)))
+    }
+
+    /// Escaliers sans ressenti : durs à partir de 20 min, dans la charge comme pour le risque.
+    func testStairsAreHardFromTwentyMinutes() {
+        let long = activity("a", "2030-03-04", "stairClimbing", minutes: 40)
+        let short = activity("b", "2030-03-04", "stairClimbing", minutes: 10)
+        XCTAssertEqual(ReplacementPlanner.intensity(of: long, effort: nil), .hard)
+        XCTAssertEqual(ReplacementPlanner.intensity(of: short, effort: nil), .moderate)
+        XCTAssertEqual(ReplacementPlanner.intensity(of: long, effort: 4), .easy, "le ressenti passe avant")
+        XCTAssertTrue(InjuryRisk.item(activity: long, session: nil, rpe: nil, zoneTime: nil).hard)
+        XCTAssertFalse(InjuryRisk.item(activity: short, session: nil, rpe: nil, zoneTime: nil).hard)
     }
 
     // MARK: Règle 4 (#236) : une séance principale se retire à tout moment

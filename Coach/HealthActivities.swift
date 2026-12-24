@@ -23,18 +23,6 @@ struct HealthActivity: Codable, Hashable, Identifiable {
     /// App qui l'a enregistrée (« Exercice », « Strava »…).
     var sourceName: String
     var sourceBundleId: String
-    /// Dénivelé positif en mètres, si la montre l'a mesuré.
-    var ascentM: Double? = nil
-
-    /// Marche active (#221) : au moins 30 min, avec du dénivelé ou une FC haute. Elle compte comme un sport léger ;
-    /// une marche tranquille ne compte pas.
-    var isActiveWalk: Bool {
-        guard kind == "walking", durationSec >= Self.activeWalkMinutes * 60 else { return false }
-        return (ascentM ?? 0) >= Self.activeWalkAscent || (avgHR ?? 0) >= Self.activeWalkHR
-    }
-    static let activeWalkMinutes = 30.0
-    static let activeWalkAscent = 150.0
-    static let activeWalkHR = 110.0
 
     var info: ActivityCatalog.Entry { ActivityCatalog.entry(kind) }
 
@@ -114,6 +102,15 @@ enum ActivityCatalog {
         byKey[key] ?? Entry(key: key, label: "Autre sport", symbol: genericSymbol, family: .other)
     }
 
+    /// Une marche ne compte presque pas (#221). Longue et avec du dénivelé, c'est une randonnée.
+    static let hikeMinutes = 60.0
+    static let hikeAscentM = 300.0
+
+    static func key(for type: HKWorkoutActivityType, minutes: Double, ascentM: Double?) -> String {
+        if type == .walking, minutes >= hikeMinutes, (ascentM ?? 0) >= hikeAscentM { return "hiking" }
+        return key(for: type)
+    }
+
     /// Clé du catalogue pour un type d'entraînement Santé.
     static func key(for type: HKWorkoutActivityType) -> String {
         switch type {
@@ -170,10 +167,15 @@ enum ActivityCatalog {
     /// la famille : un HIIT n'est pas le renfo prévu (#221).
     static func isSameSport(_ kind: String, as session: PlannedSession) -> Bool {
         switch session.type {
-        case .run: return entry(kind).family == .run || (session.isStairs && kind == "stairClimbing")
+        case .run: return entry(kind).family == .run || (session.acceptsStairs && kind == "stairClimbing")
         case .strength: return ["strength", "functional"].contains(kind)
         case .circuit: return ["hiit", "crossTraining", "functional", "mixedCardio"].contains(kind)
         }
+    }
+
+    /// L'enregistrement de cette séance : même famille, ou même sport (des escaliers corrigés, #221).
+    static func canBe(_ kind: String, _ session: PlannedSession) -> Bool {
+        isCompatible(entry(kind).family, with: session.type) || isSameSport(kind, as: session)
     }
 
     /// Sports du même type que la séance : une course lancée depuis Coach n'est reliée qu'à une course (#236).
@@ -203,6 +205,8 @@ struct ActivityChoices: Codable, Hashable {
     var mainOrder: [String] = []
     /// Type corrigé par l'utilisateur (« C'était quoi ? », #221) : activité → clé du catalogue. Santé ne change pas.
     var kinds: [String: String] = [:]
+    /// Activités qui comptaient pour une séance avant la correction de leur type : de quoi revenir en arrière (#221).
+    var converted: [String: Converted] = [:]
     /// Ressenti noté (2, 4, 6, 8 ou 10).
     var efforts: [String: Int] = [:]
     /// Ce que le coach a changé pour une « Séance principale du jour » (#44, B1), pour pouvoir l'annuler.
@@ -215,6 +219,14 @@ struct ActivityChoices: Codable, Hashable {
     var dismissedAdvice: Set<String> = []
     /// Changements annulés à la main (« journal|séance ») : le coach ne les refait pas.
     var feedbackDeclined: Set<String> = []
+
+    struct Converted: Codable, Hashable {
+        var sessionId: String
+        /// Retour mis de côté (`SessionLog.replacedKind`).
+        var logId: UUID?
+        /// Reliée d'office avant #236.
+        var wasKept = false
+    }
 
     /// Départ d'une séance envoyée à la montre par Coach (« Démarrer » sur l'iPhone, « Commencer » sur la montre).
     struct Launch: Codable, Hashable {
@@ -262,6 +274,7 @@ struct ActivityChoices: Codable, Hashable {
         keptAuto = try c.decodeIfPresent([String: String].self, forKey: .keptAuto) ?? [:]
         mainOrder = try c.decodeIfPresent([String].self, forKey: .mainOrder) ?? []
         kinds = try c.decodeIfPresent([String: String].self, forKey: .kinds) ?? [:]
+        converted = (try? c.decodeIfPresent([String: Converted].self, forKey: .converted)) ?? [:]
     }
 
     /// Activités avec leur type corrigé (#221).
@@ -400,7 +413,7 @@ enum HealthLinking {
                 .filter { i in
                     let l = choices.launches[i]
                     guard !usedLaunches.contains(i), let s = byId[l.sessionId] else { return false }
-                    return ActivityCatalog.isCompatible(a.info.family, with: s.type)
+                    return ActivityCatalog.canBe(a.kind, s)
                         && a.start >= l.at.addingTimeInterval(-launchBefore)
                         && a.start <= l.at.addingTimeInterval(launchAfter)
                 }
@@ -437,7 +450,7 @@ enum HealthLinking {
         // est la plus proche du prévu, ou de la part dite faite (au moins la moitié), est cette séance.
         for s in sessions where doneByLog.contains(s.id) && links.absorbedBySession[s.id] == nil {
             let sameDayList = list.filter { free($0) && sameDay($0, s) }
-            let candidates = sameDayList.filter { ActivityCatalog.isCompatible($0.info.family, with: s.type) }
+            let candidates = sameDayList.filter { ActivityCatalog.canBe($0.kind, s) }
             if let fraction = declared[s.id] {
                 let planned = LoadPlanner.minutes(of: s) * min(1, max(0, fraction))
                 func gap(_ a: HealthActivity) -> Double { abs(a.durationSec / 60 - planned) }
@@ -474,7 +487,7 @@ enum HealthLinking {
 
         // 5. Le reste : activités en plus (sans les petites marches).
         links.extras = list.filter { a in
-            !used.contains(a.id) && !(a.kind == "walking" && a.minutes < shortWalkMinutes)
+            !used.contains(a.id) && !(a.kind == "walking" && a.minutes < shortWalkMinutes && choices.kinds[a.id] == nil)
         }
         return links
     }
@@ -488,6 +501,12 @@ enum HealthLinking {
     /// pas encore faite, sinon une séance déjà faite (plusieurs séances principales le même jour, #236).
     static func replaceable(for activity: HealthActivity, sessions: [PlannedSession], isDone: (String) -> Bool,
                             calendar: Calendar = .current) -> PlannedSession? {
+        replaceables(for: activity, sessions: sessions, isDone: isDone, calendar: calendar).first
+    }
+
+    /// Escaliers : la séance d'escaliers de la semaine d'abord, puis la séance du jour (au choix, #221).
+    static func replaceables(for activity: HealthActivity, sessions: [PlannedSession], isDone: (String) -> Bool,
+                             calendar: Calendar = .current) -> [PlannedSession] {
         let sameDay = sessions
             .filter { s in
                 // Une séance refaite par le coach ne se remplace pas à son tour.
@@ -495,20 +514,22 @@ enum HealthLinking {
                 return calendar.isDate(activity.start, inSameDayAs: d)
             }
             .sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
-        // Escaliers faits un autre jour que prévu (#221) : la séance d'escaliers de la semaine, plutôt que de la
-        // refaire. La séance du jour, si c'est la même, passe avant.
-        if !sameDay.contains(where: { !isDone($0.id) && $0.isStairs }),
-           let stairs = sessions
-            .filter({ !isDone($0.id) && !$0.isCoachCopy && isWeekStairs(activity, $0, calendar: calendar) })
-            .min(by: { ($0.startDate ?? .distantFuture) < ($1.startDate ?? .distantFuture) }) {
-            return stairs
-        }
-        return sameDay.first { !isDone($0.id) } ?? sameDay.first
+        let today = sameDay.first { !isDone($0.id) } ?? sameDay.first
+        // Escaliers faits le jour prévu, ou un autre jour de la semaine (#221) : cette séance, plutôt que de la refaire.
+        let stairs = activity.kind == "stairClimbing" ? sameDay.first { !isDone($0.id) && $0.acceptsStairs }
+            ?? sessions
+                .filter { !isDone($0.id) && !$0.isCoachCopy && isWeekStairs(activity, $0, calendar: calendar) }
+                .min { ($0.startDate ?? .distantFuture) < ($1.startDate ?? .distantFuture) } : nil
+        guard let stairs else { return today.map { [$0] } ?? [] }
+        guard let today, today.id != stairs.id, !isDone(today.id) else { return [stairs] }
+        return [stairs, today]
     }
 
-    /// Escaliers faits la même semaine que la séance d'escaliers prévue, un autre jour (#221).
+    /// Escaliers faits la même semaine que la séance d'escaliers prévue, un autre jour (#221). Au moins 70 % de sa
+    /// durée : plus courts, la séance reste à faire le jour prévu.
     static func isWeekStairs(_ a: HealthActivity, _ s: PlannedSession, calendar: Calendar = .current) -> Bool {
-        guard a.kind == "stairClimbing", s.isStairs, let d = s.startDate else { return false }
+        guard a.kind == "stairClimbing", s.acceptsStairs, let d = s.startDate,
+              ReplacementPlanner.isSameSession(a, as: s) else { return false }
         let cal = PlanWeeks.calendar(timeZone: calendar.timeZone)
         return PlanWeeks.start(of: a.start, calendar: cal) == PlanWeeks.start(of: d, calendar: cal)
     }
@@ -577,13 +598,12 @@ extension HealthReader {
             let distance = w.statistics(for: HKQuantityType(.distanceWalkingRunning))?
                 .sumQuantity()?.doubleValue(for: .meterUnit(with: .kilo))
             let hr = w.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: Self.bpm)
+            let ascent = (w.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter())
             return HealthActivity(id: w.uuid.uuidString, start: w.startDate, end: w.endDate,
-                                  kind: ActivityCatalog.key(for: w.workoutActivityType),
+                                  kind: ActivityCatalog.key(for: w.workoutActivityType, minutes: w.duration / 60, ascentM: ascent),
                                   durationSec: w.duration, distanceKm: distance, avgHR: hr,
                                   sourceName: w.sourceRevision.source.name,
-                                  sourceBundleId: w.sourceRevision.source.bundleIdentifier,
-                                  ascentM: (w.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?
-                                      .doubleValue(for: .meter()))
+                                  sourceBundleId: w.sourceRevision.source.bundleIdentifier)
         }
     }
 }

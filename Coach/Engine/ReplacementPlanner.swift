@@ -3,7 +3,7 @@
 // Fonctions pures, une règle = un test (ReplacementPlannerTests).
 //
 // - Intensité du sport : ressenti 8-10 = dur, 6 = modéré, 2-4 = facile ; sinon valeur par famille
-//   (raquette, sports collectifs, combat, HIIT, cross training, escaliers = dur ; endurance = modéré ; calme = facile).
+//   (raquette, sports collectifs, combat, HIIT, cross training, escaliers de 20 min ou plus = dur ; endurance = modéré ; calme = facile).
 // - Footing facile remplacé : compté comme fait, rien ne bouge.
 // - Même sport que la séance prévue et au moins 70 % de sa durée (#236) : c'est la séance, faite avec une autre
 //   app. Comptée comme faite, jamais refaite, et les sorties longues suivantes ne bougent pas.
@@ -214,7 +214,11 @@ enum ReplacementPlanner {
     /// Sports « jambes » de la famille endurance.
     static let legsEnduranceKinds: Set<String> = ["cycling", "crossCountrySkiing", "hiking", "downhillSkiing",
                                                   "stairClimbing", "elliptical", "snowboarding"]
-    static let hardByDefaultKinds: Set<String> = ["hiit", "crossTraining", "mixedCardio", "stairClimbing"]
+    static let hardByDefaultKinds: Set<String> = ["hiit", "crossTraining", "mixedCardio"]
+    /// Escaliers sans ressenti : durs à partir de 20 min (#221), modérés en dessous (échauffement sur machine).
+    static let hardStairsMinutes = 20
+
+    static func isHardStairs(_ a: HealthActivity) -> Bool { a.kind == "stairClimbing" && a.minutes >= hardStairsMinutes }
 
     enum Intensity: Int, Comparable {
         case easy, moderate, hard
@@ -235,7 +239,7 @@ enum ReplacementPlanner {
             if effort >= 8 { return .hard }
             return effort >= 6 ? .moderate : .easy
         }
-        if hardByDefaultKinds.contains(activity.kind) { return .hard }
+        if hardByDefaultKinds.contains(activity.kind) || isHardStairs(activity) { return .hard }
         switch activity.info.family {
         case .intermittent, .combat: return .hard
         case .calm: return .easy

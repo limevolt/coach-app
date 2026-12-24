@@ -1141,43 +1141,81 @@ final class PlanStore {
         log.declared != true && log.sets == nil && abs(log.completedAt.timeIntervalSince(activity.end)) < 1.5
     }
 
+    /// Séance que cette activité représente d'office, avec ou sans retour noté depuis : lancée depuis Coach, reliée
+    /// avant #236, ou notée sur cette activité.
+    private func ownSession(of activity: HealthActivity) -> PlannedSession? {
+        let links = HealthLinking.resolve(sessions: plan?.sessions ?? [], activities: recentActivities, doneByLog: [],
+                                          choices: activityChoices, ownBundlePrefix: Bundle.main.bundleIdentifier)
+        if links.link(for: activity.id)?.kind == .auto, let id = links.session(for: activity.id) {
+            return plan?.sessions.first { $0.id == id }
+        }
+        guard let absorbed = absorbedSession(for: activity.id), let log = log(for: absorbed.id),
+              Self.isRating(log, of: activity) else { return nil }
+        return absorbed
+    }
+
     /// « C'était quoi ? » (#221) : le coach traite l'activité comme ce sport-là. Santé n'est pas modifié.
-    /// Elle était reliée d'office à une séance d'un autre type : elle la remplace (la journée reste faite), et le
-    /// ressenti est jugé pour le sport fait, plus pour la séance prévue.
+    /// Elle comptait d'office pour une séance d'un autre type : elle la remplace (la journée reste faite), et le
+    /// ressenti est jugé pour le sport fait. Rien n'est effacé : revenir au bon type remet tout comme avant.
     func correctKind(_ kind: String, for activity: HealthActivity) async {
         guard kind != activity.kind, canCorrectKind(of: activity) else { return }
-        var corrected = activity
-        corrected.kind = kind
-        let linked = healthLinks.link(for: activity.id)?.kind == .auto ? healthLinks.session(for: activity.id) : nil
-        let absorbed = absorbedSession(for: activity.id)?.id
-        var removedLog: UUID?
-        if let id = linked ?? absorbed, let session = plan?.sessions.first(where: { $0.id == id }),
-           !ActivityCatalog.isSameSport(kind, as: session) {
-            let log = log(for: id)
-            let rating = log.flatMap { Self.isRating($0, of: activity) ? $0 : nil }
-            if let rating {
-                removedLog = rating.id
-                activityChoices.efforts[activity.id] = rating.rpe ?? activityChoices.efforts[activity.id]
-                logs = DoneState.removingActive(id, from: logs)
-                persistLogs()
-            }
-            if log == nil || rating != nil {
-                activityChoices.mainFor[activity.id] = id
-                activityChoices.mainOrder.removeAll { $0 == activity.id }
-                activityChoices.mainOrder.append(activity.id)
-                activityChoices.detached.remove(activity.id)
-            }
-            activityChoices.keptAuto[activity.id] = nil
+        let id = activity.id
+        var changedLog: UUID?
+        let before = healthLinks.session(for: id)
+
+        func setLogKind(_ logId: UUID?, _ kind: String?, effort: Int?) {
+            guard let i = logs.firstIndex(where: { $0.id == logId }) else { return }
+            logs[i].kind = kind
+            if let effort { logs[i].rpe = effort }
+            changedLog = logId
+            persistLogs()
         }
-        activityChoices.kinds[activity.id] = kind
+
+        if let old = activityChoices.converted[id], activityChoices.mainFor[id] == old.sessionId,
+           let session = plan?.sessions.first(where: { $0.id == old.sessionId }), ActivityCatalog.canBe(kind, session) {
+            // Retour au bon type : la séance prévue elle-même, avec son retour.
+            activityChoices.mainFor[id] = nil
+            activityChoices.mainOrder.removeAll { $0 == id }
+            if old.wasKept { activityChoices.keptAuto[id] = old.sessionId }
+            activityChoices.converted[id] = nil
+            if log(for: old.sessionId) == nil {
+                setLogKind(old.logId, nil, effort: activityChoices.efforts[id])
+            }
+        } else if let session = ownSession(of: activity), !ActivityCatalog.canBe(kind, session) {
+            let log = log(for: session.id)
+            activityChoices.converted[id] = .init(sessionId: session.id, logId: log?.id,
+                                                  wasKept: activityChoices.keptAuto[id] != nil)
+            if let log {
+                activityChoices.efforts[id] = log.rpe ?? activityChoices.efforts[id]
+                setLogKind(log.id, SessionLog.replacedKind, effort: nil)
+            }
+            activityChoices.keptAuto[id] = nil
+            activityChoices.mainFor[id] = session.id
+            // Elle était la première (reliée d'office) : elle le reste.
+            activityChoices.mainOrder.removeAll { $0 == id }
+            activityChoices.mainOrder.insert(id, at: 0)
+        }
+        activityChoices.kinds[id] = kind
         healthActivities = activityChoices.corrected(healthActivities)
         persistActivityChoices()
         updateRunLevel(now: .now)
+        var corrected = activity
+        corrected.kind = kind
         await enqueueAdaptation {
-            if let removedLog { await self.readaptFeedback(removedLog) }
+            if let changedLog { await self.readaptFeedback(changedLog) }
             await self.readaptExtras()
             await self.readapt(corrected)
+            // Plus la première séance du jour : la suivante change le plan à sa place, comme après « Retirer ».
+            if let before, let next = self.healthLinks.bySession[before], next.kind == .main, next.activity.id != id {
+                await self.readapt(next.activity)
+            }
         }
+    }
+
+    /// Séances que cette activité peut faire ou remplacer, la plus probable d'abord (#221).
+    /// Déjà comptée pour une séance (type corrigé) : la séance d'escaliers de la semaine reste proposée.
+    func replaceables(for activity: HealthActivity) -> [PlannedSession] {
+        HealthLinking.replaceables(for: activity, sessions: plan?.sessions ?? [], isDone: isDone)
     }
 
     /// Séance du plan que cette activité peut remplacer (« Séance principale du jour »).
@@ -1186,6 +1224,8 @@ final class PlanStore {
     }
 
     func markMain(_ activity: HealthActivity, replacing sessionId: String) async {
+        // Comptée pour une autre séance que celle d'avant la correction de son type (#221) : plus de retour en arrière.
+        if activityChoices.converted[activity.id]?.sessionId != sessionId { activityChoices.converted[activity.id] = nil }
         activityChoices.mainFor[activity.id] = sessionId
         activityChoices.mainOrder.removeAll { $0 == activity.id }
         activityChoices.mainOrder.append(activity.id)
@@ -1207,6 +1247,7 @@ final class PlanStore {
         activityChoices.mainFor[activity.id] = nil
         activityChoices.keptAuto[activity.id] = nil
         activityChoices.mainOrder.removeAll { $0 == activity.id }
+        activityChoices.converted[activity.id] = nil
         activityChoices.detached.insert(activity.id)
         persistActivityChoices()
         await enqueueAdaptation {
@@ -2142,11 +2183,22 @@ final class PlanStore {
 
     // MARK: Retour après séance, lot B2 (#44)
 
+    /// Retour mis de côté (« C'était quoi ? », #221) : seule la douleur reste, pas le ressenti ni la part faite.
+    private static func withoutReplacedEffort(_ log: SessionLog) -> SessionLog {
+        guard log.kind == SessionLog.replacedKind else { return log }
+        var log = log
+        log.rpe = nil
+        log.doneFraction = nil
+        return log
+    }
+
     /// Séances faites avec un retour, dans l'ordre (sans `exceptLog`).
     private func feedbackHistory(excluding exceptLog: UUID, before date: Date) -> [FeedbackEntry] {
         let sessions = Dictionary((plan?.sessions ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let entries: [FeedbackEntry] = logs
-            .filter { $0.id != exceptLog && $0.archivedAt == nil && $0.kind == nil && $0.completedAt <= date }
+            .filter { $0.id != exceptLog && $0.archivedAt == nil && $0.completedAt <= date }
+            .filter { $0.kind == nil || ($0.kind == SessionLog.replacedKind && $0.pain != nil) }
+            .map(Self.withoutReplacedEffort)
             .filter { $0.rpe != nil || $0.pain != nil || $0.doneFraction != nil }
             .compactMap { l in sessions[l.sessionId].map { FeedbackEntry(session: $0, log: l) } }
         let others: [FeedbackEntry] = (healthLinks.extras + healthLinks.secondary).compactMap { a -> FeedbackEntry? in
@@ -2187,7 +2239,8 @@ final class PlanStore {
         var adaptation = ActivityChoices.Adaptation()
         if let log = logs.first(where: { $0.id == logId && $0.archivedAt == nil }),
            let session = current.sessions.first(where: { $0.id == log.sessionId }) {
-            let d = FeedbackPlanner.decide(session: session, log: log,
+            // Autre sport fait à la place (#221) : le ressenti ne juge plus la séance prévue, la douleur compte.
+            let d = FeedbackPlanner.decide(session: session, log: Self.withoutReplacedEffort(log),
                                            history: feedbackHistory(excluding: logId, before: log.completedAt),
                                            sessions: current.sessions, isDone: isDone)
             for (id, new) in d.changed.sorted(by: { $0.key < $1.key })

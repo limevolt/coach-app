@@ -207,6 +207,7 @@ struct ActivityDetailView: View {
         if link != nil, linkedSession != nil {
             bar {
                 if !typeSize.isAccessibilitySize { barNotes }
+                if let stairs = weekStairs { otherButton(stairs) }
                 Button {
                     Task { await store.unlink(activity) }
                 } label: {
@@ -224,8 +225,28 @@ struct ActivityDetailView: View {
                 } else {
                     markButton(session).buttonStyle(.coachPrimary())
                 }
+                // Escaliers faits un jour où autre chose était prévu (#221) : au choix.
+                ForEach(store.replaceables(for: activity).dropFirst()) { other in
+                    otherButton(other)
+                }
             }
         }
+    }
+
+    /// Déjà séance du jour, mais des escaliers sont prévus un autre jour de la semaine (#221) : les compter pour eux.
+    private var weekStairs: PlannedSession? {
+        guard link?.kind == .main else { return nil }
+        return store.replaceables(for: activity).first {
+            $0.id != linkedSession?.id && HealthLinking.isWeekStairs(activity, $0)
+        }
+    }
+
+    /// Autre séance possible pour cette activité : « Plutôt pour « Escaliers » (jeudi) ».
+    private func otherButton(_ session: PlannedSession) -> some View {
+        Button { Task { await store.markMain(activity, replacing: session.id) } } label: {
+            Text("Plutôt pour « \(session.title) » (\(ReplacementPlanner.dayLabel(session.date)))")
+        }
+        .buttonStyle(.coachQuiet())
     }
 
     private func markButton(_ session: PlannedSession) -> some View {

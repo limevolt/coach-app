@@ -147,6 +147,53 @@ extension RateActivityTests {
         XCTAssertEqual(try JSONDecoder().decode(ActivityChoices.self, from: data).kinds[activity.id], "stairClimbing")
     }
 
+    /// Rien n'est effacé : la douleur notée compte toujours, et revenir à « Course » remet le retour.
+    func testCorrectionKeepsPainAndCanBeReverted() async throws {
+        let (store, activity) = try makeStore()
+        await store.rateActivity(8, for: activity)
+        let second = try XCTUnwrap(store.plan?.sessions.first { $0.id == "easy-2" })
+        await store.saveFeedback(for: second, rpe: 8, note: "note démo", pain: SessionPain(zone: "knee", marked: false))
+        let before = store.plan?.sessions.first { $0.id == "hard" }
+        XCTAssertNotNil(before?.coachNote, "douleur : séance suivante allégée")
+
+        await store.correctKind("cycling", for: activity)
+        XCTAssertNil(store.log(for: "easy-2"))
+        XCTAssertTrue(store.isDone("easy-2"))
+        XCTAssertEqual(store.plan?.sessions.first { $0.id == "hard" }?.coachNote, before?.coachNote, "la douleur reste")
+        XCTAssertEqual(store.loadItems().count, 1)
+
+        let changed = try XCTUnwrap(store.healthActivities.first)
+        await store.correctKind("running", for: changed)
+        XCTAssertEqual(store.log(for: "easy-2")?.pain?.zone, "knee")
+        XCTAssertEqual(store.log(for: "easy-2")?.note, "note démo")
+        XCTAssertNil(store.activityChoices.mainFor[activity.id])
+        XCTAssertEqual(store.loadItems().count, 1)
+    }
+
+    /// Retour saisi depuis la page de la séance (« Je l'ai faite ») : même résultat, compté une seule fois.
+    func testCorrectionAfterDeclaredFeedbackCountsOnce() async throws {
+        let (store, activity) = try makeStore()
+        let second = try XCTUnwrap(store.plan?.sessions.first { $0.id == "easy-2" })
+        await store.saveFeedback(for: second, rpe: 9, note: "")
+        await store.correctKind("stairClimbing", for: activity)
+        XCTAssertEqual(store.loadItems().map(\.load), [40 * 9])
+        XCTAssertTrue(store.loadItems().allSatisfy(\.isStairs))
+    }
+
+    /// Séance d'escaliers lancée depuis Coach, enregistrée comme une course : corriger le type la garde faite.
+    func testLaunchedStairsSessionStaysDoneWhenCorrected() async throws {
+        for rated in [false, true] {
+            let (store, activity) = try makeStore()
+            store.plan?.sessions[1].title = "Escaliers"
+            if rated { await store.rateActivity(8, for: activity) }
+            await store.correctKind("stairClimbing", for: activity)
+            XCTAssertTrue(store.isDone("easy-2"))
+            XCTAssertTrue(store.healthLinks.extras.isEmpty)
+            XCTAssertEqual(store.loadItems().count, 1)
+            XCTAssertEqual(store.log(for: "easy-2")?.rpe, rated ? 8 : nil)
+        }
+    }
+
     /// Une séance suivie dans Coach (retour à une autre heure) garde son type.
     func testGuidedSessionKindIsNotCorrected() async throws {
         let (store, activity) = try makeStore()
