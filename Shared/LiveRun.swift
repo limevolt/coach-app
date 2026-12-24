@@ -87,7 +87,7 @@ struct LiveRunSample: Codable, Equatable {
 /// Où en est la course. Trois entrées : `tick` chaque seconde (les étapes en temps finissent à l'heure), `update` à
 /// chaque distance reçue (toutes les 1 à 10 s), `heart` pour un pouls reçu seul. Valeur simple et `Codable` : reprise après une coupure, envoi à l'iPhone.
 struct LiveRun: Codable, Equatable {
-    enum Event: Equatable {
+    enum Event: Codable, Equatable {
         case step(Int)
         case finished
         case tooFast, tooSlow, tooHigh, tooLow
@@ -137,6 +137,8 @@ struct LiveRun: Codable, Equatable {
     private var changedAt: Double?
     private var outside: Outside?
     private var lastAlert: Double?
+    /// Alerte à l'écran : elle reste jusqu'au retour dans la cible, même quand la vibration se tait.
+    private(set) var warning: Event?
 
     private struct Outside: Codable, Equatable {
         var high: Bool
@@ -234,6 +236,28 @@ struct LiveRun: Codable, Equatable {
         return events
     }
 
+    /// Où l'on est par rapport à la cible, sans attendre l'alerte ; nil : pas de cible, ou mesure pas encore fiable.
+    enum Aim: Equatable { case below, inside, above }
+
+    func aim(zone: (Double) -> Int?) -> Aim? {
+        guard !stopped else { return nil }
+        switch step?.target {
+        case .speed(let slow, let fast):
+            guard let speed else { return nil }
+            return speed > fast ? .above : speed < slow ? .below : .inside
+        case .zone(let target):
+            guard let now = heartRate.flatMap(zone) else { return nil }
+            return now > target ? .above : now < target ? .below : .inside
+        case nil: return nil
+        }
+    }
+
+    /// Dernier pouls reçu, tant qu'il vaut encore quelque chose.
+    var heartRate: Double? {
+        guard let heartAt, time - heartAt <= Self.heartValidity else { return nil }
+        return last.heartRate
+    }
+
     // MARK: Étapes
 
     /// Finit toutes les étapes terminées entre deux mesures (plusieurs si l'écran était éteint), à leur vraie limite.
@@ -271,6 +295,7 @@ struct LiveRun: Codable, Equatable {
         steadySince = start
         outside = nil
         lastAlert = nil
+        warning = nil
     }
 
     // MARK: Allure
@@ -299,6 +324,7 @@ struct LiveRun: Codable, Equatable {
         recent = [sample]
         steadySince = sample.time
         outside = nil
+        warning = nil
     }
 
     // MARK: Alertes
@@ -324,11 +350,15 @@ struct LiveRun: Codable, Equatable {
                 side = now > target ? true : now < target ? false : nil
             }
         }
-        guard let high = side else { outside = nil; return nil }
-        if outside?.high != high { outside = Outside(high: high, since: sample.time) }
+        guard let high = side else { outside = nil; warning = nil; return nil }
+        if outside?.high != high {
+            outside = Outside(high: high, since: sample.time)
+            warning = nil
+        }
         guard let since = outside?.since, sample.time - since >= (isPace ? Self.speedDelay : Self.heartDelay),
               lastAlert.map({ sample.time - $0 >= Self.alertPause }) ?? true else { return nil }
         lastAlert = sample.time
-        return isPace ? (high ? .tooFast : .tooSlow) : (high ? .tooHigh : .tooLow)
+        warning = isPace ? (high ? .tooFast : .tooSlow) : (high ? .tooHigh : .tooLow)
+        return warning
     }
 }

@@ -1,0 +1,142 @@
+// LiveRunDisplay.swift — ce que l'écran d'une course menée par Coach montre à un instant (#244, étape 2, maquette).
+// Le nom de l'étape en haut, ce qui reste au centre, la cible en bas. Fonctions pures, une règle = un test.
+// - La coche veut dire « dans la cible » : jamais sans mesure fiable, jamais hors de la cible.
+// - Le bandeau reste jusqu'au retour dans la cible. Jamais d'allure inventée : « –:-- » quand on ne sait pas.
+// ⚠️ Fichier partagé : appartient aux deux cibles (dossier Shared/).
+
+import Foundation
+
+struct LiveRunDisplay: Equatable {
+    /// Ligne du bas. Le texte lu par VoiceOver est dans `spoken`.
+    enum Line: Equatable {
+        case inside(String)
+        /// Hors de la cible sans alerte, sans cible, ou mesure pas encore fiable.
+        case plain(String)
+        case warning(up: Bool, String)
+        case gpsLost
+    }
+
+    /// « Effort 3/6 », « Échauffement »…
+    var label: String
+    /// Chiffre géant, et son unité en petit (« m », « km ») ; vide pour un temps.
+    var value: String
+    var unit = ""
+    /// Étape sans fin : temps écoulé, pas un reste.
+    var isElapsed = false
+    /// Distance qui n'avance plus (GPS perdu).
+    var isFrozen = false
+    var line: Line
+    var spokenLine: String
+    /// Pendant une récupération : ce qui arrive (« 2 min à 4:50 »).
+    var upcoming: String?
+    /// Étape sans fin suivie d'une autre : un bouton pour y passer.
+    var showsNext = false
+
+    /// `gpsLost` : la montre ne reçoit plus de position ; une distance qui n'arrive plus ne le prouve pas (feu rouge).
+    /// `zone` : la zone (1 à 5) d'un pouls. Nil si la course est finie.
+    init?(_ run: LiveRun, gpsLost: Bool = false, zone: (Double) -> Int?) {
+        guard let step = run.step else { return nil }
+        label = Self.label(step)
+        switch run.remaining {
+        case .seconds(let left): value = Self.clock(left.rounded(.up))
+        case .meters(let left):
+            (value, unit) = Self.distance(left)
+            isFrozen = gpsLost
+        case .open, nil:
+            value = Self.clock(run.stepSeconds.rounded(.down))
+            isElapsed = true
+            showsNext = run.next != nil
+        }
+        if step.kind == .recovery { upcoming = run.next.map(Self.summary) }
+        let measure = Self.measure(run, step: step, zone: zone)
+        let needsGPS: Bool
+        if case .zone = step.target { needsGPS = isFrozen } else { needsGPS = true }
+        if gpsLost, needsGPS {
+            line = .gpsLost
+            spokenLine = "GPS perdu"
+        } else if let warning = run.warning {
+            let up = warning == .tooSlow || warning == .tooLow
+            line = .warning(up: up, "\(up ? "Accélère" : "Ralentis")\(measure.short.map { " · " + $0 } ?? "")")
+            spokenLine = "\(up ? "Accélère" : "Ralentis"), \(measure.spoken)"
+        } else if run.aim(zone: zone) == .inside {
+            line = .inside(measure.text)
+            spokenLine = "Dans la cible, \(measure.spoken)"
+        } else {
+            line = .plain(measure.text)
+            spokenLine = measure.spoken
+        }
+    }
+
+    // MARK: Textes
+
+    static func label(_ step: LiveRunStep) -> String {
+        let count = step.repetitions > 1 ? " \(step.repetition)/\(step.repetitions)" : ""
+        let isOpen = step.goal == .open
+        switch step.kind {
+        case .warmup: return isOpen ? "Échauff. · écoulé" : "Échauffement"
+        case .cooldown: return isOpen ? "Retour · écoulé" : "Retour au calme"
+        case .recovery: return "Récup" + count + (isOpen ? " · écoulé" : "")
+        // Une seule fois : « Course », jamais « Effort 1/1 ».
+        case .work: return isOpen ? "Libre · écoulé" : count.isEmpty ? "Course" : "Effort" + count
+        }
+    }
+
+    /// « 2 min à 4:50 », « 400 m en zone 4 », « Retour au calme ».
+    static func summary(_ step: LiveRunStep) -> String {
+        if step.kind == .cooldown { return "Retour au calme" }
+        let goal: String
+        switch step.goal {
+        case .seconds(let s): goal = Durations.label(Int(s.rounded()))
+        case .meters(let m):
+            let d = distance(m)
+            goal = "\(d.0) \(d.1)"
+        case .open: goal = "Libre"
+        }
+        switch step.target {
+        case .speed(let slow, let fast): return "\(goal) à \(pace((slow + fast) / 2))"
+        case .zone(let zone): return "\(goal) en zone \(zone)"
+        case nil: return goal
+        }
+    }
+
+    /// Allure au kilomètre d'une vitesse (m/s) ; plus lent que 20 min/km : « –:-- », ce n'est plus une allure de course.
+    static func pace(_ speed: Double?) -> String {
+        guard let speed, speed > 1000.0 / 1200 else { return "–:--" }
+        return clock((1000 / speed).rounded())
+    }
+
+    /// Reste de distance, arrondi au-dessus : « 240 m » (à 10 m près), « 1,2 km » à partir de 1 000 m.
+    static func distance(_ meters: Double) -> (String, String) {
+        let tens = Int((meters / 10).rounded(.up)) * 10
+        if tens < 1000 { return ("\(tens)", "m") }
+        let tenths = Int((meters / 100).rounded(.up))
+        return ("\(tenths / 10),\(tenths % 10)", "km")
+    }
+
+    /// « 1:24 », « 1:05:20 » à partir d'une heure.
+    static func clock(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds))
+        return s < 3600 ? String(format: "%d:%02d", s / 60, s % 60)
+            : String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+    }
+
+    /// Poignet baissé : pas de secondes, au même endroit et à la même taille (« 1:-- », « 1:05:-- »).
+    static func withoutSeconds(_ clock: String) -> String {
+        guard clock.contains(":") else { return clock }
+        return clock.dropLast(2) + "--"
+    }
+
+    private static func measure(_ run: LiveRun, step: LiveRunStep, zone: (Double) -> Int?)
+        -> (text: String, short: String?, spoken: String) {
+        if case .zone = step.target {
+            guard let bpm = run.heartRate else { return ("– –", nil, "Pouls pas encore lu") }
+            let beats = "\(Int(bpm.rounded()))"
+            let name = zone(bpm).map { "Zone \($0)" }
+            return ([name, beats].compactMap { $0 }.joined(separator: " · "), beats,
+                    [name, "\(beats) battements"].compactMap { $0 }.joined(separator: ", "))
+        }
+        let pace = pace(run.speed)
+        guard pace != "–:--" else { return (pace + " /km", nil, "Allure pas encore connue") }
+        return (pace + " /km", pace, "\(pace) par kilomètre")
+    }
+}
