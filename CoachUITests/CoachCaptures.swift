@@ -19,6 +19,18 @@ final class CoachCaptures: XCTestCase {
         return f
     }()
 
+    /// #82 : escaliers choisis dans « Adapter » pendant une alerte douleur.
+    @MainActor
+    func testCapturesEscaliersDouleur() {
+        let app = launchDemo(plan: DemoPlan.json(firstOffset: -2), done: Array(DemoPlan.sessionIds.prefix(2)), pain: "knee")
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        guard openSession("Fractionné", in: app), tap("Adapter", in: app), tap("Escaliers", in: app) else {
+            return note("Alerte douleur : « Adapter » › « Escaliers » introuvable")
+        }
+        shot("61a-adapter-escaliers-douleur")
+        audit("Adapter — escaliers et douleur", app)
+    }
+
     @MainActor
     func testCaptures() {
         // 1. Accueil, séance du jour
@@ -539,18 +551,6 @@ final class CoachCaptures: XCTestCase {
 
     /// Création d'un plan puis « Modifier le plan » : un test à part, pour que ces écrans soient capturés
     /// même si une étape plus haut bloque (les captures ne s'arrêtent alors pas au premier écran en échec).
-    /// #82 : escaliers choisis dans « Adapter » pendant une alerte douleur.
-    @MainActor
-    func testCapturesEscaliersDouleur() {
-        let app = launchDemo(plan: DemoPlan.json(firstOffset: -2), done: Array(DemoPlan.sessionIds.prefix(2)), pain: "knee")
-        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
-        guard openSession("Fractionné", in: app), tap("Adapter", in: app), tap("Escaliers", in: app) else {
-            return note("Alerte douleur : « Adapter » › « Escaliers » introuvable")
-        }
-        shot("61a-adapter-escaliers-douleur")
-        audit("Adapter — escaliers et douleur", app)
-    }
-
     @MainActor
     func testCapturesCreerEtModifierLePlan() {
         // 6. Aucun plan

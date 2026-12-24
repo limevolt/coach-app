@@ -2058,25 +2058,39 @@ final class PlanStore {
         }
     }
 
-    /// Deuxième douleur au même endroit en 14 jours (conseil sur l'accueil), tant qu'il n'a pas été écarté.
-    var painAdvice: (zone: String, logId: String, until: Date?)? {
-        painAlert.flatMap { activityChoices.dismissedAdvice.contains($0.logId) ? nil : $0 }
+    typealias PainAlert = (zone: String, logId: String, until: Date?)
+
+    /// Deuxième douleur au même endroit en 14 jours (conseil sur l'accueil), pendant 7 jours, tant qu'il n'a pas été écarté.
+    var painAdvice: PainAlert? {
+        let recent = logs.filter { $0.archivedAt == nil && $0.pain != nil }.sorted { $0.completedAt < $1.completedAt }
+        guard let last = recent.last, last.completedAt > Date.now.addingTimeInterval(-7 * 86_400),
+              !activityChoices.dismissedAdvice.contains(last.id.uuidString) else { return nil }
+        return repeatedPain(last, among: recent.dropLast())
     }
 
-    /// La même alerte, même si le conseil de l'accueil a été fermé : elle vaut toujours pour « Adapter » (#82).
-    var painAlert: (zone: String, logId: String, until: Date?)? {
-        let recent = logs.filter { $0.archivedAt == nil && $0.pain != nil }.sorted { $0.completedAt < $1.completedAt }
-        guard let last = recent.last, let pain = last.pain, pain.zone != "other",
-              last.completedAt > Date.now.addingTimeInterval(-7 * 86_400) else { return nil }
-        let window = last.completedAt.addingTimeInterval(-Double(FeedbackPlanner.windowDays) * 86_400)
-        let again = recent.dropLast().contains { $0.pain?.zone == pain.zone && $0.completedAt >= window }
-        guard again else { return nil }
-        // Même fin que le moteur : dernier jour de la semaine suivante.
+    /// Alerte encore en cours pour « Adapter » (#82), même si le conseil de l'accueil est fermé ou qu'une autre douleur
+    /// est venue après : jusqu'au dernier jour où le moteur retire les escaliers.
+    func painAlert(now: Date = .now) -> PainAlert? {
+        let recent = logs.filter { $0.archivedAt == nil && $0.pain != nil && $0.completedAt <= now }
+            .sorted { $0.completedAt < $1.completedAt }
+        let today = Calendar.current.startOfDay(for: now)
+        for i in recent.indices.reversed() {
+            if let alert = repeatedPain(recent[i], among: recent[..<i]), let until = alert.until, until >= today { return alert }
+        }
+        return nil
+    }
+
+    /// `log` signale-t-il la même zone qu'un retour des 14 jours d'avant ? Même fin que le moteur : dernier jour de la
+    /// semaine suivante.
+    private func repeatedPain(_ log: SessionLog, among before: ArraySlice<SessionLog>) -> PainAlert? {
+        guard let pain = log.pain, pain.zone != "other" else { return nil }
+        let window = log.completedAt.addingTimeInterval(-Double(FeedbackPlanner.windowDays) * 86_400)
+        guard before.contains(where: { $0.pain?.zone == pain.zone && $0.completedAt >= window }) else { return nil }
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
-        let session = plan?.sessions.first { $0.id == last.sessionId }
-        let day = cal.startOfDay(for: max(session?.startDate ?? last.completedAt, last.completedAt))
+        let session = plan?.sessions.first { $0.id == log.sessionId }
+        let day = cal.startOfDay(for: max(session?.startDate ?? log.completedAt, log.completedAt))
         let until = cal.dateInterval(of: .weekOfYear, for: day).flatMap { cal.date(byAdding: .day, value: 6, to: $0.end) }
-        return (pain.zone, last.id.uuidString, until)
+        return (pain.zone, log.id.uuidString, until)
     }
 
     func dismissAdvice(_ logId: String) {

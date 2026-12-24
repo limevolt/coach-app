@@ -121,7 +121,7 @@ struct AdaptSessionView: View {
                     }
                 }
 
-                if let warning = Self.stairsWarning(choice: choice, date: slot.dayStart, alert: store.painAlert) {
+                if let warning = Self.stairsWarning(choice: choice, date: slot.dayStart, alert: store.painAlert()) {
                     InfoLine(text: warning, isAlert: true)
                 }
 
@@ -208,7 +208,7 @@ struct AdaptSessionView: View {
 
     /// Escaliers pendant une alerte douleur (#82) : le choix reste possible, mais le coach dit ce qu'il conseille.
     nonisolated static func stairsWarning(choice: ActivityChoice, date: Date?,
-                                          alert: (zone: String, logId: String, until: Date?)?) -> String? {
+                                          alert: PlanStore.PainAlert?) -> String? {
         guard choice == .stairs, let alert else { return nil }
         if let date, let until = alert.until, date > until { return nil }
         let end = alert.until.map { " jusqu'au \($0.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))" } ?? ""

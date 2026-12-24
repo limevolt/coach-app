@@ -80,6 +80,27 @@ final class AdaptRunKindTests: XCTestCase {
         XCTAssertNil(AdaptSessionView.stairsWarning(choice: .stairs, date: until, alert: nil))
     }
 
+    // #82 : l'alerte dure jusqu'à la date annoncée, même après une autre douleur.
+    @MainActor func testPainAlertLastsUntilTheAnnouncedDay() throws {
+        let store = try IsolatedStore(self).store
+        func log(_ date: String, _ zone: String) throws -> SessionLog {
+            var l = SessionLog(id: UUID(), sessionId: date, completedAt: try XCTUnwrap(StrictDate.date(date)), rpe: 6)
+            l.pain = SessionPain(zone: zone, marked: false)
+            return l
+        }
+        func zone(_ now: String) throws -> String? { store.painAlert(now: try XCTUnwrap(StrictDate.date(now)))?.zone }
+        // Lundi 7 janvier 2030 : deuxième alerte au genou ; fin annoncée le dimanche 20.
+        store.logs = [try log("2030-01-02", "knee"), try log("2030-01-07", "knee")]
+        XCTAssertEqual(try zone("2030-01-07"), "knee")
+        XCTAssertEqual(try zone("2030-01-15"), "knee", "plus de 7 jours après")
+        XCTAssertEqual(try zone("2030-01-20"), "knee", "dernier dimanche")
+        XCTAssertNil(try zone("2030-01-21"))
+        store.logs.append(try log("2030-01-09", "shoulder"))
+        XCTAssertEqual(try zone("2030-01-10"), "knee", "une autre douleur n'efface pas l'alerte")
+        store.logs = [try log("2030-01-07", "knee"), try log("2030-01-08", "shoulder")]
+        XCTAssertNil(try zone("2030-01-09"))
+    }
+
     func testNoDoublePeriodAfterAnAbbreviatedMonth() {
         XCTAssertEqual("mercredi 25 nov.".endingSentence, "mercredi 25 nov.")
         XCTAssertEqual("mercredi 25 mai".endingSentence, "mercredi 25 mai.")
