@@ -74,9 +74,10 @@ Une séance lue dans Santé (squash, vélo, autre app de course…) :
   **remplace** la séance prévue : la journée reste faite, mais la séance prévue ne progresse pas.
   Rien n'est effacé : revenir au bon type remet tout comme avant, et une douleur notée compte toujours ;
 - **escaliers faits un autre jour que prévu** : tu peux les compter pour la séance d'escaliers de la même semaine
-  (au moins 70 % de sa durée), ou à la place de la séance du jour ;
+  (au moins 70 % de sa durée), ou à la place de la séance du jour. La séance est faite, mais des escaliers libres
+  ne font pas monter les intervalles prévus ;
 - **marche** : elle ne compte pas, pour que des balades ne freinent jamais ta progression. À partir de 60 min avec au
-  moins 300 m de montée, c'est une randonnée, comptée comme telle.
+  moins 300 m de montée, c'est une randonnée, comptée comme une activité légère (sauf si ton ressenti dit autre chose).
 
 ## 4. Chaque lundi : la charge de la semaine (#115, #166, #168, #179)
 

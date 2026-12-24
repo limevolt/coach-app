@@ -83,6 +83,35 @@ final class ReplacementPlannerTests: XCTestCase {
         XCTAssertTrue(ReplacementPlanner.isSameSession(hiit, as: PlannedSession(id: "c", date: key(5), type: .circuit, title: "Circuit")))
     }
 
+    /// #221 : escaliers libres reliés à une séance à répétitions : faite, mais les intervalles ne progressent pas.
+    func testFreeStairsDoNotProveTheIntervals() {
+        var climbs = quality("q", 7)
+        climbs.title = "Côtes ou escaliers"
+        let stairs = sport("stairClimbing", day: 5)
+        XCTAssertFalse(ReplacementPlanner.showsIntervals(HealthLink(activity: stairs, kind: .main), for: climbs))
+        XCTAssertTrue(ReplacementPlanner.showsIntervals(HealthLink(activity: stairs, kind: .auto), for: climbs), "lancée depuis Coach")
+        XCTAssertTrue(ReplacementPlanner.showsIntervals(HealthLink(activity: run(day: 7, minutes: 50), kind: .main), for: climbs))
+    }
+
+    /// #221 : une randonnée (ou une longue marche avec du dénivelé) est légère, sauf ressenti noté.
+    func testHikeIsLight() {
+        XCTAssertEqual(ReplacementPlanner.intensity(of: sport("hiking", day: 5), effort: nil), .easy)
+        XCTAssertEqual(ReplacementPlanner.intensity(of: sport("hiking", day: 5), effort: 8), .hard)
+    }
+
+    /// #221 : escaliers de mardi comptés pour jeudi ; la séance dure de mardi soir reste allégée.
+    func testStairsForAnotherDayStillLightenTheSameEvening() {
+        var evening = quality("soir", 5)
+        evening.time = "19:00"
+        var stairs = quality("q", 7)
+        stairs.title = "Escaliers"
+        let d = decide(sport("stairClimbing", day: 5), replacing: "q", [evening, stairs], now: 5)
+        XCTAssertEqual(d.lightened["soir"]?.coachNote, "Allégée par le coach (escaliers plus tôt)")
+        var morning = evening
+        morning.time = "07:00"
+        XCTAssertNil(decide(sport("stairClimbing", day: 5), replacing: "q", [morning, stairs], now: 5).lightened["soir"])
+    }
+
     func testIntervalsDoneElsewhereAreNotRedone() {
         let sessions = [quality("q", 5)]
         XCTAssertEqual(decide(run(day: 5, minutes: 50), replacing: "q", sessions, now: 5).fate, .countedDone)
