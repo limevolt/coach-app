@@ -88,9 +88,9 @@ final class ReplacementPlannerTests: XCTestCase {
         var climbs = quality("q", 7)
         climbs.title = "Côtes ou escaliers"
         let stairs = sport("stairClimbing", day: 5)
-        XCTAssertFalse(ReplacementPlanner.showsIntervals(HealthLink(activity: stairs, kind: .main), for: climbs))
-        XCTAssertTrue(ReplacementPlanner.showsIntervals(HealthLink(activity: stairs, kind: .auto), for: climbs), "lancée depuis Coach")
-        XCTAssertTrue(ReplacementPlanner.showsIntervals(HealthLink(activity: run(day: 7, minutes: 50), kind: .main), for: climbs))
+        XCTAssertFalse(ReplacementPlanner.showsIntervals(HealthLinks.Link(activity: stairs, kind: .main), for: climbs))
+        XCTAssertTrue(ReplacementPlanner.showsIntervals(HealthLinks.Link(activity: stairs, kind: .auto), for: climbs), "lancée depuis Coach")
+        XCTAssertTrue(ReplacementPlanner.showsIntervals(HealthLinks.Link(activity: run(day: 7, minutes: 50), kind: .main), for: climbs))
     }
 
     /// #221 : une randonnée (ou une longue marche avec du dénivelé) est légère, sauf ressenti noté.
