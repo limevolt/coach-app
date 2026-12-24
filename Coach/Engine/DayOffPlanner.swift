@@ -63,6 +63,8 @@ struct DayOffPlanner {
     var goals: [Date] = []
     /// Jours où un autre sport dur a vraiment été fait (« 2030-01-08 »).
     var hardSportDone: Set<String> = []
+    /// Séances déjà placées aujourd'hui : elles y restent après midi, quand la semaine est recalculée.
+    var alreadyToday: Set<String> = []
     /// Plus longue course des 30 derniers jours, en minutes.
     var longestRun: Double?
 
@@ -130,6 +132,8 @@ struct DayOffPlanner {
         /// La séance peut-elle aller ce jour-là (sans compter la séance elle-même) ?
         func fits(_ s: PlannedSession, on day: Date) -> Bool {
             let before = shift(day, -1), after = shift(day, 1)
+            // Un autre sport dur a déjà été fait ce jour-là : rien de dur ni de long par-dessus.
+            if s.role != .easyRun && hardSportDone.contains(Day.key(day)) { return false }
             switch s.role {
             case .easyRun: return true
             case .quality, .longRun: return !isHardDay(before, without: s.id) && !isHardDay(after, without: s.id)
@@ -146,7 +150,7 @@ struct DayOffPlanner {
             // Aujourd'hui après midi : seulement si l'heure prévue de la séance est encore à venir.
             let afternoon = cal.component(.hour, from: now) >= 12
             func stillPossible(_ d: Date) -> Bool {
-                guard d == today, afternoon else { return true }
+                guard d == today, afternoon, !alreadyToday.contains(s.id) else { return true }
                 var moved = s
                 moved.date = Day.key(d)
                 return s.time != nil && (moved.startDate ?? .distantPast) > now
@@ -166,8 +170,8 @@ struct DayOffPlanner {
         func move(_ s: PlannedSession, to day: Date) {
             guard let i = current.firstIndex(where: { $0.id == s.id }) else { return }
             current[i].date = Day.key(day)
-            // Circuit de salle un jour sans salle : sa version sans matériel.
-            if s.type == .circuit, let origin = s.dayStart, gymDays.contains(TrainingDays.isoWeekday(origin)),
+            // Séance de salle un jour sans salle : sa version sans matériel, comme « Adapter ».
+            if s.type != .run, let origin = s.dayStart, gymDays.contains(TrainingDays.isoWeekday(origin)),
                !gymDays.contains(TrainingDays.isoWeekday(day)) {
                 current[i].equipment = "none"
             }
@@ -257,7 +261,8 @@ struct DayOffPlanner {
                      allows: (PlannedSession) -> Bool = { _ in true }) -> TrainingPlan {
         var copy = plan
         let today = Day.key(now)
-        let taken = Set(copy.sessions.filter { s in isLocked(s.id) && change.moved.contains { $0.id == s.id } }.map(\.date))
+        let staying = Self.staying(change, isLocked: isLocked, today: today)
+        let taken = Set(copy.sessions.filter { staying.contains($0.id) }.map(\.date))
         for b in change.before where !isLocked(b.id) && b.date >= today && !taken.contains(b.date) && allows(b) {
             let i = copy.sessions.firstIndex { $0.id == b.id }
             if let new = change.after.first(where: { $0.id == b.id }) {
@@ -268,6 +273,7 @@ struct DayOffPlanner {
                     // Contenu changé depuis (charge du lundi…) : elle retrouve seulement son jour.
                     copy.sessions[i].date = b.date
                     copy.sessions[i].originalDate = b.originalDate
+                    if copy.sessions[i].equipment == new.equipment { copy.sessions[i].equipment = b.equipment }
                 }
             } else if i == nil {
                 copy.sessions.append(b)
@@ -277,10 +283,19 @@ struct DayOffPlanner {
         return copy
     }
 
+    /// Séances déplacées qui gardent leur nouveau jour : faites, en cours, ou prévues au départ un jour déjà passé.
+    private static func staying(_ change: DayOffChange, isLocked: (String) -> Bool, today: String) -> Set<String> {
+        let past = Set(change.before.filter { $0.date < today }.map(\.id))
+        return Set(change.moved.map(\.id).filter { isLocked($0) || past.contains($0) })
+    }
+
     /// Reste-t-il quelque chose à annuler ? Le jour lui-même, ou une séance touchée encore à venir.
     static func canUndo(_ change: DayOffChange, isLocked: (String) -> Bool, now: Date = .now) -> Bool {
         let today = Day.key(now)
-        return change.dayOff.date >= today || change.before.contains { !isLocked($0.id) && $0.date >= today }
+        let staying = staying(change, isLocked: isLocked, today: today)
+        let taken = Set(change.after.filter { staying.contains($0.id) }.map(\.date))
+        return change.dayOff.date >= today
+            || change.before.contains { !isLocked($0.id) && $0.date >= today && !taken.contains($0.date) }
     }
 
     // MARK: Plusieurs jours libérés
@@ -291,6 +306,8 @@ struct DayOffPlanner {
         var changes: [DayOffChange]
         /// Ce que change le jour demandé.
         var change: DayOffChange
+        /// Un autre jour déjà libéré est arrangé autrement.
+        var rearrangesOthers = false
     }
 
     /// Libère un jour, change sa raison, ou l'annule (`new` nil). Chaque changement est posé sur le précédent : les jours
@@ -311,7 +328,10 @@ struct DayOffPlanner {
         if let new { queue.insert(new, at: 0) }
         let replayed = replay(queue, on: current, after: kept, now: now)
         return Edited(plan: replayed.plan, changes: kept + replayed.changes,
-                      change: replayed.changes.first { $0.dayOff.date == date } ?? DayOffChange(dayOff: new ?? DayOff(date: date, reason: .unavailable)))
+                      change: replayed.changes.first { $0.dayOff.date == date } ?? DayOffChange(dayOff: new ?? DayOff(date: date, reason: .unavailable)),
+                      rearrangesOthers: replayed.changes.contains { c in
+                          c.dayOff.date != date && changes.first { $0.dayOff.date == c.dayOff.date }?.after != c.after
+                      })
     }
 
     /// Applique des jours libérés l'un après l'autre ; aucun n'envoie une séance sur le jour d'un autre.
@@ -335,13 +355,26 @@ struct DayOffPlanner {
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         func week(_ s: PlannedSession) -> Date? { s.dayStart.flatMap { cal.dateInterval(of: .weekOfYear, for: $0)?.start } }
         let remade = Set(plan.sessions.filter { !keptIds.contains($0.id) }.compactMap(week))
+        let today = Day.key(now)
+        // Avancée puis pas faite : gardée parce que passée, le moteur a déjà refait sa semaine.
+        let missed = Set(plan.sessions.filter { $0.date < today }.map(\.id))
         var current = plan
-        for c in changes.reversed() where c.dayOff.date >= Day.key(now) {
+        for c in changes.reversed() where c.dayOff.date >= today {
             current = undo(c, in: current, isLocked: isLocked, now: now) { b in
-                keptIds.contains(b.id) || (c.dropped.contains { $0.id == b.id } && week(b).map { !remade.contains($0) } ?? false)
+                let isRemade = week(b).map { remade.contains($0) } ?? true
+                return isRemade ? keptIds.contains(b.id) && !missed.contains(b.id)
+                    : keptIds.contains(b.id) || c.dropped.contains { $0.id == b.id }
             }
         }
         return current
+    }
+
+    /// Date d'une séance avant les jours libérés à venir : la place que le moteur lui redonnera.
+    static func plannedDate(_ id: String, date: String, changes: [DayOffChange], now: Date = .now) -> String {
+        changes.reversed().filter { $0.dayOff.date >= Day.key(now) }.reduce(date) { current, c in
+            guard c.moved.contains(where: { $0.id == id && $0.date == current }) else { return current }
+            return c.before.first { $0.id == id }?.date ?? current
+        }
     }
 
     /// Sport annoncé dur, finalement noté facile ou modéré : la séance du lendemain retrouve son contenu.
@@ -362,6 +395,10 @@ struct DayOffPlanner {
                 current.sessions[i] = full
                 c.after[j] = full
             }
+            // Redevenue comme prévue : plus rien à dire ni à annuler pour elle.
+            let same = Set(c.after.filter { c.before.contains($0) }.map(\.id))
+            c.before.removeAll { same.contains($0.id) }
+            c.after.removeAll { same.contains($0.id) }
             return c
         }
         return (current, updated)

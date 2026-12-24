@@ -221,6 +221,17 @@ final class DayOffPlannerTests: XCTestCase {
         let c = DayOffPlanner(trainingDays: [3, 4, 6], isDone: { _ in false }, hardSportDone: [key(5)])
             .plan(DayOff(date: key(7), reason: .unavailable), sessions: [quality("q", 7)], now: at(6))
         XCTAssertEqual(dates(c), ["q": key(9)])
+        // Ni le jour même, par-dessus le sport ; un footing, si.
+        let same = DayOffPlanner(trainingDays: [2, 3], isDone: { _ in false }, hardSportDone: [key(5)])
+        XCTAssertEqual(dates(same.plan(DayOff(date: key(6), reason: .unavailable), sessions: [quality("q", 6)], now: at(5))), [:])
+        XCTAssertEqual(dates(same.plan(DayOff(date: key(6), reason: .unavailable), sessions: [easy("e", 6)], now: at(5))), ["e": key(5)])
+    }
+
+    /// Placée aujourd'hui le matin : un nouveau calcul l'après-midi ne la supprime pas.
+    func testSessionAlreadyPlacedTodayStays() {
+        let c = DayOffPlanner(trainingDays: [2, 3], isDone: { _ in false }, alreadyToday: ["e"])
+            .plan(DayOff(date: key(6), reason: .unavailable), sessions: [easy("e", 6)], now: at(5, hour: 14))
+        XCTAssertEqual(dates(c), ["e": key(5)])
     }
 
     func testCapStartsFromTheLongestRecentRun() {
@@ -284,9 +295,10 @@ final class DayOffPlannerTests: XCTestCase {
         let c = change(7, week, days: [2, 4, 6])   // fractionné samedi, footing du samedi supprimé
         let p = DayOffPlanner.apply(c, to: plan(week))
         XCTAssertEqual(DayOffPlanner.undo(c, in: p, isLocked: { $0 == "q" }, now: at(9)), p)
-        XCTAssertEqual(DayOffPlanner.undo(c, in: p, isLocked: { _ in false }, now: at(8)).sessions.map(\.id), ["e1", "q", "e2"])
-        XCTAssertEqual(DayOffPlanner.undo(c, in: p, isLocked: { _ in false }, now: at(8)).sessions[1].date, key(9),
-                       "jeudi est passé : le fractionné garde sa nouvelle date")
+        XCTAssertEqual(DayOffPlanner.undo(c, in: p, isLocked: { _ in false }, now: at(8)), p,
+                       "jeudi est passé : le fractionné reste samedi, le footing ne revient pas dessus")
+        XCTAssertFalse(DayOffPlanner.canUndo(c, isLocked: { _ in false }, now: at(8)))
+        XCTAssertTrue(DayOffPlanner.canUndo(c, isLocked: { _ in false }, now: at(7)))
     }
 
     // MARK: Recalcul, sport finalement facile
@@ -304,6 +316,24 @@ final class DayOffPlannerTests: XCTestCase {
         XCTAssertEqual(DayOffPlanner.unwound(remade, changes: [c], keptIds: ["e1"], isLocked: { _ in false }, now: at(4)), remade)
     }
 
+    /// Avancée à mardi, pas faite ; mercredi, le moteur refait la semaine : pas de deuxième séance vendredi.
+    func testMissedMovedSessionDoesNotComeBackInARemadeWeek() {
+        let c = change(8, [easy("e", 8)], days: [2, 5])
+        XCTAssertEqual(dates(c), ["e": key(5)])
+        let remade = plan([easy("e", 5), easy("e-v2", 8)])
+        XCTAssertEqual(DayOffPlanner.unwound(remade, changes: [c], keptIds: ["e"], isLocked: { _ in false }, now: at(6)), remade)
+    }
+
+    func testPlannedDateIsTheOneBeforeTheDaysOff() {
+        let planner = DayOffPlanner(trainingDays: [], isDone: { _ in false })
+        let one = planner.edit(key(5), to: off(5), in: plan([easy("e", 5)]), changes: [], now: at(4))
+        let two = planner.edit(key(6), to: off(6), in: one.plan, changes: one.changes, now: at(4))
+        let last = two.plan.sessions[0].date
+        XCTAssertNotEqual(last, key(5))
+        XCTAssertEqual(DayOffPlanner.plannedDate("e", date: last, changes: two.changes, now: at(4)), key(5))
+        XCTAssertEqual(DayOffPlanner.plannedDate("autre", date: key(9), changes: two.changes, now: at(4)), key(9))
+    }
+
     func testSportRatedEasyGivesTheSessionBack() {
         let c = change(5, .hardSport, [quality("q", 6)])
         let p = DayOffPlanner.apply(c, to: plan([quality("q", 6)]))
@@ -312,6 +342,7 @@ final class DayOffPlannerTests: XCTestCase {
         let back = DayOffPlanner.settled([c], in: p, easyDays: [key(5)], isLocked: { _ in false })
         XCTAssertEqual(back.plan.sessions, [quality("q", 6)])
         XCTAssertEqual(back.changes[0].dayOff.reason, .easySport)
+        XCTAssertTrue(back.changes[0].before.isEmpty, "plus rien à annuler")
         XCTAssertEqual(DayOffPlanner.settled([c], in: p, easyDays: [key(5)], isLocked: { _ in true }).plan, p, "faite : inchangée")
     }
 

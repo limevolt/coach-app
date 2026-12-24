@@ -243,6 +243,8 @@ final class PlanStore {
                              isDone: lockedCheck,
                              goals: (plan?.goals ?? []).compactMap { PlanDate.date($0.date) },
                              hardSportDone: Set(otherSports.filter { sportIntensity($0) == .hard }.map { Day.key($0.start) }),
+                             alreadyToday: Set(((plan?.sessions ?? []) + activityChoices.daysOff.flatMap(\.after))
+                                 .filter { $0.date == Day.key(now) }.map(\.id)),
                              longestRun: LoadPlanner.longestRecentRun(loadItems(), now: now))
     }
 
@@ -272,9 +274,9 @@ final class PlanStore {
     var plannedDays: Set<String> { Set((plan?.sessions ?? []).filter(isAvailable).map(\.date)) }
 
     /// Ce que le coach changerait, sans rien enregistrer.
-    func dayOffPreview(_ off: DayOff, now: Date = .now) -> DayOffChange {
-        guard let plan else { return DayOffChange(dayOff: off) }
-        return dayOffPlanner(now: now).edit(off.date, to: off, in: plan, changes: activityChoices.daysOff, now: now).change
+    func dayOffPreview(_ off: DayOff, now: Date = .now) -> DayOffPlanner.Edited? {
+        guard let plan else { return nil }
+        return dayOffPlanner(now: now).edit(off.date, to: off, in: plan, changes: activityChoices.daysOff, now: now)
     }
 
     /// Libère le jour et arrange la semaine. Un jour passé (feuille restée ouverte à minuit) est refusé.
@@ -331,11 +333,13 @@ final class PlanStore {
     }
 
     /// Sport annoncé dur mais noté facile ou modéré : la séance allégée du lendemain retrouve son contenu.
-    private func settleHardSports() async {
+    /// Une fois le jour terminé : un yoga du matin ne dit rien du match du soir.
+    private func settleHardSports(now: Date) async {
         guard let current = plan, activityChoices.daysOff.contains(where: { $0.dayOff.reason == .hardSport }) else { return }
         let byDay = Dictionary(grouping: otherSports) { Day.key($0.start) }
-        let easy = byDay.filter { _, sports in
-            sports.contains { activityChoices.efforts[$0.id] != nil } && !sports.contains { sportIntensity($0) == .hard }
+        let today = Day.key(now)
+        let easy = byDay.filter { day, sports in
+            day < today && sports.contains { activityChoices.efforts[$0.id] != nil } && !sports.contains { sportIntensity($0) == .hard }
         }
         let settled = DayOffPlanner.settled(activityChoices.daysOff, in: current, easyDays: Set(easy.keys), isLocked: lockedCheck)
         guard settled.changes != activityChoices.daysOff else { return }
@@ -1420,7 +1424,7 @@ final class PlanStore {
     /// Recalcule ce que les sports en plus changent au plan, en une seule écriture.
     /// Appelé à l'intérieur d'une adaptation (jamais via `enqueueAdaptation` depuis une autre).
     private func readaptExtras(now: Date = .now) async {
-        await settleHardSports()
+        await settleHardSports(now: now)
         guard let before = plan else { return }
         // Les séances du jour après la première (#236) fatiguent autant qu'un sport en plus : même allègement.
         let links = healthLinks
@@ -2697,7 +2701,7 @@ extension PlanStore {
               // Deux séances le même jour ou deux jours durs collés autour d'une séance gardée : à l'utilisateur de voir.
               !PlanChangePlanner.clashes(around: Set(protected.map(\.id)), from: plan.sessions, to: result.plan.sessions)
         else { return }
-        let changes = PlanDiff.changes(from: base.sessions, to: result.plan.sessions, keptIds: result.keptIds)
+        let changes = PlanDiff.changes(from: base.sessions, to: withoutDaysOff(result).sessions, keptIds: result.keptIds)
         guard !changes.isEmpty else { return markEngineVersion(planId: plan.planId) }
         do { try await applyPlanChange(result, savingSettings: false) } catch { return }
         let day = PlanDate.label(PlanCalendar.string(planner.recalcStart(today: now)))
@@ -2750,7 +2754,12 @@ extension PlanStore {
         for (id, o) in originals where ids.contains(id) && result[id] == nil {
             result[id] = ProtectedSession(id: id, slot: o.session)
         }
-        return result.values.sorted { $0.id < $1.id }
+        // Séance déplacée par un jour libéré (#232) : sa place dans le plan recalculé est celle d'avant.
+        return result.values.sorted { $0.id < $1.id }.map { p in
+            guard var slot = p.slot else { return p }
+            slot.date = DayOffPlanner.plannedDate(slot.id, date: slot.date, changes: activityChoices.daysOff)
+            return ProtectedSession(id: p.id, slot: slot)
+        }
     }
 
     /// Le plan tel que le moteur l'avait écrit : sans les changements du coach (retours, charge de la
@@ -2769,6 +2778,11 @@ extension PlanStore {
             if current == before { break }
         }
         return current
+    }
+
+    /// Le plan recalculé, comparable à `planBeforeAdaptations` : les jours libérés y sont défaits aussi (#232).
+    func withoutDaysOff(_ result: PlanChangeResult) -> TrainingPlan {
+        DayOffPlanner.unwound(result.plan, changes: activityChoices.daysOff, keptIds: result.keptIds, isLocked: lockedCheck)
     }
 
     /// Le coach a-t-il des changements en cours (retours, charge, sport en plus) ? Ils seront remis après un recalcul.

@@ -332,6 +332,19 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertFalse(ProgressionModel.fatigueUnderCeiling(truth(), loads: Array(l.dropLast(7)) + Array(repeating: 100, count: 7)))
     }
 
+    /// #232 : les minutes d'une course supprimée un jour « pas dispo » ne sont pas données aux autres courses.
+    func testCourseSupprimeeJamaisRattrapee() {
+        let week = [easy("a", 1, minutes: 40), easy("b", 3, minutes: 40), easy("c", 5, minutes: 30)]
+        func decided(_ dropped: [PlannedSession]) -> LoadDecision {
+            LoadPlanner.decide(items: history(), sessions: week, isDone: { _ in false }, progression: 1.10,
+                               limits: ProgressionLimits(droppedRuns: dropped), now: now)
+        }
+        XCTAssertGreaterThan(runMinutes(decided([]), week), 120, "110 min prévues, cible de 132")
+        XCTAssertLessThan(runMinutes(decided([easy("d", 4, minutes: 20)]), week), 115)
+        // Remise dans le plan pendant un recalcul : comptée une seule fois.
+        XCTAssertEqual(decided([easy("a", 1, minutes: 40)]).changed, decided([]).changed)
+    }
+
     func testJamaisLeJourMeme() {
         // Semaine déjà affichée : changements à partir de demain (mercredi).
         let tomorrow = cal.date(byAdding: .day, value: 2, to: monday)!

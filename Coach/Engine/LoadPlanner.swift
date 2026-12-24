@@ -469,10 +469,13 @@ enum LoadPlanner {
         let lightenedAway = thisWeek.filter { $0.type == .run && ReplacementPlanner.isSportLightNote($0.coachNote ?? "") }
             .reduce(0) { $0 + plannedRunMinutes(of: $1) - minutes(of: $1) }
         func runMinutes(_ list: [PlannedSession]) -> Double { list.filter { $0.type == .run }.reduce(0) { $0 + minutes(of: $1) } }
+        // (Remise dans le plan pendant un recalcul : déjà comptée.)
+        let present = Set(sessions.map(\.id))
+        let droppedRuns = limits.droppedRuns.filter { !present.contains($0.id) }
         // Courses supprimées un jour « pas dispo » (#232) : comptées comme prévues cette semaine et la semaine dernière.
         // Rien n'est rattrapé, et la semaine suivante ne baisse pas parce que l'utilisateur a prévenu.
         func dropped(_ w: DateInterval) -> Double {
-            limits.droppedRuns.filter { inWeek($0, w) }.reduce(0) { $0 + plannedRunMinutes(of: $1) }
+            droppedRuns.filter { inWeek($0, w) }.reduce(0) { $0 + plannedRunMinutes(of: $1) }
         }
         let plannedNow = runMinutes(thisWeek) + lightenedAway + dropped(week)
         // Semaine d'avant telle que prévue par le plan : une séance allongée par la progression compte pour sa
@@ -485,7 +488,7 @@ enum LoadPlanner {
         // (la baisse vient du remplacement, pas d'une semaine voulue légère).
         let longRunCapped = thisWeek.contains { $0.role == .longRun && ReplacementPlanner.isLongRunReplacedNote($0.coachNote ?? "") }
         func longRuns(_ w: DateInterval) -> Double {
-            sessions.filter { $0.type == .run && $0.role == .longRun && inWeek($0, w) }.reduce(0) { $0 + plannedRunMinutes(of: $1) }
+            (sessions + droppedRuns).filter { $0.type == .run && $0.role == .longRun && inWeek($0, w) }.reduce(0) { $0 + plannedRunMinutes(of: $1) }
         }
         let lighterWeek = longRunCapped
             ? plannedBefore - longRuns(lastWeekInterval) > 0

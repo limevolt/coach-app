@@ -28,7 +28,7 @@ struct DayOffSheet: View {
     @State private var day: Date
     @State private var reason: DayOff.Reason = .unavailable
     @State private var working = false
-    @State private var change: DayOffChange?
+    @State private var preview: DayOffPlanner.Edited?
 
     init(day: Date, now: Date = .now) {
         let cal = Calendar.current
@@ -42,7 +42,7 @@ struct DayOffSheet: View {
     private var dayOff: DayOff { DayOff(date: Day.key(day), reason: reason) }
 
     var body: some View {
-        PlanChangeSheet(title: "Pas dispo un jour", canApply: change != nil, working: working, errorMessage: nil, apply: apply) {
+        PlanChangeSheet(title: "Pas dispo un jour", canApply: preview != nil, working: working, errorMessage: nil, apply: apply) {
             VStack(alignment: .leading, spacing: Space.m) {
                 Eyebrow(text: "Quel jour ?").accessibilityAddTraits(.isHeader)
                 DayTiles(days: days, selection: $day, marked: store.plannedDays)
@@ -54,21 +54,26 @@ struct DayOffSheet: View {
             }
             VStack(alignment: .leading, spacing: Space.m) {
                 Eyebrow(text: "Ce que le coach change").accessibilityAddTraits(.isHeader)
-                if let change { DayOffLines(change: change) }
+                if let preview {
+                    DayOffLines(change: preview.change)
+                    if preview.rearrangesOthers {
+                        InfoLine(text: "Tes autres jours libérés sont arrangés autrement.")
+                    }
+                }
             }
         }
         .onAppear(perform: showDay)
         .onChange(of: day, showDay)
-        .onChange(of: reason, preview)
-        .onChange(of: store.plan) { if !working { preview() } }
+        .onChange(of: reason, refresh)
+        .onChange(of: store.plan) { if !working { refresh() } }
     }
 
     private func showDay() {
         if let known = store.dayOff(on: day) { reason = known.dayOff.reason }
-        preview()
+        refresh()
     }
 
-    private func preview() { change = store.dayOffPreview(dayOff) }
+    private func refresh() { preview = store.dayOffPreview(dayOff) }
 
     private func apply() {
         guard !working else { return }
