@@ -14,6 +14,7 @@ struct PlanView: View {
     @State private var busy = false
     /// Assistant de création d'un plan par le coach local (#45).
     @State private var showWizard = false
+    @State private var showRestore = false
     @State private var confirmReset = false
     @State private var exporting = false
     @State private var exportFile: SharedFile?
@@ -123,6 +124,8 @@ struct PlanView: View {
                 }
             }
             .fullScreenCover(isPresented: $showWizard) { PlanWizardView() }
+            // Posée ici, pas sur l'écran vide : il disparaît dès que le plan revient, la feuille avec (#238).
+            .sheet(isPresented: $showRestore) { BackupRestoreSheet() }
             .shareFileSheet($exportFile)
             .confirmationDialog("Marquer comme non faite ?",
                                 isPresented: Binding(get: { notDone != nil }, set: { if !$0 { notDone = nil } }),
@@ -614,6 +617,10 @@ struct PlanView: View {
                     Text("Créer mon plan")
                 }
                 .buttonStyle(.coachPrimary())
+                // Sauvegarde complète (#238) : tout retrouver avant de créer un plan.
+                Button("J'ai déjà une sauvegarde") { showRestore = true }
+                    .buttonStyle(.coachQuiet())
+                    .accessibilityIdentifier("deja-une-sauvegarde")
             }
         }
         .padding(.horizontal, Theme.screenMargin)

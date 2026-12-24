@@ -874,6 +874,47 @@ final class CoachCaptures: XCTestCase {
 
     /// Création d'un plan puis « Modifier le plan » : un test à part, pour que ces écrans soient capturés
     /// même si une étape plus haut bloque (les captures ne s'arrêtent alors pas au premier écran en échec).
+    /// Sauvegarde complète (#238) : section des réglages, enregistrer (mots de passe différents, puis prêts),
+    /// et « J'ai déjà une sauvegarde » au premier lancement (choix du fichier).
+    @MainActor
+    func testCapturesSauvegarde() {
+        var app = launchDemo(plan: DemoPlan.json())
+        let settings = app.buttons["onglet-Réglages"]
+        if settings.waitForExistence(timeout: 30) {
+            settings.tap()
+            app.swipeUp()
+            shot("89-reglages-sauvegarde")
+            if tap("Enregistrer une sauvegarde", in: app) {
+                shot("90-sauvegarde-enregistrer")
+                audit("Sauvegarde — enregistrer", app)
+                let fields = app.secureTextFields
+                if fields.count >= 2 {
+                    fields.element(boundBy: 0).tap()
+                    fields.element(boundBy: 0).typeText("motdepasse-demo")
+                    fields.element(boundBy: 1).tap()
+                    fields.element(boundBy: 1).typeText("motdepasse")
+                    shot("91-sauvegarde-differents")
+                    fields.element(boundBy: 1).typeText("-demo")
+                    shot("92-sauvegarde-pret")
+                    // Champs secrets masqués sur les captures : le même texte, affiché en clair.
+                    _ = tap("Afficher le mot de passe", in: app)
+                    shot("92b-sauvegarde-en-clair")
+                } else {
+                    note("Champs de mot de passe introuvables")
+                }
+                _ = tap("Annuler", in: app)
+            }
+        }
+
+        app = launchDemo(plan: nil)
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        if tap("J'ai déjà une sauvegarde", in: app) {
+            shot("93-restaurer")
+            audit("Sauvegarde — restaurer", app)
+            if tap("Choisir", in: app) { shot("94-restaurer-choix-du-fichier", settle: 4) }
+        }
+    }
+
     @MainActor
     func testCapturesCreerEtModifierLePlan() {
         // 6. Aucun plan

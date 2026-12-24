@@ -82,6 +82,29 @@ final class PlanStore {
             }
             return
         }
+        loadFiles()
+        guard connectsToWatch else { return }
+        PhoneConnectivity.shared.onLog = { [weak self] data in
+            guard let self, let log = try? Coding.decoder.decode(SessionLog.self, from: data) else { return }
+            // Fait avant une réinitialisation mais arrivé après : il reste à l'ancien plan (#14).
+            self.upsert(DoneState.receiving(log, lastReset: self.lastReset))
+        }
+        // « Commencer » d'une course touché sur la montre : séance lancée depuis Coach (#236).
+        PhoneConnectivity.shared.onRunStart = { [weak self] data in
+            guard let run = try? JSONDecoder().decode(RunStart.self, from: data) else { return }
+            self?.recordLaunch(run.sessionId, at: run.startedAt)
+        }
+        PhoneConnectivity.shared.onTemplate = { [weak self] data in
+            guard let template = try? Coding.decoder.decode(IntervalTemplate.self, from: data) else { return }
+            self?.saveTemplate(template)
+        }
+        // La montre redemande le plan (ouverture, réinstallation, de nouveau joignable) : renvoyé tout de suite (#107).
+        PhoneConnectivity.shared.onNeedsData = { [weak self] in self?.answerWatchRequest() }
+        PhoneConnectivity.shared.activate()
+    }
+
+    /// Plan, version d'origine, journaux, activités et chronos lus sur le disque.
+    private func loadFiles() {
         if let data = try? Data(contentsOf: planURL) {
             plan = try? Coding.decoder.decode(TrainingPlan.self, from: data)
             plan = plan.map { Self.withoutRunInPlace($0, coachProfile: connectsToWatch) }
@@ -115,24 +138,37 @@ final class PlanStore {
         } else {
             templates = IntervalTemplate.defaults
         }
-        guard connectsToWatch else { return }
-        PhoneConnectivity.shared.onLog = { [weak self] data in
-            guard let self, let log = try? Coding.decoder.decode(SessionLog.self, from: data) else { return }
-            // Fait avant une réinitialisation mais arrivé après : il reste à l'ancien plan (#14).
-            self.upsert(DoneState.receiving(log, lastReset: self.lastReset))
-        }
-        // « Commencer » d'une course touché sur la montre : séance lancée depuis Coach (#236).
-        PhoneConnectivity.shared.onRunStart = { [weak self] data in
-            guard let run = try? JSONDecoder().decode(RunStart.self, from: data) else { return }
-            self?.recordLaunch(run.sessionId, at: run.startedAt)
-        }
-        PhoneConnectivity.shared.onTemplate = { [weak self] data in
-            guard let template = try? Coding.decoder.decode(IntervalTemplate.self, from: data) else { return }
-            self?.saveTemplate(template)
-        }
-        // La montre redemande le plan (ouverture, réinstallation, de nouveau joignable) : renvoyé tout de suite (#107).
-        PhoneConnectivity.shared.onNeedsData = { [weak self] in self?.answerWatchRequest() }
-        PhoneConnectivity.shared.activate()
+    }
+
+    // MARK: Sauvegarde complète (#238)
+
+    /// Un calcul ou une écriture du plan est en cours : pas de restauration maintenant (elle serait réécrite).
+    var isBusyForRestore: Bool { activeSyncs > 0 || planUpdateRunning || adaptationsPending > 0 }
+
+    /// Après une restauration : tout est relu depuis le disque, dans ce même store (jamais deux stores qui
+    /// écrivent les mêmes fichiers) ; les lectures en cours ne publient plus rien ; plan renvoyé à la montre.
+    func reloadFromDisk() {
+        refreshGeneration += 1
+        plan = nil
+        originals = [:]
+        durationBases = [:]
+        logs = []
+        activityChoices = ActivityChoices()
+        healthActivities = []
+        miniPending = []
+        miniMemory = MiniMemory()
+        keptProgressCache = nil
+        recoveryProposal = [:]
+        recoveryState = .unknown
+        recoveryStateDay = nil
+        recoveryGeneration += 1
+        startCache = [:]
+        planUpdateFailed = false
+        engineVersions = defaults.dictionary(forKey: Self.engineVersionsKey) as? [String: Int] ?? [:]
+        loadFiles()
+        recoveryAuto = readRecoveryAuto()
+        runTestResults = CoachStorage.loadMemory().runTests
+        if connectsToWatch { pushToWatch() }
     }
 
     // MARK: Import
@@ -1637,8 +1673,8 @@ final class PlanStore {
 
     static let recoveryAutoKey = "recoveryAuto"
     private static let recoveryKeyPrefix = "recovery:"
-    private static let recoveryKeptPrefix = "recovery-kept:"
-    private static let recoveryStatePrefix = "recoveryState:"
+    static let recoveryKeptPrefix = "recovery-kept:"
+    static let recoveryStatePrefix = "recoveryState:"
 
     /// Réglage enregistré (activé si jamais réglé). `bool(forKey:)` lit aussi « NO » passé au lancement.
     private func readRecoveryAuto() -> Bool {
@@ -1977,7 +2013,7 @@ final class PlanStore {
     /// Les zones ont été relues depuis le lancement (même sans FC max connue).
     @ObservationIgnored private var zonesRead = false
     private static let injuryRiskModel = InjuryRiskModel()
-    private static let riskKeyPrefix = "injuryRisk:"
+    static let riskKeyPrefix = "injuryRisk:"
 
     /// `generation` : la lecture en cours ; une lecture plus récente l'emporte (rien n'est écrit après elle).
     private func refreshZoneTimes(now: Date, generation: Int) async {
@@ -2022,7 +2058,7 @@ final class PlanStore {
 
     // MARK: Progression apprise (#168)
 
-    private static let progressionKeyPrefix = "progression:"
+    static let progressionKeyPrefix = "progression:"
 
     /// Facteur de charge de la semaine en cours, appris sur l'utilisateur ; calculé une fois le lundi et
     /// gardé (le plan ne bouge pas en cours de semaine). Nil : pas de modèle valide, le plan reste tel quel.
@@ -2055,9 +2091,9 @@ final class PlanStore {
         return factor
     }
 
-    private static let midweekKeyPrefix = "progression-mid:"
-    private static let brakeKeyPrefix = "brake:"
-    private static let decidedKeyPrefix = "load-decided:"
+    static let midweekKeyPrefix = "progression-mid:"
+    static let brakeKeyPrefix = "brake:"
+    static let decidedKeyPrefix = "load-decided:"
 
     /// Entre deux lundis (#168) : facteur de la semaine, avec la seconde chance de pousser (à partir du mercredi,
     /// décidée une fois et gardée), et le frein si le dernier footing montre un cœur plus haut que d'habitude.
@@ -2243,7 +2279,7 @@ final class PlanStore {
 
     // MARK: Séances test (#168, lot 3)
 
-    private static let runTestShownPrefix = "runTestShown:"
+    static let runTestShownPrefix = "runTestShown:"
 
     /// Date du dernier test de course fait (résultat lu, ou séance test faite dont le temps manque encore).
     private func lastRunTest(sessions: [PlannedSession]) -> Date? {
@@ -2587,14 +2623,18 @@ final class PlanStore {
 
     /// Une adaptation à la fois : chaque demande attend la précédente (pas de séances en double).
     @ObservationIgnored private var adaptationChain: Task<Void, Never>?
-    /// Mise à jour automatique du plan en cours de calcul.
-    @ObservationIgnored private var planUpdateRunning = false
+    /// Mise à jour automatique du plan en cours de calcul (observée : la restauration attend la fin, #238).
+    private var planUpdateRunning = false
+    /// Adaptations en attente ou en cours (#238 : pas de restauration pendant ce temps ; observées).
+    private var adaptationsPending = 0
     /// Calcul impossible (réglages devenus invalides) : un seul essai par lancement, « Nouveau » reste affiché.
     @ObservationIgnored private var planUpdateFailed = false
     /// Point de départ relu dans Santé pour un ancien plan (#46), par plan.
     @ObservationIgnored private var startCache: [String: StartingPoint] = [:]
 
     private func enqueueAdaptation(_ work: @escaping @MainActor () async -> Void) async {
+        adaptationsPending += 1
+        defer { adaptationsPending -= 1 }
         let previous = adaptationChain
         let task = Task { @MainActor in
             await previous?.value
@@ -3166,7 +3206,7 @@ extension PlanStore {
 
     // MARK: Recalculer le plan (#191)
 
-    private static let engineVersionsKey = "engineVersions"
+    static let engineVersionsKey = "engineVersions"
 
     /// Une mise à jour de l'app a changé le coach depuis le dernier calcul de ce plan : « Nouveau ».
     func coachHasNews(planId: String) -> Bool {
