@@ -193,7 +193,9 @@ private struct WizardStepView: View {
         creationState = .working
         createError = nil
         let settings = draft.settings()
-        let profile = draft.profile
+        var newProfile = draft.profile
+        newProfile.ageBandFrom = nil   // nouveau plan : l'âge compte dès le début
+        let profile = newProfile
         let start = draft.startingPoint
         let memory = CoachStorage.loadMemory()
         let started = ContinuousClock.now
@@ -555,6 +557,16 @@ struct EquipmentStep: View {
                         SelectChip(title: zone.label, isOn: draft.profile.sparedZones.contains(zone)) {
                             if draft.profile.sparedZones.contains(zone) { draft.profile.sparedZones.remove(zone) }
                             else { draft.profile.sparedZones.insert(zone) }
+                        }
+                    }
+                }
+            }
+            WizardSection(title: "Ton âge (facultatif)",
+                          footer: "À partir de 50 ans, le volume de course monte un peu plus doucement. L'intensité ne baisse pas.") {
+                ChipFlow {
+                    ForEach(AgeBand.allCases, id: \.self) { age in
+                        SelectChip(title: age.label, isOn: draft.profile.ageBand == age) {
+                            draft.profile.ageBand = draft.profile.ageBand == age ? nil : age
                         }
                     }
                 }

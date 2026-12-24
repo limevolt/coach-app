@@ -227,6 +227,10 @@ struct AthleteProfile: Codable, Equatable {
     var staircases: [Staircase] = []
     var sparedZones: Set<BodyZone> = []
     var strengthGoals: Set<StrengthGoal> = [.supportRunning]
+    /// Tranche d'âge (#210), facultative : nil = pas donnée, rien ne change.
+    var ageBand: AgeBand?
+    /// Jour où l'âge a été donné en cours de plan (« 2030-01-07 ») ; nil : dès le début du plan.
+    var ageBandFrom: String?
 
     init() {}
 
@@ -238,6 +242,69 @@ struct AthleteProfile: Codable, Equatable {
         staircases = (try? c.decodeIfPresent([Staircase].self, forKey: .staircases)) ?? []
         sparedZones = LossyDecoding.set(BodyZone.self, in: c, forKey: .sparedZones) ?? []
         strengthGoals = LossyDecoding.set(StrengthGoal.self, in: c, forKey: .strengthGoals) ?? [.supportRunning]
+        ageBand = (try? c.decodeIfPresent(AgeBand.self, forKey: .ageBand)) ?? nil
+        ageBandFrom = (try? c.decodeIfPresent(String.self, forKey: .ageBandFrom)) ?? nil
+    }
+
+    // MARK: Règles d'âge (#210)
+
+    /// Hausse de volume de course par semaine, au plus.
+    func maxWeeklyIncrease(week monday: String) -> Double {
+        ageBand(week: monday)?.maxWeeklyIncrease ?? CoachMemory.maxWeeklyIncrease
+    }
+    /// Âge qui compte pour cette semaine : pas avant le jour où il a été donné.
+    func ageBand(week monday: String) -> AgeBand? {
+        if let ageBandFrom, monday < ageBandFrom { return nil }
+        return ageBand
+    }
+    /// Âge changé en cours de plan : compte dès aujourd'hui, sauf si la hausse permise reste la même (50-59 → 60 et plus) :
+    /// les semaines passées gardent leur calcul.
+    mutating func changeAge(to age: AgeBand?, today: String) {
+        let same = (age?.maxWeeklyIncrease ?? CoachMemory.maxWeeklyIncrease)
+            == (ageBand?.maxWeeklyIncrease ?? CoachMemory.maxWeeklyIncrease)
+        if !same || ageBand == nil { ageBandFrom = age == nil ? nil : today }
+        if age == nil { ageBandFrom = nil }
+        ageBand = age
+    }
+    /// Hausse d'une semaine à l'autre quand le modèle appris propose plus (#168).
+    var maxLearnedIncrease: Double { ageBand?.maxLearnedIncrease ?? LoadPlanner.progressionMaxIncrease }
+    /// Paires de jours durs d'affilée permises, au plus.
+    func maxHardPairs(week monday: String) -> Int { ageBand(week: monday)?.maxHardPairs ?? .max }
+}
+
+/// Tranche d'âge (#210). Les études ne montrent pas de récupération nettement plus lente à âge égal d'entraînement :
+/// les règles restent légères et ne baissent jamais l'intensité des séances elles-mêmes.
+enum AgeBand: String, Codable, CaseIterable, Hashable {
+    case under50, fifties, sixtyPlus
+
+    var label: String {
+        switch self {
+        case .under50: return "Moins de 50 ans"
+        case .fifties: return "50 à 59 ans"
+        case .sixtyPlus: return "60 ans et plus"
+        }
+    }
+
+    var maxWeeklyIncrease: Double {
+        switch self {
+        case .under50: return CoachMemory.maxWeeklyIncrease
+        case .fifties, .sixtyPlus: return 0.08
+        }
+    }
+
+    var maxLearnedIncrease: Double {
+        switch self {
+        case .under50: return LoadPlanner.progressionMaxIncrease
+        case .fifties: return 0.20
+        case .sixtyPlus: return 0.15
+        }
+    }
+
+    var maxHardPairs: Int {
+        switch self {
+        case .under50: return .max
+        case .fifties, .sixtyPlus: return 1
+        }
     }
 }
 

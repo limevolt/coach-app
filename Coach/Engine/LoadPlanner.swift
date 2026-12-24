@@ -78,6 +78,8 @@ extension PlannedSession {
 /// et durées maximales des réglages du plan.
 struct ProgressionLimits: Equatable {
     var weeklyIncrease: Double = CoachMemory.maxWeeklyIncrease
+    /// Hausse au plus quand le modèle appris propose plus : dépend de la tranche d'âge (#210).
+    var learnedIncrease: Double = LoadPlanner.progressionMaxIncrease
     var sessionMinutes: Double? = nil
     var longRunMinutes: Double? = nil
     /// Courses supprimées un jour « pas dispo » (#232), à leur date d'origine.
@@ -502,8 +504,8 @@ enum LoadPlanner {
         let restart = doneBefore == 0
             && runDone(from: lastWeekInterval.start.addingTimeInterval(-21 * 86_400), to: lastWeekInterval.start) > 0
         guard restart || (factor != nil && doneBefore > 0) else { return [:] }
-        // Hausse apprise descendue sous 10 % (fatigue signalée) : elle s'applique ; sinon +30 %.
-        let increase = limits.weeklyIncrease < CoachMemory.maxWeeklyIncrease ? limits.weeklyIncrease : progressionMaxIncrease
+        // Hausse apprise descendue sous 10 % (fatigue signalée) : elle s'applique ; sinon +30 % (moins à partir de 50 ans, #210).
+        let increase = limits.weeklyIncrease < CoachMemory.maxWeeklyIncrease ? limits.weeklyIncrease : limits.learnedIncrease
         let cap = doneBefore * (1 + increase)
         let target = restart ? 0 : doneBefore * min(factor ?? 1, 1 + increase)
 

@@ -178,6 +178,7 @@ struct DraftPlanSheet: View {
         var gym: Set<Equipment>?
         var staircases: [Staircase]?
         var spared: Set<BodyZone>?
+        var age: AgeBand??
 
         func settings(_ p: PlanChangePlanner) -> PlanSettings {
             var s = modules.map { p.settingsWith(modules: $0) } ?? p.settings
@@ -191,12 +192,13 @@ struct DraftPlanSheet: View {
         }
 
         func profile(_ p: PlanChangePlanner) -> AthleteProfile? {
-            guard home != nil || gym != nil || staircases != nil || spared != nil else { return nil }
+            guard home != nil || gym != nil || staircases != nil || spared != nil || age != nil else { return nil }
             var profile = p.profile
             if let home { profile.homeEquipment = home }
             if let gym { profile.gymEquipment = gym }
             if let staircases { profile.staircases = staircases }
             if let spared { profile.sparedZones = spared }
+            if let age { profile.changeAge(to: age, today: Day.key(.now)) }
             return profile
         }
     }
@@ -209,6 +211,7 @@ struct DraftPlanSheet: View {
         if p.gymEquipment != original.gymEquipment { e.gym = p.gymEquipment }
         if p.staircases != original.staircases { e.staircases = p.staircases }
         if p.sparedZones != original.sparedZones { e.spared = p.sparedZones }
+        if p.ageBand != original.ageBand { e.age = .some(p.ageBand) }
         switch kind {
         case .disciplines:
             e.modules = draft.settings().modules
@@ -275,6 +278,9 @@ struct DraftPlanSheet: View {
             let parts = planner.sessionsPerModule(s).map { "\($0.module.label.lowercased()) \($0.count)" }
             return "Par semaine : \(parts.joined(separator: ", ")). " + start.capitalizedFirst + " pour les séances qui restent."
         case .equipment:
+            if draft.profile.ageBand != planner.profile.ageBand {
+                return "Le coach recalcule les séances à venir avec ce matériel et ton âge, \(start)."
+            }
             return "Le coach ne propose que des exercices faisables avec ce matériel, \(start)."
         case .duration:
             var text = "Séances d'environ \(PlanDiff.minutesText(s.sessionMinutes))"
