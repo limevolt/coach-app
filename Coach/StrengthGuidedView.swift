@@ -55,7 +55,7 @@ struct StrengthGuidedView: View {
             if mirrored {
                 if let sync = mirror.live, sync.sessionId == session.id { follow(sync) }
             } else {
-                clock.begin(exercises, at: .now)
+                clock.begin(exercises, at: .now, chrono: session.renfo?.chronoSegments ?? [])
             }
             UIApplication.shared.isIdleTimerDisabled = true   // l'écran reste allumé pendant la séance
             await run()
@@ -164,7 +164,8 @@ struct StrengthGuidedView: View {
         if let onCompleted {
             onCompleted(clock.done)
         } else {
-            store.recordGuided(session, doneFraction: fraction, sets: clock.done, at: date)
+            store.recordGuided(session, doneFraction: fraction, sets: clock.done, chrono: clock.chronoResults,
+                               at: date)
         }
         recorder.save(session, start: clock.launchedAt ?? startedAt, end: date)
     }
@@ -189,7 +190,7 @@ struct StrengthGuidedView: View {
                     pausedBody
                 } else {
                     switch clock.step {
-                    case .prepare: prepareBody(now: now)
+                    case .prepare, .ready: prepareBody(now: now)
                     case .rest: restBody(now: now)
                     default: setBody(now: now)
                     }
@@ -275,7 +276,9 @@ struct StrengthGuidedView: View {
                 .layoutPriority(-1)   // petit iPhone, très grand texte : seul le visuel rétrécit
             VStack(alignment: .leading, spacing: Space.hairline) {
                 Text(ex?.name ?? "").font(.screenTitle).lineLimit(1).minimumScaleFactor(0.7)
-                if let ex {
+                if let line = Self.chronoLine(clock, now: now) {
+                    Text(line).font(.text).monospacedDigit().foregroundStyle(Theme.mutedOnTint)
+                } else if let ex {
                     Text("Série \(clock.setNumber) sur \(ex.setCount)").font(.text).foregroundStyle(Theme.mutedOnTint)
                 }
             }
@@ -299,6 +302,26 @@ struct StrengthGuidedView: View {
                 }
             }
         }
+        // Exercice en répétitions : balayer vers la gauche passe au suivant, comme le bouton (#219).
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: Space.xl).onEnded { value in
+            guard clock.step == .work, value.translation.width < -Space.xxl,
+                  abs(value.translation.width) > abs(value.translation.height) else { return }
+            act(.setDone) { clock.setDone(exercises, at: .now) }
+        })
+    }
+
+    /// Bloc chronométré (WOD, Finisher, #219) : « WOD · tour 3/5 · 5:12 » ou « WOD · 4 tours · reste 7:48 ».
+    static func chronoLine(_ clock: StrengthClock, now: Date) -> String? {
+        guard let seg = clock.currentChrono(), clock.chronoStart != nil else { return nil }
+        let title = seg.kind.title
+        if seg.format == .amrap {
+            let done = Int(clock.chronoRoundsDone ?? 0)
+            let left = Durations.clock(Int((clock.chronoRemaining(at: now) ?? 0).rounded(.up)))
+            return "\(title) · \(done) tour\(done > 1 ? "s" : "") · reste \(left)"
+        }
+        let elapsed = Durations.clock(Int((clock.chronoElapsed(at: now) ?? 0).rounded(.down)))
+        return "\(title) · tour \(clock.chronoRound ?? 1)/\(seg.rounds) · \(elapsed)"
     }
 
     private var previousButton: some View {
@@ -310,7 +333,12 @@ struct StrengthGuidedView: View {
 
     private var setDoneButton: some View {
         Button { act(.setDone) { clock.setDone(exercises, at: .now) } } label: {
-            Label("Série faite", systemImage: "checkmark").lineLimit(1)
+            // Dans un WOD ou un Finisher : « Suivant » (un appui par exercice, #219).
+            if clock.currentChrono() != nil {
+                Label("Suivant", systemImage: "arrow.right").lineLimit(1)
+            } else {
+                Label("Série faite", systemImage: "checkmark").lineLimit(1)
+            }
         }
         .buttonStyle(.coachPrimary())
     }

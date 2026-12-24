@@ -106,19 +106,39 @@ struct RenfoBlock: Codable, Hashable {
     }
 }
 
+/// De quoi refaire la séance à l'identique (autre longueur, forme du jour, record) sans relire les réglages.
+/// Valeurs brutes : les types du moteur n'existent que sur l'iPhone.
+struct RenfoContext: Codable, Hashable {
+    var zone: String
+    var weekIndex: Int
+    var sessionIndex: Int
+    var phase: String
+    var equipment: [String]
+    var sparedZones: [String]
+    var goals: [String]
+    /// Longueur prévue par le plan (avant la forme du jour).
+    var plannedLength: RenfoLength
+    /// Plafond de la semaine : semaine allégée (jamais de longue), autre séance dure le même jour (courte).
+    var lighterWeek: Bool?
+    var hardSameDay: Bool?
+}
+
 struct RenfoSession: Codable, Hashable {
     var length: RenfoLength
     var warmup: [RenfoMove]
     var blocks: [RenfoBlock]
     var cooldown: [RenfoMove]
+    var context: RenfoContext?
 
     var wod: RenfoBlock? { blocks.first { $0.kind == .wod } }
 
-    init(length: RenfoLength, warmup: [RenfoMove], blocks: [RenfoBlock], cooldown: [RenfoMove]) {
+    init(length: RenfoLength, warmup: [RenfoMove], blocks: [RenfoBlock], cooldown: [RenfoMove],
+         context: RenfoContext? = nil) {
         self.length = length
         self.warmup = warmup
         self.blocks = blocks
         self.cooldown = cooldown
+        self.context = context
     }
 
     init(from decoder: Decoder) throws {
@@ -127,6 +147,78 @@ struct RenfoSession: Codable, Hashable {
         warmup = c.lossyArray(RenfoMove.self, forKey: .warmup)
         blocks = c.lossyArray(RenfoBlock.self, forKey: .blocks)
         cooldown = c.lossyArray(RenfoMove.self, forKey: .cooldown)
+        context = try? c.decodeIfPresent(RenfoContext.self, forKey: .context)
+    }
+
+    /// Version « séries » pour la séance guidée et une montre pas encore à jour : Force telle quelle, pyramide
+    /// tour par tour (répétitions exactes, sans repos), max de tours en tours successifs (arrêtés à la fin du
+    /// temps par la séance guidée), échauffement et étirements en exercices chronométrés.
+    var flattened: StrengthWorkout {
+        var list: [Exercise] = warmup.map { Self.timed($0) }
+        for b in blocks {
+            switch b.format {
+            case .sets:
+                list += b.exercises
+            case .forTime:
+                // Pyramide : tour par tour, chaque exercice avec ses répétitions exactes, sans repos.
+                let rounds = b.roundReps ?? []
+                for (t, round) in rounds.enumerated() {
+                    for (i, e) in b.exercises.enumerated() where round.indices.contains(i) {
+                        var x = e
+                        x.sets = 1
+                        x.reps = round[i]
+                        x.durationSec = nil
+                        x.restSec = 0
+                        x.notes = "\(b.kind.title) · tour \(t + 1)/\(rounds.count)"
+                        list.append(x)
+                    }
+                }
+            case .amrap:
+                // Max de tours : assez de tours pour ne jamais en manquer ; la séance guidée arrête le bloc
+                // à la fin du temps (#219, étape 3).
+                for t in 0..<Self.amrapRounds(b) {
+                    for e in b.exercises {
+                        var x = e
+                        x.sets = 1
+                        x.restSec = 0
+                        x.notes = "\(b.kind.title) · tour \(t + 1)"
+                        list.append(x)
+                    }
+                }
+            }
+        }
+        list += cooldown.map { Self.timed($0) }
+        return StrengthWorkout(exercises: list)
+    }
+
+    /// Max de tours : un tour par tranche de 30 s du temps du bloc (au moins 4).
+    static func amrapRounds(_ b: RenfoBlock) -> Int { max(4, (b.capSec ?? 240) / 30) }
+
+    /// Blocs chronométrés (WOD, Finisher) dans la version en séries : où ils commencent et finissent, pour
+    /// que la séance guidée lance le chrono, compte les tours et arrête un max de tours à la fin du temps.
+    var chronoSegments: [ChronoSegment] {
+        var index = warmup.count
+        var out: [ChronoSegment] = []
+        for b in blocks {
+            let n = b.exercises.count
+            let count: Int
+            switch b.format {
+            case .sets: count = n
+            case .forTime: count = (b.roundReps?.count ?? 0) * n
+            case .amrap: count = Self.amrapRounds(b) * n
+            }
+            if b.format != .sets, n > 0 {
+                out.append(ChronoSegment(kind: b.kind, format: b.format, lower: index, upper: index + count,
+                                         perRound: n, capSec: b.format == .amrap ? b.capSec : nil))
+            }
+            index += count
+        }
+        return out
+    }
+
+    private static func timed(_ m: RenfoMove) -> Exercise {
+        Exercise(name: m.name, sets: 1, reps: nil, durationSec: m.durationSec, weightKg: nil, restSec: 0, notes: nil,
+                 instructions: nil, mistakes: nil, animation: m.animation, videoURL: nil, noEquipment: nil)
     }
 }
 
@@ -188,4 +280,35 @@ enum RenfoDuration {
 
     /// Durée affichée en grand : le milieu de la fourchette.
     static func minutes(_ s: RenfoSession) -> Int { max(1, Int((Double(estimate(s)) / 60).rounded())) }
+}
+
+// MARK: Bloc chronométré dans la séance guidée (#219, étape 3)
+
+/// Partie de la liste d'exercices de la séance guidée qui forme un WOD ou un Finisher.
+struct ChronoSegment: Codable, Equatable {
+    var kind: RenfoBlockKind
+    var format: RenfoFormat
+    /// Indices [lower, upper) dans la liste d'exercices.
+    var lower: Int
+    var upper: Int
+    /// Exercices par tour.
+    var perRound: Int
+    /// Max de tours : durée du bloc.
+    var capSec: Int?
+
+    var rounds: Int { perRound > 0 ? (upper - lower) / perRound : 0 }
+    func contains(_ index: Int) -> Bool { index >= lower && index < upper }
+}
+
+/// Résultat d'un bloc chronométré : temps (pyramide) ou tours et répétitions (max de tours).
+struct ChronoResult: Codable, Hashable {
+    var kind: RenfoBlockKind
+    var format: RenfoFormat
+    var sec: Int?
+    var rounds: Double?
+    var reps: Int?
+    /// Temps à la fin de chaque tour (pyramide), pour comparer au record en cours de route.
+    var splits: [Int]
+    /// Faux : bloc incomplet (séries passées, ou max de tours arrêté avant la fin) ; il ne compte pas pour le record.
+    var complete: Bool? = nil
 }

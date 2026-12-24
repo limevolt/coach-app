@@ -64,7 +64,9 @@ extension PlannedSession {
         switch type {
         case .run, .circuit: return true
         case .strength:
-            let names = (strength?.exercises ?? []).map { Self.folded($0.name) }
+            // Renfo en trois parties (#219) : les blocs comptent, pas l'échauffement ni les étirements.
+            let exercises = renfo.map { $0.blocks.flatMap(\.exercises) } ?? strength?.exercises ?? []
+            let names = exercises.map { Self.folded($0.name) }
             return names.contains { n in ReplacementPlanner.legWords.contains { n.contains($0) } }
         }
     }
@@ -134,7 +136,11 @@ extension PlannedSession {
             easy.location = run?.location
             s.run = easy
         case .strength:
-            if var w = s.strength {
+            // Renfo en trois parties (#219) : version allégée = version calme (sans WOD) de la même séance.
+            if let ctx = s.renfo?.context, let calm = RenfoBuilder(context: ctx, length: .calm)?.build() {
+                s.renfo = calm
+                s.strength = calm.flattened
+            } else if var w = s.strength {
                 w.exercises = w.exercises.map { e in
                     var e = e
                     if let sets = e.sets { e.sets = max(1, Int((Double(sets) * factor).rounded())) }
@@ -503,6 +509,7 @@ enum ReplacementPlanner {
             restored.title = original.title
             restored.run = original.run
             restored.strength = original.strength
+            restored.renfo = original.renfo
             restored.circuit = original.circuit
             restored.notes = original.notes
             restored.coachNote = original.coachNote

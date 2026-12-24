@@ -29,6 +29,12 @@ struct CoachMemory: Codable, Equatable {
     var runProgression: ProgressionParams?
     /// Course : séances test de 3 km faites (#168, lot 3), dans l'ordre. Gardées d'un plan à l'autre.
     var runTests: [RunTestResult] = []
+    /// Renfo : record de chaque WOD (identifiant du modèle de WOD → record, montées, variante) (#219).
+    var renfoRecords: [String: RenfoRecord] = [:]
+    /// Séances dont le WOD a déjà été compté (identifiants des journaux) : jamais compté deux fois.
+    var renfoCountedLogs: [String] = []
+    /// Effort ressenti de la dernière séance de WOD comptée (9 deux fois de suite : pas de montée).
+    var renfoLastRPE: Int?
 
     // MARK: Réactions de l'utilisateur
 
@@ -77,6 +83,9 @@ struct CoachMemory: Codable, Equatable {
         martialCardio = try? c.decodeIfPresent(MartialCardioLevel.self, forKey: .martialCardio)
         runProgression = try? c.decodeIfPresent(ProgressionParams.self, forKey: .runProgression)
         runTests = (try? c.decodeIfPresent([RunTestResult].self, forKey: .runTests)) ?? []
+        renfoRecords = (try? c.decodeIfPresent([String: RenfoRecord].self, forKey: .renfoRecords)) ?? [:]
+        renfoCountedLogs = (try? c.decodeIfPresent([String].self, forKey: .renfoCountedLogs)) ?? []
+        renfoLastRPE = try? c.decodeIfPresent(Int.self, forKey: .renfoLastRPE)
         // Les valeurs relues passent par les mêmes bornes que le moteur.
         setWeeklyIncreaseLimit(try c.decodeIfPresent(Double.self, forKey: .weeklyIncreaseLimit) ?? Self.maxWeeklyIncrease)
         setRecoveryHoursAfterHard(try c.decodeIfPresent(Double.self, forKey: .recoveryHoursAfterHard) ?? Self.defaultRecoveryHours)

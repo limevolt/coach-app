@@ -158,16 +158,26 @@ struct StrengthRunView: View {
     @ViewBuilder private var mainView: some View {
         switch clock.step {
         case .work: workingView
-        case .prepare, .timed, .rest: countdownView
+        case .prepare, .ready, .timed, .rest: countdownView
         case .finished: EmptyView()
         }
+    }
+
+    /// WOD ou Finisher (#219) : « WOD · 3/5 » ou « WOD · 4 tours ».
+    private var chronoSubtitle: String? {
+        guard let seg = clock.currentChrono(), clock.chronoStart != nil else { return nil }
+        if seg.format == .amrap {
+            let done = Int(clock.chronoRoundsDone ?? 0)
+            return "\(seg.kind.title) · \(done) tour\(done > 1 ? "s" : "")"
+        }
+        return "\(seg.kind.title) · \(clock.chronoRound ?? 1)/\(seg.rounds)"
     }
 
     /// Série en répétitions : nom, série x/y, répétitions (Digital Crown), « Série faite ».
     private var workingView: some View {
         let ex = current
         return WorkoutStage(title: ex?.name,
-                            subtitle: ex.map { "Série \(clock.setNumber)/\($0.setCount)" },
+                            subtitle: chronoSubtitle ?? ex.map { "Série \(clock.setNumber)/\($0.setCount)" },
                             background: Theme.effortBackground(for: session.type)) {
             VStack(spacing: 2) {
                 crownValue(Text("\(clock.reps)").font(Theme.watchCountdown) + Text(" reps").font(.coach(.footnote, weight: .bold)),
@@ -188,7 +198,11 @@ struct StrengthRunView: View {
                 Button {
                     change { $0.setDone(exercises, at: .now) }
                 } label: {
-                    Label("Série faite", systemImage: "checkmark")
+                    if clock.currentChrono() != nil {
+                        Label("Suivant", systemImage: "arrow.right")
+                    } else {
+                        Label("Série faite", systemImage: "checkmark")
+                    }
                 }
                 .buttonStyle(.coachPrimary)
             }
@@ -242,7 +256,7 @@ struct StrengthRunView: View {
             } bottom: {
                 pausedLabel(end == nil)
             }
-        case .prepare:
+        case .prepare, .ready:
             StartCountdownStage(end: end, remaining: remaining,
                                 upcoming: ex.map { "\($0.name) · \(clock.setNumber)/\($0.setCount)" })
         default:
@@ -312,7 +326,7 @@ struct StrengthRunView: View {
         workout.sessionInProgress = true
         workout.resetTimes()
         var next = StrengthClock()
-        next.begin(exercises, at: .now)
+        next.begin(exercises, at: .now, chrono: session.renfo?.chronoSegments ?? [])
         clock = next
         crownTarget = .reps
         syncCrown()
@@ -461,7 +475,8 @@ struct StrengthRunView: View {
             note: nil,
             sets: clock.done,
             title: plan.title,
-            kind: nil
+            kind: nil,
+            chrono: clock.chronoResults
         ))
         workout.sessionInProgress = false
         dismiss()

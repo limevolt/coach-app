@@ -124,6 +124,8 @@ struct SessionGenerator {
         var zone: BodyZone?
         var marked: Bool
     }
+    /// Records des WOD (#219).
+    var renfoRecords: [String: RenfoRecord] = [:]
 
     static let idPrefix = "gen-"
     /// Durées de départ (min) quand le plan n'en donne pas.
@@ -450,8 +452,11 @@ struct SessionGenerator {
             var planWeek = self.week(of: date)
             // Autre circuit : ateliers tirés d'un autre départ (rotation par semaine du moteur).
             if kind.module == .martialCross { planWeek.index += variant }
-            let builder = SessionBuilder(settings: settings, profile: effectiveProfile, week: planWeek)
-            session = builder.build(ComposedSession(kind: kind, minutes: length), id: sessionId, date: key)
+            let builder = SessionBuilder(settings: settings, profile: effectiveProfile, week: planWeek, renfoRecords: renfoRecords)
+            var composed = ComposedSession(kind: kind, minutes: length)
+            // Renfo (#219) : longueur selon la durée ; avis « doux » : version calme (sans WOD ni sauts).
+            if kind.module == .strength { composed.renfoLength = gentle ? .calm : RenfoLength.forMinutes(chosen ?? length) }
+            session = builder.build(composed, id: sessionId, date: key)
             if kind == .martialCrossSolo && !profile.homeEquipment.contains(.punchingBag)
                 && !settings.gymDays.contains(TrainingDays.isoWeekday(date)) {
                 session.equipment = "none"
@@ -462,7 +467,7 @@ struct SessionGenerator {
             intensity = choice == .run ? .easy : .hard
             if choice == .run { session = Self.retimed(session, minutes: length) }
         }
-        if session.type == .strength, let chosen, let strength = session.strength {
+        if session.type == .strength, session.renfo == nil, let chosen, let strength = session.strength {
             session.strength = Self.fitted(strength, minutes: chosen)
         }
         if calm {

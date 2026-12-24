@@ -405,12 +405,26 @@ struct PlanGenerator {
             if placed.isEmpty && !weekDays.isEmpty { weekNote("aucune séance possible avec ces jours.") }
 
             var weekSessions: [GeneratedSession] = []
-            let builder = SessionBuilder(settings: gen.settings, profile: profile, week: week)
-            let starter = SessionBuilder(settings: gen.settings, profile: profile, week: week.asBase)
+            let builder = SessionBuilder(settings: gen.settings, profile: profile, week: week, renfoRecords: gen.memory.renfoRecords)
+            let starter = SessionBuilder(settings: gen.settings, profile: profile, week: week.asBase, renfoRecords: gen.memory.renfoRecords)
             var n = 0
+            // Renfo (#219) : longueur selon le rang dans la semaine, la semaine allégée et une autre séance dure le
+            // même jour.
+            let renfoCount = placed.values.flatMap { $0 }.filter { $0.kind.module == .strength }.count
+            let lighter = week.isDeload || week.phase == .taper
+            var renfoIndex = 0
             for iso in placed.keys.sorted() {
-                for s in placed[iso] ?? [] {
+                for var s in placed[iso] ?? [] {
                     n += 1
+                    if s.kind.module == .strength {
+                        let hardSameDay = (placed[iso] ?? []).contains { $0 != s && $0.kind.module != .strength && $0.kind.countsAsHard }
+                        s.renfoLength = RenfoLength.planned(index: renfoIndex, count: renfoCount, lighterWeek: lighter,
+                                                            hardSameDay: hardSameDay)
+                        s.renfoIndex = renfoIndex
+                        s.renfoLighterWeek = lighter
+                        s.renfoHardSameDay = hardSameDay
+                        renfoIndex += 1
+                    }
                     let date = PlanCalendar.day(iso, of: week.monday)
                     let b = settlingModules.contains(s.kind.module) ? starter : builder
                     var planned = b.build(s, id: String(format: "w%02d-%d", week.index + 1, n),

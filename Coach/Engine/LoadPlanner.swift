@@ -144,6 +144,7 @@ enum LoadPlanner {
     /// renfo estimé à partir des séries (3 s par répétition, repos prévu ou 60 s).
     static func minutes(of s: PlannedSession) -> Double {
         if let m = s.plannedMinutes { return Double(m) }
+        if let r = s.renfo, !r.blocks.isEmpty { return Double(RenfoDuration.estimate(r)) / 60 }
         if let run = s.run {
             let steps = [run.warmup, run.cooldown].compactMap { $0 }.map { ($0, 1) }
                 + run.blocks.flatMap { b in b.steps.map { ($0, max(1, b.iterations)) } }

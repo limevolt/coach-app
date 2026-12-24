@@ -450,7 +450,7 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 
 ## 13. La séance de renfo en trois parties (#219)
 
-*Règles prêtes, actives avec l'écran de séance (étape 2 de #219).*
+*Actif depuis la version 5 du moteur (« Recalculer » pour un plan calculé avant). La forme du jour et « Adapter › durée » refont la même séance à une autre longueur ; « alléger » donne la version calme.*
 
 - **Trois parties** : un échauffement enchaîné (5 exercices de 40 s), des blocs, puis des étirements (4 × 40 s).
 - **Trois blocs** :
@@ -472,6 +472,16 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   répétitions au total) compte comme réussi. Pas réussi, séance très dure, douleur ou forme en baisse : même
   cible. Après 3 montées, un exercice passe à sa version plus dure et un nouveau record commence. Le record ne
   compare que des WOD identiques.
+- **Quand le record compte** : à la fin d'une séance guidée (iPhone ou montre), une seule fois par séance. Le
+  coach attend ton effort ressenti (2 h au plus) : 10, 9 deux séances de WOD de suite, « fatigué » ou douleur
+  marquée = séance très dure, pas de montée. Un WOD se fait à fond : un 9 isolé ne bloque pas la montée.
+  « Deux de suite » : deux séances guidées avec chrono notées 9 ou plus (un 10 puis un 9 aussi) ; un effort
+  non noté ne casse pas la série. Après une montée, les séances de renfo à venir avec ce WOD sont refaites au nouveau niveau,
+  sauf une séance que tu as créée toi-même ou que le coach a déjà changée (douleur, forme du jour).
+- **Plus de variante plus dure possible** (toutes faites, ou interdites par une zone à ménager) : les répétitions
+  continuent de monter, jusqu'à +5 par tour, au lieu de retomber.
+- **Un record par version du WOD** : le WOD du haut avec tractions, haltères ou rowing sous une table a chacun
+  son record (maison et salle ne se mélangent pas).
 - **Zones à ménager** : genou = ni sauts ni fentes ; mollet, cheville, tibia, pied = aucun saut ; hanche = ni
   montées de genoux ni mountain climbers ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ;
   épaule = ni poussée au-dessus de la tête ni dips ; poignet = aucun appui sur les mains. Un exercice retiré du
@@ -629,3 +639,5 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #220 | Mes progrès : semaines tenues, jalons et records, sans jamais pousser à ignorer une douleur ou le repos |
 | 12/2026 | #169 (suite) | « Générer une séance » tient compte des douleurs récentes, des autres sports durs, de la fatigue et de la charge de la semaine ; part de course facile comptée après le plafond de la plus longue sortie |
 | 12/2026 | #178 | Courses faciles : 10 min d'échauffement sans alerte cardiaque (5 min sous 25 min), 5 min de retour au calme ; plus d'alerte pendant l'échauffement des séances de qualité ; même cadre pour les séances allégées par le coach et dans « Adapter » |
+| 12/2026 | #219 (étape 2) | Séances renfo du plan en trois parties ; forme du jour, durée choisie et allègement changent la longueur |
+| 12/2026 | #219 (étape 3) | Records des WOD comptés après chaque séance guidée ; séances à venir refaites au nouveau niveau |

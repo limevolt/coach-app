@@ -1380,6 +1380,8 @@ final class PlanStore {
             }
             return
         }
+        // WOD pas encore comptés (effort ressenti jamais noté) : comptés après le délai d'attente (#219).
+        for log in logs where log.chrono?.isEmpty == false && log.archivedAt == nil { countRenfoRecords(log, now: now) }
         // Tirer pour actualiser et relectures différées peuvent se croiser (#153) : seule la plus récente compte.
         refreshGeneration += 1
         let generation = refreshGeneration
@@ -2996,7 +2998,8 @@ final class PlanStore {
     /// Séance guidée faite sur l'iPhone (#130) : notée faite maintenant, avec la part faite si elle
     /// a été terminée tôt. Le ressenti s'ajoute ensuite avec `saveFeedback`.
     /// `at` : vraie fin de la séance (finie pendant un appel, #189), sinon maintenant.
-    func recordGuided(_ session: PlannedSession, doneFraction: Double?, sets: [SetLog]? = nil, at date: Date = .now) {
+    func recordGuided(_ session: PlannedSession, doneFraction: Double?, sets: [SetLog]? = nil,
+                      chrono: [ChronoResult]? = nil, at date: Date = .now) {
         var log = self.log(for: session.id)
             ?? SessionLog(id: UUID(), sessionId: session.id, completedAt: date, rpe: nil, note: nil,
                           sets: nil, title: session.title, kind: nil)
@@ -3004,6 +3007,7 @@ final class PlanStore {
         log.declared = nil   // vraie heure de fin
         log.doneFraction = doneFraction
         if let sets { log.sets = sets }   // renfo guidé (#142) : les séries notées
+        if let chrono, !chrono.isEmpty { log.chrono = chrono }   // WOD chronométré (#219)
         upsert(log)
     }
 
@@ -3016,6 +3020,34 @@ final class PlanStore {
         persistLogs()
         // La liste des séances faites a peut-être changé : la montre se met à jour.
         pushToWatch()
+        countRenfoRecords(log, now: .now)
+    }
+
+    /// WOD chronométré (#219) : record mis à jour une seule fois par séance, puis séances de renfo à venir
+    /// refaites avec le nouveau niveau. L'effort ressenti, noté plus tard, ne change plus rien à ce compte.
+    /// Sans effort ressenti, on attend le retour après séance (2 h au plus) : une séance très dure ne fait pas monter.
+    private func countRenfoRecords(_ log: SessionLog, now: Date) {
+        guard connectsToWatch, !DemoMode.isOn, log.chrono?.isEmpty == false,
+              log.rpe != nil || now.timeIntervalSince(log.completedAt) >= RenfoRecords.waitForFeedback,
+              now.timeIntervalSince(log.completedAt) < RenfoRecords.maxAge,
+              let session = plan?.sessions.first(where: { $0.id == log.sessionId }) else { return }
+        let memory = CoachStorage.loadMemory()
+        guard !memory.renfoCountedLogs.contains(log.id.uuidString) else { return }
+        let updated = RenfoRecords.after(log, session: session, memory: memory,
+                                         blocksIncrease: currentRecovery(now: .now).blocksIncrease)
+        guard updated != memory else { return }
+        try? CoachStorage.save(memory: updated)
+        // Même file que l'adaptation après retour : aucune des deux n'écrase l'autre.
+        Task { await enqueueAdaptation { await self.refreshRenfoSessions(records: updated.renfoRecords) } }
+    }
+
+    private func refreshRenfoSessions(records: [String: RenfoRecord]) async {
+        guard var newPlan = plan else { return }
+        let sessions = RenfoRecords.refreshed(newPlan.sessions, records: records, today: Day.key(.now),
+                                              done: doneSessionIds)
+        guard sessions != newPlan.sessions else { return }
+        newPlan.sessions = sessions
+        await saveEdits(newPlan)
     }
 
     private func persistLogs() {
@@ -3109,7 +3141,8 @@ extension PlanStore {
                                 replacedIds: Set(healthLinks.bySession.filter { $0.value.kind == .main }.keys),
                                 fatigue: connectsToWatch ? currentFatigue(items, now: .now) : nil,
                                 caution: connectsToWatch ? weekCaution(items, now: .now) : nil,
-                                loads: items)
+                                loads: items,
+                                renfoRecords: connectsToWatch ? CoachStorage.loadMemory().renfoRecords : [:])
     }
 
     /// Douleurs notées après une séance (#169), d'un ancien plan comprises : le corps, lui, n'a pas changé.
