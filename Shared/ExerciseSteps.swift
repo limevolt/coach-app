@@ -1,164 +1,436 @@
-// ExerciseSteps.swift — consignes écrites des exercices qui n'ont pas (encore) d'animation.
+// ExerciseSteps.swift — fiches écrites des exercices qui n'ont pas (encore) d'animation propre.
 // La fiche « Comment faire ? » ne doit jamais être vide : sans animation ni consignes du plan,
 // elle affiche ces étapes (retour du propriétaire : sans illustration, il n'y avait aucune description).
+// Une fiche complète (#222) a aussi ses muscles et ses erreurs à éviter ; la version plus facile est
+// dans la dernière étape (« Plus facile : … »).
 
 import Foundation
 
+/// Fiche écrite d'un exercice, trouvée d'après son nom.
+struct ExerciseSheet {
+    /// Débuts de mots cherchés dans le nom (sans accents ni majuscules).
+    let keys: [String]
+    let steps: [String]
+    let mistakes: [String]
+    let muscles: [Muscle]
+    /// L'animation devinée d'après le nom montre un autre exercice (« Étirement des mollets au mur » trouvait
+    /// « Mollets debout ») : aucune animation plutôt qu'une fausse.
+    let hidesNameAnimation: Bool
+
+    init(_ keys: [String], _ steps: [String], mistakes: [String] = [], muscles: [Muscle] = [],
+         hidesNameAnimation: Bool = false) {
+        self.keys = keys
+        self.steps = steps
+        self.mistakes = mistakes
+        self.muscles = muscles
+        self.hidesNameAnimation = hidesNameAnimation
+    }
+}
+
 enum ExerciseSteps {
 
-    /// Consignes à afficher pour un exercice : celles du plan, sinon celles de son animation,
-    /// sinon celles du catalogue d'après le nom. Pour une variante sans matériel, jamais de consignes
-    /// qui parlent de matériel : liste vide, et l'écran affiche un avertissement.
+    /// Consignes à afficher pour un exercice : celles du plan, sinon celles de son animation quand c'est la
+    /// sienne, sinon celles de la fiche écrite d'après le nom (une variante comme « Squat lent avec pause » a
+    /// ses propres consignes, même si elle reprend l'animation du squat), sinon celles de l'animation.
+    /// Pour une variante sans matériel, jamais de consignes qui parlent de matériel : liste vide, et l'écran
+    /// affiche un avertissement.
     static func steps(for exercise: Exercise, animation: ExerciseAnimation?) -> [String] {
         if let own = exercise.instructions, !own.isEmpty { return own }
-        if let anim = animation?.steps, !anim.isEmpty { return anim }
-        guard let byName = steps(forName: exercise.name) else { return [] }
-        if exercise.homeVariant == true, byName.contains(where: EquipmentText.mentions) { return [] }
+        let anim = animation?.steps ?? []
+        if let animation, !anim.isEmpty, ownsAnimation(exercise, animation) { return anim }
+        guard let byName = steps(forName: exercise.name) else { return anim }
+        if exercise.homeVariant == true, byName.contains(where: EquipmentText.mentions) { return anim }
         return byName
+    }
+
+    /// Erreurs à éviter : celles du plan, sinon celles de l'animation quand c'est la sienne, sinon celles de
+    /// la fiche écrite, sinon celles de l'animation.
+    static func mistakes(for exercise: Exercise, animation: ExerciseAnimation?) -> [String] {
+        if let own = exercise.mistakes { return own }
+        let anim = animation?.mistakes ?? []
+        if let animation, !anim.isEmpty, ownsAnimation(exercise, animation) { return anim }
+        guard let sheet = sheet(forName: exercise.name), !sheet.mistakes.isEmpty else { return anim }
+        if exercise.homeVariant == true, sheet.steps.contains(where: EquipmentText.mentions) { return anim }
+        return sheet.mistakes
+    }
+
+    /// Muscles travaillés : ceux de l'animation quand c'est la sienne, sinon ceux de la fiche écrite,
+    /// sinon ceux de l'animation.
+    static func muscles(for exercise: Exercise, animation: ExerciseAnimation?) -> [Muscle] {
+        if let animation, ownsAnimation(exercise, animation) { return animation.muscles }
+        if let sheet = sheet(forName: exercise.name), !sheet.muscles.isEmpty { return sheet.muscles }
+        return animation?.muscles ?? []
+    }
+
+    /// L'animation est celle de l'exercice lui-même (même nom, ou choisie par le plan), pas celle d'un
+    /// exercice voisin devinée d'après le nom.
+    static func ownsAnimation(_ exercise: Exercise, _ animation: ExerciseAnimation) -> Bool {
+        exercise.animation == animation.id || folded(exercise.name) == folded(animation.name)
     }
 
     /// Consignes trouvées d'après le nom de l'exercice (sans accents ni majuscules), ou nil.
     static func steps(forName name: String) -> [String]? {
-        let n = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
-            .lowercased()
+        sheet(forName: name)?.steps
+    }
+
+    /// Fiche écrite trouvée d'après le nom de l'exercice, ou nil.
+    static func sheet(forName name: String) -> ExerciseSheet? {
+        let n = folded(name)
         // Clé en début de mot : « traction » ne doit pas trouver « rétractions ».
         return catalogue.first { entry in
             entry.keys.contains { n.range(of: "\\b" + NSRegularExpression.escapedPattern(for: $0), options: .regularExpression) != nil }
-        }?.steps
+        }
+    }
+
+    /// Sans accents ni majuscules, apostrophe typographique remplacée par l'apostrophe droite.
+    static func folded(_ s: String) -> String {
+        s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+            .lowercased()
+            .replacingOccurrences(of: "\u{2019}", with: "'")
     }
 
     /// Ordre important : la première entrée qui correspond l'emporte (le plus précis d'abord).
-    private static let catalogue: [(keys: [String], steps: [String])] = [
+    private static let catalogue: [ExerciseSheet] = [
+        // Échauffement (#219, #222) : mouvements doux, amplitude qui grandit peu à peu.
+        .init(["squat lent", "squat avec pause"], [
+            "Pieds largeur d'épaules, pointes légèrement ouvertes.",
+            "Descends en 3 s, fesses en arrière, bras devant.",
+            "Tiens 2 s en bas, dos droit, talons au sol.",
+            "Remonte calmement. Plus facile : descends moins bas, ou vers une chaise."],
+              mistakes: ["Talons qui décollent : garde tout le pied au sol.",
+                         "Genoux vers l'intérieur : dans l'axe des pointes de pieds.",
+                         "Te laisser tomber en bas : la descente reste lente."],
+              muscles: [.quads, .glutes]),
+        .init(["fente avec rotation", "fentes avec rotation"], [
+            "Debout, fais un grand pas en avant et descends en fente, genou arrière près du sol.",
+            "Bras tendus devant toi, tourne le buste du côté de la jambe avant.",
+            "Reviens face, puis remonte en poussant dans le talon avant.",
+            "Change de jambe à chaque fois. Plus facile : petite fente, une main au mur."],
+              mistakes: ["Genou avant qui rentre vers l'intérieur : dans l'axe du pied.",
+                         "Bassin qui tourne avec le buste : seul le haut du corps tourne.",
+                         "Aller vite : c'est un échauffement, garde le contrôle."],
+              muscles: [.quads, .glutes, .core], hidesNameAnimation: true),
+        .init(["rotations de bras", "rotation de bras", "rotations des bras", "moulinets"], [
+            "Debout, pieds largeur de hanches, bras tendus sur les côtés.",
+            "Fais de petits cercles vers l'avant, puis de plus en plus grands.",
+            "À mi-temps, change de sens : cercles vers l'arrière.",
+            "Ventre serré, épaules basses. Plus facile : un bras à la fois."],
+              mistakes: ["Hausser les épaules : laisse-les loin des oreilles.",
+                         "Partir trop grand et trop vite : commence petit.",
+                         "Cambrer le dos : serre le ventre."],
+              muscles: [.shoulders, .chest]),
+        .init(["rotations des epaules", "rotations d'epaules", "rotation des epaules"], [
+            "Debout, bras relâchés le long du corps.",
+            "Monte les épaules vers les oreilles, tire-les en arrière, puis descends-les.",
+            "Fais de grands cercles lents : 5 vers l'arrière, puis 5 vers l'avant.",
+            "Respire calmement, nuque longue."],
+              mistakes: ["Bouger la tête avec les épaules.",
+                         "Petits cercles rapides : cherche l'amplitude, pas la vitesse."],
+              muscles: [.shoulders, .back]),
+        .init(["rotations de hanches", "rotations des hanches", "rotation de hanches", "cercles de hanches",
+               "mobilite des hanches"], [
+            "Debout, pieds largeur d'épaules, mains sur les hanches.",
+            "Dessine de grands cercles avec le bassin, buste presque immobile.",
+            "À mi-temps, change de sens.",
+            "Genoux souples, mouvement lent et ample."],
+              mistakes: ["Bouger les épaules au lieu du bassin.",
+                         "Genoux verrouillés : garde-les souples.",
+                         "Forcer l'amplitude : reste là où c'est confortable."],
+              muscles: [.glutes, .core]),
+        .init(["rotations des chevilles", "rotations de chevilles", "rotation des chevilles"], [
+            "Debout, une main au mur, pointe d'un pied posée au sol.",
+            "Dessine des cercles lents avec la cheville, 10 dans un sens.",
+            "Puis 10 dans l'autre sens.",
+            "Change de pied."],
+              mistakes: ["Aller vite : cherche l'amplitude, pas la vitesse.",
+                         "Perdre l'équilibre : garde la main au mur."],
+              muscles: [.calves]),
+        .init(["chat-vache", "chat vache", "cat-cow", "cat cow"], [
+            "À quatre pattes, mains sous les épaules, genoux sous les hanches.",
+            "Inspire : creuse doucement le dos, poitrine en avant, regard devant.",
+            "Expire : arrondis le dos vers le plafond, menton vers la poitrine.",
+            "Enchaîne lentement, au rythme de ta respiration. Poignets sensibles : sur les poings."],
+              mistakes: ["Creuser trop fort : reste dans une amplitude confortable.",
+                         "Plier les bras : ils restent tendus.",
+                         "Bloquer la respiration."],
+              muscles: [.back, .core]),
+        .init(["marche des mains", "inchworm"], [
+            "Debout, penche-toi et pose les mains au sol devant les pieds, genoux pliés si besoin.",
+            "Avance les mains l'une après l'autre jusqu'à la position de planche.",
+            "Tiens 1 s, corps gainé, puis ramène les mains vers les pieds.",
+            "Redresse-toi en déroulant le dos. Plus facile : genoux bien pliés, petite avancée."],
+              mistakes: ["Bassin qui s'affaisse en planche : serre le ventre et les fessiers.",
+                         "Forcer jambes tendues : plie les genoux, c'est un échauffement.",
+                         "Te relever d'un coup : déroule le dos lentement."],
+              muscles: [.hamstrings, .shoulders, .core]),
+        .init(["pompes inclinees", "pompe inclinee"], [
+            "Mains sur le bord d'une table ou d'une chaise stable, un peu plus larges que les épaules.",
+            "Recule les pieds : corps droit de la tête aux talons.",
+            "Descends la poitrine vers le bord, coudes à 45° du corps.",
+            "Repousse jusqu'aux bras tendus. Plus facile : mains plus haut, contre un mur."],
+              mistakes: ["Support qui glisse : cale la chaise contre un mur.",
+                         "Bassin qui s'affaisse : serre le ventre et les fessiers.",
+                         "Coudes à 90° du corps : rapproche-les à 45°."],
+              muscles: [.chest, .triceps, .shoulders], hidesNameAnimation: true),
+        .init(["talons-fesses", "talons fesses", "talon-fesse", "talon fesse"], [
+            "Cours sur place, buste droit.",
+            "Ramène les talons vers les fesses, un pied après l'autre.",
+            "Reste sur l'avant du pied, bras actifs.",
+            "Plus facile : en marchant, un talon après l'autre."],
+              mistakes: ["Pencher le buste en avant.",
+                         "Atterrir sur les talons : reste léger sur l'avant du pied."],
+              muscles: [.hamstrings, .calves]),
+        // Retour au calme (#219, #222) : étirements tenus sans à-coups, jamais jusqu'à la douleur.
+        .init(["etirement des quadriceps", "etirement du quadriceps", "quadriceps debout"], [
+            "Debout, une main au mur.",
+            "Attrape ton pied et ramène le talon vers la fesse.",
+            "Genoux côte à côte, fessier serré, buste droit.",
+            "Tiens 20 à 30 s en respirant, puis change. Plus facile : une serviette autour de la cheville."],
+              mistakes: ["Cambrer le dos : serre le fessier.",
+                         "Genou qui part vers l'avant ou sur le côté.",
+                         "Tirer jusqu'à la douleur : une tension douce suffit."],
+              muscles: [.quads]),
+        .init(["etirement des ischios", "etirement des ischio", "etirement de l'ischio"], [
+            "Debout, pose un talon devant toi, jambe tendue, pointe vers le haut.",
+            "Plie un peu l'autre genou, mains sur les cuisses.",
+            "Penche le buste en avant, dos plat, jusqu'à sentir l'arrière de la cuisse.",
+            "Tiens 20 à 30 s, puis change de jambe. Plus facile : talon sur une marche basse."],
+              mistakes: ["Arrondir le dos pour descendre plus bas.",
+                         "Genou tendu verrouillé : garde-le souple.",
+                         "Rebondir : reste immobile."],
+              muscles: [.hamstrings]),
+        .init(["etirement du fessier", "etirement des fessiers", "figure 4"], [
+            "Allongé sur le dos, genoux pliés, pieds au sol.",
+            "Pose la cheville droite sur le genou gauche.",
+            "Attrape l'arrière de la cuisse gauche et ramène-la doucement vers toi.",
+            "Tiens 20 à 30 s, puis change. Plus facile : garde le pied gauche au sol."],
+              mistakes: ["Décoller la tête : la nuque reste posée.",
+                         "Tirer sur le genou ou la cheville : tire sur la cuisse.",
+                         "Gêne au genou : arrête et rapproche moins."],
+              muscles: [.glutes]),
+        .init(["etirement des flechisseurs", "flechisseurs de hanche"], [
+            "En fente, genou arrière posé au sol, sur un coussin.",
+            "Buste droit, serre le fessier de la jambe arrière.",
+            "Avance doucement le bassin jusqu'à sentir l'avant de la hanche.",
+            "Tiens 20 à 30 s, puis change. Plus facile : debout, en petite fente, une main au mur."],
+              mistakes: ["Cambrer le dos : rentre le ventre.",
+                         "Genou avant qui rentre vers l'intérieur.",
+                         "Genou arrière sur un sol dur : mets un coussin."],
+              muscles: [.quads, .core]),
+        .init(["etirement des mollets", "etirement du mollet", "mollets au mur"], [
+            "Face au mur, mains contre le mur.",
+            "Recule une jambe, tendue, talon au sol, pied bien droit.",
+            "Plie le genou avant et avance le bassin jusqu'à sentir le mollet.",
+            "Tiens 20 à 30 s, puis change. Genou arrière un peu plié : l'étirement descend vers le tendon."],
+              mistakes: ["Talon arrière qui décolle.",
+                         "Pied arrière tourné vers l'extérieur.",
+                         "Rebondir : reste immobile."],
+              muscles: [.calves], hidesNameAnimation: true),
+        .init(["etirement des pectoraux", "etirement du pectoral", "pectoraux au mur"], [
+            "De profil contre un mur, avant-bras posé sur le mur, coude à hauteur d'épaule.",
+            "Avance le pied du même côté.",
+            "Tourne doucement le buste vers l'extérieur jusqu'à sentir la poitrine.",
+            "Tiens 20 à 30 s, puis change. Plus facile : coude plus bas."],
+              mistakes: ["Coude plus haut que l'épaule : ça tire sur l'épaule.",
+                         "Hausser l'épaule.",
+                         "Forcer la rotation : une tension douce suffit."],
+              muscles: [.chest, .shoulders]),
+        .init(["etirement des epaules", "etirement de l'epaule"], [
+            "Debout ou assis, amène un bras tendu devant la poitrine.",
+            "Avec l'autre main, presse doucement au-dessus du coude.",
+            "Épaule basse, loin de l'oreille.",
+            "Tiens 20 à 30 s, puis change de bras."],
+              mistakes: ["Appuyer sur le coude lui-même : presse au-dessus.",
+                         "Tourner le buste avec le bras.",
+                         "Hausser l'épaule."],
+              muscles: [.shoulders, .back]),
+        .init(["etirement des triceps", "etirement du triceps"], [
+            "Lève un bras et plie le coude : la main descend dans le dos.",
+            "Avec l'autre main, pousse doucement le coude vers l'arrière.",
+            "Buste droit, ventre serré, sans cambrer.",
+            "Tiens 20 à 30 s, puis change. Plus facile : main sur l'épaule, coude moins haut."],
+              mistakes: ["Cambrer le dos.",
+                         "Pencher la tête en avant.",
+                         "Tirer fort sur le coude."],
+              muscles: [.triceps, .shoulders]),
+        .init(["etirement du dos", "dos en boule", "genoux poitrine", "genoux a la poitrine"], [
+            "Allongé sur le dos, ramène les genoux vers la poitrine.",
+            "Entoure les genoux avec les bras.",
+            "Laisse le bas du dos s'arrondir et se relâcher au sol.",
+            "Respire lentement ; tu peux te balancer un peu de droite à gauche."],
+              mistakes: ["Décoller la tête : la nuque reste posée.",
+                         "Tirer fort sur les genoux.",
+                         "Bloquer la respiration."],
+              muscles: [.back]),
+        .init(["posture de l'enfant", "child's pose"], [
+            "À genoux, gros orteils qui se touchent, genoux écartés.",
+            "Assieds-toi sur les talons et allonge les bras devant toi, front au sol.",
+            "Relâche les épaules et respire lentement dans le dos.",
+            "Tiens 30 s. Plus facile : un coussin entre les fesses et les talons."],
+              mistakes: ["Fesses qui décollent des talons : écarte plus les genoux.",
+                         "Gêne aux genoux : coussin, ou étirement du dos en boule à la place.",
+                         "Bloquer la respiration."],
+              muscles: [.back, .shoulders]),
+        .init(["cobra"], [
+            "Allongé sur le ventre, mains sous les épaules, coudes près du corps.",
+            "Pousse doucement pour lever la poitrine, bassin au sol.",
+            "Épaules basses, regard devant, nuque longue.",
+            "Tiens 15 à 20 s en respirant. Plus facile : sur les avant-bras (sphinx)."],
+              mistakes: ["Décoller le bassin.",
+                         "Monter trop haut : arrête dès que le bas du dos tire.",
+                         "Rentrer la tête dans les épaules."],
+              muscles: [.core, .chest]),
         // Variantes sans matériel (aussi utilisées par « Sans matériel » dans Adapter) : avant les versions avec charge.
-        (["souleve de terre roumain sur une jambe", "roumain sur une jambe", "roumain une jambe", "roumain a une jambe",
+        .init(["souleve de terre roumain sur une jambe", "roumain sur une jambe", "roumain une jambe", "roumain a une jambe",
           "rdl sur une jambe", "rdl une jambe", "single leg rdl", "single leg deadlift"], [
             "Debout sur une jambe, genou légèrement fléchi.",
             "Bascule le buste vers l'avant, dos plat, l'autre jambe tendue vers l'arrière.",
             "Remonte en serrant le fessier.",
             "Fais toutes les répétitions d'un côté, puis change."]),
-        (["rowing sac a dos"], [
+        .init(["rowing sac a dos"], [
             "Remplis un sac à dos (livres, bouteilles d'eau).",
             "Buste penché à 45°, dos plat, sac tenu à deux mains.",
             "Tire le sac vers le nombril en serrant les omoplates.",
             "Redescends lentement."]),
-        (["rowing inverse sous une table"], [
+        .init(["rowing inverse sous une table"], [
             "Allongé sous une table solide, mains sur le bord, bras tendus.",
             "Corps gainé et droit, talons au sol.",
             "Tire la poitrine vers le bord de la table en serrant les omoplates.",
             "Redescends lentement. Plus facile : genoux pliés."]),
-        (["mollets sur une marche, une jambe"], [
+        .init(["mollets sur une marche, une jambe"], [
             "Avant du pied sur une marche, talon dans le vide, une main au mur.",
             "Monte le plus haut possible sur la pointe.",
             "Descends lentement sous le niveau de la marche.",
             "Fais un côté, puis l'autre."]),
-        (["pont fessier une jambe", "pont fessier sur une jambe"], [
+        .init(["pont fessier une jambe", "pont fessier sur une jambe"], [
             "Allongé sur le dos, un pied au sol, l'autre jambe tendue.",
             "Pousse dans le talon et monte le bassin.",
             "Serre le fessier 1 s en haut, redescends lentement.",
             "Change de jambe à chaque série."]),
-        (["jab-cross-crochet"], [
+        .init(["jab-cross-crochet"], [
             "En garde, poings au menton, pieds décalés.",
             "Jab : bras avant tendu vite, puis retour en garde.",
             "Cross : bras arrière, en tournant la hanche et le pied arrière.",
             "Crochet du bras avant, coude à hauteur du poing, puis retour en garde."]),
-        (["jab-cross", "direct"], [
+        .init(["jab-cross", "direct"], [
             "En garde, poings au menton, pieds décalés.",
             "Jab : bras avant tendu vite, puis retour en garde.",
             "Cross : bras arrière, en tournant la hanche et le pied arrière.",
             "Enchaîne les deux sans t'arrêter, souffle à chaque coup."]),
-        (["crochet"], [
+        .init(["crochet"], [
             "En garde, poings au menton.",
             "Bras plié à 90°, coude à hauteur du poing.",
             "Pivote sur le pied du même côté : le coup part de la hanche.",
             "Alterne gauche et droite, retour en garde à chaque fois."]),
-        (["uppercut"], [
+        .init(["uppercut"], [
             "En garde, fléchis un peu les genoux.",
             "Pousse sur les jambes et monte le poing de bas en haut, paume vers toi.",
             "Le coude reste près du corps.",
             "Alterne gauche et droite."]),
-        (["coups de pied", "low kick", "pied bas"], [
+        .init(["coups de pied", "low kick", "pied bas"], [
             "En garde, poids sur la jambe avant.",
             "Pivote sur le pied d'appui et fouette avec le tibia de la jambe arrière, à hauteur de cuisse.",
             "Le bras du même côté descend pour équilibrer.",
             "Reviens en garde, puis change de jambe."]),
-        (["montees de genoux", "montee de genoux"], [
+        .init(["montees de genoux", "montee de genoux"], [
             "Cours sur place en montant les genoux à hauteur de hanches.",
             "Reste sur l'avant du pied, buste droit.",
-            "Les bras accompagnent, comme pour un sprint."]),
-        (["coups de genou", "genoux au sac", "genoux en shadow", "genoux"], [
+            "Les bras accompagnent, comme pour un sprint.",
+            "Plus facile : en marchant, genoux hauts."],
+              mistakes: ["Buste qui part en arrière : reste droit, ventre serré.",
+                         "Atterrir lourdement : reste léger sur l'avant du pied."],
+              muscles: [.quads, .calves, .core]),
+        .init(["coups de genou", "genoux au sac", "genoux en shadow", "genoux"], [
             "Mains devant toi, comme si tu tenais la nuque d'un adversaire.",
             "Tire vers le bas et monte le genou fort vers l'avant.",
             "Buste droit, gainé.",
             "Alterne les jambes."]),
-        (["enchainement libre", "shadow"], [
+        .init(["enchainement libre", "shadow"], [
             "En garde, sur l'avant des pieds, toujours en mouvement.",
             "Enchaîne 2 à 4 coups (jab, cross, crochets, genoux), puis bouge.",
             "Varie les rythmes : rafales rapides, puis enchaînements plus lourds.",
             "Retour en garde après chaque série de coups."]),
-        (["burpee"], [
+        .init(["burpees avec pompe", "burpee avec pompe"], [
+            "Debout, descends en squat et pose les mains au sol.",
+            "Saute les pieds en arrière : position de pompe.",
+            "Fais une pompe complète, corps gainé.",
+            "Ramène les pieds près des mains et saute bras en l'air. Plus facile : genoux au sol pour la pompe."],
+              mistakes: ["Bassin qui s'affaisse pendant la pompe : serre le ventre.",
+                         "Réception jambes tendues : amortis toujours.",
+                         "Pompe à moitié pour aller vite : la qualité d'abord."],
+              muscles: [.chest, .quads, .core], hidesNameAnimation: true),
+        .init(["burpee"], [
             "Debout, descends en squat et pose les mains au sol.",
             "Saute les pieds en arrière : position de pompe.",
             "Ramène les pieds près des mains.",
-            "Saute bras en l'air, puis enchaîne."]),
-        (["kettlebell swing", "swing"], [
+            "Saute bras en l'air, puis enchaîne. Plus facile : recule et ramène les pieds un par un, sans saut."],
+              mistakes: ["Dos qui se creuse en position de pompe : serre le ventre.",
+                         "Réception jambes tendues : amortis toujours.",
+                         "Aller si vite que la forme se perd : ralentis."],
+              muscles: [.quads, .chest, .core]),
+        .init(["kettlebell swing", "swing"], [
             "Pieds un peu plus larges que les hanches, kettlebell tenue à deux mains.",
             "Bascule le buste en arrière des hanches, dos plat, kettlebell entre les jambes.",
             "Pousse les hanches vers l'avant d'un coup sec : la kettlebell monte à hauteur de poitrine.",
             "Les bras guident, ce sont les fessiers qui travaillent."]),
-        (["crunch"], [
+        .init(["crunch"], [
             "Allongé sur le dos, genoux fléchis, pieds au sol, mains aux tempes.",
             "Enroule le haut du dos en soufflant, regard vers le plafond.",
             "Ne tire pas sur la nuque.",
             "Redescends lentement."]),
-        (["releves de jambes", "leg raise"], [
+        .init(["releves de jambes", "leg raise"], [
             "Allongé sur le dos, mains sous les fesses, jambes tendues.",
             "Bas du dos collé au sol.",
             "Monte les jambes jusqu'à la verticale.",
             "Redescends lentement, sans toucher le sol."]),
-        (["russian twist"], [
+        .init(["russian twist"], [
             "Assis, genoux fléchis, buste incliné en arrière, dos droit.",
             "Pieds au sol (plus dur : pieds décollés).",
             "Tourne les épaules d'un côté puis de l'autre, mains jointes.",
             "Le regard suit les mains."]),
-        (["hollow"], [
+        .init(["hollow"], [
             "Allongé sur le dos, bras tendus derrière la tête.",
             "Bas du dos collé au sol.",
             "Décolle épaules et jambes tendues de quelques centimètres : forme de banane.",
             "Tiens la position en respirant."]),
-        (["nordic"], [
+        .init(["nordic"], [
             "À genoux, pieds calés sous un meuble lourd ou tenus.",
             "Corps droit des genoux à la tête.",
             "Descends vers l'avant le plus lentement possible.",
             "Rattrape-toi avec les mains, puis remonte en t'aidant des bras."]),
-        (["traction", "pull-up", "pull up"], [
+        .init(["traction", "pull-up", "pull up"], [
             "Suspendu à la barre, mains un peu plus larges que les épaules.",
             "Serre les omoplates et tire jusqu'au menton au-dessus de la barre.",
             "Redescends bras tendus, sans élan.",
             "Trop dur ? Pieds sur une chaise pour t'aider."]),
-        (["pompes piquees", "pike"], [
+        .init(["pompes piquees", "pike"], [
             "Position de pompe, puis monte les fesses : corps en V inversé.",
             "Plie les bras : la tête descend entre les mains.",
             "Repousse le sol pour remonter.",
-            "Plus dur : pieds sur une chaise."]),
-        (["developpe au-dessus", "developpe militaire", "overhead press"], [
+            "Plus dur : pieds sur une chaise. Plus facile : descends moins bas."],
+              mistakes: ["Coudes qui s'écartent : garde-les vers l'arrière.",
+                         "Dos rond : fesses hautes, dos plat.",
+                         "Tête qui tape le sol : descends lentement."],
+              muscles: [.shoulders, .triceps], hidesNameAnimation: true),
+        .init(["developpe au-dessus", "developpe militaire", "overhead press"], [
             "Debout, haltères à hauteur des épaules, gainé.",
             "Pousse les bras au-dessus de la tête, sans cambrer le dos.",
             "Redescends lentement aux épaules."]),
-        (["course sur place"], [
+        .init(["course sur place"], [
             "Alterne sprint sur place, montées de genoux et petits pas rapides.",
             "Reste sur l'avant du pied, bras actifs.",
             "Garde un rythme que tu tiens jusqu'au bout de l'atelier."]),
-        (["rameur"], [
+        .init(["rameur"], [
             "Pieds sanglés, bras tendus, dos droit.",
             "Pousse d'abord avec les jambes, puis bascule le buste, puis tire la poignée au nombril.",
             "Reviens dans l'ordre inverse : bras, buste, jambes.",
             "Rythme régulier, environ 2 fois plus long au retour qu'à la poussée."]),
-        (["dead bug"], [
+        .init(["dead bug"], [
             "Allongé sur le dos, bras tendus vers le plafond, genoux à 90°.",
             "Bas du dos collé au sol.",
             "Tends le bras droit et la jambe gauche vers le sol, sans toucher.",
             "Reviens et alterne."]),
-        (["jumping jack"], [
+        .init(["jumping jack"], [
             "Debout, pieds joints, bras le long du corps.",
             "Saute en écartant les pieds et en montant les bras au-dessus de la tête.",
             "Saute à nouveau pour revenir pieds joints.",

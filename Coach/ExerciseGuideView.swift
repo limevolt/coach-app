@@ -17,7 +17,9 @@ struct ExerciseGuideView: View {
     /// Consignes du plan, sinon celles de l'animation, sinon les consignes écrites de `ExerciseSteps`.
     /// Vide pour une variante sans matériel dont on n'a que les consignes avec matériel (avertissement).
     private var steps: [String] { ExerciseSteps.steps(for: exercise, animation: animation) }
-    private var mistakes: [String] { exercise.mistakes ?? animation?.mistakes ?? [] }
+    /// Erreurs et muscles : ceux du plan ou de l'animation, sinon ceux de la fiche écrite (#222).
+    private var mistakes: [String] { ExerciseSteps.mistakes(for: exercise, animation: animation) }
+    private var muscles: [Muscle] { ExerciseSteps.muscles(for: exercise, animation: animation) }
 
     private func time(at date: Date) -> Double {
         playing ? elapsed + date.timeIntervalSince(anchor) * speed : elapsed
@@ -82,7 +84,7 @@ struct ExerciseGuideView: View {
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Space.s) {
-                ForEach(animation?.muscles ?? [], id: \.self) { Chip(text: $0.label, hot: true) }
+                ForEach(muscles, id: \.self) { Chip(text: $0.label, hot: true) }
                 if let level = animation?.level { Chip(text: level) }
                 if let target = targetText { Chip(text: target) }
             }

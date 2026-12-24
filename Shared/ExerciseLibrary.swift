@@ -26,6 +26,9 @@ enum ExerciseLibrary {
     }
 
     static func animation(forName name: String) -> ExerciseAnimation? {
+        // Fiche écrite d'un autre exercice que celui dessiné (« Étirement des mollets au mur », « Pompes piquées ») :
+        // aucune animation plutôt qu'une fausse.
+        if ExerciseSteps.sheet(forName: name)?.hidesNameAnimation == true { return nil }
         let n = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
             .lowercased()
         let rules: [(keys: [String], id: String)] = [
