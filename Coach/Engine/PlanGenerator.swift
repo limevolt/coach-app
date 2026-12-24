@@ -736,8 +736,8 @@ struct PlanGenerator {
         t.test = RunTest.levelKind
         t.notes = "Après l'échauffement, cours 6 minutes le plus vite possible en tenant jusqu'au bout. Le coach en déduit ton niveau."
         t.run = RunWorkout(location: nil,
-                           warmup: RunStep(purpose: nil, goal: StepGoal(type: "time", value: warm, unit: "min"),
-                                           alert: StepAlert(type: "hrZone", zone: 2, min: nil, max: nil)),
+                           // Échauffement sans alerte de zone FC, comme toutes les séances de qualité (#178).
+                           warmup: RunStep(purpose: nil, goal: StepGoal(type: "time", value: warm, unit: "min"), alert: nil),
                            blocks: [RunBlock(iterations: 1, steps: [
                                RunStep(purpose: "work", goal: StepGoal(type: "time", value: 6, unit: "min"), alert: nil)])],
                            cooldown: RunStep(purpose: nil, goal: StepGoal(type: "time", value: cool, unit: "min"), alert: nil))

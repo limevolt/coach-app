@@ -330,12 +330,10 @@ enum LoadPlanner {
             // seule séance soit allégée par semaine (`brakeTarget`, `alreadyLight`).
             let kept: Set<String> = brakeNotes.union([heavyWeekNote, riskLightNote])
             let note = s.coachNote.flatMap { kept.contains($0) ? $0 : nil } ?? longestRunNote
-            if let simple = s.run, simple.warmup == nil, simple.cooldown == nil, simple.blocks.count == 1,
-               simple.blocks[0].steps.count == 1, simple.blocks[0].steps[0].goal.type == "time" {
-                var run = simple
-                run.blocks[0].steps[0].goal = StepGoal(type: "time", value: cap, unit: "min")
+            // Footing continu, avec ou sans l'échauffement d'une course facile (#178) : seule la durée change.
+            if let simple = s.run, simple.isContinuous {
                 var copy = s
-                copy.run = run
+                copy.run = simple.retimedContinuous(to: cap)
                 copy.coachNote = note
                 changed[s.id] = copy
             } else {
@@ -498,9 +496,9 @@ enum LoadPlanner {
         let adjustable = thisWeek.filter { s in
             guard s.type == .run, s.role == .easyRun || s.role == .longRun, (s.dayStart ?? .distantPast) >= today,
                   !isDone(s.id), !declined.contains(s.id), s.coachNote == nil, let run = s.run else { return false }
-            // Footing ou sortie longue d'un seul bloc continu, au temps : seule sa durée change.
-            return run.warmup == nil && run.cooldown == nil && run.blocks.count == 1 && run.blocks[0].iterations == 1
-                && run.blocks[0].steps.count == 1 && run.blocks[0].steps[0].goal.type == "time"
+            // Footing ou sortie longue d'un seul bloc continu, au temps (échauffement d'une course facile compris,
+            // #178) : seule sa durée change.
+            return run.isContinuous
         }.sorted { a, b in
             // La sortie longue d'abord : elle reçoit sa part avant les footings.
             if (a.role == .longRun) != (b.role == .longRun) { return a.role == .longRun }
@@ -529,12 +527,9 @@ enum LoadPlanner {
         var changed: [String: PlannedSession] = [:]
         // Seule la durée change : zone, consignes et contenu restent ceux du plan.
         func resize(_ s: PlannedSession, to new: Double, note: String) -> PlannedSession? {
-            guard var run = s.run else { return nil }
-            var step = run.blocks[0].steps[0]
-            step.goal = StepGoal(type: "time", value: new, unit: "min")
-            run.blocks[0].steps[0] = step
+            guard let run = s.run else { return nil }
             var copy = s
-            copy.run = run
+            copy.run = run.retimedContinuous(to: new)
             copy.coachNote = note
             return minutes(of: copy) == new ? copy : nil
         }

@@ -33,6 +33,13 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
 - **Escaliers cochés (#230)** : ils restent au programme en phase de développement, en alternance avec les intervalles
   longs, à la place du tempo ; avec deux séances dures par semaine, escaliers chaque semaine, et intervalles longs ou
   tempo en alternance.
+- **Échauffement sans alerte cardiaque (#178)** : au départ, le cœur met quelques minutes à monter et le capteur
+  du poignet peut tarder à le capter (surtout par temps froid). Les courses faciles (footing, récupération, sortie
+  longue, sortie progressive, trail) commencent donc par **10 min d'échauffement en aisance, sans alerte**, puis
+  le bloc principal avec son alerte de zone, et finissent par **5 min de retour au calme**, sans alerte. La durée
+  totale ne change pas : le bloc principal est raccourci d'autant. Sous 25 min, l'échauffement passe à 5 min
+  (et sous 15 min, il n'y a plus de retour au calme, pour garder au moins 5 min de bloc principal). Les séances
+  de qualité et la séance test gardent leur échauffement, sans alerte non plus.
 
 ## 2. Après chaque séance : le retour rapide (#44)
 
@@ -377,3 +384,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
+| 12/2026 | #178 | Courses faciles : 10 min d'échauffement sans alerte cardiaque (5 min sous 25 min), 5 min de retour au calme ; plus d'alerte pendant l'échauffement des séances de qualité |

@@ -57,25 +57,30 @@ struct SessionBuilder {
 
     func runWorkout(_ kind: SessionKind, minutes: Int) -> (RunWorkout, String?) {
         let m = Double(minutes)
+        // Échauffement et retour au calme proportionnés : la séance tient dans la durée choisie.
+        // Échauffement sans alerte de zone FC (#178) : le cœur et le capteur du poignet mettent quelques minutes à suivre.
         let (w, c) = Self.warmCool(minutes: minutes)
-        let warm = step(w, zone: 2)
+        let warm = step(w, zone: nil)
         let cool = step(c, zone: nil)
         let main = max(5, m - w - c)
         let taper = week.tapers
         switch kind {
+        // Courses faciles (#178) : échauffement et retour au calme sans alerte, pris dans la durée choisie.
         case .recoveryRun:
-            return (RunWorkout(location: nil, warmup: nil, blocks: [RunBlock(iterations: 1, steps: [step(m, zone: 1, purpose: "work")])], cooldown: nil),
+            return (RunWorkout.easy(totalMinutes: m) { [step($0, zone: 1, purpose: "work")] },
                     "Très facile : tu dois pouvoir parler sans effort.")
         case .easyRun, .longRunEasy:
-            return (RunWorkout(location: nil, warmup: nil, blocks: [RunBlock(iterations: 1, steps: [step(m, zone: 2, purpose: "work")])], cooldown: nil),
+            return (RunWorkout.easy(totalMinutes: m) { [step($0, zone: 2, purpose: "work")] },
                     kind == .longRunEasy ? "Sortie longue en aisance : la durée compte, pas la vitesse." : "En aisance respiratoire.")
         case .longRunProgressive:
-            let end = (min(20, m / 3) / 5).rounded(.down) * 5
-            return (RunWorkout(location: nil, warmup: nil, blocks: [RunBlock(iterations: 1, steps: [
-                step(m - end, zone: 2, purpose: "work"), step(end, zone: 4, purpose: "work")])], cooldown: nil),
-                    "Les dernières minutes à allure objectif.")
+            return (RunWorkout.easy(totalMinutes: m) { body in
+                // Fin à allure objectif : un tiers du bloc principal au plus, 20 min au plus, par 5 min.
+                let end = (min(20, body / 3) / 5).rounded(.down) * 5
+                return end > 0 ? [step(body - end, zone: 2, purpose: "work"), step(end, zone: 4, purpose: "work")]
+                    : [step(body, zone: 2, purpose: "work")]
+            }, "Les dernières minutes à allure objectif.")
         case .trailRun:
-            return (RunWorkout(location: nil, warmup: nil, blocks: [RunBlock(iterations: 1, steps: [step(m, zone: 3, purpose: "work")])], cooldown: nil),
+            return (RunWorkout.easy(totalMinutes: m) { [step($0, zone: 3, purpose: "work")] },
                     "Sur sentier : marche dans les montées raides, descentes prudentes.")
         case .tempo:
             return (RunWorkout(location: nil, warmup: warm, blocks: [RunBlock(iterations: 1, steps: [step(main, zone: 4, purpose: "work")])], cooldown: cool),
@@ -391,5 +396,76 @@ struct SessionBuilder {
     func classPlaceholder(minutes: Int) -> CircuitWorkout {
         CircuitWorkout(rounds: 1, workSec: minutes * 60, restSec: 0, roundRestSec: nil, prepareSec: 5,
                        exercises: [ex("Cours de martial cross", sets: 1, sec: minutes * 60, rest: 0)])
+    }
+}
+
+// MARK: Courses faciles encadrées (#178)
+
+extension RunWorkout {
+    /// Échauffement d'une course facile, sans alerte de zone FC : 10 min, 5 min sous 25 min de séance.
+    static let easyWarmupMinutes = 10.0
+    static let shortEasyWarmupMinutes = 5.0
+    /// Retour au calme d'une course facile, sans alerte de zone FC.
+    static let easyCooldownMinutes = 5.0
+    /// En dessous : échauffement réduit à 5 min (décision du 13/12/2026).
+    static let shortEasyRunMinutes = 25.0
+
+    /// Échauffement et retour au calme d'une course facile de `total` minutes, pris dans cette durée.
+    /// Sous 15 min (valeur prudente, non fixée dans #178) : pas de retour au calme, pour garder au moins 5 min
+    /// de bloc principal ; sous 10 min, pas d'échauffement non plus.
+    static func easyFrame(totalMinutes total: Double) -> (warm: Double, cool: Double) {
+        if total >= shortEasyRunMinutes { return (easyWarmupMinutes, easyCooldownMinutes) }
+        if total >= 15 { return (shortEasyWarmupMinutes, easyCooldownMinutes) }
+        if total >= 10 { return (shortEasyWarmupMinutes, 0) }
+        return (0, 0)
+    }
+
+    /// Course facile de `total` minutes : échauffement sans alerte, bloc principal (`main` reçoit sa durée en
+    /// minutes), retour au calme sans alerte. La durée totale reste celle choisie.
+    static func easy(totalMinutes total: Double, main: (Double) -> [RunStep]) -> RunWorkout {
+        let (w, c) = easyFrame(totalMinutes: total)
+        func frameStep(_ minutes: Double) -> RunStep? {
+            minutes > 0 ? RunStep(purpose: nil, goal: StepGoal(type: "time", value: minutes, unit: "min"), alert: nil) : nil
+        }
+        return RunWorkout(location: nil, warmup: frameStep(w),
+                          blocks: [RunBlock(iterations: 1, steps: main(total - w - c))], cooldown: frameStep(c))
+    }
+
+    /// Une seule étape continue au temps (footing, sortie longue), sans cadre ou avec le cadre d'une course
+    /// facile (#178) : seule sa durée change quand le coach l'ajuste.
+    var isContinuous: Bool {
+        guard blocks.count == 1, blocks[0].iterations <= 1, blocks[0].steps.count == 1,
+              let mainSec = blocks[0].steps[0].goal.seconds else { return false }
+        if warmup == nil && cooldown == nil { return true }
+        return hasEasyFrame(mainSeconds: mainSec)
+    }
+
+    /// Échauffement et retour au calme sont ceux d'une course facile (#178) de cette durée totale.
+    private func hasEasyFrame(mainSeconds: Double) -> Bool {
+        func seconds(_ s: RunStep?) -> Double? {
+            guard let s else { return 0 }
+            return s.alert == nil ? s.goal.seconds : nil
+        }
+        guard let w = seconds(warmup), let c = seconds(cooldown) else { return false }
+        let frame = Self.easyFrame(totalMinutes: (w + c + mainSeconds) / 60)
+        return w == frame.warm * 60 && c == frame.cool * 60
+    }
+
+    /// Course continue (`isContinuous`) à `minutes` au total : l'étape garde sa zone ; le cadre d'une course
+    /// facile est recalculé pour la nouvelle durée, une course sans cadre reste sans cadre.
+    func retimedContinuous(to minutes: Double) -> RunWorkout {
+        var step = blocks[0].steps[0]
+        guard warmup != nil || cooldown != nil else {
+            var run = self
+            step.goal = StepGoal(type: "time", value: minutes, unit: "min")
+            run.blocks[0].steps[0] = step
+            return run
+        }
+        var framed = Self.easy(totalMinutes: minutes) { body in
+            step.goal = StepGoal(type: "time", value: body, unit: "min")
+            return [step]
+        }
+        framed.location = location
+        return framed
     }
 }
