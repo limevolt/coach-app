@@ -1,5 +1,5 @@
-commit: 7f60cd63426019992b6fd55a17db698c64fb8b6e
-version TestFlight: 61
+commit: 1ce34c9a3a9f6c5f3190f3627006ac19e6f5f479
+version TestFlight: 60
 archive: success
 envoi: success
 
@@ -13,7 +13,7 @@ Profil prêt : Coach TestFlight com.limevolt.coachapp.watchkitapp
 
 ===== ENVOI =====
 ** EXPORT SUCCEEDED **
-2026-12-24 09:17:27.355 xcodebuild[6945:23899] Progress 28%: Uploaded package is processing.
-2026-12-24 09:17:27.362 xcodebuild[6945:23899] Progress 28%: Upload succeeded.
+2026-12-24 09:47:18.695 xcodebuild[5456:26166] Progress 72%: Uploaded package is processing.
+2026-12-24 09:47:18.698 xcodebuild[5456:26166] Progress 72%: Upload succeeded.
 Uploaded Coach
 warning: exportArchive App Store Connect Warning. SDK version issue. This app was built with the iOS 26.5 SDK. Starting April 2027, iOS and iPadOS apps must be built with the iOS 27 SDK or later, included in Xcode 27 or later, in order to be uploaded to App Store Connect or submitted for distribution.
