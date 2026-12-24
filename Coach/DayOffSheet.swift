@@ -28,6 +28,7 @@ struct DayOffSheet: View {
     @State private var day: Date
     @State private var reason: DayOff.Reason = .unavailable
     @State private var working = false
+    @State private var applied = false
     @State private var preview: DayOffPlanner.Edited?
 
     init(day: Date, now: Date = .now) {
@@ -66,6 +67,7 @@ struct DayOffSheet: View {
         .onChange(of: day, showDay)
         .onChange(of: reason, refresh)
         .onChange(of: store.plan) { if !working { refresh() } }
+        .sensoryFeedback(.success, trigger: applied)
     }
 
     private func showDay() {
@@ -82,6 +84,7 @@ struct DayOffSheet: View {
         Task {
             await store.setDayOff(chosen)
             working = false
+            applied = true
             dismiss()
         }
     }
@@ -113,6 +116,34 @@ struct DayOffLines: View {
     }
 }
 
+/// Une tuile de jour : jour court, numéro, point (séance prévue, ou jour d'entraînement dans « Déplacer »).
+/// Même tuile dans « Pas dispo un jour » et « Déplacer à un jour libre ».
+struct DayTile: View {
+    let day: Date
+    var isOn = false
+    let hasDot: Bool
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous) }
+
+    var body: some View {
+        VStack(spacing: Space.hairline) {
+            Text(day.formatted(.dateTime.weekday(.abbreviated)))
+                .font(.label).foregroundStyle(isOn ? Theme.text : Theme.muted)
+            Text(day.formatted(.dateTime.day()))
+                .font(.number).foregroundStyle(Theme.text)
+            Circle()
+                .fill(hasDot ? Theme.accent : Color.clear)
+                .frame(width: Theme.trainingDayDot, height: Theme.trainingDayDot)
+        }
+        .padding(.horizontal, Theme.segmentSpacing)
+        .padding(.vertical, Space.s)
+        .frame(minWidth: Theme.dayTileWidth, minHeight: Theme.dayTileHeight)
+        .background(isOn ? Theme.card2 : Color.clear, in: shape)
+        .overlay(shape.strokeBorder(isOn ? Theme.accent : Theme.line, lineWidth: isOn ? Theme.selectionStroke : Theme.quietStroke))
+        .contentShape(Rectangle())
+    }
+}
+
 /// Jours côte à côte, à faire glisser ; un point sous les jours avec une séance.
 struct DayTiles: View {
     let days: [Date]
@@ -127,22 +158,7 @@ struct DayTiles: View {
                         let on = Calendar.current.isDate(day, inSameDayAs: selection)
                         let planned = marked.contains(Day.key(day))
                         Button { selection = day } label: {
-                            VStack(spacing: Space.hairline) {
-                                Text(day.formatted(.dateTime.weekday(.abbreviated)))
-                                    .font(.label).foregroundStyle(on ? Theme.text : Theme.muted)
-                                Text(day.formatted(.dateTime.day()))
-                                    .font(.number).foregroundStyle(Theme.text)
-                                Circle()
-                                    .fill(planned ? Theme.accent : Color.clear)
-                                    .frame(width: Theme.trainingDayDot, height: Theme.trainingDayDot)
-                            }
-                            .padding(.horizontal, Theme.segmentSpacing)
-                            .padding(.vertical, Space.s)
-                            .frame(minWidth: Theme.dayTileWidth, minHeight: Theme.dayTileHeight)
-                            .overlay(RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous)
-                                .strokeBorder(on ? Theme.accent : Theme.line,
-                                              lineWidth: on ? Theme.selectionStroke : Theme.quietStroke))
-                            .contentShape(Rectangle())
+                            DayTile(day: day, isOn: on, hasDot: planned)
                         }
                         .buttonStyle(.plain)
                         .id(day)
@@ -153,6 +169,9 @@ struct DayTiles: View {
                 }
                 .padding(.vertical, Space.xs)
             }
+            // Les jours glissent jusqu'au bord de la feuille, au lieu d'être coupés à la marge.
+            .contentMargins(.horizontal, Theme.screenMargin, for: .scrollContent)
+            .padding(.horizontal, -Theme.screenMargin)
             .onAppear { proxy.scrollTo(selection, anchor: .center) }
             .sensoryFeedback(.selection, trigger: selection)
         }

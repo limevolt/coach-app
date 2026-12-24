@@ -218,7 +218,7 @@ propriétaire le signale.
   `card2` sur une ligne de formulaire grise = 1,04:1, invisible (#74). Un choix qui dépend d'un autre
   (« Genre de course » sous « Course ») vient juste en dessous, avec son petit titre gris (`Font.detail`) ;
   jamais un 4e onglet qui ne tiendrait pas sur 375 pt (#73).
-- **Tuiles de jour à choisir** (« Déplacer à un jour libre ») : discrètes (contour `Theme.line`, texte blanc),
+- **Tuiles de jour à choisir** (`DayTile`, « Déplacer à un jour libre » et « Pas dispo un jour ») : discrètes (contour `Theme.line`, texte blanc),
   jamais en citron vert plein, réservé à l'action principale. Jour d'entraînement = petit point citron vert
   sous le chiffre, et « Jour d'entraînement » dit à VoiceOver (pas de couleur seule, #73).
 - **Jours de la semaine en 2 lettres** (Lu, Ma, Me…) dans les grilles de 7 : pas de coche ni d'abréviation

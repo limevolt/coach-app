@@ -419,7 +419,7 @@ struct DayOffPlanner {
     static func line(_ b: PlannedSession, in change: DayOffChange) -> String {
         guard let new = change.after.first(where: { $0.id == b.id }) else {
             if change.classes.contains(b.id) { return "\(b.title) : supprimé cette semaine, le cours garde son jour" }
-            return "\(b.title) : supprimée, pas de jour qui convient cette semaine"
+            return "\(b.title) : supprimée, aucun jour possible"
         }
         if new.date != b.date {
             return "\(b.title) : \(ReplacementPlanner.dayLabel(new.date)) au lieu de \(ReplacementPlanner.dayLabel(b.date))"
