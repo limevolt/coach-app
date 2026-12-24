@@ -6,7 +6,7 @@ import XCTest
 
 @MainActor
 final class RateActivityTests: XCTestCase {
-    private func day(_ d: Int, hour: Int = 10) -> Date {
+    fileprivate func day(_ d: Int, hour: Int = 10) -> Date {
         Calendar.current.date(from: DateComponents(year: 2030, month: 3, day: d, hour: hour)) ?? .distantFuture
     }
 
@@ -17,7 +17,7 @@ final class RateActivityTests: XCTestCase {
 
     /// Deux footings démo, puis une séance dure ; le 2e footing, lancé depuis Coach, est enregistré par l'app Exercice
     /// (relié d'office, #236).
-    private func makeStore() throws -> (PlanStore, HealthActivity) {
+    fileprivate func makeStore() throws -> (PlanStore, HealthActivity) {
         let store = try IsolatedStore(self).store
         store.runSync = { _ in "ok" }
         addTeardownBlock { @MainActor in store.cancelScheduledRunSync() }
@@ -34,7 +34,7 @@ final class RateActivityTests: XCTestCase {
         return (store, activity)
     }
 
-    private func firstHardFootingDone(_ store: PlanStore) async throws {
+    fileprivate func firstHardFootingDone(_ store: PlanStore) async throws {
         let first = try XCTUnwrap(store.plan?.sessions.first { $0.id == "easy-1" })
         await store.saveFeedback(for: first, rpe: 9, note: "", completedAt: day(4))
     }
@@ -110,6 +110,52 @@ final class RateActivitySyncTests: XCTestCase {
         let start = ContinuousClock.now
         XCTAssertEqual(PlanView.healthRereads(from: start).map { start.duration(to: $0) },
                        [.seconds(15), .seconds(45), .seconds(120)])
+    }
+}
+
+extension RateActivityTests {
+    /// #221 : course lancée depuis Coach, notée très dure, qui était en fait des escaliers. Le ressenti n'est plus
+    /// comparé au footing prévu, la séance prévue est remplacée, et la charge compte une séance dure.
+    func testRunCorrectedToStairsIsJudgedAsStairs() async throws {
+        let (store, activity) = try makeStore()
+        try await firstHardFootingDone(store)
+        await store.rateActivity(9, for: activity)
+        XCTAssertNotNil(store.plan?.sessions.first { $0.id == "hard" }?.coachNote, "avant : deux footings trop durs")
+
+        XCTAssertTrue(store.canCorrectKind(of: activity))
+        await store.correctKind("stairClimbing", for: activity)
+
+        XCTAssertNil(store.plan?.sessions.first { $0.id == "hard" }?.coachNote,
+                     "des escaliers durs : normal, pas « une séance facile vécue comme dure »")
+        XCTAssertTrue(store.isDone("easy-2"), "la journée reste faite")
+        XCTAssertNil(store.log(for: "easy-2"), "mais la séance prévue n'a pas de retour")
+        let link = try XCTUnwrap(store.healthLinks.bySession["easy-2"])
+        let session = try XCTUnwrap(store.plan?.sessions.first { $0.id == "easy-2" })
+        XCTAssertTrue(store.replaces(link, session))
+        XCTAssertEqual(store.activityChoices.efforts[activity.id], 9, "le ressenti est gardé")
+        let stairs = store.loadItems().filter { $0.isStairs }
+        XCTAssertEqual(stairs.map(\.load), [40 * 9], "comptée une fois, comme des escaliers")
+    }
+
+    /// Sans ressenti, le type corrigé suffit : effort 8 par défaut, et le choix survit à une relecture de Santé.
+    func testCorrectedKindIsKept() async throws {
+        let (store, activity) = try makeStore()
+        await store.correctKind("stairClimbing", for: activity)
+        XCTAssertEqual(store.loadItems().first { $0.isStairs }?.effort, 8)
+        XCTAssertEqual(store.activityChoices.corrected([activity]).first?.kind, "stairClimbing")
+        let data = try JSONEncoder().encode(store.activityChoices)
+        XCTAssertEqual(try JSONDecoder().decode(ActivityChoices.self, from: data).kinds[activity.id], "stairClimbing")
+    }
+
+    /// Une séance suivie dans Coach (retour à une autre heure) garde son type.
+    func testGuidedSessionKindIsNotCorrected() async throws {
+        let (store, activity) = try makeStore()
+        let second = try XCTUnwrap(store.plan?.sessions.first { $0.id == "easy-2" })
+        await store.saveFeedback(for: second, rpe: 4, note: "", completedAt: activity.end.addingTimeInterval(60))
+        XCTAssertFalse(store.canCorrectKind(of: activity))
+        await store.correctKind("stairClimbing", for: activity)
+        XCTAssertEqual(store.log(for: "easy-2")?.rpe, 4)
+        XCTAssertNil(store.activityChoices.kinds[activity.id])
     }
 }
 

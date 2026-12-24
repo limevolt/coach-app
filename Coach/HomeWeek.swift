@@ -136,6 +136,7 @@ struct DayDot: View {
             dot
                 .frame(width: Theme.dayDot, height: Theme.dayDot)
                 .overlay(alignment: .topTrailing) { badge }
+                .overlay(alignment: .bottomTrailing) { extraBadge }
         }
         .frame(maxWidth: .infinity, minHeight: Theme.minTap)
         .contentShape(Rectangle())
@@ -209,6 +210,19 @@ struct DayDot: View {
                 .background(Theme.text, in: Circle())
                 .overlay(Circle().stroke(Theme.bg, lineWidth: 2))
                 .offset(x: 3, y: -3)
+        }
+    }
+
+    /// Séance encore prévue, mais un sport déjà fait ce jour-là (#221) : petite pastille grise avec son icône.
+    @ViewBuilder private var extraBadge: some View {
+        if day.status == .planned, let extra = day.extras.first {
+            Image(systemName: extra.info.symbol)
+                .font(Theme.badgeFont)
+                .foregroundStyle(Theme.text)
+                .frame(width: Theme.sportBadge, height: Theme.sportBadge)
+                .background(Theme.extraFill, in: Circle())
+                .overlay(Circle().stroke(Theme.bg, lineWidth: 2))
+                .offset(x: 3, y: 3)
         }
     }
 

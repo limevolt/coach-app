@@ -3,7 +3,7 @@
 // Fonctions pures, une règle = un test (ReplacementPlannerTests).
 //
 // - Intensité du sport : ressenti 8-10 = dur, 6 = modéré, 2-4 = facile ; sinon valeur par famille
-//   (raquette, sports collectifs, combat, HIIT, cross training = dur ; endurance = modéré ; calme = facile).
+//   (raquette, sports collectifs, combat, HIIT, cross training, escaliers = dur ; endurance = modéré ; calme = facile).
 // - Footing facile remplacé : compté comme fait, rien ne bouge.
 // - Même sport que la séance prévue et au moins 70 % de sa durée (#236) : c'est la séance, faite avec une autre
 //   app. Comptée comme faite, jamais refaite, et les sorties longues suivantes ne bougent pas.
@@ -214,7 +214,7 @@ enum ReplacementPlanner {
     /// Sports « jambes » de la famille endurance.
     static let legsEnduranceKinds: Set<String> = ["cycling", "crossCountrySkiing", "hiking", "downhillSkiing",
                                                   "stairClimbing", "elliptical", "snowboarding"]
-    static let hardByDefaultKinds: Set<String> = ["hiit", "crossTraining", "mixedCardio"]
+    static let hardByDefaultKinds: Set<String> = ["hiit", "crossTraining", "mixedCardio", "stairClimbing"]
 
     enum Intensity: Int, Comparable {
         case easy, moderate, hard

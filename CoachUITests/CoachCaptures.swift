@@ -608,6 +608,20 @@ final class CoachCaptures: XCTestCase {
         shot("79-jours-passes-sport-en-gris")
     }
 
+    /// #221 : séance encore prévue et vélo déjà fait (badge gris), puis « Type d'activité » corrigé en escaliers.
+    @MainActor
+    func testCapturesTypeActivite() throws {
+        let app = launchDemo(plan: DemoPlan.json(), activities: ["0:running:40:165"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("92-type-badge-sport-deja-fait")
+        guard tap("aujourd'hui · 40 min", in: app) else { return }
+        shot("93-type-activite")
+        guard tap("Type d'activité", in: app) else { return }
+        shot("94-type-choix")
+        guard tap("Escaliers", in: app) else { return }
+        shot("95-type-corrige", settle: 1.5)
+    }
+
     /// La séance prévue faite avec une autre app (même sport, même durée), marquée à la main (#236) : « Compte comme ».
     @MainActor
     func testCapturesSeancePrevueFaiteAilleurs() throws {

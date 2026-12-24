@@ -4,10 +4,16 @@
 import SwiftUI
 
 struct ActivityDetailView: View {
-    let activity: HealthActivity
+    /// L'activité ouverte ; son type peut avoir été corrigé depuis (#221).
+    let opened: HealthActivity
+    private var activity: HealthActivity { store.healthActivities.first { $0.id == opened.id } ?? opened }
+
+    init(activity: HealthActivity) { opened = activity }
+
     @Environment(PlanStore.self) private var store
     /// Très grand texte : les phrases du bas défilent avec le reste, seul le bouton reste fixe (#236).
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var correctingKind = false
 
     /// Séance principale (marquée à la main, ou lancée depuis Coach), une ou plusieurs par séance (#236).
     private var link: HealthLinks.Link? { store.healthLinks.link(for: activity.id) }
@@ -42,6 +48,15 @@ struct ActivityDetailView: View {
                         set: { if let v = $0 { Task { await store.rateActivity(v, for: activity) } } }))
                 }
                 coachSection
+                if store.canCorrectKind(of: activity) {
+                    // La montre s'est trompée de sport (#221) : le coach suit le type choisi ici.
+                    Button { correctingKind = true } label: {
+                        PlanLine(title: "Type d'activité", trailing: activity.info.label)
+                    }
+                    .buttonStyle(.plain)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
+                    .accessibilityHint("Corriger le sport enregistré")
+                }
                 if typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: Space.s) { barNotes }
                 }
@@ -54,6 +69,7 @@ struct ActivityDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .sensoryFeedback(.success, trigger: isMain) { _, now in now }
+        .sheet(isPresented: $correctingKind) { ActivityKindSheet(activity: activity) }
     }
 
     /// Phrase au-dessus de « Retirer ».
@@ -158,6 +174,13 @@ struct ActivityDetailView: View {
         link == nil && absorbedSession == nil ? store.replaceable(for: activity) : nil
     }
 
+    /// « Prévu aujourd'hui », « Prévu ce jour-là », ou « Prévu jeudi » (escaliers faits un autre jour, #221).
+    private func plannedLabel(_ session: PlannedSession) -> String {
+        let sameDay = session.startDate.map { Calendar.current.isDate($0, inSameDayAs: activity.start) } ?? true
+        guard sameDay else { return "Prévu \(ReplacementPlanner.dayLabel(session.date))" }
+        return Calendar.current.isDateInToday(activity.start) ? "Prévu aujourd'hui" : "Prévu ce jour-là"
+    }
+
     /// Ce que fait le bouton du bas.
     @ViewBuilder private var barNotes: some View {
         if link != nil, let session = linkedSession {
@@ -166,7 +189,7 @@ struct ActivityDetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
         } else if let session = markable {
             Label {
-                Text("\(Calendar.current.isDateInToday(activity.start) ? "Prévu aujourd'hui" : "Prévu ce jour-là") : \(session.title)")
+                Text("\(plannedLabel(session)) : \(session.title)")
             } icon: {
                 Image(systemName: Theme.icon(for: session.type)).foregroundStyle(Theme.color(for: session.type))
             }
@@ -289,6 +312,70 @@ struct ExtraActivityLine: View {
             return "\(duration) · " + km.formatted(.number.precision(.fractionLength(1))) + " km"
         }
         return duration
+    }
+}
+
+// MARK: - Type d'activité
+
+/// « C'était quoi ? » (#221) : corriger le sport enregistré par la montre. Un appui choisit et ferme.
+struct ActivityKindSheet: View {
+    let activity: HealthActivity
+    @Environment(PlanStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.blockSpacing) {
+                VStack(alignment: .leading, spacing: Space.s) {
+                    Text("C'était quoi ?").font(.coach(.title3, weight: .semibold)).foregroundStyle(Theme.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Le coach en tient compte. Rien ne change dans Santé.")
+                        .font(.detail).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                list("Les plus courants", ActivityCatalog.frequent)
+                list("Autres sports", ActivityCatalog.others)
+            }
+            .padding(Theme.screenMargin)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.card)
+    }
+
+    private func list(_ title: String, _ entries: [ActivityCatalog.Entry]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Eyebrow(text: title).accessibilityAddTraits(.isHeader)
+            ForEach(entries, id: \.key) { row($0) }
+        }
+    }
+
+    private func row(_ entry: ActivityCatalog.Entry) -> some View {
+        let on = entry.key == activity.kind
+        return Button {
+            Task { await store.correctKind(entry.key, for: activity) }
+            dismiss()
+        } label: {
+            HStack(spacing: Space.m) {
+                Image(systemName: entry.symbol)
+                    .font(Theme.smallIconFont)
+                    .foregroundStyle(Theme.muted)
+                    .frame(width: Theme.minTap / 2)
+                    .accessibilityHidden(true)
+                Text(entry.label).font(.text).foregroundStyle(Theme.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if on {
+                    Image(systemName: "checkmark").font(Theme.smallIconFont).foregroundStyle(Theme.accent)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: Theme.rowHeight)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

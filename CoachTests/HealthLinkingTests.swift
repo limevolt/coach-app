@@ -354,6 +354,39 @@ final class HealthLinkingTests: XCTestCase {
                        "une séance déjà faite peut recevoir une autre séance principale")
     }
 
+    // MARK: Escaliers un autre jour, marche active (#221)
+
+    func testStairsDoneAnotherDayCanCountForTheWeekStairs() {
+        var stairs = session("st", "2030-03-07", .run)
+        stairs.title = "Escaliers"
+        let easy = session("s1", "2030-03-05", .run)
+        var a = activity("a1", "2030-03-05", "stairClimbing", minutes: 40)
+        XCTAssertEqual(HealthLinking.replaceable(for: a, sessions: [easy, stairs], isDone: { _ in false })?.id, "st")
+        var choices = ActivityChoices()
+        choices.mainFor["a1"] = "st"
+        XCTAssertEqual(resolve([easy, stairs], [a], choices: choices).bySession["st"]?.activity.id, "a1")
+        // Autre semaine, ou autre sport : jamais.
+        stairs.date = "2030-03-12"
+        XCTAssertNil(resolve([easy, stairs], [a], choices: choices).bySession["st"])
+        stairs.date = "2030-03-07"
+        a.kind = "running"
+        XCTAssertEqual(HealthLinking.replaceable(for: a, sessions: [easy, stairs], isDone: { _ in false })?.id, "s1")
+    }
+
+    func testOnlyActiveWalksCountForLoad() {
+        var walk = activity("w", "2030-03-04", "walking", minutes: 45)
+        walk.avgHR = 95
+        XCTAssertFalse(LoadPlanner.countsForLoad(walk), "marche tranquille")
+        walk.avgHR = 112
+        XCTAssertTrue(LoadPlanner.countsForLoad(walk), "FC haute")
+        XCTAssertEqual(LoadPlanner.item(activity: walk, effort: nil, plannedAs: nil).effort, 3, "sport léger")
+        walk.avgHR = nil
+        walk.ascentM = 200
+        XCTAssertTrue(LoadPlanner.countsForLoad(walk), "dénivelé")
+        walk.durationSec = 20 * 60
+        XCTAssertFalse(LoadPlanner.countsForLoad(walk), "trop courte")
+    }
+
     // MARK: Règle 4 (#236) : une séance principale se retire à tout moment
 
     func testRemovingOneOfTwoMainsKeepsTheSessionDone() {

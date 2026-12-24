@@ -1045,7 +1045,7 @@ final class PlanStore {
             // Lecture en échec : le cache est gardé tel quel, et le risque de la semaine reste à calculer.
             if let list {
                 // La période relue remplace ce qu'on avait (séances supprimées de Santé comprises) ; le reste est gardé.
-                let merged = (healthActivities.filter { $0.start < from } + list).sorted { $0.start < $1.start }
+                let merged = (healthActivities.filter { $0.start < from } + activityChoices.corrected(list)).sorted { $0.start < $1.start }
                 if merged != healthActivities {
                     healthActivities = merged
                     persistActivityFile()
@@ -1121,11 +1121,63 @@ final class PlanStore {
     /// Autre plan ou plan réinitialisé : les choix (« Séance principale du jour »…) ne passent pas au suivant.
     private func forgetActivityChoices() {
         let efforts = activityChoices.efforts
+        let kinds = activityChoices.kinds
         activityChoices = ActivityChoices()
         activityChoices.efforts = efforts
+        activityChoices.kinds = kinds
         persistActivityFile()
         // Rien de l'ancien plan ne passe au suivant : plus rien à migrer (#236).
         defaults.set(true, forKey: Self.autoLinksMigratedKey)
+    }
+
+    /// Le type d'une activité se corrige, sauf quand c'est l'enregistrement d'une séance suivie dans Coach (#221).
+    func canCorrectKind(of activity: HealthActivity) -> Bool {
+        guard let session = absorbedSession(for: activity.id), let log = log(for: session.id) else { return true }
+        return log.declared == true || Self.isRating(log, of: activity)
+    }
+
+    /// Le journal vient du ressenti noté sur cette activité (`rateDone`), pas d'une séance suivie dans Coach.
+    private static func isRating(_ log: SessionLog, of activity: HealthActivity) -> Bool {
+        log.declared != true && log.sets == nil && abs(log.completedAt.timeIntervalSince(activity.end)) < 1.5
+    }
+
+    /// « C'était quoi ? » (#221) : le coach traite l'activité comme ce sport-là. Santé n'est pas modifié.
+    /// Elle était reliée d'office à une séance d'un autre type : elle la remplace (la journée reste faite), et le
+    /// ressenti est jugé pour le sport fait, plus pour la séance prévue.
+    func correctKind(_ kind: String, for activity: HealthActivity) async {
+        guard kind != activity.kind, canCorrectKind(of: activity) else { return }
+        var corrected = activity
+        corrected.kind = kind
+        let linked = healthLinks.link(for: activity.id)?.kind == .auto ? healthLinks.session(for: activity.id) : nil
+        let absorbed = absorbedSession(for: activity.id)?.id
+        var removedLog: UUID?
+        if let id = linked ?? absorbed, let session = plan?.sessions.first(where: { $0.id == id }),
+           !ActivityCatalog.isSameSport(kind, as: session) {
+            let log = log(for: id)
+            let rating = log.flatMap { Self.isRating($0, of: activity) ? $0 : nil }
+            if let rating {
+                removedLog = rating.id
+                activityChoices.efforts[activity.id] = rating.rpe ?? activityChoices.efforts[activity.id]
+                logs = DoneState.removingActive(id, from: logs)
+                persistLogs()
+            }
+            if log == nil || rating != nil {
+                activityChoices.mainFor[activity.id] = id
+                activityChoices.mainOrder.removeAll { $0 == activity.id }
+                activityChoices.mainOrder.append(activity.id)
+                activityChoices.detached.remove(activity.id)
+            }
+            activityChoices.keptAuto[activity.id] = nil
+        }
+        activityChoices.kinds[activity.id] = kind
+        healthActivities = activityChoices.corrected(healthActivities)
+        persistActivityChoices()
+        updateRunLevel(now: .now)
+        await enqueueAdaptation {
+            if let removedLog { await self.readaptFeedback(removedLog) }
+            await self.readaptExtras()
+            await self.readapt(corrected)
+        }
     }
 
     /// Séance du plan que cette activité peut remplacer (« Séance principale du jour »).

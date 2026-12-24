@@ -160,6 +160,8 @@ enum Theme {
     static let dayDot: CGFloat = 40
     /// Petit badge sur une pastille (séance manquée, deux séances le même jour).
     static let dotBadge: CGFloat = 16
+    /// Sport déjà fait un jour où la séance reste à faire (#221).
+    static let sportBadge: CGFloat = 20
     /// Indicateur de page sous la semaine (#164) : point, et trait de la semaine affichée.
     static let pageDot: CGFloat = 6
     static let pageDotCurrent: CGFloat = 18

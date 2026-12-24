@@ -107,6 +107,11 @@ struct WeekOverview {
                             days: days.map { day in
                                 var d = day
                                 d.extras = copy.extras.filter { cal.isDate($0.start, inSameDayAs: day.date) }
+                                // Séance d'un autre jour faite ce jour-là (escaliers, #221) : la journée le montre.
+                                d.extras += links.allLinks.map(\.link.activity).filter { a in
+                                    a.start <= now && cal.isDate(a.start, inSameDayAs: day.date)
+                                        && !day.sessions.contains { $0.id == links.session(for: a.id) }
+                                }
                                 d.moreMains = moreMains(of: day)
                                 if let main = day.main, let link = links.bySession[main.id], link.kind == .main,
                                    !ReplacementPlanner.isSameSession(link.activity, as: main) {
