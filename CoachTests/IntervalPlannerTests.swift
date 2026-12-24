@@ -53,7 +53,7 @@ final class IntervalPlannerTests: XCTestCase {
     // MARK: Règles
 
     func testChaqueEchelleMonteParPetitsCransJusquAuPlafond() {
-        let caps: [IntervalFamily: Double] = [.short: 24, .long: 25, .threshold: 40, .climbs: 15, .hills: 10, .freeClimbs: 14]
+        let caps: [IntervalFamily: Double] = [.short: 24, .long: 25, .threshold: 40, .climbs: 15, .hills: 10, .freeClimbs: 14, .continuousClimbs: 60]
         for f in IntervalFamily.allCases {
             let l = IntervalPlanner.ladder(f)
             XCTAssertEqual(l.last?.workMinutes ?? 0, caps[f]!, accuracy: 0.01, "\(f)")

@@ -11,10 +11,11 @@ import Foundation
 /// (`PlanStore.updatePlanAfterAppUpdate`) ; tant que ce n'est pas fait, « Nouveau » sur la ligne « Recalculer ». Un plan sans version enregistrée (créé avant #191) compte comme la version 1.
 /// Historique : 2 = tours de martial cross (#157) ; 3 = semaines allégées et affûtage plafonnés (#196) ;
 /// 4 = test de niveau marqué comme test (#168, lot 3) ; 5 = sortie longue vraiment plus longue (#230).
-/// 6 = renfo en trois parties : échauffement, Force, WOD, Finisher, étirements (#219).
-/// 7 = records des WOD : séances à venir au niveau atteint (#219).
+/// 6 = allègements du risque sur les courses courtes et plafond recalculé (#175, #182).
+/// 7 = mise en route composée en phase de base, affûtage gardé léger (#200).
+/// 8 = renfo en trois parties (échauffement, Force, WOD, Finisher, étirements) et records des WOD (#219).
 enum CoachEngine {
-    static let version = 7
+    static let version = 8
 }
 
 /// Séance à venir que l'utilisateur a modifiée, ou que le coach a changée pour un autre sport : le recalcul
@@ -57,6 +58,7 @@ extension PlanChangePlanner {
     func recalculateAll(plan: TrainingPlan, done: Set<String> = [], protected: [ProtectedSession] = [],
                         today: Date = .now) throws -> PlanChangeResult {
         guard matches(plan) else { throw PlanChangeError.notCoachPlan }
+        try checkProfile()
         guard let startDay = StrictDate.date(settings.startDate) else { throw PlanChangeError.invalidPlan }
         let cut = recalcStart(today: today)
         guard effectWeek(today: cut) != nil else { throw PlanChangeError.notAllowed(.planOver) }

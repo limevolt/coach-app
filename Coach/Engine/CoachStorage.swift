@@ -38,6 +38,19 @@ enum CoachStorage {
         return load(AthleteProfile.self, from: profileURL) ?? AthleteProfile()
     }
 
+    /// Profil pour un calcul du plan (#200) : nil s'il existe mais ne se lit pas (iPhone pas encore déverrouillé),
+    /// pour ne pas calculer avec le profil par défaut (zones à ménager perdues).
+    static func loadProfileForPlanChange() -> AthleteProfile? {
+        guard !DemoMode.isOn else { return demoProfile }
+        return readableProfile(at: profileURL)
+    }
+
+    /// Profil enregistré à cette adresse ; le profil par défaut s'il n'y en a pas, nil s'il ne se lit pas.
+    static func readableProfile(at url: URL) -> AthleteProfile? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return AthleteProfile() }
+        return load(AthleteProfile.self, from: url)
+    }
+
     static func loadMemory() -> CoachMemory {
         guard !DemoMode.isOn else { return demoMemory }
         return load(CoachMemory.self, from: memoryURL) ?? CoachMemory()
@@ -53,6 +66,26 @@ enum CoachStorage {
     static func save(settings: PlanSettings) throws {
         guard !DemoMode.isOn else { demoSettings = settings; return }
         try write(settings, to: settingsURL)
+    }
+
+    /// Changement en cours de plan (#200) : réglages, profil (s'il change) et `also` (le plan) enregistrés d'un seul
+    /// bloc. Si une écriture échoue, les fichiers déjà écrits reviennent à leur état d'avant.
+    /// Profil présent mais illisible : rien n'est écrit (on n'écrase pas un profil avec celui par défaut).
+    static func save(settings: PlanSettings, profile: AthleteProfile?, with also: [FileWrite]) throws {
+        guard !DemoMode.isOn else {
+            demoSettings = settings
+            if let profile { demoProfile = profile }
+            try FileTransaction.write(also)
+            return
+        }
+        var writes = [FileWrite(url: settingsURL, data: try Coding.encoder.encode(settings), options: protection)]
+        if let profile {
+            if FileManager.default.fileExists(atPath: profileURL.path), load(AthleteProfile.self, from: profileURL) == nil {
+                throw CocoaError(.fileReadNoPermission)
+            }
+            writes.append(FileWrite(url: profileURL, data: try Coding.encoder.encode(profile), options: protection))
+        }
+        try FileTransaction.write(writes + also)
     }
 
     /// Jours choisis dans Réglages (#106) : reportés dans les réglages du plan, s'il y en a.
@@ -85,7 +118,44 @@ enum CoachStorage {
         return try? Coding.decoder.decode(T.self, from: data)
     }
 
+    /// Chiffrés au repos, lisibles après le premier déverrouillage.
+    private static let protection: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+
     private static func write<T: Encodable>(_ value: T, to url: URL) throws {
-        try Coding.encoder.encode(value).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try Coding.encoder.encode(value).write(to: url, options: protection)
+    }
+}
+
+/// Un fichier à écrire, avec sa protection.
+struct FileWrite {
+    var url: URL
+    var data: Data
+    var options: Data.WritingOptions
+}
+
+/// Plusieurs fichiers écrits d'un seul bloc (#200) : si une écriture échoue, ceux déjà écrits reprennent leur contenu
+/// d'avant (ou disparaissent s'ils n'existaient pas), avec la même protection.
+enum FileTransaction {
+    static func write(_ writes: [FileWrite]) throws {
+        // Contenu d'avant de chaque fichier. Un fichier présent mais illisible (téléphone verrouillé) : on n'écrit rien,
+        // faute de pouvoir revenir en arrière.
+        let before: [Data?] = try writes.map { w in
+            guard FileManager.default.fileExists(atPath: w.url.path) else { return nil }
+            return try Data(contentsOf: w.url)
+        }
+        for (i, w) in writes.enumerated() {
+            do {
+                try w.data.write(to: w.url, options: w.options)
+            } catch {
+                for j in (0..<i).reversed() {
+                    if let old = before[j] {
+                        try? old.write(to: writes[j].url, options: writes[j].options)
+                    } else {
+                        try? FileManager.default.removeItem(at: writes[j].url)
+                    }
+                }
+                throw error
+            }
+        }
     }
 }

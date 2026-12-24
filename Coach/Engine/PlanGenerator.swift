@@ -338,8 +338,13 @@ struct PlanGenerator {
             }
             // Semaine allégée : la sortie longue ne dépasse pas celle de la dernière semaine de progression (#230).
             if week.isDeload, let lastBuildLong { maxLong = min(maxLong, lastBuildLong) }
+            // D : une discipline ajoutée commence par une semaine de phase de base (mise en route) : ses séances
+            // sont choisies (sortie longue facile, pas progressive…) et construites comme en phase de base.
+            let settling = !settledIn && rampWeek >= 0 && !(ramp?.newModules.isEmpty ?? true)
+            let settlingModules = settling ? (ramp?.newModules ?? []) : []
             var composed = gen.compose(week: week, counts: counts, runVolume: runVolume, withTest: testPending,
-                                   isEventWeek: isEventWeek, maxLong: maxLong, intensity: intensity)
+                                   isEventWeek: isEventWeek, maxLong: maxLong, intensity: intensity,
+                                   settlingModules: settlingModules)
             // Cours collectif dont le jour n'existe pas cette semaine (début ou fin du plan) : retiré.
             composed.removeAll { $0.fixedDay.map { !weekDays.contains($0) } ?? false }
             composed = capIntensity(composed, intensity: intensity)
@@ -385,11 +390,7 @@ struct PlanGenerator {
 
             var weekSessions: [GeneratedSession] = []
             let builder = SessionBuilder(settings: gen.settings, profile: profile, week: week, renfoRecords: gen.memory.renfoRecords)
-            // D : une discipline ajoutée commence par une semaine de phase de base (mise en route).
-            var baseWeek = week
-            baseWeek.phase = .base
-            let starter = SessionBuilder(settings: gen.settings, profile: profile, week: baseWeek, renfoRecords: gen.memory.renfoRecords)
-            let settling = !settledIn && rampWeek >= 0 && !(ramp?.newModules.isEmpty ?? true)
+            let starter = SessionBuilder(settings: gen.settings, profile: profile, week: week.asBase, renfoRecords: gen.memory.renfoRecords)
             var n = 0
             // Renfo (#219) : longueur selon le rang dans la semaine, la semaine allégée et une autre séance dure le
             // même jour.
@@ -409,7 +410,7 @@ struct PlanGenerator {
                         renfoIndex += 1
                     }
                     let date = PlanCalendar.day(iso, of: week.monday)
-                    let b = settling && (ramp?.newModules.contains(s.kind.module) ?? false) ? starter : builder
+                    let b = settlingModules.contains(s.kind.module) ? starter : builder
                     var planned = b.build(s, id: String(format: "w%02d-%d", week.index + 1, n),
                                                 date: PlanCalendar.string(date))
                     if s.isTest {
@@ -479,13 +480,16 @@ struct PlanGenerator {
     // MARK: Composition
 
     func compose(week: PlanWeek, counts: [CoachModuleID: Int], runVolume: Double, withTest: Bool,
-                 isEventWeek: Bool, maxLong: Int? = nil, intensity: PlanIntensity = .moderate) -> [ComposedSession] {
+                 isEventWeek: Bool, maxLong: Int? = nil, intensity: PlanIntensity = .moderate,
+                 settlingModules: Set<CoachModuleID> = []) -> [ComposedSession] {
         var slots: [ComposedSession] = []
+        // Semaine de mise en route d'une discipline ajoutée (#196, D) : ses séances sont choisies en phase de base.
+        func phaseWeek(for module: CoachModuleID) -> PlanWeek { settlingModules.contains(module) ? week.asBase : week }
         let zones = profile.sparedZones
         if let run = settings.choice(for: .run), let planned = counts[.run], planned > 0 {
             // Petit volume : moins de courses plutôt que des courses gonflées par les durées minimales.
             let n = max(1, min(planned, Int(runVolume / Self.minVolumePerRun)))
-            var kinds = WeekComposer.runKinds(count: n, week: week, choice: run, profile: profile, intensity: intensity)
+            var kinds = WeekComposer.runKinds(count: n, week: phaseWeek(for: .run), choice: run, profile: profile, intensity: intensity)
             // Semaine de l'événement : pas de sortie longue.
             if isEventWeek { kinds = kinds.map { ($0 == .longRunEasy || $0 == .longRunProgressive) ? .easyRun : $0 } }
             let spared = kinds.map { WeekComposer.spared($0, zones: zones) }
@@ -508,7 +512,7 @@ struct PlanGenerator {
             }
         }
         if let n = counts[.strength], n > 0 {
-            for kind in WeekComposer.strengthKinds(count: n, week: week, settings: settings, profile: profile) {
+            for kind in WeekComposer.strengthKinds(count: n, week: phaseWeek(for: .strength), settings: settings, profile: profile) {
                 slots.append(ComposedSession(kind: WeekComposer.sparing(kind, zones: zones), minutes: settings.sessionMinutes))
             }
         }
@@ -520,6 +524,7 @@ struct PlanGenerator {
             if mc.hasSolo {
                 var solo = n - (mc.hasClass ? 1 : 0)
                 // Semaine allégée ou affûtage : une séance seul au plus, aucune si le cours a lieu.
+                // (Vrai pour une discipline ajoutée aussi : la mise en route n'ajoute rien en affûtage.)
                 if week.isDeload || week.phase == .taper { solo = min(solo, mc.hasClass ? 0 : 1) }
                 // Zone à ménager sollicitée par le martial cross : le cours suffit, pas de séance seule en plus.
                 if mc.hasClass && !zones.isDisjoint(with: SessionKind.martialCrossSolo.stressedZones) { solo = 0 }

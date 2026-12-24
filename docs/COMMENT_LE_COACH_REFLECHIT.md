@@ -69,6 +69,10 @@ et dit si la charge ressemble à celles qui ont précédé des blessures. Il com
 risque « à surveiller » → pas de progression ; risque « élevé » → une séance dure allégée et les courses
 raccourcies de 15 %. Il ne fait jamais augmenter la charge.
 
+**Jamais plus long que prévu (#175).** « Pas de progression » ou « risque » ne rallongent jamais une course
+courte : une course de 10 min reste à 10 min même si celle de la semaine dernière en faisait 5. Mais un
+fractionné court allégé (5 × 3 min, 15 min) perd quand même son intensité : il devient 15 min faciles.
+
 **Progression apprise sur toi (#168).** Le coach mesure ta forme à chaque footing : vitesse ÷ fréquence
 cardiaque (plus tu vas vite au même cœur, plus tu es en forme). Il apprend comment ta forme réagit à ta
 charge : ce qui te fait progresser à long terme (« forme », environ 6 semaines) et ce qui te fatigue à court
@@ -87,6 +91,9 @@ telle quelle, et ses minutes perdues ne sont pas rattrapées ; mais les autres c
 de fatigue. Et si des courses ont été manquées ou remplacées la semaine dernière alors que le coach veut pousser, il garde
 le plan au lieu de le raccourcir (si au moins la moitié a été courue, et si le plan
 ne dépasse pas 1,3 fois ce qui a vraiment été couru en moyenne sur 4 semaines).
+Même chose quand une **sortie longue remplacée par un autre sport** n'a pas pu être refaite (#243) : les sorties
+longues suivantes sont ramenées à sa durée, mais les footings de ces semaines peuvent quand même s'allonger (jamais
+au-delà de la sortie longue de la semaine).
 
 ## 5. Entre deux lundis (#168)
 
@@ -101,7 +108,8 @@ Le coach n'attend plus le lundi pour réagir :
   la prévision (2 points), dont un de cette semaine, et que la fatigue reste sous le plafond, le coach ajoute
   10 % (dans la limite de +30 %). Décidé une seule fois par semaine.
 - **Après chaque séance faite**, la suite de la semaine est recalculée ; les séances faites ou du jour
-  gardent leur version.
+  gardent leur version. Le plafond de la plus longue sortie est toujours remis à jour, même si une
+  séance changée par le coach est déjà faite ou si une autre règle faible a changé la séance entre-temps (#182).
 
 Ces deux règles n'agissent que quand le modèle de progression est assez fiable (assez de footings) ;
 avant, ce sont les règles du retour rapide (§ 2) qui protègent.
@@ -144,6 +152,22 @@ les mêmes règles, avec leur propre échelle :
   Après un échec ou une douleur, on repart un cran plus bas.
 - **Deux crans d'un coup** seulement si l'effort total ne monte pas de plus de 30 %.
 - Limite : la séance reste dans la durée choisie dans les réglages. À 30 min, le maximum est vite atteint (4 × 90 s).
+- **Durée de séance au maximum (#243)** : sur un escalier long, le coach continue alors à temps d'effort égal, avec des
+  montées plus longues : 4 × 90 s, puis 3 × 120 s, puis 2 × 180 s (même durée de séance). Une montée ne dure jamais
+  plus qu'une montée complète rapide de ton escalier (80 % du temps pour le monter tranquillement) ; si le coach ne
+  connaît pas ton escalier, il ne le fait pas. Le niveau atteint reste tant que la séance n'est pas ratée : le coach
+  regarde la plus longue montée réussie depuis le dernier échec, sur 28 jours, au même temps d'effort. Une semaine de
+  montée chronométrée ou une semaine allégée entre deux ne le fait donc pas revenir à des montées plus courtes.
+  L'escalier pris en compte est celui de la séance (son nom dans la consigne), pas le plus long de ton profil.
+- Quand plus rien ne peut monter dans cette durée, la consigne le dit : « Tu es au maximum de tes séances de 30 min ;
+  15 min de plus te feraient progresser. » (la durée suivante des réglages où le cran suivant tient).
+- **Escaliers en continu (#243)**, la séance de fin de plan : ils progressent aussi d'une séance à l'autre, une minute
+  de plus après chaque séance réussie, avec les mêmes règles (durée de séance, trois quarts du temps en facile, niveau
+  gardé, un cran plus bas après un échec). Jamais plus d'une minute de plus par séance, même quand ta forme est
+  au-dessus de la prévision. Et tant qu'une durée n'a pas été tenue, au plus 25 % de plus que ta plus longue séance en
+  continu tenue (en plus de la durée de séance et du plafond de 60 min) : si le plan prévoit plus, la séance est
+  raccourcie. La récupération du matin et la séance test ne les modifient pas. Une douleur sur ces escaliers suit la
+  règle de douleur habituelle (séances suivantes allégées ou sans impact), en plus d'une minute de moins.
 - Au plus environ 10 min de montée en zone 4, 18 min en zone 5. Quand le plan passe à une zone plus haute, le nombre de
   montées n'augmente pas en même temps.
 
@@ -186,7 +210,17 @@ cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorit
 - Le coach se souvient de la montée en cours : un second changement (jours, matériel…) ou « Recalculer » repart du
   palier atteint, sans sauter d'un coup à la durée visée.
 - Une longue pause se mesure depuis la dernière course du plan, même plus de 8 semaines avant.
-- Discipline ajoutée : sa première semaine est une semaine de mise en route (contenu de la phase de base).
+- Discipline ajoutée : sa première semaine est une semaine de mise en route : le choix des séances (sortie longue
+  facile plutôt que progressive, côtes plutôt que fractionné court) et leur contenu suivent la phase de base (#200).
+  Elle garde la légèreté de la vraie semaine : un renfo ajouté pendant l'affûtage ou une semaine allégée, c'est une
+  seule séance de renfo, et les fractionnés d'affûtage restent réduits de moitié.
+
+Le jour d'un cours collectif n'est jamais un jour de salle (#200) : ce jour-là, le coach ne place rien d'autre que le
+cours, donc un renfo réservé à la salle disparaîtrait chaque semaine. Il n'est pas proposé, et un plan dont le seul jour
+de salle est celui du cours demande d'en choisir un autre. Si ton profil n'a pas pu être lu (iPhone pas encore
+déverrouillé), le coach ne calcule rien plutôt que d'oublier tes zones à ménager. Une séance faite pendant que le coach calcule
+(journal de la montre arrivé entre-temps) n'est jamais refaite : le calcul recommence avec elle. Tes réglages, ton
+matériel et le plan sont enregistrés ensemble : si l'un n'a pas pu l'être, rien ne change.
 
 ## 9. Recalculer le plan (#191)
 
@@ -350,5 +384,8 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #219 (étape 1) | Règles de la séance renfo en trois parties (Force, WOD, Finisher), longueur variable et records |
 | 12/2026 | #230 (lot 1) | Escaliers et côtes qui progressent, sortie longue plus longue, un autre sport ne bloque plus la semaine, test 3 km possible en phase de base |
 | 12/2026 | Suite de #191 | Après une mise à jour de l'app, le plan se met à jour tout seul, dès lundi prochain |
+| 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
+| 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
+| 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
 | 12/2026 | #219 (étape 2) | Séances renfo du plan en trois parties ; forme du jour, durée choisie et allègement changent la longueur |
 | 12/2026 | #219 (étape 3) | Records des WOD comptés après chaque séance guidée ; séances à venir refaites au nouveau niveau |

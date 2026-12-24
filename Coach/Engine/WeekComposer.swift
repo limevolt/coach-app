@@ -116,7 +116,7 @@ enum WeekComposer {
         // Prudence (relecture entraîneur, à valider dans #47) : 2 qualités seulement à partir de 4 courses.
         // #57 : le nombre de qualités dépend de l'intensité du plan (« Modéré » = règle ci-dessus).
         var qualityCount = intensity.qualityRuns(count: n, phase: week.phase)
-        if week.phase == .taper || week.phase == .maintenance { qualityCount = 1 }
+        if week.tapers || week.phase == .maintenance { qualityCount = 1 }
         if week.isDeload { qualityCount -= 1 }
         qualityCount = max(0, min(qualityCount, quality.count, n - 1))
 
@@ -138,7 +138,7 @@ enum WeekComposer {
 
     static func strengthKinds(count n: Int, week: PlanWeek, settings: PlanSettings, profile: AthleteProfile) -> [SessionKind] {
         guard n > 0 else { return [] }
-        let light = week.isDeload || week.phase == .taper
+        let light = week.isDeload || week.tapers
         let runActive = settings.choice(for: .run) != nil
         let heavy = !profile.strengthGoals.isDisjoint(with: [.strength, .muscle])
         var kinds: [SessionKind] = []
