@@ -347,7 +347,36 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   un exercice explosif, deux fois pour un exercice « par jambe »), en fourchette ± 10 %. Trop long : le
   Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le WOD.
 
-## 14. Ce qui vient ensuite
+## 14. La mini-séance de renfo les jours de repos (#205)
+
+*Règles prêtes, actives quand l'écran sera fait (option du plan et carte du jour, pas encore dans l'app).*
+
+- **Une option du plan**, désactivée au départ : « Mini-séances les jours de repos ».
+- **Facultative** : elle n'est pas dans ton plan, donc jamais comptée comme manquée. Seule une mini-séance
+  faite compte (progression, charge).
+- **5 à 10 minutes, 2 exercices au poids du corps**, de deux familles différentes : poussée (pompes, dips sur
+  chaise), tirage (tractions, seulement avec une barre à la maison), gainage-abdos (gainage, relevés de
+  jambes). 3 séries, 60 s de récupération, en gardant 2 à 3 répétitions en réserve. **Aucun exercice de
+  jambes**, pour ne jamais fatiguer la course du lendemain.
+- **Jamais le même couple d'exercices deux fois de suite** : le coach prend le couple fait il y a le plus
+  longtemps, sans exercice commun avec la dernière fois si possible. S'il ne reste qu'un seul couple possible
+  (zones à ménager, matériel), pas de mini-séance.
+- **Quand elle n'est pas proposée** : un jour avec une séance du plan ou un autre sport ; la veille ou le
+  lendemain d'un renfo, d'un circuit ou d'un martial cross (mêmes muscles) ; le lendemain d'un autre sport
+  dur ou d'une mini-séance ; plus de 3 dans la semaine ; si elle prendrait le dernier jour de repos complet de
+  la semaine (il en reste toujours au moins un) ; 3 jours ou moins avant l'épreuve ; récupération du matin en
+  baisse ; douleur signalée ces 3 derniers jours ; fatigue au plafond (semaine dernière plus de 30 % au-dessus
+  de l'habitude, ou risque de blessure à surveiller).
+- **Zones à ménager** : épaule = ni pompes, ni dips, ni tractions, ni gainage ; poignet = ni pompes ni dips ;
+  dos et hanche = pas de relevés de jambes.
+- **Elle progresse** (double progression) : on garde l'exercice et on ajoute des répétitions. Ton ressenti
+  règle le pas : facile → +2 répétitions (+10 s en gainage), juste → +1 (+5 s), dur ou pas de réponse → on
+  garde. Deux « dur » de suite → 2 répétitions de moins (10 s en gainage), jamais sous le départ. Au plafond
+  (3 × 15, 3 × 8 en tractions, 3 × 45 s en gainage), une version plus dure (pompes pieds surélevés, puis
+  archer…) et on repart de 6 répétitions (3 en tractions, 20 s en gainage).
+- **Elle compte dans la charge** : durée × ressenti, comme les autres séances (facile 4, juste 5, dur 7).
+
+## 15. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
@@ -377,3 +406,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
+| 12/2026 | #205 (moteur) | Mini-séance de renfo facultative les jours de repos : garde-fous, rotation des exercices, progression par répétitions puis variantes, charge |
