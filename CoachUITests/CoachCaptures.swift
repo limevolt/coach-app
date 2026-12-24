@@ -629,12 +629,14 @@ final class CoachCaptures: XCTestCase {
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         guard tap("Actions du plan", in: app), tap("Pas dispo un jour", in: app) else { return }
         shot("98-pas-dispo")
+        audit("Pas dispo", app)
         _ = tap("Sport dur", in: app)
         shot("99-pas-dispo-sport-dur")
         guard tap("Appliquer", in: app) else { return }
         shot("100-pas-dispo-applique", settle: 1.5)
         guard tap("Reprendre le plan prévu", in: app) else { return }
         shot("101-pas-dispo-annule", settle: 1.5)
+        audit("Pas dispo — accueil", app)
     }
 
     /// Mini-séance d'un jour de repos (#205) : proposée, aperçu, faite en partie, ressenti, option du plan.
@@ -679,6 +681,8 @@ final class CoachCaptures: XCTestCase {
         shot("102-xl-pas-dispo")
         app.swipeUp()
         shot("103-xl-pas-dispo-bas")
+        guard tap("Appliquer", in: app) else { return }
+        shot("103b-xl-pas-dispo-applique", settle: 1.5)
     }
 
     /// Type d'activité en très grand texte (#221).

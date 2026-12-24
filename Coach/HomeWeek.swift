@@ -340,7 +340,9 @@ struct SelectedDayCard: View {
                         cancelling = false
                     }
                 } label: {
-                    Text("Reprendre le plan prévu")
+                    // Le texte garde sa place : le bouton ne change pas de taille.
+                    Text("Reprendre le plan prévu").opacity(cancelling ? 0 : 1)
+                        .overlay { if cancelling { ProgressView().tint(Theme.text) } }
                 }
                 .buttonStyle(.coachQuiet())
                 .disabled(cancelling)
