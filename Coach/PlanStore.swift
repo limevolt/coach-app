@@ -2074,20 +2074,22 @@ final class PlanStore {
         let recent = logs.filter { $0.archivedAt == nil && $0.pain != nil && $0.completedAt <= now }
             .sorted { $0.completedAt < $1.completedAt }
         let today = Calendar.current.startOfDay(for: now)
-        for i in recent.indices.reversed() {
-            if let alert = repeatedPain(recent[i], among: recent[..<i]), let until = alert.until, until >= today { return alert }
-        }
-        return nil
+        // Deux zones en alerte : celle qui dure le plus longtemps.
+        return recent.indices.reversed().compactMap { repeatedPain(recent[$0], among: recent[..<$0]) }
+            .filter { ($0.until ?? .distantPast) >= today }
+            .max { ($0.until ?? .distantPast) < ($1.until ?? .distantPast) }
     }
 
     /// `log` signale-t-il la même zone qu'un retour des 14 jours d'avant ? Même fin que le moteur : dernier jour de la
     /// semaine suivante.
     private func repeatedPain(_ log: SessionLog, among before: ArraySlice<SessionLog>) -> PainAlert? {
         guard let pain = log.pain, pain.zone != "other" else { return nil }
-        let window = log.completedAt.addingTimeInterval(-Double(FeedbackPlanner.windowDays) * 86_400)
-        guard before.contains(where: { $0.pain?.zone == pain.zone && $0.completedAt >= window }) else { return nil }
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         let session = plan?.sessions.first { $0.id == log.sessionId }
+        // Même fenêtre que le moteur : 14 jours entiers avant le jour de la séance.
+        let sessionDay = cal.startOfDay(for: session?.startDate ?? log.completedAt)
+        guard let window = cal.date(byAdding: .day, value: -FeedbackPlanner.windowDays, to: sessionDay),
+              before.contains(where: { $0.pain?.zone == pain.zone && $0.completedAt >= window }) else { return nil }
         let day = cal.startOfDay(for: max(session?.startDate ?? log.completedAt, log.completedAt))
         let until = cal.dateInterval(of: .weekOfYear, for: day).flatMap { cal.date(byAdding: .day, value: 6, to: $0.end) }
         return (pain.zone, log.id.uuidString, until)
