@@ -68,6 +68,18 @@ final class AdaptRunKindTests: XCTestCase {
                                                      madeTitle: "Escaliers 30 min").contains("séance type (Escaliers 30 min)"))
     }
 
+    // #82 : escaliers choisis pendant une alerte douleur : possible, mais le coach le déconseille.
+    func testStairsWarningDuringAPainAlert() throws {
+        let until = try XCTUnwrap(StrictDate.date("2030-01-20"))
+        let alert = (zone: "knee", logId: "x", until: Date?.some(until))
+        let text = AdaptSessionView.stairsWarning(choice: .stairs, date: StrictDate.date("2030-01-15"), alert: alert)
+        XCTAssertTrue(try XCTUnwrap(text).hasPrefix("Genou : deuxième alerte en 14 jours. Le coach déconseille les escaliers jusqu'au"))
+        XCTAssertNotNil(AdaptSessionView.stairsWarning(choice: .stairs, date: until, alert: alert), "dernier jour compris")
+        XCTAssertNil(AdaptSessionView.stairsWarning(choice: .stairs, date: StrictDate.date("2030-01-21"), alert: alert))
+        XCTAssertNil(AdaptSessionView.stairsWarning(choice: .run, date: StrictDate.date("2030-01-15"), alert: alert))
+        XCTAssertNil(AdaptSessionView.stairsWarning(choice: .stairs, date: until, alert: nil))
+    }
+
     func testNoDoublePeriodAfterAnAbbreviatedMonth() {
         XCTAssertEqual("mercredi 25 nov.".endingSentence, "mercredi 25 nov.")
         XCTAssertEqual("mercredi 25 mai".endingSentence, "mercredi 25 mai.")

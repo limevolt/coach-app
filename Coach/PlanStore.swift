@@ -2060,10 +2060,14 @@ final class PlanStore {
 
     /// Deuxième douleur au même endroit en 14 jours (conseil sur l'accueil), tant qu'il n'a pas été écarté.
     var painAdvice: (zone: String, logId: String, until: Date?)? {
+        painAlert.flatMap { activityChoices.dismissedAdvice.contains($0.logId) ? nil : $0 }
+    }
+
+    /// La même alerte, même si le conseil de l'accueil a été fermé : elle vaut toujours pour « Adapter » (#82).
+    var painAlert: (zone: String, logId: String, until: Date?)? {
         let recent = logs.filter { $0.archivedAt == nil && $0.pain != nil }.sorted { $0.completedAt < $1.completedAt }
         guard let last = recent.last, let pain = last.pain, pain.zone != "other",
-              last.completedAt > Date.now.addingTimeInterval(-7 * 86_400),
-              !activityChoices.dismissedAdvice.contains(last.id.uuidString) else { return nil }
+              last.completedAt > Date.now.addingTimeInterval(-7 * 86_400) else { return nil }
         let window = last.completedAt.addingTimeInterval(-Double(FeedbackPlanner.windowDays) * 86_400)
         let again = recent.dropLast().contains { $0.pain?.zone == pain.zone && $0.completedAt >= window }
         guard again else { return nil }

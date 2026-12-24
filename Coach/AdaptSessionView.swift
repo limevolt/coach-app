@@ -121,6 +121,10 @@ struct AdaptSessionView: View {
                     }
                 }
 
+                if let warning = Self.stairsWarning(choice: choice, date: slot.dayStart, alert: store.painAlert) {
+                    InfoLine(text: warning, isAlert: true)
+                }
+
                 if let source, !isSame {
                     Text("Reprend « \(source.title) », prévue \(source.dateLabel.endingSentence)")
                         .font(.coach(.subheadline))
@@ -200,6 +204,16 @@ struct AdaptSessionView: View {
             notes.append("Les exercices au sac passent en shadow boxing, même durée.")
         }
         return notes.joined(separator: " ")
+    }
+
+    /// Escaliers pendant une alerte douleur (#82) : le choix reste possible, mais le coach dit ce qu'il conseille.
+    nonisolated static func stairsWarning(choice: ActivityChoice, date: Date?,
+                                          alert: (zone: String, logId: String, until: Date?)?) -> String? {
+        guard choice == .stairs, let alert else { return nil }
+        if let date, let until = alert.until, date > until { return nil }
+        let end = alert.until.map { " jusqu'au \($0.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))" } ?? ""
+        return "\(FeedbackText.zoneLabel(alert.zone)) : deuxième alerte en 14 jours. "
+            + "Le coach déconseille les escaliers\(end)".endingSentence
     }
 
     /// Libellé du bouton (#72) : « avec / sans matériel » pour le renfo et le martial cross ; quand rien ne change,
