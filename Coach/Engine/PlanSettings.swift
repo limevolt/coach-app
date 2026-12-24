@@ -243,6 +243,8 @@ enum Equipment: String, Codable, CaseIterable, Hashable {
     case punchingBag
     case rower
     case treadmill
+    case jumpRope
+    case medicineBall
 
     static let fullGym: Set<Equipment> = Set(allCases)
 
@@ -259,6 +261,8 @@ enum Equipment: String, Codable, CaseIterable, Hashable {
         case .punchingBag: return "Sac de frappe"
         case .rower: return "Rameur"
         case .treadmill: return "Tapis de course"
+        case .jumpRope: return "Corde à sauter"
+        case .medicineBall: return "Médecine-ball"
         }
     }
 }
