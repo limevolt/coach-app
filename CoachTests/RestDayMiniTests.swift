@@ -143,7 +143,7 @@ final class RestDayMiniTests: XCTestCase {
 
     func testTroisSeriesLoinDeLEchecEnMoinsDeDixMinutes() {
         let p = propose().proposal!
-        XCTAssertTrue(p.exercises.allSatisfy { $0.sets == 3 && $0.restSec == 60 && ($0.notes ?? "").contains("réserve") })
+        XCTAssertTrue(p.exercises.allSatisfy { $0.sets == 3 && $0.restSec == 60 && ($0.notes ?? "").contains($0.durationSec == nil ? "réserve" : "Arrête-toi avant") })
         XCTAssertLessThanOrEqual(p.minutes, 10)
         XCTAssertGreaterThanOrEqual(p.minutes, 5)
         // Au plafond aussi.
@@ -256,7 +256,9 @@ final class RestDayMiniTests: XCTestCase {
             targets.append(memory.progress["pushup"]!.target)
         }
         XCTAssertEqual(targets, [8, 12, 15])
-        XCTAssertEqual(RestDayMini.exercise(plank, progress: memory.progress["plank"]).durationSec, 45)
+        // Gainage : 30, 45 (plafond), puis la variante plus dure, de nouveau à 20 s.
+        XCTAssertEqual(memory.progress["plank"]?.level, 1)
+        XCTAssertEqual(RestDayMini.exercise(plank, progress: memory.progress["plank"]).durationSec, 20)
     }
 
     func testPartFaiteDapresLesRepetitionsNotees() {
@@ -391,6 +393,8 @@ final class RestDayMiniTests: XCTestCase {
     @MainActor func testJourLibereLuDansLeMagasin() async throws {
         let isolated = try IsolatedStore(self)
         isolated.store.runSync = { _ in "" }
+        isolated.store.plan = TrainingPlan(schemaVersion: 1, planId: "demo-mini", version: 1, title: "Plan de démo", notes: nil,
+                                           goals: nil, sessions: [run("2030-01-10")])
         let day = d("2030-01-08")
         XCTAssertNotNil(isolated.store.miniDecision(enabled: true, profile: AthleteProfile(), now: day).proposal)
         await isolated.store.setDayOff(DayOff(date: "2030-01-08", reason: .unavailable), now: day)
