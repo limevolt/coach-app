@@ -236,7 +236,7 @@ enum ReplacementPlanner {
     /// L'activité dit-elle que les répétitions prévues ont été faites ? Pas des escaliers reliés à la main à une
     /// séance à répétitions (#221) : la séance est faite, mais les intervalles ne montent pas pour autant. Seuls les
     /// escaliers en continu se comparent.
-    static func showsIntervals(_ link: HealthLink, for session: PlannedSession) -> Bool {
+    static func showsIntervals(_ link: HealthLinks.Link, for session: PlannedSession) -> Bool {
         !(link.kind == .main && link.activity.kind == "stairClimbing" && IntervalFamily.of(session) != .continuousClimbs)
     }
 
