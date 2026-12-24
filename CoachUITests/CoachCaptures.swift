@@ -19,6 +19,19 @@ final class CoachCaptures: XCTestCase {
         return f
     }()
 
+    /// #82 : escaliers choisis dans « Adapter » pendant une alerte douleur.
+    @MainActor
+    func testCapturesEscaliersDouleur() {
+        let app = launchDemo(plan: DemoPlan.json(firstOffset: -2), done: Array(DemoPlan.sessionIds.prefix(2)), pain: "knee")
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        app.swipeUp()   // le conseil douleur pousse « À venir » sous l'écran
+        guard openSession("Fractionné", in: app), tap("Adapter", in: app), tap("Escaliers", in: app) else {
+            return note("Alerte douleur : « Adapter » › « Escaliers » introuvable")
+        }
+        shot("61a-adapter-escaliers-douleur")
+        audit("Adapter — escaliers et douleur", app)
+    }
+
     @MainActor
     func testCaptures() {
         // 1. Accueil, séance du jour

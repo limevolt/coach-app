@@ -43,7 +43,7 @@ Après une séance, on note le ressenti (effort de 1 à 10), une douleur éventu
 - **Trop facile trois fois de suite** : le coach propose de monter (rien d'automatique).
 - **Douleur** : les séances des 3 jours suivants qui sollicitent la zone passent en version légère, ou sans
   impact si la douleur est marquée. Deux fois la même zone en 14 jours : escaliers et intervalles retirés un
-  moment, et conseil de consulter.
+  moment, et conseil de consulter. Tu peux quand même choisir des escaliers dans « Adapter » : le coach te prévient.
 - **Très fatigué** : la séance dure du lendemain est allégée.
 - Le « mot du coach » résume en deux phrases la séance et ce qui change dans le plan (#154).
 
@@ -482,3 +482,4 @@ bouge pas. Si le plan est recalculé, les jours libérés le restent. Un nouveau
 | 12/2026 | #232 | Pas dispo un jour ou autre sport : le jour est libéré et la semaine s'arrange, en un geste et annulable |
 | 12/2026 | #205 | Mini-séance de renfo facultative les jours de repos : garde-fous, rotation des exercices, progression par répétitions puis variantes, charge |
 | 12/2026 | #203 | Durée de la séance, suite : jour facile raccourci « tonique » à côté d'une séance dure ou sous 75 % de facile, douleur ménagée seulement là où elle est, renfo court en charge lourde (option), circuit au poids du corps plus varié, une séance raccourcie n'est pas un échec |
+| 12/2026 | #82 | « Adapter » prévient quand on choisit des escaliers pendant une alerte douleur |
