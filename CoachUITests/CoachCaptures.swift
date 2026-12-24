@@ -414,14 +414,14 @@ final class CoachCaptures: XCTestCase {
                     closeMirror.tap()
                     _ = tap("Plan", in: app)
                     // La ligne « Renfo A » de la liste (pas le bandeau, qui porte aussi ce nom).
-                    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@",
-                                                               "Renfo A", "bandeau-seance-en-cours")).firstMatch
+                    let row = app.buttons["seance-demo-s2"].firstMatch
                     if row.waitForExistence(timeout: 5) {
                         for _ in 0..<4 where !row.isHittable {
                             app.swipeUp(velocity: .slow)
                             Thread.sleep(forTimeInterval: 0.3)
                         }
                         row.tap()
+                        if closeMirror.waitForExistence(timeout: 2) { note("06n : le suivi s'est ouvert au lieu du détail") }
                         shot("06n-detail-seance-en-cours", settle: 1)
                     } else {
                         note("Ligne « Renfo A » introuvable avec le bandeau")
