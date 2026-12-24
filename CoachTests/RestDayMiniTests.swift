@@ -393,7 +393,7 @@ final class RestDayMiniTests: XCTestCase {
         isolated.store.runSync = { _ in "" }
         let day = d("2030-01-08")
         XCTAssertNotNil(isolated.store.miniDecision(enabled: true, profile: AthleteProfile(), now: day).proposal)
-        await isolated.store.setDayOff(DayOff(date: "2030-01-08", reason: .away), now: day)
+        await isolated.store.setDayOff(DayOff(date: "2030-01-08", reason: .unavailable), now: day)
         XCTAssertEqual(isolated.store.miniDecision(enabled: true, profile: AthleteProfile(), now: day), .none(.dayOff))
     }
 }
