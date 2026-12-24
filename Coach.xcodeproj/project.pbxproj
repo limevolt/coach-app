@@ -169,6 +169,7 @@
 		CF888617DC2B3D50A255430A /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE9B13CEEDBF92FBEAEC23A /* Typography.swift */; };
 		CFD34CC41916E1323A375525 /* GoalProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11E643EE4D3A3D046CC8EC63 /* GoalProfileTests.swift */; };
 		D0A89CAF948B13E4DDCA9020 /* ReplacementPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6A4697715F38F491E76EB29 /* ReplacementPlannerTests.swift */; };
+		D4C510074E0F94BBDB7AFC3E /* GoalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD6A5D16FE8681B83CCD48BE /* GoalViews.swift */; };
 		D5A7F2B738731E74D199738F /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469890DB7F1BA9D23EB804D4 /* Theme.swift */; };
 		D850C7ADB4742224D28B4E7C /* DeadlineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66DFA61A687F2307C03169AA /* DeadlineTests.swift */; };
 		D944B1D716EA7D225C425484 /* WatchPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D918AB6B1BDD554C77ACA4B /* WatchPayload.swift */; };
@@ -439,6 +440,7 @@
 		FBB48E70F03A457B66D6E38F /* ReplacementPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplacementPlanner.swift; sourceTree = "<group>"; };
 		FC05BD771777D8DD2D41A190 /* HealthActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthActivities.swift; sourceTree = "<group>"; };
 		FCCC80F611E495D0E71AC04F /* SessionDurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDurationTests.swift; sourceTree = "<group>"; };
+		FD6A5D16FE8681B83CCD48BE /* GoalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalViews.swift; sourceTree = "<group>"; };
 		FE78CB53888BAF0BF09DB385 /* CoachControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachControls.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -575,6 +577,7 @@
 				3819F510E1AE826C638EB6F3 /* ExerciseGuideView.swift */,
 				D9A00B39FFE3E7F72A3802B3 /* ExerciseTile.swift */,
 				711D74183ADB40DB8A9A998F /* GenerateSessionSheet.swift */,
+				FD6A5D16FE8681B83CCD48BE /* GoalViews.swift */,
 				0CA4EDBCD0868030C7498689 /* GuidedMirror.swift */,
 				7BBD304FF18A82D09AB13418 /* GuidedParts.swift */,
 				4429CC5D1F4AC1DA6F5ED8E2 /* GuidedSessionView.swift */,
@@ -982,6 +985,7 @@
 				85F5E5B8D6CC550C96E2E5A3 /* FeedbackPlanner.swift in Sources */,
 				E56D2B9803568A6E1D2CE105 /* GenerateSessionSheet.swift in Sources */,
 				BE3D26ECA8C34216B129D4FE /* GoalProfile.swift in Sources */,
+				D4C510074E0F94BBDB7AFC3E /* GoalViews.swift in Sources */,
 				67B4BAF34714710069B10CF1 /* GuidedMirror.swift in Sources */,
 				A41A857D9F52EA38B636BA77 /* GuidedParts.swift in Sources */,
 				9B9B5785F591A665D43AFE14 /* GuidedRun.swift in Sources */,

@@ -564,6 +564,10 @@ final class CoachCaptures: XCTestCase {
                 Thread.sleep(forTimeInterval: 0.6) // fin de l'accordéon avant capture et audit
                 shot("22b-assistant-disciplines-martial")
                 audit("Assistant — martial cross", app)
+                // Martial cross seul (#224) : la ligne du matériel nécessaire, sous les pastilles (« Seul » coché).
+                let solo = app.buttons.matching(NSPredicate(format: "label == %@", "Seul")).firstMatch
+                if solo.exists && !solo.isSelected { solo.tap(); Thread.sleep(forTimeInterval: 0.6) }
+                shot("22c-assistant-martial-seul-materiel")
             }
             next(app)
             for day in ["Mardi", "Jeudi", "Dimanche"] { _ = tap(day, in: app) }
@@ -603,7 +607,7 @@ final class CoachCaptures: XCTestCase {
             if tap("Créer le plan", in: app) {
                 Thread.sleep(forTimeInterval: 2.5)
                 shot("29b-creation-en-cours")
-                audit("Création du plan", app)
+                // Pas d'audit ici : l'écran disparaît tout seul pendant l'audit, qui échoue alors.
                 let waiting = app.staticTexts["Le coach prépare ton plan"]
                 let deadline = Date.now.addingTimeInterval(20)
                 while waiting.exists && Date.now < deadline { Thread.sleep(forTimeInterval: 0.5) }
@@ -623,6 +627,28 @@ final class CoachCaptures: XCTestCase {
                     Thread.sleep(forTimeInterval: 0.8)
                     shot("29c2-modifier-le-plan")
                     audit("Modifier le plan", app)
+                    // Objectif du plan (#177) : carte, feuille « Objectif », puis « Plan recalculé ».
+                    let goalCard = app.buttons["objectif-du-plan"].firstMatch
+                    if goalCard.waitForExistence(timeout: 3) {
+                        goalCard.tap()
+                        Thread.sleep(forTimeInterval: 0.8)
+                        shot("29c3-objectif")
+                        audit("Objectif", app)
+                        _ = tap("10 km", in: app)
+                        _ = tap("Vallonné", in: app)
+                        app.swipeUp()
+                        shot("29c4-objectif-deduction")
+                        if tap("Enregistrer", in: app) {
+                            Thread.sleep(forTimeInterval: 3)
+                            shot("29c5-plan-recalcule")
+                            audit("Plan recalculé", app)
+                            _ = tap("OK", in: app)
+                            Thread.sleep(forTimeInterval: 0.8)
+                            shot("29c6-modifier-le-plan-avec-objectif")
+                        }
+                    } else {
+                        note("Carte de l'objectif absente")
+                    }
                     let daysRow = app.buttons["reglage-jours"].firstMatch
                     if daysRow.waitForExistence(timeout: 3) {
                         daysRow.tap()

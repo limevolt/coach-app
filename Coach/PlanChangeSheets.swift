@@ -15,6 +15,11 @@ struct PlanChangeSheet<Content: View>: View {
     let working: Bool
     let errorMessage: String?
     let apply: () -> Void
+    /// Titre du bouton du bas, et texte à côté de l'indicateur pendant le travail (sinon l'indicateur seul).
+    var actionTitle = "Appliquer"
+    var workingTitle: String?
+    /// Faux : pas de « Annuler » (restauration en cours ou terminée, #238).
+    var canCancel = true
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
 
@@ -38,9 +43,12 @@ struct PlanChangeSheet<Content: View>: View {
                 BottomBar(fill: Theme.card) {
                     Button(action: apply) {
                         if working {
-                            ProgressView().tint(Theme.accentDark)
+                            HStack(spacing: Space.s) {
+                                ProgressView().tint(Theme.accentDark)
+                                if let workingTitle { Text(workingTitle) }
+                            }
                         } else {
-                            Text("Appliquer")
+                            Text(actionTitle)
                         }
                     }
                     .buttonStyle(.coachPrimary(enabled: canApply && !working))
@@ -51,13 +59,15 @@ struct PlanChangeSheet<Content: View>: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(action: { dismiss() }) {
-                        Text("Annuler").font(.text).foregroundStyle(Theme.text)
+                    if canCancel {
+                        Button(action: { dismiss() }) {
+                            Text("Annuler").font(.text).foregroundStyle(Theme.text)
+                        }
+                        .disabled(working)
                     }
-                    .disabled(working)
                 }
             }
-            .interactiveDismissDisabled(working)
+            .interactiveDismissDisabled(working || !canCancel)
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -282,7 +292,7 @@ extension PlanChangePlanner {
 
 /// Feuilles de « Modifier le plan » (#46).
 enum PlanChangeSheetKind: String, Identifiable {
-    case days, intensity, recalc, disciplines, equipment, duration, gymDays
+    case days, intensity, recalc, disciplines, equipment, duration, gymDays, goal
     var id: String { rawValue }
 }
 
@@ -299,6 +309,7 @@ extension View {
                 case .equipment: DraftPlanSheet(kind: .equipment, planner: planner).environment(store)
                 case .duration: DraftPlanSheet(kind: .duration, planner: planner).environment(store)
                 case .gymDays: DraftPlanSheet(kind: .gymDays, planner: planner).environment(store)
+                case .goal: GoalSheet(planner: planner).environment(store)
                 }
             }
         }
@@ -488,7 +499,7 @@ struct RecalcPlanSheet: View {
 }
 
 /// Une séance qui change : icône et couleur du type, titre, date, et le changement en gris.
-private struct SessionChangeRow: View {
+struct SessionChangeRow: View {
     let change: SessionChange
 
     var body: some View {
