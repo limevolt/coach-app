@@ -2197,12 +2197,12 @@ final class PlanStore {
     /// Séances faites avec un retour, dans l'ordre (sans `exceptLog`).
     private func feedbackHistory(excluding exceptLog: UUID, before date: Date) -> [FeedbackEntry] {
         let sessions = Dictionary((plan?.sessions ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let entries: [FeedbackEntry] = logs
-            .filter { $0.id != exceptLog && $0.archivedAt == nil && $0.completedAt <= date }
+        let past = logs.filter { $0.id != exceptLog && $0.archivedAt == nil && $0.completedAt <= date }
+        let kept: [SessionLog] = past
             .filter { $0.kind == nil || ($0.kind == SessionLog.replacedKind && $0.pain != nil) }
-            .map(Self.withoutReplacedEffort)
-            .filter { $0.rpe != nil || $0.pain != nil || $0.doneFraction != nil }
-            .compactMap { l in sessions[l.sessionId].map { FeedbackEntry(session: $0, log: l) } }
+            .map { Self.withoutReplacedEffort($0) }
+        let rated = kept.filter { $0.rpe != nil || $0.pain != nil || $0.doneFraction != nil }
+        let entries: [FeedbackEntry] = rated.compactMap { l in sessions[l.sessionId].map { FeedbackEntry(session: $0, log: l) } }
         let others: [FeedbackEntry] = (healthLinks.extras + healthLinks.secondary).compactMap { a -> FeedbackEntry? in
                 // Sport fait ailleurs avec un ressenti noté : compte pour « trop dur » / « trop facile » (#115).
                 guard let rpe = activityChoices.efforts[a.id], a.start <= date else { return nil }
