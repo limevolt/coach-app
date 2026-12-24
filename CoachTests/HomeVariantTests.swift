@@ -113,6 +113,8 @@ final class HomeVariantTests: XCTestCase {
         XCTAssertNil(ExerciseLibrary.animation(forName: "Rowing unilatéral"))
         XCTAssertNil(ExerciseLibrary.animation(forName: "RDL unilatéral"))
         XCTAssertEqual(ExerciseLibrary.animation(forName: "Gainage latéral")?.id, "sidePlank")
+        XCTAssertEqual(ExerciseLibrary.animation(forName: "Gainage latéral bras tendu")?.id, "sidePlankStraight")
+        XCTAssertEqual(ExerciseLibrary.animation(forName: "Planche latérale bras tendus")?.id, "sidePlankStraight")
     }
 
     // Relecture : mots entiers seulement, pas de morceaux de mots.
