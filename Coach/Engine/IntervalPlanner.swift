@@ -331,6 +331,22 @@ enum IntervalPlanner {
         return l.indices.last { l[$0].workMinutes <= workMinutes * 1.05 } ?? 0
     }
 
+    /// Séance faite lue par les intervalles : seules comptent les séances au contenu du plan ou des intervalles (une
+    /// séance allégée par une autre règle n'est pas un niveau atteint). Une séance dont l'utilisateur a choisi la durée
+    /// (« Adapter », #1) n'est ni un niveau atteint ni un échec (#203) : elle ne compte pas.
+    static func historyResult(_ s: PlannedSession, date: Date, log: SessionLog?) -> IntervalResult? {
+        guard s.coachNote == nil || notes.contains(s.coachNote ?? "") || Recovery.notes.contains(s.coachNote ?? "")
+                || s.coachNote == RunTest.paceNote,
+              !SessionDuration.isAdapted(s),
+              let f = IntervalFamily.of(s),
+              let work = workMinutes(of: s), work > 0 else { return nil }
+        return IntervalResult(date: date, family: f, workMinutes: work, rung: exactRung(f, of: s),
+                              rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil,
+                              zone: climbZone(of: s),
+                              timedClimb: f.isClimb && (s.run?.blocks.count ?? 1) > 1,
+                              climbSec: f == .climbs ? s.run?.blocks.last?.steps.first?.goal.seconds : nil)
+    }
+
     enum Outcome { case success, same, failure }
 
     static func outcome(_ r: IntervalResult) -> Outcome {
@@ -582,7 +598,8 @@ enum IntervalPlanner {
         var changed: [String: PlannedSession] = [:]
         let upcoming = weekSessions.filter { s in
             guard let day = s.dayStart, day >= firstDay, !isDone(s.id), !declined.contains(s.id),
-                  !untouchable.contains(s.id), !s.isGenerated, s.coachNote == nil else { return false }
+                  !untouchable.contains(s.id), !s.isGenerated, s.coachNote == nil,
+                  !SessionDuration.isAdapted(s) else { return false }  // durée choisie par l'utilisateur (#203)
             return IntervalFamily.of(s) != nil
         }.sorted { start($0) < start($1) }
         for s in upcoming {

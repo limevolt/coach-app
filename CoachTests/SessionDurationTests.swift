@@ -424,6 +424,196 @@ final class SessionDurationTests: XCTestCase {
         lightened.coachNote = "Allégée par le coach (fatigue la veille)"
         XCTAssertFalse(saved.matches(lightened))
     }
+    // MARK: Suite (#203)
+
+    private func on(_ s: PlannedSession, id: String, date: String) -> PlannedSession {
+        var s = s
+        s.id = id
+        s.date = date
+        return s
+    }
+
+    private func strides(_ s: PlannedSession) -> RunBlock? {
+        s.run?.blocks.first { $0.iterations > 1 }
+    }
+
+    // #203, point 1 : jour facile raccourci, séance dure ou clé la veille ou le lendemain = version tonique
+    // (footing + accélérations de 20 s), jamais de zone haute, avec la raison.
+    func testHardNeighborMakesShortEasyDayTonic() throws {
+        let context = DurationContext(hardNeighbor: true)
+        for (minutes, reps) in [(15, 3), (30, 6)] {
+            let a = try adapt(easyRun, minutes, context)
+            XCTAssertEqual(a.level, .tonic, "\(minutes) min")
+            XCTAssertEqual(a.session.title, "Course · \(minutes) min tonique")
+            XCTAssertTrue(a.guardNote?.contains("veille ou le lendemain") == true)
+            XCTAssertFalse(a.session.run!.blocks.flatMap(\.steps).contains { ($0.alert?.zone ?? 0) >= 3 })
+            let block = try XCTUnwrap(strides(a.session))
+            XCTAssertEqual(block.iterations, reps)
+            XCTAssertEqual(block.steps.map { $0.goal.seconds }, [SessionDuration.tonicStrideSec,
+                                                                   SessionDuration.tonicStrideRecoverySec])
+            XCTAssertLessThanOrEqual(abs(a.estimatedMinutes - minutes), 2)
+        }
+        // Récupération : footing en zone 1.
+        XCTAssertEqual(try adapt(recovery, 30, context).session.run?.blocks.first?.steps.first?.alert?.zone, 1)
+    }
+
+    // #203, point 1 : la version intense ferait passer la semaine sous 75 % de facile = tonique ; sinon intense.
+    func testWeekUnderSeventyFivePercentEasyMakesTonic() throws {
+        let hardWeek = DurationContext(weekRunMinutes: 60, weekHardMinutes: 15)
+        let a = try adapt(easyRun, 30, hardWeek)
+        XCTAssertEqual(a.level, .tonic)
+        XCTAssertTrue(a.guardNote?.contains("75 %") == true)
+        XCTAssertEqual(try adapt(easyRun, 30, DurationContext(weekRunMinutes: 200, weekHardMinutes: 0)).level, .intense)
+        // Semaine inconnue, rien à côté : la décision du 12/12 reste (intense).
+        XCTAssertEqual(try adapt(easyRun, 30).level, .intense)
+    }
+
+    // #203, point 1 : genou à ménager = pas d'accélérations dans la version tonique.
+    func testTonicWithKneeHasNoStrides() throws {
+        let a = try adapt(easyRun, 30, DurationContext(kneeSpared: true, hardNeighbor: true))
+        XCTAssertEqual(a.level, .tonic)
+        XCTAssertNil(strides(a.session))
+        XCTAssertTrue(a.noImpact)
+        XCTAssertTrue(a.guardNote?.contains("sans accélérations") == true)
+    }
+
+    // #203, point 1 : seule une séance facile prévue devient tonique ; une séance dure reste explosive ou intense.
+    func testHardPlannedIsNeverTonic() throws {
+        let context = DurationContext(hardNeighbor: true, weekRunMinutes: 30, weekHardMinutes: 20)
+        XCTAssertEqual(try adapt(intervals, 15, context).level, .explosive)
+        XCTAssertEqual(try adapt(strength, 30, context).level, .intense)
+        XCTAssertEqual(try adapt(easyRun, 60, context).level, .volume, "allonger ne change pas")
+    }
+
+    // #203, point 1 : voisinage lu dans le plan (veille, lendemain, semaine, sans la séance elle-même).
+    func testWeekContextReadsNeighborsAndWeek() {
+        let slot = on(easyRun, id: "slot", date: "2030-01-08")
+        let after = on(intervals, id: "q", date: "2030-01-09")
+        let far = on(easyRun, id: "e", date: "2030-01-11")
+        let near = SessionDuration.weekContext(for: slot, sessions: [slot, after, far])
+        XCTAssertTrue(near.hardNeighbor)
+        XCTAssertEqual(near.runMinutes ?? 0, 48 + 40, accuracy: 1)
+        XCTAssertEqual(near.hardMinutes, 18, accuracy: 0.5)
+        let calm = SessionDuration.weekContext(for: slot, sessions: [slot, far, on(intervals, id: "q2", date: "2030-01-12")])
+        XCTAssertFalse(calm.hardNeighbor)
+        // Sortie longue (séance clé) le lendemain : voisine aussi.
+        var long = on(easyRun, id: "l", date: "2030-01-07")
+        long.title = "Sortie longue"
+        XCTAssertTrue(SessionDuration.weekContext(for: slot, sessions: [slot, long]).hardNeighbor)
+    }
+
+    // #203, point 2 : douleur sur une zone connue = zones à ménager ; zone inconnue (« Autre ») = calme partout.
+    func testPainContextByZone() {
+        XCTAssertEqual(SessionDuration.painContext(["shoulder", "shoulder"]).zones, [.shoulder])
+        XCTAssertNil(SessionDuration.painContext(["shoulder"]).calmReason)
+        XCTAssertNotNil(SessionDuration.painContext(["knee", "other"]).calmReason)
+        XCTAssertTrue(SessionDuration.painContext(["other"]).zones.isEmpty)
+        XCTAssertTrue(SessionDuration.painContext([]).zones.isEmpty)
+        XCTAssertNil(SessionDuration.painContext([]).calmReason)
+    }
+
+    // #203, point 2 : douleur sur une zone que la séance sollicite = calme (genou et course).
+    func testPainOnLoadedZoneKeepsItCalm() throws {
+        let knee = DurationContext(painZones: [.knee])
+        for s in [easyRun, intervals, stairs] {
+            let a = try adapt(s, 15, knee)
+            XCTAssertEqual(a.level, .calm, s.title)
+            XCTAssertTrue(a.guardNote?.contains("genou") == true)
+        }
+        XCTAssertEqual(try adapt(martial, 15, DurationContext(painZones: [.shoulder])).level, .calm, "le circuit sollicite tout")
+    }
+
+    // #203, point 2 : douleur ailleurs = seule la zone est ménagée : la course reste plus dure, sans explosif.
+    func testPainElsewhereOnlySparesTheZone() throws {
+        let shoulder = DurationContext(painZones: [.shoulder])
+        let a = try adapt(intervals, 15, shoulder)
+        XCTAssertEqual(a.level, .intense)
+        XCTAssertTrue(a.guardNote?.contains("épaule") == true)
+        XCTAssertEqual(try adapt(easyRun, 30, shoulder).level, .intense)
+        XCTAssertEqual(try adapt(intervals, 60, shoulder).level, .volume)
+    }
+
+    private var weightedUpper: PlannedSession {
+        session(.strength, "Renfo haut du corps", strength: StrengthWorkout(exercises: [
+            Exercise(name: "Développé couché haltères", sets: 8, reps: 10, weightKg: 20, restSec: 90),
+            Exercise(name: "Rowing haltères", sets: 8, reps: 10, weightKg: 20, restSec: 90),
+            Exercise(name: "Curl biceps", sets: 8, reps: 12, weightKg: 10, restSec: 60)
+        ]))
+    }
+
+    // #203, point 2 : renfo du haut avec une douleur aux jambes : intense permis, rien pour les jambes ni saut.
+    func testLegPainOnUpperStrengthHasNoLegExercise() throws {
+        let a = try adapt(weightedUpper, 30, DurationContext(painZones: [.calf]))
+        XCTAssertEqual(a.level, .intense)
+        let names = try XCTUnwrap(a.session.circuit?.exercises.map(\.name))
+        XCTAssertFalse(names.isEmpty)
+        XCTAssertFalse(names.contains { n in ReplacementPlanner.legWords.contains { SessionBuilder.folded(n).contains($0) } },
+                       "\(names)")
+        XCTAssertFalse(names.contains { SessionBuilder.isExplosive($0) }, "\(names)")
+    }
+
+    // #203, point 4 : séance qui n'a que des exercices avec charge = circuit intense tiré de la liste au poids du
+    // corps (4 à 6 exercices, un explosif au plus), sans saut si genou à ménager.
+    func testOnlyWeightedSessionGetsVariedBodyweightCircuit() throws {
+        let c = try XCTUnwrap(try adapt(weightedUpper, 30).session.circuit)
+        XCTAssertEqual(c.exercises.count, SessionDuration.bodyweightMin)
+        XCTAssertTrue(c.exercises.allSatisfy { SessionDuration.bodyweightCircuit.contains($0.name) && $0.weightKg == nil })
+        XCTAssertLessThanOrEqual(c.exercises.filter { SessionBuilder.isExplosive($0.name) }.count, 1)
+        let knee = try XCTUnwrap(try adapt(weightedUpper, 30, knee: true).session.circuit)
+        XCTAssertGreaterThanOrEqual(knee.exercises.count, 2)
+        XCTAssertFalse(knee.exercises.contains { SessionBuilder.isKneeLoading($0.name) || SessionBuilder.isExplosive($0.name) },
+                       "\(knee.exercises.map(\.name))")
+        // Toute la liste : un seul explosif.
+        let all = SessionDuration.bodyweightMoves(count: 10, knee: false, spared: [])
+        XCTAssertEqual(all.filter { SessionBuilder.isExplosive($0.name) }.count, 1)
+    }
+
+    // #203, point 3 : renfo court en charge lourde (au choix) : deux exercices principaux, 2 à 3 séries de 3 à 6,
+    // charge du plan gardée, au moins 2 min de repos.
+    func testHeavyShortStrengthKeepsTwoMainLifts() throws {
+        let heavy = session(.strength, "Renfo force", strength: StrengthWorkout(exercises: [
+            Exercise(name: "Gainage planche", sets: 3, durationSec: 45, restSec: 45),
+            Exercise(name: "Soulevé de terre", sets: 5, reps: 5, weightKg: 60, restSec: 150),
+            Exercise(name: "Squat", sets: 5, reps: 8, weightKg: 40, restSec: 120),
+            Exercise(name: "Pompes", sets: 4, reps: 12, restSec: 60)
+        ]))
+        for minutes in [15, 30] {
+            let a = try adapt(heavy, minutes, DurationContext(heavyStrength: true))
+            XCTAssertEqual(a.session.type, .strength, "\(minutes) min")
+            let ex = try XCTUnwrap(a.session.strength?.exercises)
+            XCTAssertEqual(ex.map(\.name), ["Soulevé de terre", "Squat"])
+            XCTAssertEqual(ex.map(\.weightKg), [60, 40])
+            XCTAssertTrue(ex.allSatisfy { SessionDuration.heavySets.contains($0.sets ?? 0) })
+            XCTAssertTrue(ex.allSatisfy { SessionDuration.heavyReps.contains($0.reps ?? 0) })
+            XCTAssertTrue(ex.allSatisfy { ($0.restSec ?? 0) >= SessionDuration.heavyRestSec })
+        }
+        XCTAssertEqual(try adapt(heavy, 30, DurationContext(heavyStrength: true)).session.strength?.exercises.first?.sets, 3)
+        // Sans le choix : circuit, comme avant.
+        XCTAssertEqual(try adapt(heavy, 15).session.type, .circuit)
+        // Genou à ménager : rien qui charge le genou (les fentes passent leur tour).
+        var lunges = heavy
+        lunges.strength?.exercises.insert(Exercise(name: "Fentes bulgares", sets: 4, reps: 8, weightKg: 20, restSec: 90), at: 0)
+        XCTAssertEqual(try adapt(lunges, 30, DurationContext(heavyStrength: true)).session.strength?.exercises.first?.name,
+                       "Fentes bulgares")
+        let knee = try adapt(lunges, 30, DurationContext(kneeSpared: true, heavyStrength: true))
+        XCTAssertEqual(knee.session.strength?.exercises.map(\.name), ["Soulevé de terre", "Squat"])
+    }
+
+    // #203, point 5 : une séance dont l'utilisateur a choisi la durée n'est lue par les intervalles ni comme un
+    // niveau atteint ni comme un échec.
+    func testAdaptedSessionIsNotAnIntervalResult() throws {
+        let short = session(.run, "Intervalles courts 2 × 10", run: RunWorkout(
+            location: nil, warmup: step(600, zone: 2, nil),
+            blocks: [RunBlock(iterations: 10, steps: [step(30, zone: 5), step(15, zone: 1, "recovery")]),
+                     RunBlock(iterations: 10, steps: [step(30, zone: 5), step(15, zone: 1, "recovery")])],
+            cooldown: step(600, zone: 1, nil)))
+        let date = Date(timeIntervalSince1970: 1_900_000_000)
+        XCTAssertNotNil(IntervalPlanner.historyResult(short, date: date, log: nil))
+        for minutes in SessionDuration.choices {
+            let adapted = try adapt(short, minutes).session
+            XCTAssertNil(IntervalPlanner.historyResult(adapted, date: date, log: nil), "\(minutes) min")
+        }
+    }
 }
 
 @MainActor

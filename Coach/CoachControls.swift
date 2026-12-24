@@ -98,3 +98,22 @@ struct CoachCheckbox: View {
             .accessibilityHidden(true)
     }
 }
+
+// MARK: - Pastille ronde d'icône (#203)
+
+/// Icône SF Symbols dans une pastille ronde teintée, devant un titre (Adapter, assistant, détail d'activité).
+/// Décorative : masquée pour VoiceOver, le titre voisin dit déjà ce qu'elle montre.
+struct IconBadge: View {
+    let symbol: String
+    let tint: Color
+    var foreground: Color = Theme.onTint
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(Theme.tintedIconFont)
+            .foregroundStyle(foreground)
+            .frame(width: Theme.dayDot - 4, height: Theme.dayDot - 4)
+            .background(tint, in: Circle())
+            .accessibilityHidden(true)
+    }
+}

@@ -261,12 +261,9 @@ struct AdaptSessionView: View {
     /// Niveau (Explosif, Intense…) et durée estimée, en grand.
     private func levelHeader(_ preview: DurationAdaptation) -> some View {
         HStack(spacing: Space.m) {
-            Image(systemName: Self.levelSymbol(preview.level))
-                .font(Theme.tintedIconFont)
-                .foregroundStyle(preview.level == .calm ? Theme.muted : Theme.onTint)
-                .frame(width: Theme.dayDot - 4, height: Theme.dayDot - 4)
-                .background(preview.level == .calm ? Theme.card2 : Theme.warm, in: Circle())
-                .accessibilityHidden(true)
+            IconBadge(symbol: Self.levelSymbol(preview.level),
+                      tint: preview.level == .calm ? Theme.card2 : Theme.warm,
+                      foreground: preview.level == .calm ? Theme.muted : Theme.onTint)
             Text(preview.level.label)
                 .font(.number)
                 .foregroundStyle(Theme.text)
@@ -335,6 +332,7 @@ struct AdaptSessionView: View {
         case .normal: return "figure.run"
         case .volume: return "infinity"
         case .calm: return "leaf.fill"
+        case .tonic: return "hare.fill"
         }
     }
 

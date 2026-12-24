@@ -217,10 +217,13 @@ struct RenfoBuilder {
     /// genou = ni sauts ni fentes ; mollet, cheville, tibia, pied = aucun saut ; hanche = ni montées de genoux ni
     /// mountain climbers ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ; épaule = ni poussée
     /// au-dessus de la tête ni dips ; poignet = aucun appui sur les mains.
-    func allowed(_ name: String) -> Bool {
+    func allowed(_ name: String) -> Bool { Self.allowed(name, sparing: sparedZones) }
+
+    /// Même filtre, pour des zones données (douleur récente dans « Adapter », #203).
+    static func allowed(_ name: String, sparing sparedZones: Set<BodyZone>) -> Bool {
         let n = SessionBuilder.folded(name)
         func any(_ words: [String]) -> Bool { words.contains { n.contains($0) } }
-        let jumps = Self.isExplosive(name) || any(["jumping", "skater", "talons-fesses"])
+        let jumps = isExplosive(name) || any(["jumping", "skater", "talons-fesses"])
         if sparedZones.contains(.knee) && (SessionBuilder.isKneeLoading(name) || any(["bulgare", "wall ball", "skater"])) { return false }
         if !sparedZones.isDisjoint(with: [.calf, .ankle, .shin, .foot]) && (jumps || any(["montees de genoux"])) { return false }
         if sparedZones.contains(.hip) && any(["montees de genoux", "mountain"]) { return false }
