@@ -52,10 +52,12 @@ struct SessionBuilder {
         RunStep(purpose: purpose, goal: StepGoal(type: "open", value: nil, unit: nil), alert: nil)
     }
 
+    /// Échauffement et retour au calme proportionnés, en minutes : la séance tient dans la durée choisie.
+    static func warmCool(minutes: Int) -> (warmup: Double, cooldown: Double) { minutes < 40 ? (10, 5) : (15, 10) }
+
     func runWorkout(_ kind: SessionKind, minutes: Int) -> (RunWorkout, String?) {
         let m = Double(minutes)
-        // Échauffement et retour au calme proportionnés : la séance tient dans la durée choisie.
-        let (w, c): (Double, Double) = minutes < 40 ? (10, 5) : (15, 10)
+        let (w, c) = Self.warmCool(minutes: minutes)
         let warm = step(w, zone: 2)
         let cool = step(c, zone: nil)
         let main = max(5, m - w - c)
@@ -116,7 +118,9 @@ struct SessionBuilder {
     }
 
     /// Escalier pour la séance : le plus long encodé (le plus utile pour l'endurance de montée).
-    var stairs: Staircase? {
+    var stairs: Staircase? { Self.stairs(settings: settings, profile: profile) }
+
+    static func stairs(settings: PlanSettings, profile: AthleteProfile) -> Staircase? {
         guard settings.choice(for: .run)?.variants.contains(.stairs) == true else { return nil }
         return profile.staircases.filter { $0.isValid && !$0.isVeryShort }
             .max { ($0.estimatedClimbSec ?? 0) < ($1.estimatedClimbSec ?? 0) }

@@ -91,6 +91,9 @@ telle quelle, et ses minutes perdues ne sont pas rattrapées ; mais les autres c
 de fatigue. Et si des courses ont été manquées ou remplacées la semaine dernière alors que le coach veut pousser, il garde
 le plan au lieu de le raccourcir (si au moins la moitié a été courue, et si le plan
 ne dépasse pas 1,3 fois ce qui a vraiment été couru en moyenne sur 4 semaines).
+Même chose quand une **sortie longue remplacée par un autre sport** n'a pas pu être refaite (#243) : les sorties
+longues suivantes sont ramenées à sa durée, mais les footings de ces semaines peuvent quand même s'allonger (jamais
+au-delà de la sortie longue de la semaine).
 
 ## 5. Entre deux lundis (#168)
 
@@ -149,6 +152,15 @@ les mêmes règles, avec leur propre échelle :
   Après un échec ou une douleur, on repart un cran plus bas.
 - **Deux crans d'un coup** seulement si l'effort total ne monte pas de plus de 30 %.
 - Limite : la séance reste dans la durée choisie dans les réglages. À 30 min, le maximum est vite atteint (4 × 90 s).
+- **Durée de séance au maximum (#243)** : sur un escalier long, le coach continue alors à temps d'effort égal, avec des
+  montées plus longues : 4 × 90 s, puis 3 × 120 s, puis 2 × 180 s (même durée de séance). Une montée ne dure jamais
+  plus qu'une montée complète rapide de ton escalier (80 % du temps pour le monter tranquillement) ; si le coach ne
+  connaît pas ton escalier, il ne le fait pas. Le niveau atteint reste tant que la séance n'est pas ratée.
+- Quand plus rien ne peut monter dans cette durée, la consigne le dit : « Tu es au maximum de tes séances de 30 min ;
+  15 min de plus te feraient progresser. » (la durée suivante des réglages où le cran suivant tient).
+- **Escaliers en continu (#243)**, la séance de fin de plan : ils progressent aussi d'une séance à l'autre, une minute
+  de plus après chaque séance réussie, avec les mêmes règles (durée de séance, trois quarts du temps en facile, niveau
+  gardé, un cran plus bas après un échec). La récupération du matin et la séance test ne les modifient pas.
 - Au plus environ 10 min de montée en zone 4, 18 min en zone 5. Quand le plan passe à une zone plus haute, le nombre de
   montées n'augmente pas en même temps.
 
@@ -346,3 +358,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #230 (lot 1) | Escaliers et côtes qui progressent, sortie longue plus longue, un autre sport ne bloque plus la semaine, test 3 km possible en phase de base |
 | 12/2026 | Suite de #191 | Après une mise à jour de l'app, le plan se met à jour tout seul, dès lundi prochain |
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
+| 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
