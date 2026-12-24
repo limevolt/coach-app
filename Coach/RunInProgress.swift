@@ -23,8 +23,8 @@ final class RunInProgress {
 
     /// Une course abandonnée sur la montre n'envoie rien : passé ce délai, elle n'est plus « en cours ».
     static let lifetime: TimeInterval = 3 * 3600
-    private static let key = "runInProgress"
-    private static let endedKey = "runInProgressEndedAt"
+    static let key = "runInProgress"
+    static let endedKey = "runInProgressEndedAt"
     /// Fin de la dernière course : un départ plus ancien, reçu en retard de la montre, ne la rouvre pas.
     private var endedAt: Date?
 

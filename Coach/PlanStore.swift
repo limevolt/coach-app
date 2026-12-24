@@ -1161,8 +1161,8 @@ final class PlanStore {
 
     static let recoveryAutoKey = "recoveryAuto"
     private static let recoveryKeyPrefix = "recovery:"
-    private static let recoveryKeptPrefix = "recovery-kept:"
-    private static let recoveryStatePrefix = "recoveryState:"
+    static let recoveryKeptPrefix = "recovery-kept:"
+    static let recoveryStatePrefix = "recoveryState:"
 
     /// Réglage enregistré (activé si jamais réglé). `bool(forKey:)` lit aussi « NO » passé au lancement.
     private func readRecoveryAuto() -> Bool {
@@ -1455,7 +1455,7 @@ final class PlanStore {
     /// Les zones ont été relues depuis le lancement (même sans FC max connue).
     @ObservationIgnored private var zonesRead = false
     private static let injuryRiskModel = InjuryRiskModel()
-    private static let riskKeyPrefix = "injuryRisk:"
+    static let riskKeyPrefix = "injuryRisk:"
 
     /// `generation` : la lecture en cours ; une lecture plus récente l'emporte (rien n'est écrit après elle).
     private func refreshZoneTimes(now: Date, generation: Int) async {
@@ -1499,7 +1499,7 @@ final class PlanStore {
 
     // MARK: Progression apprise (#168)
 
-    private static let progressionKeyPrefix = "progression:"
+    static let progressionKeyPrefix = "progression:"
 
     /// Facteur de charge de la semaine en cours, appris sur l'utilisateur ; calculé une fois le lundi et
     /// gardé (le plan ne bouge pas en cours de semaine). Nil : pas de modèle valide, le plan reste tel quel.
@@ -1532,9 +1532,9 @@ final class PlanStore {
         return factor
     }
 
-    private static let midweekKeyPrefix = "progression-mid:"
-    private static let brakeKeyPrefix = "brake:"
-    private static let decidedKeyPrefix = "load-decided:"
+    static let midweekKeyPrefix = "progression-mid:"
+    static let brakeKeyPrefix = "brake:"
+    static let decidedKeyPrefix = "load-decided:"
 
     /// Entre deux lundis (#168) : facteur de la semaine, avec la seconde chance de pousser (à partir du mercredi,
     /// décidée une fois et gardée), et le frein si le dernier footing montre un cœur plus haut que d'habitude.
@@ -1730,7 +1730,7 @@ final class PlanStore {
 
     // MARK: Séances test (#168, lot 3)
 
-    private static let runTestShownPrefix = "runTestShown:"
+    static let runTestShownPrefix = "runTestShown:"
 
     /// Date du dernier test de course fait (résultat lu, ou séance test faite dont le temps manque encore).
     private func lastRunTest(sessions: [PlannedSession]) -> Date? {
@@ -2316,7 +2316,7 @@ extension PlanStore {
 
     // MARK: Recalculer le plan (#191)
 
-    private static let engineVersionsKey = "engineVersions"
+    static let engineVersionsKey = "engineVersions"
 
     /// Une mise à jour de l'app a changé le coach depuis le dernier calcul de ce plan : « Nouveau ».
     func coachHasNews(planId: String) -> Bool {

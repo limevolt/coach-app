@@ -18,6 +18,8 @@ extension Backup {
     static let lastSavedKey = "lastBackupAt"
     static var directory: URL { .documentsDirectory }
     static var domain: String? { Bundle.main.bundleIdentifier }
+    /// Type déclaré dans Info.plist (`com.limevolt.coachapp.backup`, extension coachsave) ; `.data` s'il n'est pas résolu.
+    static var contentType: UTType { UTType("com.limevolt.coachapp.backup") ?? .data }
 
     static var lastSaved: Date? {
         (UserDefaults.standard.object(forKey: lastSavedKey) as? Double).map(Date.init(timeIntervalSince1970:))
@@ -53,7 +55,7 @@ extension Backup {
         try await Task.detached(priority: .userInitiated) {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else { throw Failure.notABackup }
+            let data = try load(url)
             let archive = try open(data, password: password)
             try validate(archive)
             return archive
@@ -266,7 +268,7 @@ struct BackupRestoreSheet: View {
             }
         }
         // Dans la feuille même : posé à côté de la confirmation, le sélecteur ne s'ouvre pas.
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { result in
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [Backup.contentType]) { result in
             if case .success(let url) = result {
                 fileURL = url
                 errorMessage = nil
@@ -412,6 +414,7 @@ struct PasswordField: View {
     @Binding var text: String
     /// Nouveau mot de passe : iOS peut en proposer un et le garder.
     let isNew: Bool
+    @Environment(\.scenePhase) private var scenePhase
     @State private var visible = false
 
     var body: some View {
@@ -438,6 +441,10 @@ struct PasswordField: View {
                 .accessibilityLabel(visible ? "Masquer le mot de passe" : "Afficher le mot de passe")
             }
             .fieldStyle()
+        }
+        // Remasqué dès que l'app quitte le premier plan (sélecteur d'apps, capture de l'aperçu).
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { visible = false }
         }
     }
 }

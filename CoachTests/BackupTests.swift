@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import Coach
 
@@ -126,7 +127,8 @@ final class BackupTests: XCTestCase {
         write("logs.json", "[{\"ancien\":1}]", in: target)
         write("archive-old-v1.json", "{}", in: target)     // pas dans la sauvegarde : disparaît
         write("plan-export-v1.json", "{}", in: target)     // export : n'est pas touché
-        UserDefaults().setPersistentDomain(["ancien": 1, "runInProgress": "ici"], forName: targetDomain)
+        UserDefaults().setPersistentDomain(["ancien": 1, "brake:2026-01-05": true, "runInProgress": "ici"],
+                                           forName: targetDomain)
 
         try Backup.restore(archive, directory: target, defaults: UserDefaults(), domain: targetDomain)
 
@@ -136,7 +138,8 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(read("plan-export-v1.json", in: target), "{}")
         let values = try XCTUnwrap(UserDefaults().persistentDomain(forName: targetDomain))
         XCTAssertEqual(values["trainingDays"] as? String, "1,3,5")
-        XCTAssertNil(values["ancien"])
+        XCTAssertNil(values["brake:2026-01-05"], "réglage de l'app absent de la sauvegarde : retiré")
+        XCTAssertEqual(values["ancien"] as? Int, 1, "clé inconnue : pas touchée")
         XCTAssertEqual(values["runInProgress"] as? String, "ici")
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.appending(path: ".avant-restauration").path))
     }
@@ -212,5 +215,107 @@ final class BackupTests: XCTestCase {
         let values = try XCTUnwrap(PropertyListSerialization.propertyList(from: archive.defaults!, format: nil) as? [String: Any])
         XCTAssertNil(values["AppleLanguages"])
         XCTAssertEqual(values["trainingDays"] as? String, "1")
+    }
+
+    // MARK: Durcissements (audit de sécurité)
+
+    private func settings(of archive: Backup.Archive) throws -> [String: Any] {
+        try XCTUnwrap(PropertyListSerialization.propertyList(from: XCTUnwrap(archive.defaults), format: nil) as? [String: Any])
+    }
+
+    func testListeBlancheDesReglagesALaSauvegarde() throws {
+        write("logs.json", "[]", in: source)
+        UserDefaults().setPersistentDomain([
+            "trainingDays": "1,3", "brake:2026-01-05": true, "progression:2026-01-05": 1.1,
+            "engineVersions": ["plan": 3], "UIPreferredContentSizeCategoryName": "UICTContentSizeCategoryXXXL",
+            "_UIFoo": 1, "inconnue": "x"
+        ], forName: domain)
+        let values = try settings(of: Backup.collect(directory: source, defaults: UserDefaults(), domain: domain,
+                                                     now: .now, appVersion: "1.0"))
+        XCTAssertEqual(Set(values.keys), ["trainingDays", "brake:2026-01-05", "progression:2026-01-05", "engineVersions"])
+    }
+
+    func testSauvegardeHostileNEcritAucunReglageInconnu() throws {
+        var archive = try sampleArchive()
+        let hostile: [String: Any] = ["UIPreferredContentSizeCategoryName": "UICTContentSizeCategoryAccessibilityXXXL",
+                                      "_UIFoo": true, "cleInconnue": "x"]
+        archive.defaults = try PropertyListSerialization.data(fromPropertyList: hostile, format: .binary, options: 0)
+        UserDefaults().setPersistentDomain(["trainingDays": "2,4"], forName: targetDomain)
+
+        try Backup.restore(archive, directory: target, defaults: UserDefaults(), domain: targetDomain)
+        let values = UserDefaults().persistentDomain(forName: targetDomain) ?? [:]
+        XCTAssertNil(values["UIPreferredContentSizeCategoryName"])
+        XCTAssertNil(values["_UIFoo"])
+        XCTAssertNil(values["cleInconnue"])
+        XCTAssertNil(Backup.appSettings(in: archive).flatMap { $0.isEmpty ? nil : $0 }, "rien à annoncer non plus")
+    }
+
+    func testValeurDeTypeInattenduIgnoree() {
+        let values: [String: Any] = ["trainingDays": "1,3", "recoveryAuto": NSObject(), "brake:2026-01-05": [NSObject()]]
+        XCTAssertEqual(Set(Backup.appSettings(values).keys), ["trainingDays"])
+        XCTAssertTrue(Backup.isPlainValue(["a": [1, 2.5, "x", Data(), Date()]]))
+    }
+
+    func testFinDeLaDerniereCourseNiSauvegardeeNiRemplacee() throws {
+        write("logs.json", "[]", in: source)
+        let ended = Date(timeIntervalSince1970: 5_000)
+        UserDefaults().setPersistentDomain(["runInProgressEndedAt": ended, "trainingDays": "1"], forName: domain)
+        var archive = try Backup.collect(directory: source, defaults: UserDefaults(), domain: domain, now: .now,
+                                         appVersion: "1.0")
+        XCTAssertNil(try settings(of: archive)["runInProgressEndedAt"])
+
+        let here = Date(timeIntervalSince1970: 9_000)
+        archive.defaults = try PropertyListSerialization.data(
+            fromPropertyList: ["runInProgressEndedAt": ended, "trainingDays": "1"], format: .binary, options: 0)
+        UserDefaults().setPersistentDomain(["runInProgressEndedAt": here], forName: targetDomain)
+        try Backup.restore(archive, directory: target, defaults: UserDefaults(), domain: targetDomain)
+        XCTAssertEqual(UserDefaults().persistentDomain(forName: targetDomain)?["runInProgressEndedAt"] as? Date, here)
+    }
+
+    func testFichierTropGrosRefuseAvantLecture() throws {
+        let url = source.appending(path: "gros.coachsave")
+        XCTAssertTrue(FileManager.default.createFile(atPath: url.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(Backup.maxFileSize + 1))   // fichier creux : rien n'est écrit
+        try handle.close()
+        XCTAssertThrowsError(try Backup.load(url)) { XCTAssertEqual($0 as? Backup.Failure, .tooLarge) }
+        XCTAssertEqual(Backup.Failure.tooLarge.errorDescription, "Fichier trop gros pour être une sauvegarde de Coach.")
+
+        let small = source.appending(path: "petit.coachsave")
+        try Data("abc".utf8).write(to: small)
+        XCTAssertEqual(try Backup.load(small), Data("abc".utf8))
+    }
+
+    func testEnTeteAuthentifie() throws {
+        let data = try Backup.seal(try sampleArchive(), password: password)
+        var salt = data
+        salt[Backup.magic.count] ^= 0x01
+        XCTAssertThrowsError(try Backup.open(salt, password: password))
+        var magic = data
+        magic[0] ^= 0x01
+        XCTAssertThrowsError(try Backup.open(magic, password: password)) {
+            XCTAssertEqual($0 as? Backup.Failure, .notABackup)
+        }
+        XCTAssertEqual(try Backup.open(data, password: password).appVersion, "1.0")
+        // Bonne clé, mais contenu scellé sans authentifier l'en-tête : refusé.
+        let header = data.prefix(Backup.magic.count + Backup.saltLength)
+        let key = try XCTUnwrap(Backup.deriveKey(password, salt: Data(header.dropFirst(Backup.magic.count))))
+        let json = try Coding.encoder.encode(try sampleArchive())
+        let unbound = try XCTUnwrap(AES.GCM.seal(json, using: key).combined)
+        XCTAssertThrowsError(try Backup.open(header + unbound, password: password)) {
+            XCTAssertEqual($0 as? Backup.Failure, .wrongPassword)
+        }
+    }
+
+    func testCreationRateeNeDitPasPasUneSauvegarde() {
+        XCTAssertEqual(Backup.Failure.cannotCreate.errorDescription, "Impossible de créer la sauvegarde. Réessaie.")
+    }
+
+    func testSauvegardesResteesDansLeDossierTemporaireSupprimees() throws {
+        write("Coach-sauvegarde-2026-01-05.coachsave", "x", in: source)
+        write("autre.json", "{}", in: source)
+        Backup.removeLeftoverFiles(in: source)
+        XCTAssertNil(read("Coach-sauvegarde-2026-01-05.coachsave", in: source))
+        XCTAssertEqual(read("autre.json", in: source), "{}")
     }
 }

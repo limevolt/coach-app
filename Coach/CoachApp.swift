@@ -11,6 +11,8 @@ struct CoachApp: App {
         LegacySettings.clean()
         // Restauration interrompue (app fermée en route) : les données d'avant reviennent avant toute lecture (#238).
         try? Backup.recoverIfInterrupted(directory: .documentsDirectory)
+        // Fichier chiffré préparé pour le partage, resté là si l'app a été fermée avant : supprimé.
+        Backup.removeLeftoverFiles()
         _store = State(initialValue: PlanStore())
         TrainingDays.fillIfEmpty(from: CoachStorage.loadSettings())
     }
