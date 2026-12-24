@@ -51,9 +51,33 @@ Après une séance, on note le ressenti (effort de 1 à 10), une douleur éventu
 
 Une séance lue dans Santé (squash, vélo, autre app de course…) :
 
-- remplace la séance du jour si on la choisit ainsi : un footing remplacé est compté fait, un fractionné ou
+- n'est jamais reliée toute seule à la séance prévue (#221, #236) : elle arrive en gris, « en plus ». Seule
+  exception : une course lancée depuis Coach (« Démarrer » ou « Commencer » sur la montre) et commencée
+  dans les 30 minutes est la séance faite, même arrêtée tôt ;
+- c'est toi qui la comptes comme « séance du jour », et tu peux en compter plusieurs le même jour : seule la
+  première remplace la séance prévue, les suivantes comptent aussi, et une séance dure allège la séance
+  dure ou clé du lendemain (sauf une séance que tu as générée toi-même) ; « Retirer » la remet en gris à tout moment,
+  et la séance prévue redevient à faire si rien d'autre ne la compte faite (relancer, régénérer) ;
+- compte toujours dans la charge de la semaine, séance du jour ou non. Une course en gris le jour d'une course
+  prévue non faite n'est pas comptée deux fois dans le volume de la semaine ;
+- **pense à compter comme « séance du jour » une séance du plan faite avec une autre app** (ou à toucher « Je l'ai
+  faite » : la séance est faite, même si tu en as fait moins) : sinon la séance prévue reste « à faire » et le coach n'en tire aucun signal de
+  progression. C'est aussi le cas d'une course ouverte directement dans l'app Exercice de la montre ;
+- même sport que la séance prévue et au moins 70 % de sa durée : c'est cette séance. Elle est faite, le coach ne la
+  fait pas refaire ;
+- remplace la séance du jour si on la choisit ainsi, pour un autre sport ou une séance bien plus courte : un footing remplacé est compté fait, un fractionné ou
   une sortie longue est refait plus tard dans la semaine si un jour libre le permet ;
-- un sport dur ou qui charge les jambes allège la séance dure ou clé suivante.
+- un sport dur ou qui charge les jambes allège la séance dure ou clé suivante ;
+- **« Type d'activité »** : si la montre s'est trompée (escaliers enregistrés comme une course), tu corriges le sport
+  sur l'activité. Le coach juge alors ton ressenti pour ce sport-là, plus pour la séance prévue. Sans
+  ressenti, des escaliers de 20 min ou plus sont durs ; ils ne comptent pas dans ton allure de course. Une course lancée depuis Coach puis corrigée
+  **remplace** la séance prévue : la journée reste faite, mais la séance prévue ne progresse pas.
+  Rien n'est effacé : revenir au bon type remet tout comme avant, et une douleur notée compte toujours ;
+- **escaliers faits un autre jour que prévu** : tu peux les compter pour la séance d'escaliers de la même semaine
+  (au moins 70 % de sa durée), ou à la place de la séance du jour. La séance est faite, mais des escaliers libres
+  ne font pas monter les intervalles prévus ;
+- **marche** : elle ne compte pas, pour que des balades ne freinent jamais ta progression. À partir de 60 min avec au
+  moins 300 m de montée, c'est une randonnée, comptée comme une activité légère (sauf si ton ressenti dit autre chose).
 
 ## 4. Chaque lundi : la charge de la semaine (#115, #166, #168, #179)
 
@@ -347,7 +371,32 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   un exercice explosif, deux fois pour un exercice « par jambe »), en fourchette ± 10 %. Trop long : le
   Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le WOD.
 
-## 14. La mini-séance de renfo les jours de repos (#205)
+## 14. Pas dispo un jour, ou un autre sport (#232)
+
+Tu touches « Pas dispo ce jour-là » (ou « ••• » puis « Pas dispo un jour ») et tu dis pourquoi : pas dispo, sport léger
+ou sport dur. Le coach libère le jour et te montre ce qu'il change avant de l'appliquer :
+
+- il recase d'abord la séance la plus importante : séance test, sortie longue, séance dure, renfo, puis footing ;
+- toujours dans la même semaine, sur un de tes jours d'entraînement libres, le plus proche possible. Rien n'est
+  rattrapé la semaine suivante : ajouter des séances à une semaine déjà pleine augmente le risque de blessure ;
+- une séance dure ou longue n'est jamais collée à un autre jour dur ;
+- pas de jour libre qui convient : la séance importante prend le jour d'un footing, sinon d'un renfo. Celui-ci va
+  ailleurs si possible, sinon il est supprimé ;
+- un cours collectif garde son jour et son heure : il est supprimé, pas déplacé ;
+- un sport dur compte comme un jour dur, et la séance dure ou longue du lendemain est allégée ;
+- une sortie longue supprimée : les suivantes repartent de sa durée, ou de ta plus longue course des 30 derniers jours,
+  sans bond ;
+- avant une course : rien de dur ni de long dans les 3 derniers jours, rien du tout après l'avant-veille ;
+- aujourd'hui après midi, seulement une séance dont l'heure est encore à venir ;
+- un autre sport dur déjà fait compte comme un jour dur. Un sport annoncé dur, puis noté facile ou modéré : la séance du
+  lendemain retrouve son contenu ;
+- les minutes d'une course supprimée ne sont pas données aux autres courses, et la semaine suivante ne baisse pas pour
+  autant.
+
+« Reprendre le plan prévu » annule tout d'un geste, même avec plusieurs jours libérés. Une séance faite ou en cours ne
+bouge pas. Si le plan est recalculé, les jours libérés le restent. Un nouveau plan les oublie : à redire.
+
+## 15. La mini-séance de renfo les jours de repos (#205)
 
 *Règles prêtes, actives quand l'écran sera fait (option du plan et carte du jour, pas encore dans l'app).*
 
@@ -376,7 +425,7 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   archer…) et on repart de 6 répétitions (3 en tractions, 20 s en gainage).
 - **Elle compte dans la charge** : durée × ressenti, comme les autres séances (facile 4, juste 5, dur 7).
 
-## 15. Ce qui vient ensuite
+## 16. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
@@ -406,4 +455,7 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
+| 12/2026 | #236, #221 | Plus de liaison automatique d'une activité Santé : seule une course lancée depuis Coach est reliée d'office ; plusieurs séances du jour (la première seule remplace), toujours retirables ; course en gris pas comptée deux fois dans le volume |
+| 12/2026 | #221 | Type d'activité à corriger (« C'était quoi ? »), escaliers durs par défaut et reliables à la séance d'escaliers de la semaine, longue marche avec du dénivelé lue comme une randonnée |
+| 12/2026 | #232 | Pas dispo un jour ou autre sport : le jour est libéré et la semaine s'arrange, en un geste et annulable |
 | 12/2026 | #205 (moteur) | Mini-séance de renfo facultative les jours de repos : garde-fous, rotation des exercices, progression par répétitions puis variantes, charge |

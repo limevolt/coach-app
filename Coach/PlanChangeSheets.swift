@@ -459,15 +459,13 @@ struct RecalcPlanSheet: View {
         let readapts = store.hasAdaptations
         let now = Date.now
         let outcome = await Task.detached(priority: .userInitiated) {
-            Result<(PlanChangeResult, [SessionChange]), Error> {
-                let result = try fresh.recalculateAll(plan: plan, done: done, today: now)
-                let changes = PlanDiff.changes(from: base.sessions, to: result.plan.sessions, keptIds: result.keptIds)
-                return (result, changes)
-            }
+            Result { try fresh.recalculateAll(plan: plan, done: done, today: now) }
         }.value
         switch outcome {
-        case .success(let (result, changes)):
-            let upcoming = PlanDiff.upcomingCount(old: base.sessions, new: result.plan.sessions,
+        case .success(let result):
+            let new = store.withoutDaysOff(result).sessions
+            let changes = PlanDiff.changes(from: base.sessions, to: new, keptIds: result.keptIds)
+            let upcoming = PlanDiff.upcomingCount(old: base.sessions, new: new,
                                                   keptIds: result.keptIds, changes: changes)
             return .success(Preview(result: result, changes: changes, upcoming: upcoming, readapts: readapts, done: done))
         case .failure(let error):

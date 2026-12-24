@@ -230,8 +230,12 @@ propriétaire le signale.
   rond (le rond = choix unique, `RadioRow`). Exemple : les disciplines de l'assistant.
 - **Séances d'une autre app (#54)** : activité en plus = pastille `Theme.extraFill` + contour `Theme.muted` + icône
   du sport (`ActivityCatalog`, SF Symbol `figure.*`, silhouette générique sinon) ; ligne `ExtraActivityLine` toute
-  en gris. Autre sport choisi comme « Séance principale du jour » = pastille pleine comme une séance faite, avec
+  en gris. Autre sport choisi comme « Séance du jour » = pastille pleine comme une séance faite, avec
   l'icône du sport. Ressenti : `EffortPicker` (5 gros boutons, 2 Facile → 10 Max) partout.
+  Séance encore prévue mais sport déjà fait ce jour-là (#221) : petite pastille grise avec l'icône du sport
+  (`Theme.sportBadge`), en bas à droite de la pastille du jour. Jour passé sans la séance prévue, mais avec un autre
+  sport : pastille grise, sans « ! ». Page d'une activité : ligne « Type d'activité » (`PlanLine`), qui ouvre la feuille
+  « C'était quoi ? » (`ActivityKindSheet`) : un appui choisit et ferme.
 - **Niveaux (intensité du plan, #57)** : `RadioRow` avec `bars` (barres 1 à 4 `IntensityBars`, couleur du texte
   et gris, jamais citron vert : il reste pour le choix et « Continuer »), `tag` (« Conseillé », étiquette au
   contour gris) et `note` (garde-fou sous le choix, icône grise). En très grand texte, les barres passent
@@ -243,6 +247,10 @@ propriétaire le signale.
   aujourd'hui… ») ou, en orange, ce qui bloque. Effet dès aujourd'hui : pas d'état « prévu ». Niveau impossible :
   `RadioRow(enabled: false)`, rond, titre et barres atténués (`Theme.unavailableOpacity`), la raison à la place de la
   description. `DayGrid` : espace de 4 entre les pastilles (44 pt de large sur petit iPhone).
+- **Pas dispo un jour (#232)** : menu ••• › « Pas dispo un jour », ou « Pas dispo ce jour-là » sur la carte d'un jour à
+  venir. Feuille `DayOffSheet` (cadre `PlanChangeSheet`) : jours (`DayTiles`, contour citron vert = choisi, point = séance
+  prévue), raison (`SegmentedChoice`), et une ligne par séance qui change. Le jour libéré garde un tiret ; sa carte dit
+  « pas dispo » ou « autre sport », ce qui a bougé, et « Reprendre le plan prévu ».
 - **Modifier le plan (#46, maquette « Coach — modifier le plan (#46) », validée le 12/12/2026)** : page `PlanEditView`,
   ouverte par une seule ligne « Modifier le plan » (sous-titre : l'objectif) sur l'écran Plan et dans Réglages › Mon plan.
   Titre `.screenTitle`, puis 3 blocs de `PlanLine` sans petits titres : Disciplines (icônes des types), Intensité,

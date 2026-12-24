@@ -34,7 +34,7 @@ enum DoneState {
     /// mais ne sont plus reliés à aucune séance, même si le nouveau plan reprend les mêmes identifiants.
     static func archiving(_ logs: [SessionLog], at date: Date) -> [SessionLog] {
         logs.map { log in
-            guard log.kind == nil, log.archivedAt == nil else { return log }
+            guard log.kind == nil || log.kind == SessionLog.replacedKind, log.archivedAt == nil else { return log }
             var archived = log
             archived.archivedAt = date
             return archived

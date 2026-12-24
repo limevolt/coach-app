@@ -3,8 +3,10 @@
 // Fonctions pures, une règle = un test (ReplacementPlannerTests).
 //
 // - Intensité du sport : ressenti 8-10 = dur, 6 = modéré, 2-4 = facile ; sinon valeur par famille
-//   (raquette, sports collectifs, combat, HIIT, cross training = dur ; endurance = modéré ; calme = facile).
+//   (raquette, sports collectifs, combat, HIIT, cross training, escaliers de 20 min ou plus = dur ; endurance = modéré ; calme = facile).
 // - Footing facile remplacé : compté comme fait, rien ne bouge.
+// - Même sport que la séance prévue et au moins 70 % de sa durée (#236) : c'est la séance, faite avec une autre
+//   app. Comptée comme faite, jamais refaite, et les sorties longues suivantes ne bougent pas.
 // - Qualité ou sortie longue : refaite au premier jour d'entraînement libre de la même semaine
 //   (2 jours après un sport dur, pas de séance dure la veille ni le lendemain), sinon pas reprogrammée.
 //   Sortie longue pas reprogrammée : les suivantes repartent de sa durée (+10 % par semaine au plus).
@@ -204,7 +206,7 @@ enum ReplacementPlanner {
     }
     /// Note de `longRunReplacedNote` : la sortie longue ne bouge pas, les autres courses progressent (#243).
     static func isLongRunReplacedNote(_ note: String) -> Bool {
-        note.hasPrefix("Allégée par le coach (sortie longue remplacée par ")
+        note.hasPrefix("Allégée par le coach (sortie longue remplacée par ") || note == DayOffPlanner.longRunNote
     }
     static let legWords = ["squat", "fente", "lunge", "souleve", "deadlift", "step", "saut", "jump", "burpee",
                            "chaise", "mollet", "pistol", "box"]
@@ -213,10 +215,29 @@ enum ReplacementPlanner {
     static let legsEnduranceKinds: Set<String> = ["cycling", "crossCountrySkiing", "hiking", "downhillSkiing",
                                                   "stairClimbing", "elliptical", "snowboarding"]
     static let hardByDefaultKinds: Set<String> = ["hiit", "crossTraining", "mixedCardio"]
+    /// Escaliers sans ressenti : durs à partir de 20 min (#221), modérés en dessous (échauffement sur machine).
+    static let hardStairsMinutes = 20
+
+    static func isHardStairs(_ a: HealthActivity) -> Bool { a.kind == "stairClimbing" && a.minutes >= hardStairsMinutes }
 
     enum Intensity: Int, Comparable {
         case easy, moderate, hard
         static func < (a: Intensity, b: Intensity) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    static let sameSessionShare = 0.7
+    /// L'activité est la séance prévue elle-même, faite avec une autre app (#236) : même sport (escaliers compris),
+    /// au moins 70 % de la durée prévue.
+    static func isSameSession(_ activity: HealthActivity, as session: PlannedSession) -> Bool {
+        ActivityCatalog.isSameSport(activity.kind, as: session)
+            && activity.durationSec / 60 >= LoadPlanner.minutes(of: session) * sameSessionShare
+    }
+
+    /// L'activité dit-elle que les répétitions prévues ont été faites ? Pas des escaliers reliés à la main à une
+    /// séance à répétitions (#221) : la séance est faite, mais les intervalles ne montent pas pour autant. Seuls les
+    /// escaliers en continu se comparent.
+    static func showsIntervals(_ link: HealthLinks.Link, for session: PlannedSession) -> Bool {
+        !(link.kind == .main && link.activity.kind == "stairClimbing" && IntervalFamily.of(session) != .continuousClimbs)
     }
 
     /// Intensité du sport : le ressenti s'il est noté, sinon une valeur par famille.
@@ -225,7 +246,10 @@ enum ReplacementPlanner {
             if effort >= 8 { return .hard }
             return effort >= 6 ? .moderate : .easy
         }
-        if hardByDefaultKinds.contains(activity.kind) { return .hard }
+        // Randonnée, et marche longue avec du dénivelé (#221) : légère. Elle peut quand même alléger la séance clé du
+        // lendemain (`legsEnduranceKinds`), et le ressenti noté passe avant.
+        if activity.kind == "hiking" { return .easy }
+        if hardByDefaultKinds.contains(activity.kind) || isHardStairs(activity) { return .hard }
         switch activity.info.family {
         case .intermittent, .combat: return .hard
         case .calm: return .easy
@@ -236,7 +260,7 @@ enum ReplacementPlanner {
     /// Ce que le coach fera si `activity` devient la séance du jour à la place de `replaced`.
     static func decide(activity: HealthActivity, effort: Int?, replaced: PlannedSession,
                        sessions: [PlannedSession], isDone: (String) -> Bool,
-                       trainingDays: Set<Int>, now: Date = .now) -> ReplacementDecision {
+                       trainingDays: Set<Int>, daysOff: [DayOff] = [], now: Date = .now) -> ReplacementDecision {
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         let level = intensity(of: activity, effort: effort)
         let sportHard = level == .hard
@@ -253,6 +277,7 @@ enum ReplacementPlanner {
         /// Jour dur : une séance dure ou clé du plan, ou le sport lui-même s'il était dur.
         func isHardDay(_ day: Date) -> Bool {
             if isSportDay(day) { return sportHard }
+            if daysOff.contains(where: { $0.reason == .hardSport && $0.date == Day.key(day) }) { return true }
             return onDay(day).contains { $0.countsAsHard || $0.isKey }
         }
         /// Le jour placé ferait trois jours durs de suite.
@@ -273,11 +298,20 @@ enum ReplacementPlanner {
             }
         }
 
+        // Escaliers comptés pour un autre jour de la semaine (#221) : la séance dure du même jour, plus tard, reste allégée.
+        if sportHard, replaced.dayStart.map({ !isSportDay($0) }) ?? false {
+            for s in onDay(sportDay) where !isDone(s.id) && (s.countsAsHard || s.isKey) && s.isFreeForCoach
+                && (s.startDate ?? .distantPast) >= activity.end {
+                lightened[s.id] = s.lightened(note: "Allégée par le coach (\(sportName) plus tôt)")
+            }
+        }
+
         let fate: ReplacementDecision.Fate
-        if replaced.role == .easyRun {
+        if replaced.role == .easyRun || isSameSession(activity, as: replaced) {
             fate = .countedDone
         } else if let day = firstDay(after: sportDay, replaced: replaced, sportHard: sportHard,
-                                     legsEndurance: legsEndurance, trainingDays: trainingDays, now: now,
+                                     legsEndurance: legsEndurance, trainingDays: trainingDays,
+                                     daysOff: Set(daysOff.map(\.date)), now: now,
                                      cal: cal, onDay: onDay, isHardDay: isHardDay, threeHardInARow: threeHardInARow) {
             fate = .redoneOn(Day.key(day))
         } else {
@@ -295,7 +329,7 @@ enum ReplacementPlanner {
 
     /// Premier jour qui convient pour refaire la séance, dans la même semaine (nil sinon).
     private static func firstDay(after sportDay: Date, replaced: PlannedSession, sportHard: Bool, legsEndurance: Bool,
-                                 trainingDays: Set<Int>, now: Date, cal: Calendar,
+                                 trainingDays: Set<Int>, daysOff: Set<String>, now: Date, cal: Calendar,
                                  onDay: (Date) -> [PlannedSession], isHardDay: (Date) -> Bool,
                                  threeHardInARow: (Date) -> Bool) -> Date? {
         guard let week = cal.dateInterval(of: .weekOfYear, for: sportDay) else { return nil }
@@ -311,7 +345,7 @@ enum ReplacementPlanner {
             if day >= week.end { break }
             if day < earliest || day < fromDay { continue }
             if !trainingDays.isEmpty && !trainingDays.contains(TrainingDays.isoWeekday(day)) { continue }
-            if !onDay(day).isEmpty { continue }
+            if !onDay(day).isEmpty || daysOff.contains(Day.key(day)) { continue }
             let before = cal.date(byAdding: .day, value: -1, to: day) ?? day
             let after = cal.date(byAdding: .day, value: 1, to: day) ?? day
             if isStrength {
