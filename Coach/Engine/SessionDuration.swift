@@ -224,7 +224,7 @@ enum SessionDuration {
                 out.type = .circuit
                 out.strength = nil
                 out.renfo = nil
-                out.circuit = circuitMain(strength.exercises, base: nil, level: level, mainSec: mainSec,
+                out.circuit = circuitMain(mainExercises(s), base: nil, level: level, mainSec: mainSec,
                                           knee: knee, martial: false)
                 summary = circuitSummary(out.circuit!)
             } else if let ctx = s.renfo?.context,
@@ -232,32 +232,43 @@ enum SessionDuration {
                 // Renfo en trois parties (#219) : la même séance, à la longueur qui tient dans la durée choisie.
                 out.renfo = renfo
                 out.strength = renfo.flattened
+                // Son échauffement et son retour au calme sont déjà dans la séance : pas un deuxième cadre.
+                warm = Int((Double(RenfoDuration.moves(renfo.warmup)) / 60).rounded())
+                cool = Int((Double(RenfoDuration.moves(renfo.cooldown)) / 60).rounded())
                 summary = "Séance \(renfo.length.label.lowercased()) · \(RenfoDuration.minutes(renfo)) min"
             } else {
-                out.strength = StrengthWorkout(exercises: fitSets(strength.exercises, mainSec: mainSec,
+                out.strength = StrengthWorkout(exercises: fitSets(mainExercises(s), mainSec: mainSec,
                                                                   extraSets: level == .calm ? 0 : 1))
+                out.renfo = nil
                 summary = "\(out.strength!.exercises.count) exercices · \(out.strength!.exercises.map { $0.sets ?? 1 }.reduce(0, +)) séries"
             }
-            out.notes = framedNotes(s.notes, warm: warm, cool: cool)
+            out.notes = out.renfo == nil ? framedNotes(s.notes, warm: warm, cool: cool) : s.notes
         } else {
             return nil
         }
         out.title = title(s, minutes: effective, level: level)
-        let header = "**Adaptée à \(effective) min : \(level.label.lowercased()).**"
+        let header = adaptedPrefix + "\(effective) min : \(level.label.lowercased()).**"
             + (guardNote.map { " " + $0 } ?? "")
         out.notes = [header, out.notes].compactMap { $0 }.joined(separator: "\n")
-        let total = Int((Double((warm + cool) * 60) + mainSeconds(out)) / 60 + 0.5)
+        let frameSec = out.renfo == nil ? Double((warm + cool) * 60) : 0
+        let total = Int((frameSec + mainSeconds(out)) / 60 + 0.5)
         return DurationAdaptation(session: out, level: level,
                                   noImpact: knee && (level == .explosive || level == .intense),
                                   warmupMinutes: warm, cooldownMinutes: cool,
                                   estimatedMinutes: total, mainSummary: summary, guardNote: guardNote)
     }
 
+    /// Séance dont l'utilisateur a choisi la durée (ligne « Adaptée à … » dans les consignes).
+    static func isAdapted(_ s: PlannedSession) -> Bool {
+        s.notes?.split(separator: "\n").contains { $0.hasPrefix(adaptedPrefix) } ?? false
+    }
+    static let adaptedPrefix = "**Adaptée à "
+
     /// Consignes sans la ligne « Adaptée à … » d'une adaptation précédente (elles ne s'empilent pas).
     static func withoutHeader(_ notes: String?) -> String? {
         guard let notes else { return nil }
         let kept = notes.split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.hasPrefix("**Adaptée à ") }
+            .filter { !$0.hasPrefix(adaptedPrefix) }
             .joined(separator: "\n")
         return kept.isEmpty ? nil : kept
     }
@@ -571,8 +582,18 @@ enum SessionDuration {
     static func mainSeconds(_ s: PlannedSession) -> Double {
         if let circuit = s.circuit { return Double(circuit.workoutSeconds) }
         if let run = s.run { return run.blocks.reduce(0) { $0 + blockSeconds($1) } }
+        // Renfo en trois parties (#219) : la durée affichée partout, échauffement et retour au calme compris.
+        if let renfo = s.renfo, !renfo.blocks.isEmpty { return Double(RenfoDuration.estimate(renfo)) }
         if let strength = s.strength { return setsSeconds(strength.exercises) }
         return 0
+    }
+
+    /// Exercices du travail : pour un renfo en trois parties, ceux de ses blocs, une fois chacun (la version en
+    /// séries contient aussi l'échauffement, les étirements et chaque tour de WOD).
+    static func mainExercises(_ s: PlannedSession) -> [Exercise] {
+        guard let renfo = s.renfo, !renfo.blocks.isEmpty else { return s.strength?.exercises ?? [] }
+        var seen: Set<String> = []
+        return renfo.blocks.flatMap(\.exercises).filter { seen.insert(folded($0.name)).inserted }
     }
 
     /// Une série = effort (durée, ou 3 s par répétition) + repos (60 s par défaut).

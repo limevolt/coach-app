@@ -61,7 +61,7 @@ struct StrengthRunView: View {
         content
             // Pendant le « Prêt ? », on peut encore revenir en arrière (rien n'a commencé).
             .navigationBarBackButtonHidden(screen != .ready && !isBeforeStart)
-            .task(id: TimerKey(step: clock.step, end: clock.end)) { await runTimer() }
+            .task(id: TimerKey(step: clock.step, end: clock.deadline)) { await runTimer() }
             // Retour sans avoir commencé : la séance Santé préparée par l'iPhone est abandonnée.
             .onDisappear {
                 if (screen == .ready && !starting) || (isBeforeStart && !launched) { workout.discardPrepared() }
@@ -289,7 +289,7 @@ struct StrengthRunView: View {
     }
 
     private var controlsPage: some View {
-        let timer = clock.step == .prepare || clock.step == .timed || clock.step == .rest
+        let timer = clock.step == .prepare || clock.step == .ready || clock.step == .timed || clock.step == .rest
         return WorkoutControlsPage(
             isPaused: clock.isPaused,
             canPause: timer || clock.step == .work,
@@ -393,7 +393,7 @@ struct StrengthRunView: View {
 
     /// Attend la fin du minuteur (3 « clics » avant la fin), puis enchaîne.
     private func runTimer() async {
-        guard screen == .running, let end = clock.end else { return }
+        guard screen == .running, let end = clock.deadline else { return }
         while true {
             let remaining = end.timeIntervalSinceNow
             if remaining <= 0.05 { break }

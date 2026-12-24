@@ -2125,7 +2125,8 @@ final class PlanStore {
         guard connectsToWatch, !DemoMode.isOn, log.chrono?.isEmpty == false,
               log.rpe != nil || now.timeIntervalSince(log.completedAt) >= RenfoRecords.waitForFeedback,
               now.timeIntervalSince(log.completedAt) < RenfoRecords.maxAge,
-              let session = plan?.sessions.first(where: { $0.id == log.sessionId }) else { return }
+              // La séance réellement faite : « Sans matériel » a un autre WOD.
+              let session = plan?.sessions.first(where: { $0.id == log.sessionId })?.effective else { return }
         let memory = CoachStorage.loadMemory()
         guard !memory.renfoCountedLogs.contains(log.id.uuidString) else { return }
         let updated = RenfoRecords.after(log, session: session, memory: memory,

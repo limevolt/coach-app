@@ -132,6 +132,66 @@ final class RenfoWiringTests: XCTestCase {
         XCTAssertEqual(light.strength, light.renfo?.flattened)
     }
 
+    /// Durée choisie, renfo gardé : la durée est celle de la séance, sans deuxième échauffement.
+    func testAdapterCompteLaDureeUneSeuleFois() throws {
+        let s = renfoSession(.normal)
+        XCTAssertEqual(SessionDuration.baseMinutes(s), LoadPlanner.minutes(of: s), accuracy: 0.01)
+        let a = try XCTUnwrap(SessionDuration.adapt(s, to: 35, kneeSpared: false))
+        let renfo = try XCTUnwrap(a.session.renfo)
+        XCTAssertEqual(a.estimatedMinutes, RenfoDuration.minutes(renfo), accuracy: 1)
+        XCTAssertFalse(a.session.notes?.contains("Échauffement 5 min") ?? false)
+        XCTAssertFalse(a.session.notes?.contains("mobilité articulaire puis cardio léger") ?? false)
+    }
+
+    /// Renfo raccourci en circuit ou en charge lourde : les exercices du travail, une fois chacun, jamais
+    /// l'échauffement ni les étirements.
+    func testAdapterCourtPrendLesExercicesDuTravail() throws {
+        let s = renfoSession(.normal)
+        let renfo = try XCTUnwrap(s.renfo)
+        let frame = Set((renfo.warmup + renfo.cooldown).map(\.name))
+        let work = Set(renfo.blocks.flatMap(\.exercises).map(\.name))
+        XCTAssertEqual(SessionDuration.mainExercises(s).count, work.count)
+        let circuit = try XCTUnwrap(SessionDuration.adapt(s, to: 20, kneeSpared: false))
+        let names = try XCTUnwrap(circuit.session.circuit).exercises.map(\.name)
+        XCTAssertEqual(Set(names).count, names.count, "un exercice n'apparaît qu'une fois")
+        XCTAssertTrue(frame.subtracting(work).isDisjoint(with: names))
+        XCTAssertNil(circuit.session.renfo)
+    }
+
+    /// Gêne notée : la séance en trois parties et sa version en séries disent la même chose, sans la zone.
+    func testGeneNoteeRefaitLesDeuxVersions() throws {
+        let s = renfoSession(.normal).painLight(note: "x", zone: BodyZone.hamstring.rawValue)
+        let renfo = try XCTUnwrap(s.renfo)
+        XCTAssertEqual(renfo.length, .calm)
+        XCTAssertEqual(s.strength, renfo.flattened)
+        for e in renfo.blocks.flatMap(\.exercises) {
+            XCTAssertTrue(RenfoBuilder(zone: .lower, length: .calm, sparedZones: [.hamstring]).allowed(e.name), e.name)
+        }
+    }
+
+    /// « Sans matériel » : refaite avec les exercices sans matériel, dans les deux versions ; déjà sans matériel : pareille.
+    func testSansMaterielRefaitLesDeuxVersions() throws {
+        var s = renfoSession(.normal)
+        let builder = RenfoBuilder(zone: .lower, length: .normal, equipment: Equipment.fullGym)
+        s.renfo = builder.build()
+        s.strength = s.renfo?.flattened
+        s.equipment = "none"
+        let home = s.effective
+        XCTAssertEqual(home.renfo?.context?.equipment, [])
+        XCTAssertEqual(home.strength, home.renfo?.flattened)
+        XCTAssertNotEqual(home.renfo?.blocks, s.renfo?.blocks)
+        s.renfo = home.renfo
+        s.strength = home.strength
+        XCTAssertEqual(s.effective.renfo, home.renfo)
+        XCTAssertEqual(s.effective.strength, home.strength)
+    }
+
+    func testSeanceDejaChangeeParLeCoachJamaisRallongee() {
+        var s = renfoSession(.normal)
+        s.coachNote = "Gêne signalée : version douce."
+        XCTAssertNil(Recovery.todayVersion(s, state: .fresh))
+    }
+
     func testAncienPlanSansRenfoInchange() throws {
         let old = PlannedSession(id: "x", date: "2030-01-07", time: nil, type: .strength, title: "Renfo", notes: nil,
                                  run: nil, strength: StrengthWorkout(exercises: [RenfoBuilder.ex("Squat", sets: 3, reps: 10, rest: 60)]),
@@ -198,6 +258,48 @@ final class RenfoChronoTests: XCTestCase {
         c.togglePause(at: at(25))
         for t in [30.0, 35, 40, 45] { c.setDone(ex, at: at(t)) }
         XCTAssertEqual(c.chronoResults?.first?.sec, 25)
+    }
+
+    /// Reprise sans toucher « Reprendre » (série faite, passer, précédent) : le chrono repart aussi.
+    func testLeChronoRepartQuandLaSeanceRepart() {
+        let s = session(pyramid)
+        let ex = s.flattened.exercises
+        let moves: [(String, (inout StrengthClock, Date) -> Void)] = [
+            ("fait", { c, d in c.setDone(ex, at: d) }), ("passer", { c, d in c.skip(ex, at: d) }),
+            ("précédent", { c, d in c.previous(ex, at: d) })]
+        for (name, move) in moves {
+            var c = StrengthClock()
+            c.begin(ex, at: t0, chrono: s.chronoSegments)
+            c.tick(ex, at: at(5))
+            c.tick(ex, at: at(10))
+            c.setDone(ex, at: at(15))
+            c.togglePause(at: at(20))
+            move(&c, at(50))
+            XCTAssertFalse(c.isPaused, name)
+            XCTAssertEqual(c.chronoElapsed(at: at(50)), 10, name)
+            XCTAssertEqual(c.chronoElapsed(at: at(60)), 20, name)
+        }
+    }
+
+    /// Max de tours : l'heure d'arrêt est connue même pendant une série en répétitions (la montre l'attend).
+    func testHeureDArretDuMaxDeTours() {
+        let amrap = RenfoBlock(kind: .wod, format: .amrap, detail: "", exercises: [RenfoBuilder.ex("Squat", reps: 10)],
+                               roundReps: nil, capSec: 60, recordKey: "k", increase: 0)
+        let s = session(amrap)
+        let ex = s.flattened.exercises
+        var c = StrengthClock()
+        c.begin(ex, at: t0, chrono: s.chronoSegments)
+        XCTAssertEqual(c.deadline, at(5))
+        c.tick(ex, at: at(5))
+        c.tick(ex, at: at(10))
+        XCTAssertNil(c.end)
+        XCTAssertEqual(c.deadline, at(70))
+        c.togglePause(at: at(20))
+        XCTAssertNil(c.deadline)
+        c.togglePause(at: at(30))
+        XCTAssertEqual(c.deadline, at(80))
+        c.tick(ex, at: at(80))
+        XCTAssertTrue(c.finished)
     }
 
     func testMaxDeToursSArreteALaFinDuTemps() {

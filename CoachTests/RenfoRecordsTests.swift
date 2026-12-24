@@ -196,8 +196,10 @@ final class RenfoRecordsTests: XCTestCase {
         let generated = session(id: SessionGenerator.idPrefix + "1", date: "2030-01-14")
         var changed = session(id: "w02-1", date: "2030-01-14")
         changed.coachNote = "Gêne signalée : version douce."
-        let refreshed = RenfoRecords.refreshed([generated, changed], records: records, today: "2030-01-08", done: [])
-        XCTAssertEqual(refreshed, [generated, changed])
+        var chosen = session(id: "w02-2", date: "2030-01-15")
+        chosen.notes = SessionDuration.adaptedPrefix + "30 min : normal.**"
+        let all = [generated, changed, chosen]
+        XCTAssertEqual(RenfoRecords.refreshed(all, records: records, today: "2030-01-08", done: []), all)
     }
 
     func testSeanceSansImpactPerdLeRenfo() {

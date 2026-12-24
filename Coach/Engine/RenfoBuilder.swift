@@ -509,3 +509,12 @@ extension RenfoBuilder {
         hardSameDay = c.hardSameDay ?? false
     }
 }
+
+extension RenfoContext {
+    /// Même séance, en ménageant aussi les zones gênées du moment.
+    func sparing(_ zones: Set<BodyZone>) -> RenfoContext {
+        var copy = self
+        copy.sparedZones = Set(sparedZones).union(zones.map(\.rawValue)).sorted()
+        return copy
+    }
+}

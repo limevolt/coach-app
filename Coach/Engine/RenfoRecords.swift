@@ -54,11 +54,13 @@ enum RenfoRecords {
 
     /// Séances de renfo à venir (après `today`, pas faites) refaites avec les records : même longueur, même
     /// contexte ; seul le WOD change quand son niveau a changé. Restent telles quelles : séance sans contexte,
-    /// séance générée (#235) et séance déjà changée par le coach (douleur, forme du jour…).
+    /// séance générée (#235), séance dont la durée a été choisie (« Adapter ») et séance déjà changée par le coach
+    /// (douleur, forme du jour…).
     static func refreshed(_ sessions: [PlannedSession], records: [String: RenfoRecord], today: String,
                           done: Set<String>) -> [PlannedSession] {
         sessions.map { s in
             guard s.date > today, !done.contains(s.id), !s.isGenerated, s.coachNote == nil,
+                  !SessionDuration.isAdapted(s),
                   let renfo = s.renfo, let ctx = renfo.context,
                   let builder = RenfoBuilder(context: ctx, length: renfo.length, records: records) else { return s }
             let rebuilt = builder.build()

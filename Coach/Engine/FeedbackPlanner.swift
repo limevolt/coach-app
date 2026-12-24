@@ -77,6 +77,15 @@ extension PlannedSession {
     /// `zone` : zone gênée (« knee »…) ; au genou, le circuit perd aussi ce qui le charge (fentes, coups de genou…, #157).
     func painLight(note: String, zone: String? = nil) -> PlannedSession {
         var s = lightened(note: note)
+        if let ctx = s.renfo?.context {
+            // Renfo en trois parties (#219) : version calme refaite en ménageant la zone, montre et iPhone pareils.
+            let zones = Set([zone.flatMap(BodyZone.init(rawValue:))].compactMap { $0 })
+            if let calm = RenfoBuilder(context: ctx.sparing(zones), length: .calm)?.build() {
+                s.renfo = calm
+                s.strength = calm.flattened
+            }
+            return s
+        }
         if zone == BodyZone.knee.rawValue, var c = s.circuit {
             c.exercises = Self.calmStations(c.exercises, keep: { !SessionBuilder.isKneeLoading($0.name) }) ?? c.exercises
             s.circuit = c
