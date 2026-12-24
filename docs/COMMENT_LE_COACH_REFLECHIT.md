@@ -398,11 +398,10 @@ bouge pas. Si le plan est recalculé, les jours libérés le restent. Un nouveau
 
 ## 15. La mini-séance de renfo les jours de repos (#205)
 
-*Règles prêtes, actives quand l'écran sera fait (option du plan et carte du jour, pas encore dans l'app).*
-
-- **Une option du plan**, désactivée au départ : « Mini-séances les jours de repos ».
+- **Une option du plan**, désactivée au départ : « Mini-séances les jours de repos », dans l'assistant et dans « Modifier
+  le plan ». La proposition s'affiche sur la carte « Jour de repos » ; ne rien faire suffit pour la passer.
 - **Facultative** : elle n'est pas dans ton plan, donc jamais comptée comme manquée. Seule une mini-séance
-  faite compte (progression, charge).
+  faite compte (progression, charge). Arrêtée avant la fin, elle compte pour sa part et ne fait pas progresser.
 - **5 à 10 minutes, 2 exercices au poids du corps**, de deux familles différentes : poussée (pompes, dips sur
   chaise), tirage (tractions, seulement avec une barre à la maison), gainage-abdos (gainage, relevés de
   jambes). 3 séries, 60 s de récupération, en gardant 2 à 3 répétitions en réserve. **Aucun exercice de
@@ -410,7 +409,7 @@ bouge pas. Si le plan est recalculé, les jours libérés le restent. Un nouveau
 - **Jamais le même couple d'exercices deux fois de suite** : le coach prend le couple fait il y a le plus
   longtemps, sans exercice commun avec la dernière fois si possible. S'il ne reste qu'un seul couple possible
   (zones à ménager, matériel), pas de mini-séance.
-- **Quand elle n'est pas proposée** : un jour avec une séance du plan ou un autre sport ; la veille ou le
+- **Quand elle n'est pas proposée** : un jour avec une séance du plan ou un autre sport, ou un jour libéré (« Pas dispo ») ; la veille ou le
   lendemain d'un renfo, d'un circuit ou d'un martial cross (mêmes muscles) ; le lendemain d'un autre sport
   dur ou d'une mini-séance ; plus de 3 dans la semaine ; si elle prendrait le dernier jour de repos complet de
   la semaine (il en reste toujours au moins un) ; 3 jours ou moins avant l'épreuve ; récupération du matin en
@@ -458,4 +457,4 @@ bouge pas. Si le plan est recalculé, les jours libérés le restent. Un nouveau
 | 12/2026 | #236, #221 | Plus de liaison automatique d'une activité Santé : seule une course lancée depuis Coach est reliée d'office ; plusieurs séances du jour (la première seule remplace), toujours retirables ; course en gris pas comptée deux fois dans le volume |
 | 12/2026 | #221 | Type d'activité à corriger (« C'était quoi ? »), escaliers durs par défaut et reliables à la séance d'escaliers de la semaine, longue marche avec du dénivelé lue comme une randonnée |
 | 12/2026 | #232 | Pas dispo un jour ou autre sport : le jour est libéré et la semaine s'arrange, en un geste et annulable |
-| 12/2026 | #205 (moteur) | Mini-séance de renfo facultative les jours de repos : garde-fous, rotation des exercices, progression par répétitions puis variantes, charge |
+| 12/2026 | #205 | Mini-séance de renfo facultative les jours de repos : garde-fous, rotation des exercices, progression par répétitions puis variantes, charge |

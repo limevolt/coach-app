@@ -46,6 +46,8 @@ struct MiniTrack: Hashable {
     var zones: Set<BodyZone>
     var needsBar: Bool = false
     var animation: String?
+    /// Consignes écrites, affichées dans « Comment faire ? ».
+    var steps: [String] = []
 
     var stepEasy: Int { timed ? 10 : 2 }
     var stepOk: Int { timed ? 5 : 1 }
@@ -53,22 +55,37 @@ struct MiniTrack: Hashable {
     static let all: [MiniTrack] = [
         MiniTrack(id: "pushup", family: .push,
                   variants: ["Pompes", "Pompes pieds surélevés", "Pompes archer (par côté)"],
-                  timed: false, base: 6, ceiling: 15, zones: [.shoulder, .wrist], animation: "pushup"),
+                  timed: false, base: 6, ceiling: 15, zones: [.shoulder, .wrist], animation: "pushup",
+                  steps: ["Mains un peu plus larges que les épaules, corps droit.",
+                          "Descends la poitrine près du sol, coudes à 45° du corps.",
+                          "Pousse jusqu'aux bras tendus, ventre serré."]),
         MiniTrack(id: "pullup", family: .pull,
                   variants: ["Tractions négatives (descente en 3 s)", "Tractions", "Tractions lentes (descente en 3 s)"],
-                  timed: false, base: 3, ceiling: 8, zones: [.shoulder], needsBar: true),
+                  timed: false, base: 3, ceiling: 8, zones: [.shoulder], needsBar: true,
+                  steps: ["Saisis la barre, mains à la largeur des épaules.",
+                          "Garde les épaules basses et le ventre serré.",
+                          "Contrôle toujours la descente, sans te laisser tomber."]),
         MiniTrack(id: "plank", family: .core,
                   variants: ["Gainage planche sur les avant-bras", "Gainage planche, bras levé en alternance",
                              "Gainage planche, bras et jambe opposés levés"],
-                  timed: true, base: 20, ceiling: 45, zones: [.shoulder], animation: "plank"),
+                  timed: true, base: 20, ceiling: 45, zones: [.shoulder], animation: "plank",
+                  steps: ["Avant-bras au sol, coudes sous les épaules.",
+                          "Corps aligné de la tête aux talons, ventre et fessiers serrés.",
+                          "Respire calmement sans bouger le bassin."]),
         MiniTrack(id: "chairDips", family: .push,
                   variants: ["Dips sur chaise, jambes fléchies", "Dips sur chaise, jambes tendues",
                              "Dips sur chaise, pieds surélevés"],
-                  timed: false, base: 6, ceiling: 15, zones: [.shoulder, .wrist]),
+                  timed: false, base: 6, ceiling: 15, zones: [.shoulder, .wrist],
+                  steps: ["Chaise stable, calée contre un mur. Mains au bord, doigts vers l'avant.",
+                          "Descends le bassin près de la chaise, coudes vers l'arrière, sans dépasser l'angle droit.",
+                          "Pousse jusqu'aux bras tendus, épaules loin des oreilles."]),
         MiniTrack(id: "legRaise", family: .core,
                   variants: ["Relevés de genoux, allongé", "Relevés de jambes tendues",
                              "Relevés de jambes tendues, descente en 3 s"],
-                  timed: false, base: 6, ceiling: 15, zones: [.back, .hip]),
+                  timed: false, base: 6, ceiling: 15, zones: [.back, .hip],
+                  steps: ["Allongé sur le dos, bras le long du corps.",
+                          "Monte les jambes en gardant le bas du dos collé au sol.",
+                          "Redescends lentement. Le dos se creuse : descends moins bas."]),
     ]
 
     static func named(_ id: String) -> MiniTrack? { all.first { $0.id == id } }
@@ -92,6 +109,8 @@ struct MiniDone: Codable, Hashable {
     var tracks: [String]
     var minutes: Int
     var feeling: MiniFeeling?
+    /// Part des séries faite si elle a été arrêtée avant la fin (nil : tout est fait).
+    var doneFraction: Double?
 }
 
 /// Ce que le coach garde des mini-séances, sur l'appareil.
@@ -126,7 +145,7 @@ struct MiniProposal: Equatable {
 }
 
 enum MiniSkipReason: Equatable {
-    case disabled, sessionPlanned, otherSport, hardNeighbour, afterMini, weeklyMax, lastRestDay,
+    case disabled, dayOff, alreadyDone, sessionPlanned, otherSport, hardNeighbour, afterMini, weeklyMax, lastRestDay,
          nearEvent, recovery, pain, fatigue, notEnoughExercises
 }
 
@@ -159,14 +178,17 @@ enum RestDayMini {
     /// Mini-séance proposée pour `date`, ou la raison pour laquelle il n'y en a pas.
     static func propose(on date: Date, enabled: Bool, sessions: [PlannedSession], profile: AthleteProfile,
                         guards: MiniGuards, memory: MiniMemory, otherSports: [MiniOtherSport] = [],
-                        eventDate: Date? = nil) -> MiniDecision {
+                        eventDate: Date? = nil, isDayOff: Bool = false) -> MiniDecision {
         guard enabled else { return .none(.disabled) }
+        // Jour libéré par l'utilisateur (« Pas dispo », #232) : rien à proposer.
+        if isDayOff { return .none(.dayOff) }
         let today = cal.startOfDay(for: date)
         func plannedOn(_ d: Date) -> [PlannedSession] { sessions.filter { $0.dayStart.map { sameDay($0, d) } ?? false } }
         let miniDays = memory.history.compactMap { day($0.date) }
         guard let yesterday = cal.date(byAdding: .day, value: -1, to: today),
               let tomorrow = cal.date(byAdding: .day, value: 1, to: today) else { return .none(.disabled) }
 
+        if miniDays.contains(where: { sameDay($0, today) }) { return .none(.alreadyDone) }
         if !plannedOn(today).isEmpty { return .none(.sessionPlanned) }
         if otherSports.contains(where: { sameDay($0.day, today) }) { return .none(.otherSport) }
         // Mêmes muscles : tout renfo, circuit ou martial cross (dur par nature) la veille ou le lendemain.
@@ -233,10 +255,14 @@ enum RestDayMini {
         let p = progress ?? MiniProgress(target: track.base)
         let level = min(max(0, p.level), track.variants.count - 1)
         let target = min(max(track.base, p.target), track.ceiling)
-        return Exercise(name: track.variants[level], sets: sets, reps: track.timed ? nil : target,
-                        durationSec: track.timed ? target : nil, restSec: restSec,
-                        notes: "Garde 2 à 3 répétitions en réserve : jamais jusqu'à l'échec.",
-                        animation: track.animation)
+        var e = Exercise(name: track.variants[level], sets: sets, reps: track.timed ? nil : target,
+                         durationSec: track.timed ? target : nil, restSec: restSec,
+                         notes: track.timed ? "Arrête-toi avant de perdre la position."
+                             : "Garde 2 à 3 répétitions en réserve : jamais jusqu'à l'échec.",
+                         instructions: track.steps, animation: level == 0 ? track.animation : nil)
+        // Variante plus dure : pas l'animation de la version simple, devinée d'après le nom.
+        if level > 0 { e.homeVariant = true }
+        return e
     }
 
     /// Durée estimée (minutes) : effort (3 s par répétition) + récupérations + 30 s de passage par exercice.
@@ -285,9 +311,38 @@ enum RestDayMini {
         m.history.append(done)
         for id in done.tracks {
             guard let t = MiniTrack.named(id) else { continue }
-            m.progress[id] = after(m.progress[id], track: t, feeling: done.feeling)
+            // Arrêtée avant la fin : jamais de hausse, seul « dur » compte.
+            let feeling = done.doneFraction == nil || done.feeling == .hard ? done.feeling : nil
+            m.progress[id] = after(m.progress[id], track: t, feeling: feeling)
         }
         return m
+    }
+
+    /// Ressenti donné ou changé après coup : la progression est refaite depuis l'historique.
+    static func rated(_ date: String, feeling: MiniFeeling, in memory: MiniMemory) -> MiniMemory {
+        rebuilt(memory.history.map { d in
+            guard d.date == date else { return d }
+            var d = d
+            d.feeling = feeling
+            return d
+        })
+    }
+
+    /// Mini-séance retirée (lancée par erreur).
+    static func removing(_ date: String, from memory: MiniMemory) -> MiniMemory {
+        rebuilt(memory.history.filter { $0.date != date })
+    }
+
+    private static func rebuilt(_ history: [MiniDone]) -> MiniMemory {
+        history.sorted { $0.date < $1.date }.reduce(MiniMemory()) { record($1, in: $0) }
+    }
+
+    /// Séance à suivre sur l'iPhone : jamais ajoutée au plan.
+    static let sessionPrefix = "mini-"
+    static func session(_ p: MiniProposal) -> PlannedSession {
+        PlannedSession(id: sessionPrefix + p.date, date: p.date, time: nil, type: .strength, title: "Mini-séance",
+                       notes: nil, run: nil, strength: StrengthWorkout(exercises: p.exercises), circuit: nil,
+                       equipment: nil, originalDate: nil, replaces: nil)
     }
 
     // MARK: Charge

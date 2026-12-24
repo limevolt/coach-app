@@ -540,6 +540,7 @@ struct TodayCard: View {
                 heading(eyebrow: "Aujourd'hui · Repos", color: Theme.muted,
                         title: Self.restTitle,
                         detail: next.map { Self.nextLine($0.effective) })
+                if date == nil { RestDayMiniTile() }
                 if let generate {
                     EmptyDayButtons(generate: generate, openTimers: openTimers)
                 } else {

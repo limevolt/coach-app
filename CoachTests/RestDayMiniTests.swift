@@ -259,4 +259,64 @@ final class RestDayMiniTests: XCTestCase {
         XCTAssertEqual(RestDayMini.loadItem(done("2030-01-08", ["pushup", "plank"], .easy))?.load, 8 * 4)
         XCTAssertEqual(RestDayMini.loadItem(done("2030-01-08", ["pushup", "plank"], nil))?.load, 8 * 5)
     }
+
+    // MARK: Écran et magasin
+
+    func testJamaisUnJourLibereNiDeuxFoisLeMemeJour() {
+        let off = RestDayMini.propose(on: d("2030-01-08"), enabled: true, sessions: week, profile: AthleteProfile(),
+                                      guards: MiniGuards(), memory: MiniMemory(), isDayOff: true)
+        XCTAssertEqual(off, .none(.dayOff))
+        let memory = RestDayMini.record(done("2030-01-08", ["pushup", "plank"]), in: MiniMemory())
+        XCTAssertEqual(propose(memory: memory), .none(.alreadyDone))
+    }
+
+    func testRessentiDonneApresCoup() {
+        var memory = RestDayMini.record(done("2030-01-08", ["pushup", "plank"], nil), in: MiniMemory())
+        XCTAssertEqual(memory.progress["pushup"]?.target, 6)
+        memory = RestDayMini.rated("2030-01-08", feeling: .easy, in: memory)
+        XCTAssertEqual(memory.progress["pushup"]?.target, 8)
+        memory = RestDayMini.rated("2030-01-08", feeling: .hard, in: memory)
+        XCTAssertEqual(memory.progress["pushup"]?.target, 6, "changer d'avis ne cumule pas")
+        XCTAssertTrue(RestDayMini.removing("2030-01-08", from: memory).history.isEmpty)
+    }
+
+    func testArreteeAvantLaFinNeProgressePas() {
+        var half = done("2030-01-08", ["pushup", "plank"], .easy)
+        half.doneFraction = 0.5
+        XCTAssertEqual(RestDayMini.record(half, in: MiniMemory()).progress["pushup"]?.target, 6)
+    }
+
+    func testVariantePlusDureSansLAnimationDeLaSimple() {
+        let track = MiniTrack.named("pushup")!
+        XCTAssertNotNil(ExerciseLibrary.animation(for: RestDayMini.exercise(track, progress: nil)))
+        let harder = RestDayMini.exercise(track, progress: MiniProgress(level: 1, target: 6))
+        XCTAssertNil(ExerciseLibrary.animation(for: harder))
+        for t in MiniTrack.all { XCTAssertFalse(t.steps.isEmpty, t.id) }
+    }
+
+    @MainActor func testFaiteCompteeEtGardeeAuLancementSuivant() throws {
+        let isolated = try IsolatedStore(self)
+        let store = isolated.store
+        let proposal = try XCTUnwrap(propose().proposal)
+        store.recordMini(proposal, doneFraction: nil)
+        store.recordMini(proposal, doneFraction: nil)
+        XCTAssertEqual(store.miniMemory.history.count, 1, "une seule par jour")
+        XCTAssertEqual(store.loadItems().count, 1, "comptée dans la charge")
+        store.rateMini(proposal.date, feeling: .ok)
+        XCTAssertTrue(store.logs.isEmpty, "jamais une séance du plan")
+        let again = PlanStore(directory: isolated.directory, defaults: isolated.defaults, connectsToWatch: false)
+        XCTAssertEqual(again.miniMemory, store.miniMemory)
+        XCTAssertEqual(again.miniDone(on: d("2030-01-08"))?.feeling, .ok)
+        again.removeMini(proposal.date)
+        XCTAssertTrue(again.loadItems().isEmpty)
+    }
+
+    @MainActor func testFichierIllisibleJamaisEcrase() throws {
+        let isolated = try IsolatedStore(self)
+        let url = isolated.directory.appending(path: "mini-seances.json")
+        try Data("illisible".utf8).write(to: url)
+        let store = PlanStore(directory: isolated.directory, defaults: isolated.defaults, connectsToWatch: false)
+        store.recordMini(try XCTUnwrap(propose().proposal), doneFraction: nil)
+        XCTAssertEqual(try Data(contentsOf: url), Data("illisible".utf8))
+    }
 }

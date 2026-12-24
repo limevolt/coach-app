@@ -464,6 +464,7 @@ private struct AvailabilityStep: View {
                     }
                 }
                 .toggleStyle(.coach)
+                RestDayMiniToggle(isOn: $draft.restDayMini)
             }
         }
     }

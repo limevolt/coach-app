@@ -28,7 +28,10 @@ enum DemoMode {
         .split(separator: ",").compactMap { Double($0) }
     /// Ouvre l'écran du résultat du dernier test au lancement.
     static let showsRunTestResult: Bool = ProcessInfo.processInfo.arguments.contains("-runTestResult")
+    /// Mini-séances des jours de repos activées (#205).
+    static let restDayMini: Bool = ProcessInfo.processInfo.arguments.contains("-restDayMini")
     #else
+    static let restDayMini = false
     static let planJSON: String? = nil
     static let isOn = false
     static let doneIds: [String] = []

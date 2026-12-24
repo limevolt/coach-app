@@ -91,6 +91,7 @@ final class PlanStore {
         if let data = try? Data(contentsOf: logsURL) {
             logs = (try? Coding.decoder.decode([SessionLog].self, from: data)) ?? []
         }
+        loadMini()
         if let data = try? Data(contentsOf: activitiesURL),
            let decoded = try? Coding.decoder.decode(ActivityFile.self, from: data) {
             activityChoices = decoded.choices
@@ -227,6 +228,92 @@ final class PlanStore {
             await self.reapplyDaysOff()
         }
         Task { await sync(quiet: true) }
+    }
+
+    // MARK: Mini-séance des jours de repos (#205)
+
+    /// Mini-séances faites et progression, gardées d'un plan à l'autre.
+    private(set) var miniMemory = MiniMemory()
+    /// Fichier présent mais illisible (iPhone pas encore déverrouillé) : rien n'est écrit par-dessus.
+    @ObservationIgnored private var miniUnreadable = false
+    /// L'option vit dans les réglages du plan, que SwiftUI n'observe pas : change à chaque modification.
+    private var miniOptionChanges = 0
+    private var miniURL: URL { directory.appending(path: "mini-seances.json") }
+
+    private func loadMini() {
+        guard FileManager.default.fileExists(atPath: miniURL.path) else { miniUnreadable = false; return }
+        guard let data = try? Data(contentsOf: miniURL),
+              let memory = try? Coding.decoder.decode(MiniMemory.self, from: data) else { miniUnreadable = true; return }
+        miniMemory = memory
+        miniUnreadable = false
+    }
+
+    private func updateMini(_ change: (MiniMemory) -> MiniMemory) {
+        if miniUnreadable { loadMini() }
+        miniMemory = change(miniMemory)
+        guard !DemoMode.isOn, !miniUnreadable, let data = try? Coding.encoder.encode(miniMemory) else { return }
+        try? data.write(to: miniURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// Option « Mini-séances les jours de repos » du plan en cours.
+    var restDayMiniOn: Bool {
+        _ = miniOptionChanges
+        if DemoMode.isOn, DemoMode.restDayMini, miniOptionChanges == 0 { return true }
+        guard connectsToWatch, let s = CoachStorage.loadSettings(), s.id == plan?.planId else { return false }
+        return s.restDayMini
+    }
+
+    /// Sans recalcul : la mini-séance ne change jamais le plan.
+    func setRestDayMini(_ on: Bool) {
+        guard var s = CoachStorage.loadSettings(), s.id == plan?.planId else { return }
+        s.restDayMini = on
+        try? CoachStorage.save(settings: s)
+        miniOptionChanges += 1
+    }
+
+    /// Mini-séance d'aujourd'hui, si le coach en propose une.
+    func miniProposal(now: Date = .now) -> MiniProposal? {
+        guard restDayMiniOn, let profile = CoachStorage.loadProfileForPlanChange() else { return nil }
+        return miniDecision(enabled: true, profile: profile, now: now).proposal
+    }
+
+    func miniDecision(enabled: Bool, profile: AthleteProfile, now: Date) -> MiniDecision {
+        guard enabled else { return .none(.disabled) }
+        let today = Calendar.current.startOfDay(for: now)
+        let monday = PlanWeeks.start(of: now)
+        var guards = MiniGuards()
+        guards.recovery = currentRecovery(now: now)
+        guards.recentPain = logs.contains { $0.pain != nil && $0.completedAt <= now
+            && now.timeIntervalSince($0.completedAt) < Double(RestDayMini.painDays) * 86_400 }
+        guards.loadRatio = LoadPlanner.ratio(loadItems(), weekStart: monday)
+        guards.risk = fatigueAboveCeiling(now: now) ? max(.elevated, injuryRiskLevel(now: now)) : injuryRiskLevel(now: now)
+        let goals = (plan?.goals ?? []).compactMap { PlanDate.date($0.date) }.filter { $0 >= today }
+        return RestDayMini.propose(on: now, enabled: true, sessions: plan?.sessions.map(\.effective) ?? [], profile: profile,
+                                   guards: guards, memory: miniMemory,
+                                   otherSports: otherSports.map { MiniOtherSport(day: $0.start, hard: sportIntensity($0) == .hard) },
+                                   eventDate: goals.min(),
+                                   isDayOff: activityChoices.daysOff.contains { $0.date == Day.key(now) })
+    }
+
+    /// Mini-séance faite ce jour-là.
+    func miniDone(on date: Date = .now) -> MiniDone? {
+        let key = Day.key(date)
+        return miniMemory.history.first { $0.date == key }
+    }
+
+    /// Une seule par jour : refaite, elle remplace la première.
+    func recordMini(_ p: MiniProposal, doneFraction: Double?) {
+        let minutes = max(1, Int((Double(p.minutes) * (doneFraction ?? 1)).rounded()))
+        let done = MiniDone(date: p.date, tracks: p.tracks, minutes: minutes, feeling: nil, doneFraction: doneFraction)
+        updateMini { RestDayMini.record(done, in: RestDayMini.removing(p.date, from: $0)) }
+    }
+
+    func rateMini(_ date: String, feeling: MiniFeeling) {
+        updateMini { RestDayMini.rated(date, feeling: feeling, in: $0) }
+    }
+
+    func removeMini(_ date: String) {
+        updateMini { RestDayMini.removing(date, from: $0) }
     }
 
     // MARK: Pas dispo un jour (#232)
@@ -1751,6 +1838,7 @@ final class PlanStore {
             item.isExtra = extras.contains(a.id)
             return item
         }, coach: { LoadPlanner.item(session: $0, log: $1) })
+            + miniMemory.history.compactMap(RestDayMini.loadItem)   // mini-séances faites (#205)
     }
 
     // MARK: Risque de blessure appris (#166)

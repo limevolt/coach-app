@@ -170,6 +170,7 @@
 		C7DB696C1623C0510679999D /* PlanCreationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CBBE74A5A6A108C9C746171 /* PlanCreationView.swift */; };
 		C86948CD510D86551AF7424F /* RateActivityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CBA8F6FC1FAEFCDDB3D7E04 /* RateActivityTests.swift */; };
 		C8D35C24AAB2FDF411C94373 /* LongestRunSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A531C92C09FDEE059AE77BBC /* LongestRunSafetyTests.swift */; };
+		CC33DBD21639F3450473B331 /* RestDayMiniViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1749A16F63AAE02637C69AFC /* RestDayMiniViews.swift */; };
 		CF888617DC2B3D50A255430A /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE9B13CEEDBF92FBEAEC23A /* Typography.swift */; };
 		D0A89CAF948B13E4DDCA9020 /* ReplacementPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6A4697715F38F491E76EB29 /* ReplacementPlannerTests.swift */; };
 		D5A7F2B738731E74D199738F /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469890DB7F1BA9D23EB804D4 /* Theme.swift */; };
@@ -276,6 +277,7 @@
 		1321A0C4A4FA8CAB6096AC8D /* WorkoutKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutKind.swift; sourceTree = "<group>"; };
 		13CE692C78AF6FE152D49881 /* SessionAdjust.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionAdjust.swift; sourceTree = "<group>"; };
 		15D0FFCC8C4ABBBBAE1C1CC4 /* PlanDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanDraft.swift; sourceTree = "<group>"; };
+		1749A16F63AAE02637C69AFC /* RestDayMiniViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestDayMiniViews.swift; sourceTree = "<group>"; };
 		177391D6477F2272A627C052 /* PlanChange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanChange.swift; sourceTree = "<group>"; };
 		1918A0774BE3786CD7BA18EA /* DoneState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoneState.swift; sourceTree = "<group>"; };
 		19AAA7125E9D98CC586824A9 /* AdaptRunKindTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptRunKindTests.swift; sourceTree = "<group>"; };
@@ -603,6 +605,7 @@
 				99C07CEB41DF40D00D6B5767 /* PlanStore.swift */,
 				A4F7CC45AA5631D89F50FAE4 /* PlanTools.swift */,
 				A5D9DF1F858DC7BA1C579113 /* PlanView.swift */,
+				1749A16F63AAE02637C69AFC /* RestDayMiniViews.swift */,
 				E8F9FBA1D8CE7F5F822CDEF9 /* RunInProgress.swift */,
 				6C57232BE26FC3EC5934D998 /* RunInProgressView.swift */,
 				99BD1ECD404DB2315F4CB7D8 /* RunScheduler.swift */,
@@ -1034,6 +1037,7 @@
 				0FDCF73FFBF86A9C417BF2F1 /* RenfoModels.swift in Sources */,
 				2B35347C6181C3779F801319 /* ReplacementPlanner.swift in Sources */,
 				1276768457E7F687DF33671E /* RestDayMini.swift in Sources */,
+				CC33DBD21639F3450473B331 /* RestDayMiniViews.swift in Sources */,
 				6AE297B4AC00AB99D01A5B9A /* RisqueBlessure1.mlmodel in Sources */,
 				B95008F3C44D25F02BB39143 /* RisqueBlessure2.mlmodel in Sources */,
 				05E3D58E19841F900E6F7EEA /* RisqueBlessure3.mlmodel in Sources */,

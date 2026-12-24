@@ -637,6 +637,38 @@ final class CoachCaptures: XCTestCase {
         shot("101-pas-dispo-annule", settle: 1.5)
     }
 
+    /// Mini-séance d'un jour de repos (#205) : proposée, aperçu, faite en partie, ressenti, option du plan.
+    @MainActor
+    func testCapturesMiniSeance() throws {
+        let plan = DemoPlan.json(firstOffset: 1) { $0 = $0.filter { $0["type"] as? String == "run" } }
+        let app = launchDemo(plan: plan, arguments: ["-restDayMini"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("104-mini-proposee")
+        guard tap("Voir la mini-séance", in: app) else { return }
+        shot("105-mini-apercu")
+        guard tap("Commencer", in: app) else { return }
+        guard tap("Série faite", in: app, timeout: 20) else { return }
+        shot("106-mini-guidee", settle: 1)
+        guard tap("Fermer", in: app), tap("Terminer", in: app) else { return }
+        shot("107-mini-finie", settle: 1)
+        guard tap("Donner mon ressenti", in: app) else { return }
+        _ = tap("Juste", in: app)
+        shot("108-mini-ressenti", settle: 1)
+        guard tap("Terminer", in: app) else { return }
+        shot("109-mini-faite", settle: 1)
+    }
+
+    @MainActor
+    func testCapturesMiniSeanceGrandTexte() throws {
+        let plan = DemoPlan.json(firstOffset: 1) { $0 = $0.filter { $0["type"] as? String == "run" } }
+        let app = launchDemo(plan: plan, arguments: ["-restDayMini", "-UIPreferredContentSizeCategoryName",
+                                                     "UICTContentSizeCategoryAccessibilityXL"])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        shot("110-xl-mini-proposee")
+        guard tap("Voir la mini-séance", in: app) else { return }
+        shot("111-xl-mini-apercu")
+    }
+
     /// Pas dispo en très grand texte (#232).
     @MainActor
     func testCapturesPasDispoGrandTexte() throws {
