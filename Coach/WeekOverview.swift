@@ -88,8 +88,6 @@ struct WeekOverview {
     let planEnded: Bool
     /// Séances Santé en plus cette semaine (#54), jusqu'à aujourd'hui.
     var extras: [HealthActivity] = []
-    /// Séances principales de plus cette semaine (#236), jusqu'à aujourd'hui : avec les activités en plus.
-    var moreMains: [MoreMain] = []
 
     /// Ajoute les séances Santé (#54) : activités en plus par jour, sport choisi comme séance du jour.
     func decorated(with links: HealthLinks, now: Date = .now, calendar: Calendar = .current) -> WeekOverview {
@@ -117,7 +115,7 @@ struct WeekOverview {
                             },
                             doneCount: doneCount, plannedCount: plannedCount, weekNumber: weekNumber,
                             totalWeeks: totalWeeks, today: today, upcoming: upcoming, planEnded: planEnded,
-                            extras: copy.extras, moreMains: days.flatMap(moreMains(of:)))
+                            extras: copy.extras)
         return copy
     }
 

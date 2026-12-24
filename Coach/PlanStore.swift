@@ -96,6 +96,9 @@ final class PlanStore {
             activityChoices = decoded.choices
             healthActivities = decoded.activities
             migrateAutoLinks()
+        } else if !FileManager.default.fileExists(atPath: activitiesURL.path) {
+            // Rien d'une version précédente : rien à migrer (#236).
+            defaults.set(true, forKey: Self.autoLinksMigratedKey)
         }
         if let data = try? Data(contentsOf: templatesURL),
            let decoded = try? Coding.decoder.decode([IntervalTemplate].self, from: data) {
@@ -881,14 +884,20 @@ final class PlanStore {
         healthActivities.filter { a in lastReset.map { a.start >= $0 } ?? true }
     }
 
+    /// Migration #236 faite. Dans les réglages, pas dans `activities.json` : une ancienne version qui réécrit le
+    /// fichier ne la fait pas refaire (elle transformerait des activités en gris en séances faites).
+    static let autoLinksMigratedKey = "autoLinksMigrated"
+
     /// Migration #236, une fois : les activités reliées d'office par une version précédente le restent.
+    /// Seulement avec le plan lu : sans lui, rien ne peut être relié, et la migration attend le lancement suivant.
     private func migrateAutoLinks() {
-        guard !activityChoices.autoLinksMigrated else { return }
-        activityChoices = HealthLinking.migrated(activityChoices, sessions: plan?.sessions ?? [],
+        guard !defaults.bool(forKey: Self.autoLinksMigratedKey), let plan else { return }
+        activityChoices = HealthLinking.migrated(activityChoices, sessions: plan.sessions,
                                                  activities: recentActivities,
                                                  doneByLog: Set(DoneState.doneIds(plan: plan, logs: logs)),
                                                  ownBundlePrefix: Bundle.main.bundleIdentifier)
         persistActivityFile()
+        defaults.set(true, forKey: Self.autoLinksMigratedKey)
     }
 
     /// Course envoyée à la montre par Coach (#236) : l'activité du même type enregistrée juste après est reliée
@@ -1100,6 +1109,8 @@ final class PlanStore {
 
     func markMain(_ activity: HealthActivity, replacing sessionId: String) async {
         activityChoices.mainFor[activity.id] = sessionId
+        activityChoices.mainOrder.removeAll { $0 == activity.id }
+        activityChoices.mainOrder.append(activity.id)
         activityChoices.detached.remove(activity.id)
         activityChoices.frozen.remove(activity.id)
         persistActivityChoices()
@@ -1117,6 +1128,7 @@ final class PlanStore {
         let sessionId = healthLinks.session(for: activity.id)
         activityChoices.mainFor[activity.id] = nil
         activityChoices.keptAuto[activity.id] = nil
+        activityChoices.mainOrder.removeAll { $0 == activity.id }
         activityChoices.detached.insert(activity.id)
         persistActivityChoices()
         await enqueueAdaptation {
@@ -1452,8 +1464,10 @@ final class PlanStore {
         }
         // Sport en plus qui recouvre une séance faite dans Coach (faite un autre jour que prévu) : la même séance.
         let margin: TimeInterval = 15 * 60
+        // (Séance Coach qui a déjà son enregistrement : une autre activité n'est pas elle, et compte, #236.)
         for a in links.extras where LoadPlanner.countsForLoad(a) && !active.contains(where: { l in
-            l.completedAt >= a.start.addingTimeInterval(-margin) && l.completedAt <= a.end.addingTimeInterval(margin)
+            links.absorbedBySession[l.sessionId] == nil
+                && l.completedAt >= a.start.addingTimeInterval(-margin) && l.completedAt <= a.end.addingTimeInterval(margin)
         }) {
             items.append(health(a, nil, efforts[a.id]))
         }
@@ -1469,8 +1483,13 @@ final class PlanStore {
 
     /// Séances faites pour le calcul de charge.
     func loadItems() -> [LoadItem] {
-        doneItems(health: { LoadPlanner.item(activity: $0, effort: $2, plannedAs: $1) },
-                  coach: { LoadPlanner.item(session: $0, log: $1) })
+        // Activités en gris (#236) : la progression ne les compte pas deux fois avec la course prévue du même jour.
+        let extras = Set(healthLinks.extras.map(\.id))
+        return doneItems(health: { a, plannedAs, effort in
+            var item = LoadPlanner.item(activity: a, effort: effort, plannedAs: plannedAs)
+            item.isExtra = extras.contains(a.id)
+            return item
+        }, coach: { LoadPlanner.item(session: $0, log: $1) })
     }
 
     // MARK: Risque de blessure appris (#166)

@@ -100,6 +100,36 @@ final class HealthLinkingTests: XCTestCase {
         XCTAssertEqual(links.extras.map(\.id), ["short"])
     }
 
+    /// Relecture : course S1 lancée puis abandonnée, S2 lancée 20 min plus tard : la course va au départ le plus récent.
+    func testRunGoesToTheLatestLaunchBeforeIt() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 10))
+        choices.recordLaunch("s2", at: at("2030-03-04", hour: 10, minute: 20))
+        var run = activity("r", "2030-03-04", "running", minutes: 40)
+        run.start = at("2030-03-04", hour: 10, minute: 21)
+        run.end = run.start.addingTimeInterval(40 * 60)
+        let links = resolve([session("s1", "2030-03-04", .run), session("s2", "2030-03-04", .run)], [run], choices: choices)
+        XCTAssertEqual(links.bySession["s2"]?.activity.id, "r")
+        XCTAssertNil(links.bySession["s1"])
+    }
+
+    /// Relecture : séance faite dans Coach, course coupée en deux : la 2e partie reste en plus (comptée), pas cachée.
+    func testSecondActivityOfASessionDoneInCoachStaysExtra() {
+        var choices = ActivityChoices()
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 10))
+        choices.recordLaunch("s1", at: at("2030-03-04", hour: 10, minute: 40))
+        var first = activity("p1", "2030-03-04", "running", minutes: 30)
+        first.start = at("2030-03-04", hour: 10, minute: 1)
+        first.end = first.start.addingTimeInterval(30 * 60)
+        var second = activity("p2", "2030-03-04", "running", minutes: 15)
+        second.start = at("2030-03-04", hour: 10, minute: 41)
+        second.end = second.start.addingTimeInterval(15 * 60)
+        let links = resolve([session("s1", "2030-03-04", .run)], [first, second], doneByLog: ["s1"],
+                            logTimes: ["s1": first.end], choices: choices)
+        XCTAssertEqual(links.absorbedBySession["s1"]?.id, "p1")
+        XCTAssertEqual(links.extras.map(\.id), ["p2"])
+    }
+
     func testRecordLaunchForgetsOldOnes() {
         var choices = ActivityChoices()
         choices.recordLaunch("old", at: at("2030-03-01", hour: 9))
@@ -204,11 +234,13 @@ final class HealthLinkingTests: XCTestCase {
         var choices = ActivityChoices()
         choices.mainFor["warmup"] = "s1"
         choices.mainFor["free"] = "s1"
+        choices.mainOrder = ["warmup", "free"]
         let links = resolve([session("s1", "2030-03-04", .strength)],
                             [activity("warmup", "2030-03-04", "strength", minutes: 8),
                              activity("free", "2030-03-04", "hiit", minutes: 50)], choices: choices)
-        XCTAssertEqual(links.bySession["s1"]?.activity.id, "free", "la plus longue d'abord")
-        XCTAssertEqual(links.others["s1"]?.map(\.activity.id), ["warmup"])
+        XCTAssertEqual(links.bySession["s1"]?.activity.id, "warmup",
+                       "la première marquée reste la première, même si une plus longue est marquée ensuite")
+        XCTAssertEqual(links.others["s1"]?.map(\.activity.id), ["free"])
         XCTAssertEqual(links.links(for: "s1").count, 2)
         XCTAssertEqual(links.allLinks.count, 2, "toutes comptent dans la charge")
         XCTAssertEqual(links.session(for: "warmup"), "s1")
@@ -261,10 +293,8 @@ final class HealthLinkingTests: XCTestCase {
 
     // MARK: Migration (#236)
 
-    func testOldChoicesFileIsMigratedOnce() throws {
+    func testOldChoicesAreMigrated() throws {
         let old = try Coding.decoder.decode(ActivityChoices.self, from: Data(#"{"mainFor":{},"detached":["d1"]}"#.utf8))
-        XCTAssertFalse(old.autoLinksMigrated, "fichier d'une version précédente : à migrer")
-        XCTAssertTrue(ActivityChoices().autoLinksMigrated, "nouvelle installation : rien à migrer")
         let sessions = [session("s1", "2030-03-04", .run), session("s2", "2030-03-05", .strength),
                         session("s3", "2030-03-06", .run)]
         let list = [activity("a1", "2030-03-04", "running", minutes: 40),   // reliée d'office avant
@@ -273,16 +303,10 @@ final class HealthLinkingTests: XCTestCase {
         let migrated = HealthLinking.migrated(old, sessions: sessions, activities: list, doneByLog: [],
                                               ownBundlePrefix: nil, calendar: cal)
         XCTAssertEqual(migrated.keptAuto, ["a1": "s1"])
-        XCTAssertTrue(migrated.autoLinksMigrated)
         let links = resolve(sessions, list, choices: migrated)
         XCTAssertEqual(links.bySession["s1"]?.activity.id, "a1", "une séance faite ne disparaît pas")
         XCTAssertEqual(links.bySession["s1"]?.kind, .auto)
         XCTAssertEqual(Set(links.extras.map(\.id)), ["a2", "d1"])
-        // Une seule fois : une course ajoutée ensuite reste en gris.
-        let later = activity("a3", "2030-03-06", "running", minutes: 30)
-        let again = HealthLinking.migrated(migrated, sessions: sessions, activities: list + [later], doneByLog: [],
-                                           ownBundlePrefix: nil, calendar: cal)
-        XCTAssertEqual(again, migrated)
         // Retirable ensuite comme les autres.
         var removed = migrated
         removed.keptAuto["a1"] = nil
@@ -292,8 +316,7 @@ final class HealthLinkingTests: XCTestCase {
 
     /// Ancien doublon d'une séance faite dans Coach : il reste compté avec elle, pas en plus.
     func testMigrationKeepsOldDuplicatesWithTheirSession() {
-        var old = ActivityChoices()
-        old.autoLinksMigrated = false
+        let old = ActivityChoices()
         let sessions = [session("s1", "2030-03-04", .run)]
         let list = [activity("a1", "2030-03-04", "running", minutes: 40)]
         let migrated = HealthLinking.migrated(old, sessions: sessions, activities: list, doneByLog: ["s1"],

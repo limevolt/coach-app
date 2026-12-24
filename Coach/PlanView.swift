@@ -194,6 +194,23 @@ struct PlanView: View {
                     .transition(.opacity)
             }
 
+            // Autres séances du jour (#236), sous la carte : même ligne qu'une activité, coche et icône en couleur.
+            // (La carte d'un autre jour, `SelectedDayCard`, les montre déjà.)
+            let cardDay = current > 0 ? nil
+                : selectedDay.map { d in week.days.first { Calendar.current.isDate($0.date, inSameDayAs: d) && $0.doneCard != nil } }
+                    ?? week.days.first(where: \.isToday)
+            if let mains = cardDay?.moreMains, !mains.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(mains.enumerated()), id: \.element.activity.id) { i, item in
+                        NavigationLink(value: item.activity) {
+                            ExtraActivityLine(activity: item.activity, showsSeparator: i < mains.count - 1,
+                                              mainTint: Theme.color(for: item.type))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
             PainAdviceCard()
 
             OffDaysBanner()
@@ -222,21 +239,11 @@ struct PlanView: View {
             }
 
             // Séances Santé hors plan (#54), en gris.
-            // Séances principales de plus (#236) : même liste, icône en couleur, pour qu'aucune ne disparaisse.
-            let more = week.moreMains
-            if current == 0, !week.extras.isEmpty || !more.isEmpty {
+            if current == 0, !week.extras.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Eyebrow(text: "En plus cette semaine")
                         .accessibilityAddTraits(.isHeader)
                         .padding(.bottom, Space.xs)
-                    ForEach(Array(more.enumerated()), id: \.element.activity.id) { i, item in
-                        NavigationLink(value: item.activity) {
-                            ExtraActivityLine(activity: item.activity,
-                                              showsSeparator: i < more.count - 1 || !week.extras.isEmpty,
-                                              mainTint: Theme.color(for: item.type))
-                        }
-                        .buttonStyle(.plain)
-                    }
                     ForEach(Array(week.extras.enumerated()), id: \.element.id) { i, activity in
                         NavigationLink(value: activity) {
                             ExtraActivityLine(activity: activity, showsSeparator: i < week.extras.count - 1)

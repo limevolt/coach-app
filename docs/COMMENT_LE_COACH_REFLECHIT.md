@@ -54,9 +54,13 @@ Une séance lue dans Santé (squash, vélo, autre app de course…) :
 - n'est jamais reliée toute seule à la séance prévue (#221, #236) : elle arrive en gris, « en plus ». Seule
   exception : une course lancée depuis Coach (« Démarrer » ou « Commencer » sur la montre) puis enregistrée
   dans les 30 minutes est la séance faite, même arrêtée tôt ;
-- c'est toi qui la marques « Séance principale du jour », et tu peux en marquer plusieurs le même jour ;
-  « Retirer » la remet en gris à tout moment, et la séance prévue redevient à faire (relancer, régénérer) ;
-- compte toujours dans la charge de la semaine, principale ou non ;
+- c'est toi qui la comptes comme « séance du jour », et tu peux en compter plusieurs le même jour : seule la
+  première remplace la séance prévue, les suivantes comptent aussi ; « Retirer » la remet en gris à tout moment,
+  et la séance prévue redevient à faire (relancer, régénérer) ;
+- compte toujours dans la charge de la semaine, séance du jour ou non. Une course en gris le jour d'une course
+  prévue non faite n'est pas comptée deux fois dans le volume de la semaine ;
+- **pense à compter comme « séance du jour » une séance du plan faite avec une autre app** : sinon la séance
+  prévue reste « à faire » et le coach n'en tire aucun signal de progression ;
 - remplace la séance du jour si on la choisit ainsi : un footing remplacé est compté fait, un fractionné ou
   une sortie longue est refait plus tard dans la semaine si un jour libre le permet ;
 - un sport dur ou qui charge les jambes allège la séance dure ou clé suivante.
@@ -383,4 +387,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
-| 12/2026 | #236, #221 | Plus de liaison automatique d'une activité Santé : seule une course lancée depuis Coach est reliée d'office ; plusieurs séances principales le même jour, toujours retirables |
+| 12/2026 | #236, #221 | Plus de liaison automatique d'une activité Santé : seule une course lancée depuis Coach est reliée d'office ; plusieurs séances du jour (la première seule remplace), toujours retirables ; course en gris pas comptée deux fois dans le volume |

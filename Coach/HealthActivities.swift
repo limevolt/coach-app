@@ -170,8 +170,9 @@ struct ActivityChoices: Codable, Hashable {
     var launches: [Launch] = []
     /// Activités reliées d'office avant #236 (migration) : elles restent la séance faite, retirables.
     var keptAuto: [String: String] = [:]
-    /// Migration #236 faite (fichier d'une version précédente : pas encore, elle se fait une fois).
-    var autoLinksMigrated = true
+    /// Ordre dans lequel les séances du jour ont été marquées (#236) : la première marquée remplace la séance
+    /// prévue, les suivantes comptent aussi, sans rien remplacer.
+    var mainOrder: [String] = []
     /// Ressenti noté (2, 4, 6, 8 ou 10).
     var efforts: [String: Int] = [:]
     /// Ce que le coach a changé pour une « Séance principale du jour » (#44, B1), pour pouvoir l'annuler.
@@ -229,7 +230,7 @@ struct ActivityChoices: Codable, Hashable {
         feedbackDeclined = try c.decodeIfPresent(Set<String>.self, forKey: .feedbackDeclined) ?? []
         launches = (try? c.decodeIfPresent([Launch].self, forKey: .launches)) ?? []
         keptAuto = try c.decodeIfPresent([String: String].self, forKey: .keptAuto) ?? [:]
-        autoLinksMigrated = try c.decodeIfPresent(Bool.self, forKey: .autoLinksMigrated) ?? false
+        mainOrder = try c.decodeIfPresent([String].self, forKey: .mainOrder) ?? []
     }
 
     /// Un départ ne sert qu'à relier la séance enregistrée juste après : au-delà de 14 jours, il est oublié.
@@ -323,29 +324,36 @@ enum HealthLinking {
         func sameDay(_ a: HealthActivity, _ s: PlannedSession) -> Bool {
             s.startDate.map { calendar.isDate(a.start, inSameDayAs: $0) } ?? false
         }
-        /// La séance prévue elle-même : déjà faite dans Coach, c'est un doublon ; sinon elle la rend faite.
-        func attach(_ a: HealthActivity, to s: PlannedSession) {
-            used.insert(a.id)
+        /// La séance prévue elle-même : déjà faite dans Coach, c'est un doublon (un seul : une 2e activité, par
+        /// exemple une course coupée en deux, reste en plus et compte dans la charge) ; sinon elle la rend faite.
+        @discardableResult
+        func attach(_ a: HealthActivity, to s: PlannedSession) -> Bool {
             if doneByLog.contains(s.id) {
+                guard links.absorbedBySession[s.id] == nil else { return false }
                 links.absorbed.insert(a.id)
-                if links.absorbedBySession[s.id] == nil { links.absorbedBySession[s.id] = a }
+                links.absorbedBySession[s.id] = a
             } else {
                 found[s.id, default: []].append(.init(activity: a, kind: .auto))
             }
+            used.insert(a.id)
+            return true
         }
 
-        // 1. Séance lancée depuis Coach (#236) : l'activité du même type qui commence au plus près du départ.
-        for launch in choices.launches.sorted(by: { $0.at < $1.at }) {
-            guard let s = byId[launch.sessionId] else { continue }
-            let candidates = list.filter { a in
-                free(a) && ActivityCatalog.isCompatible(a.info.family, with: s.type)
-                    && a.start >= launch.at.addingTimeInterval(-launchBefore)
-                    && a.start <= launch.at.addingTimeInterval(launchAfter)
-            }
-            guard let best = candidates.min(by: {
-                abs($0.start.timeIntervalSince(launch.at)) < abs($1.start.timeIntervalSince(launch.at))
-            }) else { continue }
-            attach(best, to: s)
+        // 1. Séance lancée depuis Coach (#236) : chaque activité va au départ le plus récent qui la précède
+        // (une course lancée puis abandonnée, puis une autre lancée : c'est la dernière qui compte).
+        var usedLaunches: Set<Int> = []
+        for a in list where free(a) {
+            let launch = choices.launches.indices
+                .filter { i in
+                    let l = choices.launches[i]
+                    guard !usedLaunches.contains(i), let s = byId[l.sessionId] else { return false }
+                    return ActivityCatalog.isCompatible(a.info.family, with: s.type)
+                        && a.start >= l.at.addingTimeInterval(-launchBefore)
+                        && a.start <= l.at.addingTimeInterval(launchAfter)
+                }
+                .max { choices.launches[$0].at < choices.launches[$1].at }
+            guard let launch, let s = byId[choices.launches[launch].sessionId], attach(a, to: s) else { continue }
+            usedLaunches.insert(launch)
         }
 
         // 2. Reliées d'office avant #236 (migration) : elles le restent, tant qu'elles ne sont pas retirées.
@@ -375,14 +383,13 @@ enum HealthLinking {
         }
 
         // Séance faite dans Coach : elle reste faite par son journal, ses séances principales viennent en plus.
-        // Sinon, la première est celle lancée depuis Coach, puis la plus longue.
+        // Sinon, la première est celle lancée depuis Coach, puis la première marquée : elle seule remplace la séance.
         for (id, list) in found {
+            func rank(_ l: HealthLinks.Link) -> Int {
+                l.kind == .auto ? -1 : choices.mainOrder.firstIndex(of: l.activity.id) ?? Int.max
+            }
             let ordered = list.sorted { a, b in
-                if (a.kind == .auto) != (b.kind == .auto) { return a.kind == .auto }
-                if a.activity.durationSec != b.activity.durationSec {
-                    return a.activity.durationSec > b.activity.durationSec
-                }
-                return a.activity.start < b.activity.start
+                rank(a) != rank(b) ? rank(a) < rank(b) : a.activity.start < b.activity.start
             }
             if doneByLog.contains(id) {
                 links.others[id] = ordered
@@ -448,17 +455,16 @@ enum HealthLinking {
         return result
     }
 
-    /// Choix d'une version précédente (#236, une seule fois) : ce qui était relié d'office le reste, pour qu'aucune
-    /// séance faite ne redevienne « à faire » d'elle-même. Retirable ensuite comme les autres.
+    /// Choix d'une version précédente (#236) : ce qui était relié d'office le reste, pour qu'aucune séance faite ne
+    /// redevienne « à faire » d'elle-même. Retirable ensuite comme les autres. Une seule fois : le marqueur est dans
+    /// les réglages (`PlanStore.migrateAutoLinks`), pas dans le fichier qu'une ancienne version peut réécrire.
     static func migrated(_ choices: ActivityChoices, sessions: [PlannedSession], activities: [HealthActivity],
                          doneByLog: Set<String>, ownBundlePrefix: String?,
                          calendar: Calendar = .current) -> ActivityChoices {
-        guard !choices.autoLinksMigrated else { return choices }
         var out = choices
         let legacy = legacyAutoLinks(sessions: sessions, activities: activities, doneByLog: doneByLog,
                                      choices: choices, ownBundlePrefix: ownBundlePrefix, calendar: calendar)
         out.keptAuto.merge(legacy, uniquingKeysWith: { old, _ in old })
-        out.autoLinksMigrated = true
         return out
     }
 }

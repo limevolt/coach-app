@@ -179,6 +179,33 @@ final class MainSessionStoreTests: XCTestCase {
         XCTAssertEqual(Set(store.healthLinks.extras.map(\.id)), ["warmup", "free"])
     }
 
+    /// Relecture : une 2e séance du jour plus longue, marquée après, ne remplace pas la séance une 2e fois.
+    func testLaterLongerMainDoesNotReplaceAgain() async throws {
+        let store = try makeStore(.strength)
+        let first = activity("first", "boxing", from: at(9), minutes: 20)
+        let longer = activity("longer", "boxing", from: at(11), minutes: 70)
+        store.setHealthActivitiesForTesting([first, longer])
+        await store.markMain(first, replacing: "s")
+        await store.markMain(longer, replacing: "s")
+        XCTAssertEqual(store.healthLinks.bySession["s"]?.activity.id, "first", "la première marquée reste la première")
+        XCTAssertNil(store.activityChoices.adaptations["longer"], "la suivante ne change rien au plan")
+        XCTAssertEqual(store.healthLinks.others["s"]?.map(\.activity.id), ["longer"])
+    }
+
+    /// Relecture : course lancée depuis Coach, notée, puis coupée en deux : la 2e partie compte dans la charge.
+    func testSecondHalfOfASplitRunCountsForLoad() async throws {
+        let store = try makeStore(.run)
+        let first = activity("p1", "running", from: at(10, 1), minutes: 30)
+        let second = activity("p2", "running", from: at(10, 35), minutes: 15)
+        store.setHealthActivitiesForTesting([first, second])
+        store.recordLaunch("s", at: at(10))
+        await store.rateActivity(6, for: first)
+        XCTAssertEqual(store.absorbedSession(for: "p1")?.id, "s")
+        XCTAssertEqual(store.healthLinks.extras.map(\.id), ["p2"])
+        let minutes = store.loadItems().map(\.minutes).sorted()
+        XCTAssertEqual(minutes, [15, 30], "les deux parties comptent, une fois chacune")
+    }
+
     /// Course lancée depuis Coach et notée (journal) : « Retirer » la rend à faire, l'activité repasse en gris.
     func testRatedLaunchedRunCanBeRemoved() async throws {
         let store = try makeStore(.run)
@@ -195,5 +222,76 @@ final class MainSessionStoreTests: XCTestCase {
         }
         XCTAssertFalse(store.isDone("s"))
         XCTAssertEqual(store.healthLinks.extras.map(\.id), ["run"])
+    }
+}
+
+/// #236 : migration des choix d'une version précédente, au lancement. Fichiers fictifs dans un dossier temporaire.
+@MainActor
+final class AutoLinksMigrationTests: XCTestCase {
+    /// `activities.json` tel que l'écrivait une version précédente (sans les champs de #236).
+    private struct OldFile: Encodable {
+        struct Choices: Encodable { var mainFor: [String: String] = [:]; var detached: [String] = [] }
+        var choices = Choices()
+        var activities: [HealthActivity]
+    }
+
+    private let run: HealthActivity = {
+        let start = Calendar.current.date(from: DateComponents(year: 2030, month: 3, day: 5, hour: 10)) ?? .distantFuture
+        return HealthActivity(id: "a-old", start: start, end: start.addingTimeInterval(2400), kind: "running",
+                              durationSec: 2400, distanceKm: nil, avgHR: nil,
+                              sourceName: "Exercice", sourceBundleId: "demo.exercice")
+    }()
+
+    private func folder() throws -> (URL, UserDefaults) {
+        let name = "CoachTests-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appending(path: name)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+            UserDefaults().removePersistentDomain(forName: name)
+        }
+        return (directory, defaults)
+    }
+
+    private func writePlan(in directory: URL) throws {
+        let plan = TrainingPlan(schemaVersion: 1, planId: "demo-migration", version: 1, title: "Plan de démo",
+                                notes: nil, goals: nil,
+                                sessions: [PlannedSession(id: "s", date: "2030-03-05", time: nil, type: .run,
+                                                          title: "Footing démo", notes: nil, run: nil, strength: nil,
+                                                          circuit: nil, equipment: nil, originalDate: nil, replaces: nil)])
+        try Coding.encoder.encode(plan).write(to: directory.appending(path: "plan.json"))
+    }
+
+    private func writeOldActivities(in directory: URL) throws {
+        try Coding.encoder.encode(OldFile(activities: [run])).write(to: directory.appending(path: "activities.json"))
+    }
+
+    func testMigratedOnceEvenIfAnOldVersionRewritesTheFile() throws {
+        let (directory, defaults) = try folder()
+        try writePlan(in: directory)
+        try writeOldActivities(in: directory)
+        let first = PlanStore(directory: directory, defaults: defaults, connectsToWatch: false)
+        XCTAssertTrue(first.isDone("s"), "reliée d'office avant : elle le reste")
+        XCTAssertTrue(defaults.bool(forKey: PlanStore.autoLinksMigratedKey))
+
+        // Une ancienne version réécrit le fichier sans les nouveaux champs : pas de 2e migration.
+        try writeOldActivities(in: directory)
+        let second = PlanStore(directory: directory, defaults: defaults, connectsToWatch: false)
+        XCTAssertFalse(second.isDone("s"), "la course reste en gris")
+    }
+
+    func testNotMarkedWhenThePlanCannotBeRead() throws {
+        let (directory, defaults) = try folder()
+        try Data("pas un plan".utf8).write(to: directory.appending(path: "plan.json"))
+        try writeOldActivities(in: directory)
+        _ = PlanStore(directory: directory, defaults: defaults, connectsToWatch: false)
+        XCTAssertFalse(defaults.bool(forKey: PlanStore.autoLinksMigratedKey), "migration remise au lancement suivant")
+    }
+
+    func testNewInstallHasNothingToMigrate() throws {
+        let (directory, defaults) = try folder()
+        _ = PlanStore(directory: directory, defaults: defaults, connectsToWatch: false)
+        XCTAssertTrue(defaults.bool(forKey: PlanStore.autoLinksMigratedKey))
     }
 }

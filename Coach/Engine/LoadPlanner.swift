@@ -37,6 +37,8 @@ struct LoadItem: Equatable {
     var isRun: Bool = false
     /// Escaliers : dans le volume, mais pas une référence de « plus longue sortie ».
     var isStairs: Bool = false
+    /// Activité « en plus » (en gris, #236), pas marquée séance du jour.
+    var isExtra: Bool = false
 
     var load: Double { minutes * effort }
 }
@@ -509,7 +511,17 @@ enum LoadPlanner {
         let adjustableMinutes = adjustable.reduce(0) { $0 + minutes(of: $1) }
         // Volume de la semaine : courses déjà faites (durée réelle, hors plan comprises) + toutes les courses
         // prévues non faites, sautées ou refusées comprises (leur temps n'est jamais redistribué : pas de rattrapage).
-        let notDoneRun = thisWeek.filter { $0.type == .run && !isDone($0.id) }.reduce(0) { $0 + minutes(of: $1) }
+        // Une course en gris le jour d'une course prévue non faite (#236) : sûrement elle, pas marquée « séance du
+        // jour ». Ses minutes sont déjà dans `doneNow` : elles sont retirées du prévu de ce jour, jamais plus
+        // (un échauffement coupé court laisse le reste de la course à faire).
+        let notDoneByDay = Dictionary(grouping: thisWeek.filter { $0.type == .run && !isDone($0.id) }, by: \.dayStart)
+        let notDoneRun = notDoneByDay.reduce(0.0) { total, entry in
+            let planned = entry.value.reduce(0) { $0 + minutes(of: $1) }
+            let grey = items.filter { i in
+                i.isRun && i.isExtra && (entry.key.map { cal.isDate(i.date, inSameDayAs: $0) } ?? false)
+            }.reduce(0) { $0 + $1.minutes }
+            return total + max(0, planned - grey)
+        }
         let doneNow = runDone(from: week.start, to: week.end)
         let weekVolume = doneNow + notDoneRun + lightenedAway
         guard plannedNow > 0, adjustableMinutes > 0 else { return [:] }
