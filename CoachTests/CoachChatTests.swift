@@ -37,7 +37,7 @@ final class CoachChatTests: XCTestCase {
     func testStartOffersTheTopics() {
         XCTAssertEqual(labels(chat([run("a", 5)]).turn(.start)),
                        ["Changer une séance", "Je ne suis pas dispo", "Autre sport", "Où j'en suis ?"])
-        XCTAssertEqual(labels(chat([]).turn(.start)), ["Où j'en suis ?"], "rien à changer sans séance à venir")
+        XCTAssertEqual(labels(chat([]).turn(.start)), ["Autre sport", "Où j'en suis ?"], "rien à changer sans séance à venir")
     }
 
     func testPicksUpcomingSessionsInOrder() {
@@ -218,11 +218,33 @@ final class CoachChatTests: XCTestCase {
         var moved = a
         moved.date = key(6)
         let off = DayOff(date: key(5), reason: .unavailable)
-        XCTAssertEqual(c.preview(DayOffChange(dayOff: off, before: [a, b], after: [moved])),
+        XCTAssertEqual(c.preview(DayOffChange(dayOff: off, before: [a, b], after: [moved]), rearrangesOthers: false),
                        ChatPreview(announce: "« Footing » passe mercredi. « Renfo » saute.", done: "Demain libéré."))
-        XCTAssertNil(c.preview(DayOffChange(dayOff: off)), "rien à libérer")
-        XCTAssertEqual(c.preview(DayOffChange(dayOff: DayOff(date: key(9), reason: .hardSport))),
+        XCTAssertNil(c.preview(DayOffChange(dayOff: off), rearrangesOthers: false), "rien à libérer")
+        XCTAssertEqual(c.preview(DayOffChange(dayOff: DayOff(date: key(9), reason: .hardSport)), rearrangesOthers: false),
                        ChatPreview(announce: nil, done: "Noté : autre sport samedi."))
+        XCTAssertEqual(c.preview(DayOffChange(dayOff: off), rearrangesOthers: true)?.announce,
+                       "Tes autres jours libérés sont arrangés autrement.")
+    }
+
+    // Une séance ajoutée soi-même reste : le jour n'est pas annoncé libéré.
+    func testMixedDayIsNotSaidFree() {
+        let a = run("a", 5), mine = run(SessionGenerator.idPrefix + "1", 5), c = chat([a, mine])
+        let off = DayOff(date: key(5), reason: .unavailable)
+        XCTAssertTrue(c.isPossible(.dayOff(off)))
+        XCTAssertEqual(c.preview(DayOffChange(dayOff: off, before: [a], after: []), rearrangesOthers: false),
+                       ChatPreview(announce: "« Footing » saute.", done: "C'est fait. « Footing » reste, c'est toi qui l'as ajoutée."))
+    }
+
+    func testPastDaysAreNotAmbiguous() {
+        let c = chat([])
+        XCTAssertEqual(c.dayName(key(3)), "Hier")
+        XCTAssertEqual(c.dayName("2030-02-25"), "Lundi 25")
+        XCTAssertEqual(c.dayName(key(11)), "Lundi 11")
+    }
+
+    func testProgressAlwaysOpens() {
+        XCTAssertEqual(resolve(chat([]), .action(.showProgress), shownAt: at(3, hour: 23), nil), .go(.showProgress, done: ""))
     }
 
     // MARK: Le fil

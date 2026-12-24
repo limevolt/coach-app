@@ -116,7 +116,9 @@ struct CoachChat {
             guard !free.isEmpty else { return ChatTurn(text: "Aucun jour libre dans les deux semaines à venir.", replies: startReplies) }
             return ChatTurn(text: "Quel jour t'arrange ?", replies: free.map { reply(dayName($0), doing: .move(id, to: $0)) })
         case .unavailable:
-            guard !daysToFree.isEmpty else { return nothingPlanned }
+            guard !daysToFree.isEmpty else {
+                return ChatTurn(text: "Rien à libérer dans les deux semaines à venir.", replies: startReplies)
+            }
             return ChatTurn(text: "Pas de souci. Quel jour ?", replies: daysToFree.map {
                 reply(dayName($0), doing: .dayOff(DayOff(date: $0, reason: .unavailable)))
             })
@@ -142,11 +144,13 @@ struct CoachChat {
         case .action(let a): (action, accepted) = (a, nil)
         case .confirmed(let a, let announced): (action, accepted) = (a, announced)
         }
+        // Rien ne change dans le plan : toujours possible.
+        if action == .showProgress { return .go(action, done: preview(action)?.done ?? "") }
         // « Demain » touché après minuit : ce n'est plus le même jour.
         guard cal.isDate(shownAt, inSameDayAs: now) else {
             return .say(ChatTurn(text: "On a changé de jour, je repose la question.", replies: startReplies))
         }
-        guard isPossible(action) else { return .say(gone) }
+        guard isPossible(action) else { return .say(refused(action)) }
         guard let effect = preview(action) else {
             return .say(ChatTurn(text: "Rien à changer.", replies: startReplies))
         }
@@ -192,30 +196,50 @@ struct CoachChat {
         return ChatPreview(announce: parts.isEmpty ? nil : parts.joined(separator: " "), done: "C'est fait : \(choice.label).")
     }
 
-    /// nil : la journée n'a rien à libérer.
-    func preview(_ change: DayOffChange) -> ChatPreview? {
+    /// nil : la journée n'a rien à libérer. `rearrangesOthers` : un autre jour déjà libéré est arrangé autrement.
+    func preview(_ change: DayOffChange, rearrangesOthers: Bool) -> ChatPreview? {
         let off = change.dayOff
-        if off.reason == .unavailable && change.before.isEmpty { return nil }
-        var parts = change.moved.map { "« \($0.title) » passe \(onDay($0.date))." }
+        if off.reason == .unavailable && change.before.isEmpty && !rearrangesOthers { return nil }
+        var parts = change.moved.map { new in
+            let old = change.before.first { $0.id == new.id }
+            let lighter = new.coachNote != nil && new.coachNote != old?.coachNote
+            return "« \(new.title) » passe \(onDay(new.date))\(lighter ? ", allégée" : "")."
+        }
         parts += change.dropped.map { "« \($0.title) » saute." }
         parts += change.lightened.map { "« \($0.title) » est allégée." }
+        if rearrangesOthers { parts.append("Tes autres jours libérés sont arrangés autrement.") }
         return ChatPreview(announce: parts.isEmpty ? nil : parts.joined(separator: " "),
-                           done: off.reason == .unavailable ? "\(dayName(off.date)) libéré." : "Noté : autre sport \(onDay(off.date)).")
+                           done: off.reason == .unavailable ? freed(off.date) : "Noté : autre sport \(onDay(off.date)).")
     }
 
-    func previewMove(to date: String) -> ChatPreview { ChatPreview(announce: nil, done: "C'est fait : \(onDay(date)).") }
+    /// Une séance faite, en cours ou générée soi-même reste ce jour-là : le jour n'est pas annoncé libéré.
+    private func freed(_ date: String) -> String {
+        let staying = sessions.filter { $0.date == date && !canFree($0) }
+        guard !staying.isEmpty else { return "\(dayName(date)) libéré." }
+        return "C'est fait. " + staying.map { "« \($0.title) » reste\(isLocked($0.id) ? "" : ", c'est toi qui l'as ajoutée")." }.joined(separator: " ")
+    }
+
+    func previewMove(to date: String, advice: String? = nil) -> ChatPreview {
+        ChatPreview(announce: advice, done: "C'est fait : \(onDay(date)).")
+    }
 
     private func onDay(_ key: String) -> String { dayName(key).lowercased() }
 
     // MARK: Réponses
 
     private var startReplies: [ChatReply] {
-        (upcoming.isEmpty ? [] : [reply("Changer une séance", .pickSession), reply("Je ne suis pas dispo", .unavailable),
-                                  reply("Autre sport", .otherSport)])
-            + [ChatReply(label: "Où j'en suis ?", effect: .action(.showProgress))]
+        (upcoming.isEmpty ? [] : [reply("Changer une séance", .pickSession), reply("Je ne suis pas dispo", .unavailable)])
+            + [reply("Autre sport", .otherSport), ChatReply(label: "Où j'en suis ?", effect: .action(.showProgress))]
     }
 
     private var gone: ChatTurn { ChatTurn(text: "Je ne peux plus changer cette séance.", replies: startReplies) }
+    private func refused(_ action: ChatAction) -> ChatTurn {
+        switch action {
+        case .move(let id, _) where editable(id) != nil: return ChatTurn(text: "Ce jour n'est plus libre.", replies: startReplies)
+        case .dayOff: return ChatTurn(text: "Il n'y a plus rien à changer ce jour-là.", replies: startReplies)
+        default: return gone
+        }
+    }
     private var nothingPlanned: ChatTurn { ChatTurn(text: "Rien de prévu dans les deux semaines à venir.", replies: startReplies) }
 
     private func sessionList(from first: Int) -> ChatTurn {
@@ -278,15 +302,15 @@ struct CoachChat {
         return (mine + rest).prefix(Self.maxReplies).map { Day.key($0) }.sorted()
     }
 
-    /// Relu plus tard, un message garde son sens : le fil montre le jour où il a été écrit.
-    /// « Aujourd'hui », « Demain », « Samedi », puis « Samedi 16 » au-delà de 6 jours.
+    /// « Hier », « Aujourd'hui », « Demain », « Samedi », puis « Samedi 16 » au-delà de 6 jours ou avant hier.
     func dayName(_ key: String) -> String {
         guard let day = StrictDate.date(key) else { return key }
         let left = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: day)).day ?? 0
+        if left == -1 { return "Hier" }
         if left == 0 { return "Aujourd'hui" }
         if left == 1 { return "Demain" }
         let style = Date.FormatStyle(locale: Locale(identifier: "fr_FR"))
-        let name = left < 7 ? day.formatted(style.weekday(.wide)) : day.formatted(style.weekday(.wide).day())
+        let name = (2..<7).contains(left) ? day.formatted(style.weekday(.wide)) : day.formatted(style.weekday(.wide).day())
         return name.prefix(1).uppercased() + name.dropFirst()
     }
 }
