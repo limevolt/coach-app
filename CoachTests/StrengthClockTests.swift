@@ -51,6 +51,13 @@ final class StrengthClockTests: XCTestCase {
         let copy = try JSONDecoder().decode(StrengthClock.self, from: JSONEncoder().encode(clock))
         XCTAssertEqual(copy, clock)
         XCTAssertNil(StrengthClock().elapsed(at: t0))
+
+        // État d'une montre pas encore à jour (sans les pauses) : pas de temps affiché plutôt qu'un temps faux.
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(clock)) as? [String: Any])
+        old["pausedTotal"] = nil
+        old["pausedAt"] = nil
+        let decoded = try JSONDecoder().decode(StrengthClock.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(decoded.elapsed(at: t0.addingTimeInterval(500)))
     }
 
     func testSetDoneRecordsTheSetAndStartsTheRest() {

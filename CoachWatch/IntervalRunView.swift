@@ -33,6 +33,8 @@ struct IntervalRunView: View {
         var paused: TimeInterval?
         var phase: Phase
         var abandoning: Bool
+        /// Départ réel de la séance Santé, connu un peu après le premier effort.
+        var startedAt: Date?
     }
 
     @State private var phase: Phase = .ready
@@ -104,7 +106,7 @@ struct IntervalRunView: View {
         }
         // Montre + iPhone (#130, étape 3) : l'iPhone ouvert affiche la même séance, en grand.
         .onChange(of: SyncKey(index: index, end: segmentEnd, paused: pausedRemaining, phase: phase,
-                              abandoning: abandoning)) { _, _ in syncToPhone() }
+                              abandoning: abandoning, startedAt: workout.startedAt)) { _, _ in syncToPhone() }
         // Rappel toutes les 5 s : un iPhone ouvert en cours de séance la rattrape. La fin est répétée
         // quelques fois, au cas où un message se perd.
         .task(id: phase) {
@@ -221,6 +223,7 @@ struct IntervalRunView: View {
         starting = true
         frozen = config
         workout.sessionInProgress = true
+        workout.resetTimes()
         index = 0
         workDone = []
         phase = .running
@@ -292,7 +295,7 @@ struct IntervalRunView: View {
         let clock = GuidedClock(index: index, segmentEnd: segmentEnd,
                                 pausedRemaining: segmentEnd == nil ? (pausedRemaining ?? 0) : nil,
                                 finished: phase == .feedback || abandoning,
-                                firstWorkAt: workout.startedAt, pausedTotal: workout.pausedTotal,
+                                firstWorkAt: launched ? workout.startedAt : nil, pausedTotal: workout.pausedTotal,
                                 pausedAt: workout.pausedAt)
         store.sendGuided(GuidedSync(sessionId: run.sessionId, segmentCount: run.segments.count,
                                     clock: clock, abandoned: abandoning))

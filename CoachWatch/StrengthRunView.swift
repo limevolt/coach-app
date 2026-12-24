@@ -310,6 +310,7 @@ struct StrengthRunView: View {
         starting = true
         running = session
         workout.sessionInProgress = true
+        workout.resetTimes()
         var next = StrengthClock()
         next.begin(exercises, at: .now)
         clock = next

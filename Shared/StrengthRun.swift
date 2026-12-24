@@ -57,8 +57,9 @@ struct StrengthClock: Codable, Equatable {
 
     /// Temps écoulé depuis le premier effort, sans les pauses (#187) ; nil pendant le « Prêt ? ».
     func elapsed(at now: Date) -> TimeInterval? {
-        guard let launchedAt else { return nil }
-        return max(0, (pausedAt ?? finishedAt ?? now).timeIntervalSince(launchedAt) - (pausedTotal ?? 0))
+        // Montre pas encore à jour : elle ne dit pas ses pauses, le temps serait faux.
+        guard let launchedAt, let pausedTotal else { return nil }
+        return max(0, (pausedAt ?? finishedAt ?? now).timeIntervalSince(launchedAt) - pausedTotal)
     }
 
     /// À appeler après tout ce qui peut mettre en pause ou reprendre.
@@ -192,7 +193,10 @@ struct StrengthClock: Codable, Equatable {
 
     private mutating func launch(_ exercises: [Exercise], at now: Date) {
         started = true
-        if launchedAt == nil { launchedAt = now }
+        if launchedAt == nil {
+            launchedAt = now
+            pausedTotal = 0
+        }
         pausedRemaining = nil
         goToSet(exercises, at: now)
     }

@@ -179,6 +179,14 @@ final class WorkoutManager {
         pausedAt = nil
     }
 
+    /// « Commencer » : les heures de la séance d'avant ne doivent pas s'afficher pendant le « Prêt ? » (#187).
+    func resetTimes() {
+        guard !isActive, !isStarting else { return }
+        startedAt = nil
+        endedAt = nil
+        clearPauses()
+    }
+
     private func clearPauses() {
         pausedTotal = 0
         pausedAt = nil
@@ -186,6 +194,11 @@ final class WorkoutManager {
 
     /// Début décalé des pauses : « maintenant − ce début » donne le temps écoulé sans les pauses.
     var activeSince: Date? { startedAt?.addingTimeInterval(pausedTotal) }
+
+    /// Temps de séance sans les pauses, à la fin ou maintenant ; nil avant le départ.
+    var activeDuration: TimeInterval? {
+        activeSince.map { max(0, (pausedAt ?? endedAt ?? .now).timeIntervalSince($0)) }
+    }
 
     func end() async {
         if DemoMode.isOn, isActive {
