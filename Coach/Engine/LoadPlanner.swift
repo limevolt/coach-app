@@ -392,7 +392,9 @@ enum LoadPlanner {
                 d.changed[hard.id] = hard.lightened(note: heavyWeekNote)
             } else if hard.type != .run {
                 d.changed[hard.id] = hard.lightened(note: riskLightNote)  // circuit : version calme
-            } else if let light = shortened(hard, by: ReplacementPlanner.lightFactor, note: riskLightNote) {
+            } else if let light = shortened(hard, by: ReplacementPlanner.lightFactor, note: riskLightNote)
+                        ?? withoutIntensity(hard, note: riskLightNote) {
+                // Fractionné court (5 × 3 min, #175) : à durée égale, l'intensité part quand même.
                 d.changed[hard.id] = light
             }
         }
@@ -416,8 +418,11 @@ enum LoadPlanner {
             } else if let planned = s.plannedMinutes,
                       let before = reference.filter({ $0.role == s.role }).compactMap(\.plannedMinutes).max(),
                       planned > before {
-                d.changed[s.id] = s.lightened(factor: Double(before) / Double(planned),
-                                              note: softNoteNow)
+                // Jamais plus longue : le minimum de 15 min de `lightened` ne s'applique pas à une course plus
+                // courte (#175).
+                if let shorter = shortened(s, by: Double(before) / Double(planned), note: softNoteNow) {
+                    d.changed[s.id] = shorter
+                }
             }
         }
         // Risque élevé : les courses faciles et longues à venir perdent 15 % de leur durée (durée estimée pour
@@ -571,6 +576,18 @@ enum LoadPlanner {
         return minutes(of: shorter) < current ? shorter : nil
     }
 
+    /// Séance de qualité en version facile, sans intensité, à durée égale au plus (#175) : nil si la version facile
+    /// serait plus longue (minimum de 15 min de `lightened`) ou si la séance n'est pas une séance de qualité
+    /// (un footing de 15 min reste tel quel).
+    static func withoutIntensity(_ s: PlannedSession, note: String) -> PlannedSession? {
+        guard s.type == .run, s.role == .quality else { return nil }
+        let current = minutes(of: s)
+        let base = Double(s.plannedMinutes ?? 40)
+        guard current > 0, base > 0 else { return nil }
+        let easy = s.lightened(factor: current * ReplacementPlanner.lightFactor / base, note: note)
+        return minutes(of: easy) <= current ? easy : nil
+    }
+
     /// Travail d'une séance de qualité : répétitions d'effort, puis secondes d'effort au temps.
     /// Une montée « libre » (on appuie en haut) compte comme une répétition, sans durée.
     struct WorkAmount: Comparable {
@@ -627,5 +644,70 @@ enum LoadPlanner {
         let median = paces.count % 2 == 1 ? paces[mid] : (paces[mid - 1] + paces[mid]) / 2
         let best = runs.filter { $0.km >= minBestRunKm }.map(\.pace).min()
         return RunLevel(typicalPaceSecPerKm: median.rounded(), bestPaceSecPerKm: best?.rounded())
+    }
+}
+
+// MARK: Recalcul de la semaine (#182)
+
+extension LoadPlanner {
+    /// Décision précédente de la semaine rouverte avant un recalcul : les séances à venir (après `today`) sont remises
+    /// comme avant pour être recalculées (frein, seconde chance, plafond de la plus longue sortie à jour), même quand
+    /// une séance changée de la semaine est déjà faite. Séances faites ou du jour : leur changement reste (jamais
+    /// changé le jour même). Séance générée : remise comme avant même le jour même (#235), sauf en cours.
+    /// Une séance reprise depuis par une autre règle garde son suivi, pour pouvoir revenir si elle disparaît.
+    /// `kept` : suivi à garder dans la nouvelle décision.
+    static func reopened(_ existing: ActivityChoices.Adaptation, in plan: TrainingPlan, isDone: (String) -> Bool,
+                         today: Date, isRunning: (String) -> Bool = { _ in false })
+        -> (plan: TrainingPlan, kept: ActivityChoices.Adaptation) {
+        var later = existing
+        var kept = ActivityChoices.Adaptation()
+        // Date actuelle de la séance (elle a pu être déplacée depuis le changement).
+        func day(_ id: String, _ fallback: Date?) -> Date {
+            plan.sessions.first { $0.id == id }?.dayStart ?? fallback ?? .distantPast
+        }
+        later.originals = existing.originals.filter { o in
+            !isDone(o.id) && (day(o.id, o.dayStart) > today || (o.isGenerated && !isRunning(o.id)))
+        }
+        later.created = existing.created.filter { id in
+            !isDone(id) && (plan.sessions.first { $0.id == id }?.dayStart ?? .distantPast) > today
+        }
+        let current = ReplacementPlanner.undo(later, in: plan, isDone: isDone)
+        for o in existing.originals where !later.originals.contains(where: { $0.id == o.id }) {
+            kept.originals.append(o)
+            kept.lightNotes[o.id] = existing.lightNotes[o.id]
+        }
+        kept.created = existing.created.filter { !later.created.contains($0) }
+        for o in later.originals {
+            if let s = current.sessions.first(where: { $0.id == o.id }), s.coachNote != o.coachNote {
+                kept.originals.append(o)
+                kept.lightNotes[o.id] = existing.lightNotes[o.id]
+            }
+        }
+        return (current, kept)
+    }
+
+    /// Applique les changements de la semaine sur `sessions`, en partant du suivi gardé (`reopened`). Une séance
+    /// déjà suivie n'est pas reprise, sauf si sa note du coach n'est plus celle du suivi mais une autre note faible
+    /// (#182) : elle est recalculée (plafond de la plus longue sortie compris), et garde sa version d'origine pour
+    /// l'annulation. `mayChange` : jamais une séance générée à la demande (#235).
+    static func applying(_ changes: [String: PlannedSession], to sessions: [PlannedSession],
+                         kept: ActivityChoices.Adaptation, mayChange: (PlannedSession) -> Bool)
+        -> (sessions: [PlannedSession], adaptation: ActivityChoices.Adaptation) {
+        var sessions = sessions
+        var adaptation = kept
+        for (id, new) in changes.sorted(by: { $0.key < $1.key }) {
+            guard let i = sessions.firstIndex(where: { $0.id == id }), mayChange(sessions[i]) else { continue }
+            if let marker = adaptation.lightNotes[id] {
+                // Marqueur obsolète : une autre note faible a remplacé celle du coach avant le recalcul.
+                let s = sessions[i]
+                guard s.coachNote != marker, s.hasSoftCoachChange,
+                      adaptation.originals.contains(where: { $0.id == id }) else { continue }
+            } else {
+                adaptation.originals.append(sessions[i])
+            }
+            adaptation.lightNotes[id] = new.coachNote
+            sessions[i] = new
+        }
+        return (sessions, adaptation)
     }
 }

@@ -1609,33 +1609,10 @@ final class PlanStore {
         let today = Calendar.current.startOfDay(for: now)
         do {
             if let existing {
-                // Séances faites ou du jour : leur changement reste (jamais changé le jour même). Les suivantes
-                // sont remises comme avant puis recalculées (frein, seconde chance, plafond à jour).
-                var later = existing
-                // Date actuelle de la séance (elle a pu être déplacée depuis le changement).
-                func day(_ id: String, _ fallback: Date?) -> Date {
-                    before.sessions.first { $0.id == id }?.dayStart ?? fallback ?? .distantPast
-                }
-                // Séance générée : remise comme avant même le jour même, le coach n'y touche plus (#235).
-                later.originals = existing.originals.filter { o in
-                    !isDone(o.id) && (day(o.id, o.dayStart) > today || (o.isGenerated && !runningIds.contains(o.id)))
-                }
-                later.created = existing.created.filter { id in
-                    !isDone(id) && (before.sessions.first { $0.id == id }?.dayStart ?? .distantPast) > today
-                }
-                current = ReplacementPlanner.undo(later, in: current, isDone: isDone)
-                for o in existing.originals where !later.originals.contains(where: { $0.id == o.id }) {
-                    adaptation.originals.append(o)
-                    adaptation.lightNotes[o.id] = existing.lightNotes[o.id]
-                }
-                adaptation.created = existing.created.filter { !later.created.contains($0) }
-                // Remplacé depuis par une règle plus forte : suivi gardé, pour pouvoir revenir si elle disparaît.
-                for o in later.originals {
-                    if let s = current.sessions.first(where: { $0.id == o.id }), s.coachNote != o.coachNote {
-                        adaptation.originals.append(o)
-                        adaptation.lightNotes[o.id] = existing.lightNotes[o.id]
-                    }
-                }
+                // Séances faites ou du jour : leur changement reste ; les suivantes sont recalculées (#182).
+                let running = runningIds
+                (current, adaptation) = LoadPlanner.reopened(existing, in: current, isDone: isDone, today: today,
+                                                             isRunning: { running.contains($0) })
             }
             let declined = Set(activityChoices.feedbackDeclined.compactMap { pair -> String? in
                 let parts = pair.split(separator: "|", maxSplits: 1)
@@ -1674,13 +1651,8 @@ final class PlanStore {
                                          brake: signals.brake,
                                          firstDay: decided ? Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today : today,
                                          now: now)
-            for (id, new) in changes.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
-                guard let i = current.sessions.firstIndex(where: { $0.id == id }),
-                      Self.coachMayChange(current.sessions[i]) else { continue }
-                adaptation.originals.append(current.sessions[i])
-                adaptation.lightNotes[id] = new.coachNote
-                current.sessions[i] = new
-            }
+            (current.sessions, adaptation) = LoadPlanner.applying(changes, to: current.sessions, kept: adaptation,
+                                                                  mayChange: Self.coachMayChange)
         }
         var choices = activityChoices
         // Semaines de plus de 8 semaines : plus rien à annuler.

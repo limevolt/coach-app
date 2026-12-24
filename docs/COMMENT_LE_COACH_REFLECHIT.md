@@ -69,6 +69,10 @@ et dit si la charge ressemble à celles qui ont précédé des blessures. Il com
 risque « à surveiller » → pas de progression ; risque « élevé » → une séance dure allégée et les courses
 raccourcies de 15 %. Il ne fait jamais augmenter la charge.
 
+**Jamais plus long que prévu (#175).** « Pas de progression » ou « risque » ne rallongent jamais une course
+courte : une course de 10 min reste à 10 min même si celle de la semaine dernière en faisait 5. Mais un
+fractionné court allégé (5 × 3 min, 15 min) perd quand même son intensité : il devient 15 min faciles.
+
 **Progression apprise sur toi (#168).** Le coach mesure ta forme à chaque footing : vitesse ÷ fréquence
 cardiaque (plus tu vas vite au même cœur, plus tu es en forme). Il apprend comment ta forme réagit à ta
 charge : ce qui te fait progresser à long terme (« forme », environ 6 semaines) et ce qui te fatigue à court
@@ -101,7 +105,8 @@ Le coach n'attend plus le lundi pour réagir :
   la prévision (2 points), dont un de cette semaine, et que la fatigue reste sous le plafond, le coach ajoute
   10 % (dans la limite de +30 %). Décidé une seule fois par semaine.
 - **Après chaque séance faite**, la suite de la semaine est recalculée ; les séances faites ou du jour
-  gardent leur version.
+  gardent leur version. Le plafond de la plus longue sortie est toujours remis à jour, même si une
+  séance changée par le coach est déjà faite ou si une autre règle faible a changé la séance entre-temps (#182).
 
 Ces deux règles n'agissent que quand le modèle de progression est assez fiable (assez de footings) ;
 avant, ce sont les règles du retour rapide (§ 2) qui protègent.
@@ -340,3 +345,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #219 (étape 1) | Règles de la séance renfo en trois parties (Force, WOD, Finisher), longueur variable et records |
 | 12/2026 | #230 (lot 1) | Escaliers et côtes qui progressent, sortie longue plus longue, un autre sport ne bloque plus la semaine, test 3 km possible en phase de base |
 | 12/2026 | Suite de #191 | Après une mise à jour de l'app, le plan se met à jour tout seul, dès lundi prochain |
+| 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
