@@ -14,10 +14,15 @@ struct ExerciseGuideView: View {
     @State private var anchor = Date()
 
     private var animation: ExerciseAnimation? { ExerciseLibrary.animation(for: exercise) }
-    /// Consignes du plan, sinon celles de l'animation, sinon les consignes écrites de `ExerciseSteps`.
-    /// Vide pour une variante sans matériel dont on n'a que les consignes avec matériel (avertissement).
+    /// Consignes du plan, sinon celles de l'animation quand c'est la sienne, sinon celles de la fiche écrite
+    /// (`ExerciseSteps`), sinon celles de l'animation d'un exercice voisin. Vide pour une variante sans matériel
+    /// dont on n'a que les consignes avec matériel (avertissement).
     private var steps: [String] { ExerciseSteps.steps(for: exercise, animation: animation) }
-    private var mistakes: [String] { exercise.mistakes ?? animation?.mistakes ?? [] }
+    /// Erreurs et muscles : ceux du plan ou de l'animation, sinon ceux de la fiche écrite (#222).
+    private var mistakes: [String] { ExerciseSteps.mistakes(for: exercise, animation: animation) }
+    private var muscles: [Muscle] { ExerciseSteps.muscles(for: exercise, animation: animation) }
+    /// Étirement : muscles étirés en puces neutres sous leur titre, pas en puces « travaillés » dans l'en-tête.
+    private var isStretch: Bool { ExerciseSteps.isStretch(exercise, animation: animation) }
 
     private func time(at date: Date) -> Double {
         playing ? elapsed + date.timeIntervalSince(anchor) * speed : elapsed
@@ -38,6 +43,7 @@ struct ExerciseGuideView: View {
                     } else {
                         noAnimation
                     }
+                    if isStretch && !muscles.isEmpty { stretchedSection }
                     if let notes = exercise.notes, !notes.isEmpty {
                         Label(notes, systemImage: "info.circle")
                             .font(.text)
@@ -82,7 +88,7 @@ struct ExerciseGuideView: View {
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Space.s) {
-                ForEach(animation?.muscles ?? [], id: \.self) { Chip(text: $0.label, hot: true) }
+                if !isStretch { ForEach(muscles, id: \.self) { Chip(text: $0.label, hot: true) } }
                 if let level = animation?.level { Chip(text: level) }
                 if let target = targetText { Chip(text: target) }
             }
@@ -215,6 +221,17 @@ struct ExerciseGuideView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .block(fill: Theme.card, stroke: Theme.line)
+                }
+            }
+        }
+    }
+
+    private var stretchedSection: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            sectionTitle("Muscles étirés")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Space.s) {
+                    ForEach(muscles, id: \.self) { Chip(text: $0.label) }
                 }
             }
         }
