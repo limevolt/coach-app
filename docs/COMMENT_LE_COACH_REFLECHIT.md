@@ -11,7 +11,8 @@ Le détail des valeurs et des décisions est dans les issues citées entre paren
 - **Les règles de sécurité gardent le dernier mot.** Un modèle appris peut proposer de pousser ; une
   douleur, une fatigue ou une charge inhabituelle passent toujours avant.
 - **Une seule chose change à la fois**, et chaque changement porte une note visible
-  (« Allégée par le coach (…) », « Allongée par le coach (…) ») qui dit pourquoi.
+  (« Allégée par le coach (…) », « Allongée par le coach (…) ») qui dit pourquoi. « Pourquoi ? », sur la séance,
+  ouvre la raison en clair, la règle et tes chiffres (#170).
 - **Jamais de rattrapage** : une séance manquée n'est pas ajoutée ailleurs.
 - **Jamais le jour même** : une fois la semaine affichée, le coach ne change que les séances à partir du
   lendemain (la séance du jour est peut-être déjà sur la montre).
@@ -377,3 +378,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
+| 12/2026 | #170 | « Pourquoi ? » : raison, règle et chiffres d'un changement du coach ; page « Comment le coach décide » |

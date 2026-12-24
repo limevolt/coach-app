@@ -2030,6 +2030,30 @@ final class PlanStore {
         return nil
     }
 
+    /// « Pourquoi ? » (#170) : raison du changement, règle et chiffres regardés, et ce qui a changé. nil : rien à expliquer.
+    func why(for sessionId: String, now: Date = .now) -> (why: CoachWhy, change: String?)? {
+        guard let session = plan?.sessions.first(where: { $0.id == sessionId }), let note = session.coachNote,
+              let day = session.dayStart else { return nil }
+        var facts = CoachFacts()
+        let items = loadItems()
+        facts.loadRatio = LoadPlanner.ratio(items, weekStart: min(PlanWeeks.start(of: day), PlanWeeks.start(of: now)))
+        facts.longestRunMinutes = LoadPlanner.longestRecentRun(items, now: now, day: day)
+        // Le test de cette séance-ci n'explique pas la séance : seulement ceux d'avant.
+        facts.testSeconds = runTests().filter { $0.confirmed != false && $0.sessionId != sessionId && $0.date < session.date }
+            .max { $0.date < $1.date }?.seconds
+        if let family = IntervalFamily.of(session) {
+            let last = (plan?.sessions ?? []).filter {
+                $0.id != sessionId && $0.date < session.date && IntervalFamily.of($0) == family && isDone($0.id)
+            }.max { $0.date < $1.date }
+            facts.lastSame = last.map { ($0.title, DoneState.activeLog(for: $0.id, in: logs)?.rpe) }
+        }
+        guard let why = CoachWhy.explain(note: note, facts: facts) else { return nil }
+        let original = (Array(activityChoices.byFeedback.values) + Array(activityChoices.adaptations.values))
+            .filter { $0.lightNotes[sessionId] == note }
+            .compactMap { $0.originals.first { $0.id == sessionId } }.first
+        return (why, original.map { Recovery.changeSummary(from: $0, to: session) })
+    }
+
     /// Séances changées après le retour `log`, avec leur version d'origine (détail « Ce que le coach a changé »).
     func feedbackChanges(of log: SessionLog) -> [(session: PlannedSession, original: PlannedSession)] {
         guard let a = activityChoices.byFeedback[log.id.uuidString], let plan else { return [] }
