@@ -10,6 +10,15 @@ struct RenfoSummaryCard<Start: View>: View {
     let session: PlannedSession
     /// « Séance 6 sur 18 » : rang de la séance parmi les renfo du plan.
     let position: (index: Int, count: Int)?
+    /// Records des WOD, pour le défi ; nil tant qu'ils ne sont pas lus.
+    var records: [String: RenfoRecord]?
+    var done = false
+    var log: SessionLog?
+
+    private func challenge(_ wod: RenfoBlock) -> RenfoRecords.Challenge? {
+        if done { return RenfoRecords.doneResult(for: wod, log: log) }
+        return records.map { RenfoRecords.challenge(for: wod, in: $0) }
+    }
     @ViewBuilder let start: () -> Start
 
     private var range: ClosedRange<Int> { RenfoDuration.range(renfo) }
@@ -48,12 +57,21 @@ struct RenfoSummaryCard<Start: View>: View {
 
             VStack(alignment: .leading, spacing: Space.s) {
                 if let wod = renfo.wod {
-                    Label {
-                        Text("Pose ton premier record").font(.text).foregroundStyle(Theme.text)
-                    } icon: {
-                        Image(systemName: "trophy.fill").foregroundStyle(Theme.accent)
+                    if let challenge = challenge(wod) {
+                        Label {
+                            VStack(alignment: .leading, spacing: Space.xs) {
+                                Text(challenge.text).font(.text).foregroundStyle(Theme.text)
+                                if let note = challenge.note {
+                                    Text(note).font(.detail).foregroundStyle(Theme.muted)
+                                }
+                            }
+                        } icon: {
+                            Image(systemName: "trophy.fill").foregroundStyle(Theme.accent)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(["WOD, \(wod.detail) : \(challenge.spoken)", challenge.note].compactMap { $0 }
+                            .joined(separator: ". "))
                     }
-                    .accessibilityLabel("Défi : pose ton premier record sur le WOD, \(wod.detail)")
                 } else {
                     Label {
                         Text("Séance calme, sans WOD").font(.text).foregroundStyle(Theme.text)

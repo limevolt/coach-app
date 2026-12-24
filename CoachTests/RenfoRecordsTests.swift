@@ -163,6 +163,72 @@ final class RenfoRecordsTests: XCTestCase {
         XCTAssertTrue(memory.renfoCountedLogs.isEmpty)
     }
 
+    // MARK: Défi affiché
+
+    private func wod(_ format: RenfoFormat) -> RenfoBlock {
+        RenfoBlock(kind: .wod, format: format, detail: "", exercises: [RenfoBuilder.ex("Squat", reps: 10)],
+                   roundReps: nil, capSec: nil, recordKey: "lower-A.L0.+1|x", increase: 1)
+    }
+
+    func testDefiDuWod() {
+        let k = "lower-A.L0.+1|x"
+        func text(_ f: RenfoFormat, _ r: RenfoRecord?) -> String {
+            RenfoRecords.challenge(for: wod(f), in: r.map { ["lower-A": $0] } ?? [:]).text
+        }
+        XCTAssertEqual(text(.forTime, nil), "Pose ton premier record")
+        XCTAssertEqual(text(.forTime, RenfoRecord(key: k, bestSec: 522)), "8:42 · record du WOD")
+        XCTAssertEqual(text(.amrap, RenfoRecord(key: k, bestRounds: 5.5)), "5 tours + 5 rép. · record du WOD")
+        XCTAssertEqual(text(.amrap, RenfoRecord(key: k, bestRounds: 1)), "1 tour · record du WOD")
+        XCTAssertEqual(text(.forTime, RenfoRecord(key: "autre", bestSec: 520, targetSec: 546)), "Objectif : 9:06 ou moins")
+        XCTAssertEqual(text(.amrap, RenfoRecord(key: "autre", bestRounds: 5, targetReps: 120)), "Objectif : 12 tours")
+        XCTAssertEqual(text(.forTime, RenfoRecord(level: 1)), "Pose ton premier record", "variante plus dure : on repart")
+    }
+
+    /// Séance faite : son résultat, jamais « Objectif » ni « Pose ton premier record ».
+    func testSeanceFaiteMontreSonResultat() throws {
+        let s = session()
+        var l = log(for: s)
+        l.chrono = [ChronoResult(kind: .wod, format: .forTime, sec: 522, rounds: nil, reps: nil, splits: [])]
+        XCTAssertEqual(RenfoRecords.doneResult(for: wod(.forTime), log: l)?.text, "8:42 au WOD")
+        XCTAssertEqual(RenfoRecords.doneResult(for: wod(.forTime), log: l)?.spoken, "fait, 8 minutes 42")
+        XCTAssertNil(RenfoRecords.doneResult(for: wod(.amrap), log: l))
+        XCTAssertNil(RenfoRecords.doneResult(for: wod(.forTime), log: nil))
+        l.chrono?[0].complete = false
+        XCTAssertNil(RenfoRecords.doneResult(for: wod(.forTime), log: l), "WOD incomplet : rien d'affirmé")
+    }
+
+    /// Record battu sans montée : la raison est gardée et affichée ; elle s'efface à la séance suivante.
+    func testRaisonQuandLeWodNeMontePas() throws {
+        let s = session()
+        let block = try XCTUnwrap(s.renfo?.wod)
+        let amrap = block.format == .amrap
+        func beat(_ memory: CoachMemory, step: Int, rpe: Int? = 6, tired: Bool = false, low: Bool = false) -> CoachMemory {
+            var l = log(for: s, sec: amrap ? nil : 600 - step * 20, rounds: amrap ? 5 + Double(step) : nil, rpe: rpe)
+            if tired { l.fatigued = true }
+            return RenfoRecords.after(l, session: s, memory: memory, blocksIncrease: low)
+        }
+        func held(_ m: CoachMemory) -> RenfoHold? { m.renfoRecords.values.first?.held }
+        let first = beat(CoachMemory(), step: 0)
+        XCTAssertNil(held(first), "premier record : rien à expliquer")
+        XCTAssertEqual(held(beat(first, step: 1, rpe: 10)), .effortMax)
+        XCTAssertEqual(held(beat(beat(CoachMemory(), step: 0, rpe: 9), step: 1, rpe: 9)), .effortTwice)
+        XCTAssertEqual(held(beat(beat(CoachMemory(), step: 0, rpe: 10), step: 1, rpe: 9)), .effortTwice, "10 puis 9 aussi")
+        XCTAssertEqual(held(beat(first, step: 1, rpe: 10, tired: true)), .tired, "la fatigue passe avant l'effort")
+        XCTAssertEqual(held(beat(first, step: 1, low: true)), .recovery)
+        let blocked = beat(first, step: 1, rpe: 10)
+        XCTAssertEqual(RenfoRecords.challenge(for: block, in: blocked.renfoRecords).note, "Mêmes répétitions : effort 10.")
+        XCTAssertNil(held(beat(blocked, step: 2)), "la fois d'après, ça monte")
+        XCTAssertNil(held(beat(first, step: 0, rpe: 10)), "record pas battu : pas de raison à donner")
+    }
+
+    func testAncienRecordSansRaisonSeRelit() throws {
+        let old = try JSONDecoder().decode(RenfoRecord.self, from: Data(#"{"key":"k","bestSec":500,"increase":2,"level":0}"#.utf8))
+        XCTAssertEqual(old, RenfoRecord(key: "k", bestSec: 500, increase: 2))
+        let newer = try JSONDecoder().decode(RenfoRecord.self, from: Data(#"{"key":"k","increase":2,"level":0,"held":"futur"}"#.utf8))
+        XCTAssertEqual(newer.increase, 2)
+        XCTAssertNil(newer.held)
+    }
+
     func testFatigueOuDouleurMarqueePasDeMontee() throws {
         for tweak in [{ (l: inout SessionLog) in l.fatigued = true },
                       { (l: inout SessionLog) in l.pain = SessionPain(zone: "knee", marked: true) }] {

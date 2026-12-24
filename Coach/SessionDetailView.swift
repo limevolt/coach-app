@@ -19,6 +19,9 @@ struct SessionDetailView: View {
     /// Montre jumelée avec Coach : relu quelques secondes à l'ouverture (la liaison peut encore démarrer).
     @State private var hasWatch = PhoneConnectivity.shared.hasWatch
 
+    /// Records des WOD (#219), relus quand la séance ou les séances faites changent.
+    @State private var renfoRecords: [String: RenfoRecord]?
+
     init(session: PlannedSession) {
         initial = session
     }
@@ -34,6 +37,16 @@ struct SessionDetailView: View {
     /// Ce qu'il faut vraiment faire (variante sans matériel appliquée).
     private var session: PlannedSession { stored.effective }
 
+    /// Change quand une séance est notée ou que le WOD change : le record a pu bouger.
+    private var renfoRecordsKey: String {
+        "\(sessionId)-\(session.renfo?.wod?.recordKey ?? "")-\(store.logs.count)-\(store.log(for: sessionId)?.rpe ?? 0)"
+    }
+
+    private func loadRenfoRecords() {
+        guard let wod = session.renfo?.wod else { return }
+        renfoRecords = DemoMode.isOn ? RenfoRecords.demo(for: wod) : CoachStorage.loadMemory().renfoRecords
+    }
+
     var body: some View {
         let log = store.log(for: session.id)
         let done = store.isDone(session.id)
@@ -42,7 +55,8 @@ struct SessionDetailView: View {
                 hero
                 if let renfo = session.renfo, !renfo.blocks.isEmpty {
                     // Renfo en trois parties (#219) : « Démarrer » dans la carte du haut.
-                    RenfoSummaryCard(renfo: renfo, session: session, position: renfoPosition) {
+                    RenfoSummaryCard(renfo: renfo, session: session, position: renfoPosition,
+                                     records: renfoRecords, done: done, log: log) {
                         if !done && inPlan { startControls }
                     }
                 } else if !done && inPlan {
@@ -74,6 +88,7 @@ struct SessionDetailView: View {
             }
         }
         .sheet(isPresented: $showWhy) { CoachWhySheet(sessionId: sessionId) }
+        .task(id: renfoRecordsKey) { loadRenfoRecords() }
         .sheet(isPresented: $showFeedback) { FeedbackSheet(session: session) }
         .sheet(isPresented: $showAdapt) { AdaptSessionView(sessionId: sessionId) { shownId = $0 } }
         .sheet(item: $guide) { ExerciseGuideView(exercise: $0) }
