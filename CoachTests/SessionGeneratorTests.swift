@@ -319,7 +319,7 @@ final class SessionGeneratorTests: XCTestCase {
         g.today = at(6)
         g.recentPains = [.init(date: at(5), zone: .calf, marked: false)]
         XCTAssertEqual(g.advice(on: at(6)).level, .easyOnly)
-        XCTAssertEqual(g.advice(on: at(6)).reason, "Gêne notée il y a peu (mollet)")
+        XCTAssertEqual(g.advice(on: at(6)).reason, "Gêne notée il y a peu (mollet, achille)")
     }
 
     func testHardSportYesterdayOrSameDayAdvisesEasy() {
