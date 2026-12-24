@@ -261,6 +261,29 @@ final class InjuryRiskTests: XCTestCase {
         XCTAssertNil(d.changed["e"], "15 min × 0,85 serait remonté au minimum de 15 min : rien")
     }
 
+    /// #175 : fractionné court (5 × 3 min en zone 4, 15 min) en risque élevé. La version facile fait aussi 15 min
+    /// (minimum) : à durée égale, l'intensité part quand même.
+    func testRisqueEleveFractionneCourtPerdSonIntensiteADureeEgale() throws {
+        let work = RunStep(purpose: "work", goal: StepGoal(type: "time", value: 3, unit: "min"),
+                           alert: StepAlert(type: "hrZone", zone: 4))
+        let short = PlannedSession(id: "q", date: Day.key(day(8)), type: .run, title: "Fractionné",
+                                   run: RunWorkout(blocks: [RunBlock(iterations: 5, steps: [work])]))
+        XCTAssertEqual(LoadPlanner.minutes(of: short), 15)
+        let d = LoadPlanner.decide(items: [], sessions: [short], isDone: { _ in false }, risk: .high, now: now)
+        let light = try XCTUnwrap(d.changed["q"])
+        XCTAssertEqual(light.coachNote, LoadPlanner.riskLightNote)
+        XCTAssertEqual(LoadPlanner.minutes(of: light), 15, "jamais plus longue")
+        XCTAssertEqual(light.role, .easyRun, "plus d'intensité")
+        XCTAssertEqual(light.run?.blocks.first?.steps.first?.alert?.zone, 2)
+    }
+
+    /// #175 : une course de 10 min dont la référence de la semaine dernière fait 5 min n'est pas portée à 15 min.
+    func testRisqueASurveillerNAllongePasUneCourseCourte() {
+        let sessions = [easyRun("e0", day(26, month: 2), minutes: 5), easyRun("e", day(8), minutes: 10)]
+        let d = LoadPlanner.decide(items: [], sessions: sessions, isDone: { _ in false }, risk: .elevated, now: now)
+        XCTAssertNil(d.changed["e"], "5 min de référence : la course reste à 10 min, pas au minimum de 15 min")
+    }
+
     func testRisqueIgnoreApresUneSemainePlusLegere() {
         // Semaine dernière : 1 séance ; les 3 d'avant : 3 séances chacune → rapport < 1.
         let start = cal.startOfDay(for: monday)

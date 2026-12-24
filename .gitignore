@@ -30,3 +30,6 @@ __pycache__/
 # Machine learning : données téléchargées et modèles produits (jamais versionnés)
 ml/donnees/
 ml/modeles/
+
+# Copies de travail des agents Claude Code
+.claude/worktrees/

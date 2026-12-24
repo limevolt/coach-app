@@ -85,25 +85,43 @@ struct InfoLine: View {
 /// Calcule le changement en arrière-plan avec des réglages relus maintenant, puis l'enregistre.
 @MainActor
 func applyChange(store: PlanStore,
-                         _ make: @escaping @Sendable (PlanChangePlanner, TrainingPlan, Set<String>, Date) throws -> PlanChangeResult)
+                 _ make: @escaping @Sendable (PlanChangePlanner, TrainingPlan, Set<String>, Date) throws -> PlanChangeResult)
     async -> String? {
     // Réglages, profil et mémoire relus maintenant (ils ont pu changer depuis l'ouverture de l'écran).
-    guard let plan = store.plan, let planner = await store.planChangePlanner() else {
+    guard store.plan != nil, let planner = await store.planChangePlanner() else {
         return planChangeMessage(for: PlanChangeError.notCoachPlan)
     }
-    let done = store.doneSessionIds
-    let now = Date.now
-    let result = await Task.detached(priority: .userInitiated) {
-        Result { try make(planner, plan, done, now) }
-    }.value
-    // Le plan a changé pendant le calcul (adaptation du coach, synchro) : on ne l'écrase pas.
-    guard store.plan?.version == plan.version else { return "Le plan vient d'être mis à jour. Réessaie." }
-    do {
-        try await store.applyPlanChange(try result.get())
-        return nil
-    } catch {
-        return planChangeMessage(for: error)
+    return await applyChange(store: store, planner: planner, make)
+}
+
+/// Séance faite arrivée pendant le calcul (journal de la montre, Santé) : nombre de calculs avant d'abandonner.
+let planChangeAttempts = 3
+
+/// Le calcul, puis l'enregistrement si rien n'a bougé entre-temps. Les séances faites sont relues au moment
+/// d'appliquer : une séance qui vient d'être faite n'est jamais régénérée, le calcul est refait avec elle (#200).
+@MainActor
+func applyChange(store: PlanStore, planner: PlanChangePlanner,
+                 _ make: @escaping @Sendable (PlanChangePlanner, TrainingPlan, Set<String>, Date) throws -> PlanChangeResult)
+    async -> String? {
+    guard let plan = store.plan else { return planChangeMessage(for: PlanChangeError.notCoachPlan) }
+    for _ in 0..<planChangeAttempts {
+        let done = store.doneSessionIds
+        let now = Date.now
+        let result = await Task.detached(priority: .userInitiated) {
+            Result { try make(planner, plan, done, now) }
+        }.value
+        // Le plan a changé pendant le calcul (adaptation du coach, synchro) : on ne l'écrase pas.
+        guard store.plan == plan else { return "Le plan vient d'être mis à jour. Réessaie." }
+        // Une séance vient d'être faite : on recalcule avec elle plutôt que d'écrire.
+        guard store.doneSessionIds == done else { continue }
+        do {
+            try await store.applyPlanChange(try result.get())
+            return nil
+        } catch {
+            return planChangeMessage(for: error)
+        }
     }
+    return "Le plan vient d'être mis à jour. Réessaie."
 }
 
 func planChangeMessage(for error: Error) -> String {
@@ -114,6 +132,7 @@ func planChangeMessage(for error: Error) -> String {
     case .notAllowed: return "Ce changement n'est plus possible. Ferme et rouvre cette page."
     case .invalidSettings(let issues): return issues.first?.message ?? "Réglages du plan incomplets."
     case .invalidPlan: return generic
+    case .profileUnreadable: return "Ton profil n'a pas pu être lu : réessaie après avoir déverrouillé l'iPhone."
     }
 }
 

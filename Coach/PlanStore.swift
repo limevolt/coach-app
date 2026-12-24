@@ -168,11 +168,14 @@ final class PlanStore {
     /// Nouvelle version du même plan dont seules les séances à venir changent (jours, intensité, #46).
     /// Le passé et les séances faites sont gardés tels quels, avec leurs séances adaptées et la possibilité
     /// de revenir à l'original ; les séances recalculées repartent du moteur.
-    func applyUpcoming(_ newPlan: TrainingPlan, keeping keptIds: Set<String>) async throws {
+    /// `save` : enregistre le plan (avec d'autres fichiers, d'un seul bloc) ; par défaut, le plan seul.
+    func applyUpcoming(_ newPlan: TrainingPlan, keeping keptIds: Set<String>,
+                       save: (FileWrite) throws -> Void = { try FileTransaction.write([$0]) }) async throws {
         guard let current = plan, current.planId == newPlan.planId else { throw PlanError.invalid("Autre plan.") }
-        archiveCurrentPlan()
         let newPlan = withoutRunInPlace(newPlan)
-        try Coding.encoder.encode(newPlan).write(to: planURL, options: .atomic)
+        try save(FileWrite(url: planURL, data: try Coding.encoder.encode(newPlan),
+                           options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]))
+        archiveCurrentPlan()
         plan = newPlan
         originals = originals.filter { keptIds.contains($0.key) }
         durationBases = durationBases.filter { keptIds.contains($0.key) }
@@ -1559,7 +1562,8 @@ final class PlanStore {
             return IntervalResult(date: date, family: f, workMinutes: work, rung: IntervalPlanner.exactRung(f, of: s),
                                   rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil,
                                   zone: IntervalPlanner.climbZone(of: s),
-                                  timedClimb: f.isClimb && (s.run?.blocks.count ?? 1) > 1)
+                                  timedClimb: f.isClimb && (s.run?.blocks.count ?? 1) > 1,
+                                  climbSec: f == .climbs ? s.run?.blocks.last?.steps.first?.goal.seconds : nil)
         }
         var results: [String: IntervalResult] = [:]
         // Plusieurs retours pour une séance : le plus récent.
@@ -1609,33 +1613,10 @@ final class PlanStore {
         let today = Calendar.current.startOfDay(for: now)
         do {
             if let existing {
-                // Séances faites ou du jour : leur changement reste (jamais changé le jour même). Les suivantes
-                // sont remises comme avant puis recalculées (frein, seconde chance, plafond à jour).
-                var later = existing
-                // Date actuelle de la séance (elle a pu être déplacée depuis le changement).
-                func day(_ id: String, _ fallback: Date?) -> Date {
-                    before.sessions.first { $0.id == id }?.dayStart ?? fallback ?? .distantPast
-                }
-                // Séance générée : remise comme avant même le jour même, le coach n'y touche plus (#235).
-                later.originals = existing.originals.filter { o in
-                    !isDone(o.id) && (day(o.id, o.dayStart) > today || (o.isGenerated && !runningIds.contains(o.id)))
-                }
-                later.created = existing.created.filter { id in
-                    !isDone(id) && (before.sessions.first { $0.id == id }?.dayStart ?? .distantPast) > today
-                }
-                current = ReplacementPlanner.undo(later, in: current, isDone: isDone)
-                for o in existing.originals where !later.originals.contains(where: { $0.id == o.id }) {
-                    adaptation.originals.append(o)
-                    adaptation.lightNotes[o.id] = existing.lightNotes[o.id]
-                }
-                adaptation.created = existing.created.filter { !later.created.contains($0) }
-                // Remplacé depuis par une règle plus forte : suivi gardé, pour pouvoir revenir si elle disparaît.
-                for o in later.originals {
-                    if let s = current.sessions.first(where: { $0.id == o.id }), s.coachNote != o.coachNote {
-                        adaptation.originals.append(o)
-                        adaptation.lightNotes[o.id] = existing.lightNotes[o.id]
-                    }
-                }
+                // Séances faites ou du jour : leur changement reste ; les suivantes sont recalculées (#182).
+                let running = runningIds
+                (current, adaptation) = LoadPlanner.reopened(existing, in: current, isDone: isDone, today: today,
+                                                             isRunning: { running.contains($0) })
             }
             let declined = Set(activityChoices.feedbackDeclined.compactMap { pair -> String? in
                 let parts = pair.split(separator: "|", maxSplits: 1)
@@ -1650,7 +1631,8 @@ final class PlanStore {
             // frais → cran double possible pour les intervalles.
             let sportLightened = current.sessions.contains { s in
                 (s.dayStart.map { PlanWeeks.start(of: $0) == monday } ?? false)
-                    && (s.isCoachCopy || ReplacementPlanner.isSportLightNote(s.coachNote ?? ""))
+                    && (s.isCoachCopy || ReplacementPlanner.isSportLightNote(s.coachNote ?? "")
+                        || ReplacementPlanner.isLongRunReplacedNote(s.coachNote ?? ""))
             }
             let d = LoadPlanner.decide(items: loadItems(), sessions: current.sessions, isDone: isDone,
                                        declined: declined, risk: injuryRiskLevel(now: now),
@@ -1664,7 +1646,9 @@ final class PlanStore {
                                        intervalSignals: IntervalSignals(
                                            formAhead: signals.formAhead || currentRecovery(now: now).allowsPush,
                                            noIncrease: recentPain(now: now) || fatigueAboveCeiling(now: now)
-                                               || currentRecovery(now: now).blocksIncrease),
+                                               || currentRecovery(now: now).blocksIncrease,
+                                           // Escalier de chaque séance retrouvé par son nom : montées plus longues (#243).
+                                           staircases: CoachStorage.loadProfile().staircases),
                                        // Autre sport dur cette semaine : hausse permise, mais sous le plafond de fatigue (#230).
                                        noVolumeIncrease: currentRecovery(now: now).blocksIncrease
                                            || (sportLightened && fatigueAboveCeiling(now: now)),
@@ -1674,13 +1658,8 @@ final class PlanStore {
                                          brake: signals.brake,
                                          firstDay: decided ? Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today : today,
                                          now: now)
-            for (id, new) in changes.sorted(by: { $0.key < $1.key }) where adaptation.lightNotes[id] == nil {
-                guard let i = current.sessions.firstIndex(where: { $0.id == id }),
-                      Self.coachMayChange(current.sessions[i]) else { continue }
-                adaptation.originals.append(current.sessions[i])
-                adaptation.lightNotes[id] = new.coachNote
-                current.sessions[i] = new
-            }
+            (current.sessions, adaptation) = LoadPlanner.applying(changes, to: current.sessions, kept: adaptation,
+                                                                  mayChange: Self.coachMayChange)
         }
         var choices = activityChoices
         // Semaines de plus de 8 semaines : plus rien à annuler.
@@ -2198,8 +2177,12 @@ extension PlanStore {
             start = StartingPoint(runMinutesPerWeek: minutes, sessionsPerWeek: perWeek)
             startCache[settings.id] = start
         }
-        return PlanChangePlanner(settings: settings, profile: CoachStorage.loadProfile(),
-                                 memory: CoachStorage.loadMemory(), start: start)
+        // Profil présent mais illisible : le planificateur refuse tout calcul plutôt que d'utiliser le profil par défaut.
+        let profile = CoachStorage.loadProfileForPlanChange()
+        var planner = PlanChangePlanner(settings: settings, profile: profile ?? AthleteProfile(),
+                                        memory: CoachStorage.loadMemory(), start: start)
+        planner.profileUnreadable = profile == nil
+        return planner
     }
 
     // MARK: Générer une séance (#159)
@@ -2264,15 +2247,16 @@ extension PlanStore {
     /// `savingSettings` : faux quand seuls le plan et le coach changent (mise à jour de l'app).
     func applyPlanChange(_ result: PlanChangeResult, savingSettings: Bool = true) async throws {
         // Magasins de test : jamais les réglages de l'app (#80).
-        if savingSettings, connectsToWatch {
-            if let profile = result.profile {
-                try CoachStorage.save(settings: result.settings, profile: profile)
+        // Réglages, profil et plan sont enregistrés d'un seul bloc (#200) : jamais un profil nouveau avec l'ancien plan.
+        let saveSettings = savingSettings && connectsToWatch
+        try await applyUpcoming(result.plan, keeping: result.keptIds) { planWrite in
+            if saveSettings {
+                try CoachStorage.save(settings: result.settings, profile: result.profile, with: [planWrite])
+                if !DemoMode.isOn { TrainingDays.adopt(result.settings) }
             } else {
-                try CoachStorage.save(settings: result.settings)
+                try FileTransaction.write([planWrite])
             }
-            if !DemoMode.isOn { TrainingDays.adopt(result.settings) }
         }
-        try await applyUpcoming(result.plan, keeping: result.keptIds)
         // Les séances qui restent viennent maintenant de cette version du moteur (#191).
         markEngineVersion(planId: result.plan.planId)
     }
@@ -2308,7 +2292,8 @@ extension PlanStore {
 
     /// Le calcul, puis l'écriture seulement si rien n'a bougé entre-temps (sinon : à la prochaine ouverture).
     func updatePlan(with planner: PlanChangePlanner, now: Date = .now) async {
-        guard !planUpdateRunning, let plan, planner.matches(plan), coachHasNews(planId: plan.planId),
+        // Profil illisible (iPhone pas encore déverrouillé) : réessayé à la prochaine lecture, sans marquer d'échec.
+        guard !planUpdateRunning, !planner.profileUnreadable, let plan, planner.matches(plan), coachHasNews(planId: plan.planId),
               runningIds.isEmpty, planner.effectWeek(today: planner.recalcStart(today: now)) != nil else { return }
         // Très ancien plan : son point de départ serait relu dans Santé. Si la lecture échouait, tout le plan
         // baisserait en silence : « Recalculer » reste à faire à la main, avec son aperçu.

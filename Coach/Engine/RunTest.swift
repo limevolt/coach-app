@@ -140,6 +140,8 @@ enum RunTest {
         let candidates = sessions.filter { s in
             guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end,
                   !isDone(s.id), !declined.contains(s.id), !s.isGenerated, IntervalFamily.of(s) != nil,
+                  // Escaliers en continu : jamais remplacés par le test (#243, comme avant qu'ils progressent).
+                  IntervalFamily.of(s) != .continuousClimbs,
                   s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == paceNote
             else { return false }
             return isDue(lastTest: lastTest, on: day, cal: cal) && !nearGoal(day, goals: goals, cal: cal)
@@ -263,7 +265,7 @@ enum RunTest {
     /// Allure cible d'un effort de `seconds` dans une famille d'intervalles ; nil : la zone cardiaque reste.
     static func target(_ f: IntervalFamily, seconds: Double, paces: RunPaces) -> Double? {
         switch f {
-        case .short, .climbs, .hills, .freeClimbs: return nil
+        case .short, .climbs, .hills, .freeClimbs, .continuousClimbs: return nil
         case .long: return paces.testPace * (seconds <= shortRepSeconds ? shortRepRatio : longRepRatio)
         case .threshold: return seconds >= thresholdHeartRateSeconds ? nil : paces.threshold
         }
