@@ -69,4 +69,10 @@ final class CoachWhyTests: XCTestCase {
         XCTAssertTrue(restart?.rule.contains("30 min au plus") ?? false)
         XCTAssertNotEqual(restart?.reason, capped?.reason)
     }
+
+    func testShortLabelKeepsTheOtherChanges() {
+        let note = "Raccourcie par le coach (plus longue que tes sorties récentes)"
+        XCTAssertEqual(CoachWhy.short(note + " · Déplacée (prévue mardi)", note: note), "Raccourcie par le coach · Déplacée (prévue mardi)")
+        XCTAssertEqual(CoachWhy.short("Déplacée (prévue mardi)", note: nil), "Déplacée (prévue mardi)")
+    }
 }

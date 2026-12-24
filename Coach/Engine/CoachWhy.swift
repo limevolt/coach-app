@@ -36,6 +36,12 @@ struct CoachWhy: Equatable {
     var rule: String
     var facts: [Fact] = []
 
+    /// Étiquette de la séance quand « Pourquoi ? » donne la raison : « Raccourcie par le coach », sans la parenthèse.
+    static func short(_ label: String, note: String?) -> String {
+        guard let note, let open = note.range(of: " ("), note.hasSuffix(")") else { return label }
+        return label.replacingOccurrences(of: note, with: String(note[..<open.lowerBound]))
+    }
+
     private enum Kind { case load, longestRun, lastWeekRun, lastSame, test }
 
     static func explain(note: String, facts: CoachFacts = CoachFacts()) -> CoachWhy? {

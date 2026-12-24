@@ -128,12 +128,12 @@ struct SessionDetailView: View {
                 badge("Version sans matériel", icon: "house.fill", color: Theme.teal)
             }
             if let change = stored.changeLabel {
-                badge(change, icon: "arrow.left.arrow.right", color: Theme.warm)
+                badge(showsWhy ? CoachWhy.short(change, note: stored.coachNote) : change, icon: "arrow.left.arrow.right", color: Theme.warm)
             }
             if showsWhy {
                 Button { showWhy = true } label: {
                     Label("Pourquoi ?", systemImage: "questionmark.circle")
-                        .font(.coach(.subheadline, weight: .semibold))
+                        .font(.detail.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(minHeight: Theme.minTap)
                         .contentShape(Rectangle())
@@ -145,7 +145,7 @@ struct SessionDetailView: View {
                 // Changée après un retour de séance (#44, B2) : revenir à la séance prévue.
                 Button { Task { await store.undoFeedbackChange(sessionId) } } label: {
                     Label("Annuler ce changement", systemImage: "arrow.uturn.backward")
-                        .font(.coach(.subheadline, weight: .semibold))
+                        .font(.detail.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(minHeight: Theme.minTap)
                         .contentShape(Rectangle())
@@ -216,24 +216,30 @@ struct SessionDetailView: View {
         .disabled(store.isSyncing)
     }
 
-    /// Pastille ; touchée, elle propose de revenir à la séance d'origine.
+    /// Pastille ; touchée, elle propose de revenir à la séance d'origine. Sans retour possible, une simple étiquette
+    /// (un bouton désactivé serait atténué, donc illisible).
     @ViewBuilder private func badge(_ text: String, icon: String, color: Color) -> some View {
-        let canRevert = store.original(for: sessionId) != nil
-        Button { if canRevert { confirmRevert = true } } label: {
-            HStack(spacing: Space.s) {
-                Image(systemName: icon)
-                Text(text).multilineTextAlignment(.leading)
-                if canRevert {
-                    Image(systemName: "arrow.uturn.backward.circle.fill")
-                }
-            }
-            .font(.coach(size: 12, weight: .bold))
-            .foregroundStyle(color)
-            .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
-            .background(color.opacity(0.14), in: Capsule())
+        if store.original(for: sessionId) != nil {
+            Button { confirmRevert = true } label: { badgeLabel(text, icon: icon, color: color, canRevert: true) }
+                .buttonStyle(.plain)
+        } else {
+            badgeLabel(text, icon: icon, color: color, canRevert: false)
+                .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
-        .disabled(!canRevert)
+    }
+
+    private func badgeLabel(_ text: String, icon: String, color: Color, canRevert: Bool) -> some View {
+        HStack(spacing: Space.s) {
+            Image(systemName: icon).accessibilityHidden(true)
+            Text(text).multilineTextAlignment(.leading)
+            if canRevert {
+                Image(systemName: "arrow.uturn.backward.circle.fill")
+            }
+        }
+        .font(.coach(size: 12, weight: .bold))
+        .foregroundStyle(color)
+        .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
+        .background(color.opacity(0.14), in: Capsule())
     }
 
     /// Confirmation « Revenir à la séance d'origine ? ».
