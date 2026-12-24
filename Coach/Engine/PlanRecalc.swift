@@ -13,8 +13,9 @@ import Foundation
 /// 4 = test de niveau marqué comme test (#168, lot 3) ; 5 = sortie longue vraiment plus longue (#230).
 /// 6 = allègements du risque sur les courses courtes et plafond recalculé (#175, #182).
 /// 7 = mise en route composée en phase de base, affûtage gardé léger (#200).
+/// 8 = échauffement sans alerte des courses faciles (#178).
 enum CoachEngine {
-    static let version = 7
+    static let version = 8
 }
 
 /// Séance à venir que l'utilisateur a modifiée, ou que le coach a changée pour un autre sport : le recalcul

@@ -423,12 +423,17 @@ extension RunWorkout {
     /// Course facile de `total` minutes : échauffement sans alerte, bloc principal (`main` reçoit sa durée en
     /// minutes), retour au calme sans alerte. La durée totale reste celle choisie.
     static func easy(totalMinutes total: Double, main: (Double) -> [RunStep]) -> RunWorkout {
+        easy(totalMinutes: total, blocks: { [RunBlock(iterations: 1, steps: main($0))] })
+    }
+
+    /// Comme `easy(totalMinutes:main:)`, avec un bloc principal en plusieurs blocs (« Adapter », #1).
+    /// Sert aussi aux séances allégées par le coach et à la durée choisie dans « Adapter » (#178).
+    static func easy(totalMinutes total: Double, blocks: (Double) -> [RunBlock]) -> RunWorkout {
         let (w, c) = easyFrame(totalMinutes: total)
         func frameStep(_ minutes: Double) -> RunStep? {
             minutes > 0 ? RunStep(purpose: nil, goal: StepGoal(type: "time", value: minutes, unit: "min"), alert: nil) : nil
         }
-        return RunWorkout(location: nil, warmup: frameStep(w),
-                          blocks: [RunBlock(iterations: 1, steps: main(total - w - c))], cooldown: frameStep(c))
+        return RunWorkout(location: nil, warmup: frameStep(w), blocks: blocks(total - w - c), cooldown: frameStep(c))
     }
 
     /// Une seule étape continue au temps (footing, sortie longue), sans cadre ou avec le cadre d'une course

@@ -418,13 +418,16 @@ enum DefaultSessions {
     static func make(_ choice: ActivityChoice, id: String, date: String, time: String?) -> PlannedSession {
         switch choice {
         case .run:
-            let step = RunStep(purpose: "work",
-                               goal: StepGoal(type: "time", value: 30, unit: "min"),
-                               alert: StepAlert(type: "hrZone", zone: 2))
+            // Course facile (#178) : échauffement et retour au calme sans alerte, zone 2 entre les deux.
+            var run = RunWorkout.easy(totalMinutes: 30) { body in
+                [RunStep(purpose: "work", goal: StepGoal(type: "time", value: body, unit: "min"),
+                         alert: StepAlert(type: "hrZone", zone: 2))]
+            }
+            run.location = "outdoor"
             return PlannedSession(id: id, date: date, time: time, type: .run,
                                   title: "Footing facile 30 min",
                                   notes: "- Footing en **zone 2** : tu dois pouvoir parler.\n- Séance proposée par l'app.",
-                                  run: RunWorkout(location: "outdoor", blocks: [RunBlock(iterations: 1, steps: [step])]))
+                                  run: run)
         case .stairs:
             return PlannedSession(id: id, date: date, time: time, type: .run,
                                   title: "Escaliers 30 min",
@@ -432,7 +435,8 @@ enum DefaultSessions {
                                   run: RunWorkout(location: "outdoor",
                                                   warmup: RunStep(purpose: nil,
                                                                   goal: StepGoal(type: "time", value: 10, unit: "min"),
-                                                                  alert: StepAlert(type: "hrZone", zone: 2)),
+                                                                  // Échauffement sans alerte de zone FC (#178).
+                                                                  alert: nil),
                                                   blocks: [RunBlock(iterations: 1, steps: [
                                                       RunStep(purpose: "work",
                                                               goal: StepGoal(type: "time", value: 15, unit: "min"),

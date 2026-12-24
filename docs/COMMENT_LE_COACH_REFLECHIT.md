@@ -39,7 +39,9 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   le bloc principal avec son alerte de zone, et finissent par **5 min de retour au calme**, sans alerte. La durée
   totale ne change pas : le bloc principal est raccourci d'autant. Sous 25 min, l'échauffement passe à 5 min
   (et sous 15 min, il n'y a plus de retour au calme, pour garder au moins 5 min de bloc principal). Les séances
-  de qualité et la séance test gardent leur échauffement, sans alerte non plus.
+  de qualité et la séance test gardent leur échauffement, sans alerte non plus. La même règle vaut pour les
+  **versions faciles décidées par le coach** (séance allégée après un autre sport, une gêne, une récupération en
+  baisse, une semaine trop chargée…), pour le footing proposé par l'app et pour « Adapter » (section 11).
 
 ## 2. Après chaque séance : le retour rapide (#44)
 
@@ -295,6 +297,9 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 - **Garde-fous** : genou à ménager = ni saut ni sprint. Séance allégée par le coach, douleur notée ces
   14 derniers jours, fatigue au plafond, risque de blessure en hausse ou frein demandé = version **calme**
   seulement, 45 min au plus. L'écran dit toujours pourquoi.
+- **Échauffement sans alerte cardiaque (#178)** : une version calme, ou un footing à 45 min ou 1 h, a le cadre
+  d'une course facile (10 min d'échauffement, 5 sous 25 min ; 5 min de retour au calme), pris dans la durée
+  choisie. Une version plus dure garde son échauffement et son retour au calme, sans alerte non plus.
 - Une nouvelle durée repart toujours de la séance prévue (15 puis 60 min = 60 min directement), sauf si le
   coach a changé la séance entre-temps.
 
@@ -384,4 +389,4 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 | 12/2026 | #175, #182 | Cas limites : une course courte n'est jamais rallongée, un fractionné court allégé perd son intensité ; plafond de la plus longue sortie toujours recalculé |
 | 12/2026 | #243 | Durée de séance au maximum : montées plus longues à effort égal, consigne « 15 min de plus te feraient progresser », escaliers en continu qui progressent, sortie longue remplacée qui ne bloque plus les footings |
 | 12/2026 | #200 | Mise en route composée en phase de base (en gardant la légèreté de l'affûtage), jour du cours jamais jour de salle, séance faite pendant le calcul gardée, enregistrement d'un seul bloc, aucun calcul avec un profil illisible |
-| 12/2026 | #178 | Courses faciles : 10 min d'échauffement sans alerte cardiaque (5 min sous 25 min), 5 min de retour au calme ; plus d'alerte pendant l'échauffement des séances de qualité |
+| 12/2026 | #178 | Courses faciles : 10 min d'échauffement sans alerte cardiaque (5 min sous 25 min), 5 min de retour au calme ; plus d'alerte pendant l'échauffement des séances de qualité ; même cadre pour les séances allégées par le coach et dans « Adapter » |

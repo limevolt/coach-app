@@ -121,10 +121,14 @@ extension PlannedSession {
         case .run:
             let total = Double(plannedMinutes ?? 40) * factor
             let minutes = max(15, Int((total / 5).rounded()) * 5)
-            let goal = StepGoal(type: "time", value: Double(minutes), unit: "min")
-            let step = RunStep(purpose: "work", goal: goal, alert: StepAlert(type: "hrZone", zone: 2))
-            s.run = RunWorkout(location: run?.location, warmup: nil,
-                               blocks: [RunBlock(iterations: 1, steps: [step])], cooldown: nil)
+            // Course facile (#178) : échauffement sans alerte, bloc principal en zone 2, retour au calme sans alerte,
+            // pris dans la durée allégée.
+            var easy = RunWorkout.easy(totalMinutes: Double(minutes)) { body in
+                [RunStep(purpose: "work", goal: StepGoal(type: "time", value: body, unit: "min"),
+                         alert: StepAlert(type: "hrZone", zone: 2))]
+            }
+            easy.location = run?.location
+            s.run = easy
         case .strength:
             if var w = s.strength {
                 w.exercises = w.exercises.map { e in

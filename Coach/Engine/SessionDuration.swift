@@ -201,17 +201,34 @@ enum SessionDuration {
             cool = Int((stepSeconds(c) / 60).rounded())
             if warm + cool > effective / 2 { (warm, cool) = frame(effective) }
         }
+        // Course facile (version calme, ou footing et sortie longue à durée proche ou plus longue) : cadre d'une
+        // course facile (#178), échauffement et retour au calme sans alerte, pris dans la durée choisie.
+        let easyRun = s.run != nil && (level == .calm || ((level == .normal || level == .volume) && !isHardPlanned(s)))
+        if easyRun {
+            let frame = RunWorkout.easyFrame(totalMinutes: Double(effective))
+            (warm, cool) = (Int(frame.warm), Int(frame.cool))
+        }
         let mainSec = Double((effective - warm - cool) * 60)
         var out = s
         out.targetMinutes = effective
         let summary: String
         if let run = s.run {
-            let main = runMain(s, run: run, level: level, mainSec: mainSec, knee: knee)
-            let keepPlanFrame = level == .normal && run.warmup != nil && run.cooldown != nil
-            out.run = RunWorkout(location: run.location,
-                                 warmup: keepPlanFrame ? run.warmup : timeStep(Double(warm * 60), zone: 1, purpose: nil),
-                                 blocks: main,
-                                 cooldown: keepPlanFrame ? run.cooldown : timeStep(Double(cool * 60), zone: 1, purpose: nil))
+            var main: [RunBlock] = []
+            if easyRun {
+                out.run = RunWorkout.easy(totalMinutes: Double(effective)) { body in
+                    main = runMain(s, run: run, level: level, mainSec: body * 60, knee: knee)
+                    return main
+                }
+                out.run?.location = run.location
+            } else {
+                main = runMain(s, run: run, level: level, mainSec: mainSec, knee: knee)
+                // Échauffement et retour au calme sans alerte de zone FC (#178), comme les séances de qualité.
+                let keepPlanFrame = level == .normal && run.warmup != nil && run.cooldown != nil
+                out.run = RunWorkout(location: run.location,
+                                     warmup: withoutAlert(keepPlanFrame ? run.warmup : timeStep(Double(warm * 60), zone: nil, purpose: nil)),
+                                     blocks: main,
+                                     cooldown: withoutAlert(keepPlanFrame ? run.cooldown : timeStep(Double(cool * 60), zone: nil, purpose: nil)))
+            }
             summary = runSummary(main, fast: level == .explosive || level == .intense)
         } else if let circuit = s.circuit {
             out.circuit = circuitMain(circuit.exercises, base: circuit, level: level, mainSec: mainSec,
@@ -595,6 +612,13 @@ enum SessionDuration {
         return s.truncatingRemainder(dividingBy: 60) == 0
             ? StepGoal(type: "time", value: s / 60, unit: "min")
             : StepGoal(type: "time", value: s, unit: "s")
+    }
+
+    /// Étape d'échauffement ou de retour au calme sans alerte de zone FC (#178).
+    private static func withoutAlert(_ step: RunStep?) -> RunStep? {
+        guard var step else { return nil }
+        step.alert = nil
+        return step
     }
 
     private static func timeStep(_ seconds: Double, zone: Int?, purpose: String?) -> RunStep {
