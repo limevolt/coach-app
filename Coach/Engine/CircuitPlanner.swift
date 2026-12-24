@@ -7,7 +7,8 @@
 //   il faut le temps de changer d'atelier.
 // - Atelier renfo en intervalles (#49) : cardio et sac s'enchaînent avec les abdos ; ce sont les abdos et le renfo qui
 //   changent (45 s / 15 s au-dessus du plan), et sous le plan on souffle aussi après le cardio et le sac.
-// - Au-dessus du plan, 5 s d'effort en plus, sauf au tour 1 (mise en route) et à l'atelier renfo (déjà long).
+// - Au-dessus du plan, 5 s d'effort en plus, sauf au tour 1 (mise en route) et à un atelier renfo
+//   d'un seul exercice (ancien format, déjà long).
 // - Circuit fini avec un ressenti de 8 ou moins, sans douleur : un cran de plus. 9 ou pas de ressenti : même cran.
 //   10, circuit écourté ou douleur : un cran de moins.
 // - Un circuit plus facile réussi (semaine légère, séance à la demande) ne fait pas perdre le niveau tenu depuis 28 jours.
@@ -26,12 +27,15 @@ struct CircuitResult: Equatable {
     var rpe: Int?
     var doneFraction: Double?
     var anyPain: Bool
+    /// Circuit au format #49 (cardio et sac enchaînés avec les abdos) ; nil : inconnu.
+    var chained: Bool? = nil
 }
 
 enum CircuitPlanner {
     static let levels = -2...3
     static let stepSec = 5
     static let planRestSec = 20
+    static let minRestSec = 15
     /// Niveau tenu : le plus haut fini sans échec sur cette période.
     static let heldDays = 28.0
     static let surge = "15 s vite, 15 s normal"
@@ -56,6 +60,9 @@ enum CircuitPlanner {
         return notes.contains(surgePrefix) ? 3 : notes.contains(lateSurgePrefix) ? 2 : 1
     }
 
+    /// Format #49 : cardio et sac enchaînés avec les abdos.
+    static func isChained(_ c: CircuitWorkout) -> Bool { c.exercises.count > 1 && c.exercises.contains { c.rest(after: $0) == 0 } }
+
     /// Cran le plus haut possible : pas d'accélérations au tour 1, donc moins de crans quand il y a peu de tours.
     static func maxLevel(rounds: Int) -> Int { min(levels.upperBound, max(1, rounds)) }
 
@@ -75,7 +82,8 @@ enum CircuitPlanner {
               s.coachNote == nil || notes.contains(s.coachNote ?? "") || s.coachNote == Recovery.harderNote
                 || s.coachNote == MartialCardio.note || s.coachNote == RunTest.speedNote,
               !(s.notes ?? "").contains(SessionDuration.adaptedPrefix) else { return nil }
-        return CircuitResult(date: date, level: level, rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil)
+        return CircuitResult(date: date, level: level, rpe: log?.rpe, doneFraction: log?.doneFraction, anyPain: log?.pain != nil,
+                             chained: s.circuit.map(isChained))
     }
 
     static func outcome(_ r: CircuitResult) -> IntervalPlanner.Outcome {
@@ -116,14 +124,14 @@ enum CircuitPlanner {
     private static func canSurge(_ e: Exercise, plan: Int) -> Bool {
         let name = SessionBuilder.folded(e.name)
         return (e.durationSec ?? plan) == plan && !SessionBuilder.isExplosive(e.name)
-            && ["au sac", "tapis de course", "rameur", "shadow"].contains { name.contains($0) }
+            && ["au sac", "tapis de course", "course dehors", "rameur", "shadow"].contains { name.contains($0) }
     }
 
     /// Le circuit du plan, `level` crans au-dessus (ou au-dessous). Les chiffres écrits remplacent ceux de la consigne du plan.
     static func rewritten(_ s: PlannedSession, level: Int, note: String, atMax: Bool = false) -> PlannedSession {
         guard var c = s.circuit, self.level(of: s) == 0 else { return s }
         let plan = c.workSec
-        let chained = c.exercises.contains { c.rest(after: $0) == 0 }
+        let chained = Self.isChained(c)
         let rounds = max(1, c.rounds)
         let shift = min(level, 1) * stepSec
         let surgeFrom = firstSurgeRound(level: level, rounds: rounds)
@@ -140,7 +148,9 @@ enum CircuitPlanner {
                 }
                 return e
             }
-            e.restSec = c.restSec - shift
+            // Repos propre d'un plan importé gardé, jamais moins de 15 s (sauf s'il était déjà plus court).
+            func shiftedRest(_ rest: Int) -> Int { max(min(rest, minRestSec), rest - shift) }
+            e.restSec = shiftedRest(c.rest(after: e))
             // Tour 1 = mise en route : ses efforts restent ceux du plan (sauf s'il n'y en a qu'un).
             if shift < 0 || ((round > 1 || rounds == 1) && !isStrength(e, plan: plan)) {
                 if let from = surgeFrom, round >= from, canSurge(e, plan: plan) {
@@ -149,7 +159,7 @@ enum CircuitPlanner {
                 e.durationSec = (e.durationSec ?? plan) + shift
                 if let d = e.noEquipment?.durationSec { e.noEquipment?.durationSec = d + shift }
             }
-            if let r = e.noEquipment?.restSec { e.noEquipment?.restSec = max(0, r - shift) }
+            if let r = e.noEquipment?.restSec { e.noEquipment?.restSec = shiftedRest(r) }
             return e
         }
         c.exercises = c.exercises.map { e in
@@ -228,16 +238,21 @@ enum CircuitPlanner {
                          untouchable: Set<String>, now: Date) -> [String: PlannedSession] {
         guard let wanted = next(history, noIncrease: noIncrease, now: now), wanted.level != 0,
               wanted.level < 0 || !isLighterWeek(sessions, week: week) else { return [:] }
+        let last = history.filter { $0.date < now }.max { $0.date < $1.date }
         var changed: [String: PlannedSession] = [:]
         for s in sessions {
             guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end, !isDone(s.id),
                   !declined.contains(s.id), !untouchable.contains(s.id), !s.isGenerated, s.coachNote == nil,
                   level(of: s) == 0 else { continue }
             let top = maxLevel(rounds: s.circuit?.rounds ?? 1)
-            let atMax = wanted.rises && wanted.level > top
-            let note = atMax ? maxNote : wanted.level < 0 ? (wanted.rises ? sameNote : downNote)
-                : wanted.rises ? upNote : sameNote
-            changed[s.id] = rewritten(s, level: min(wanted.level, top), note: note, atMax: atMax)
+            // Premier circuit au nouveau format (#49), déjà plus dense : le niveau ne monte pas en même temps.
+            let firstChained = last?.chained == false && s.circuit.map(isChained) ?? false
+            let target = firstChained ? min(wanted.level, last?.level ?? 0) : wanted.level
+            guard target != 0 else { continue }
+            let rises = wanted.rises && target == wanted.level
+            let atMax = rises && target > top
+            let note = atMax ? maxNote : target < 0 ? (rises ? sameNote : downNote) : rises ? upNote : sameNote
+            changed[s.id] = rewritten(s, level: min(target, top), note: note, atMax: atMax)
         }
         return changed
     }

@@ -301,10 +301,10 @@ struct SessionDetailView: View {
                     .id(session.id)
             }
             if circuit.restSec > 0 {
-                Label(Durations.label(circuit.restSec) + (circuit.hasOwnRests ? ", sauf enchaînements" : ""), systemImage: "timer")
+                Label(circuit.hasOwnRests ? "Repos selon l'exercice" : Durations.label(circuit.restSec), systemImage: "timer")
                     .font(.detail)
                     .foregroundStyle(Theme.muted)
-                    .accessibilityLabel("\(Durations.label(circuit.restSec)) de repos entre deux exercices" + (circuit.hasOwnRests ? ", sauf ceux qui s'enchaînent" : ""))
+                    .accessibilityLabel(circuit.hasOwnRests ? "Repos différent selon l'exercice" : "\(Durations.label(circuit.restSec)) de repos entre deux exercices")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

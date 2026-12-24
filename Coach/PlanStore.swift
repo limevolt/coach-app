@@ -1723,8 +1723,8 @@ final class PlanStore {
         // Cardio du martial cross (#223) : le test 3 km garde la priorité pour la vitesse ; sinon le niveau appris
         // sur le ressenti (puissance du rameur dans tous les cas).
         // Un seul réglage à la fois : la vitesse ne monte pas la semaine où le circuit monte déjà d'un cran (#188).
-        let circuitRises = changes.values.contains { $0.coachNote == CircuitPlanner.upNote }
-        let cardio = martialCardioLevel(sessions: sessions, monday: monday, now: now, noIncrease: circuitRises)
+        let holds = MartialCardio.holdsRise(sessions.map { changes[$0.id] ?? $0 }, week: week, firstDay: firstDay, isDone: isDone)
+        let cardio = martialCardioLevel(sessions: sessions, monday: monday, now: now, noIncrease: holds)
         guard paces != nil || cardio != nil else { return changes }
         for s in sessions.map({ changes[$0.id] ?? $0 }) {
             guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end, !isDone(s.id),

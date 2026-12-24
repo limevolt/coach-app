@@ -197,7 +197,9 @@ Cardio → abdos 40 s → repos 20 s → renfo → abdos 40 s → repos 20 s →
 - **Renfo en intervalles** : 40 s d'effort, 20 s de repos, avec 2 exercices (atelier de 2 min) ou 3 (atelier de 3 min).
   Jambes, puis haut du corps, puis jambes : un muscle récupère pendant que l'autre travaille.
 - **Cardio et sac** : tu enchaînes avec les abdos, sans repos entre les deux.
-- **Séance allégée** : 1 min de repos au plus entre deux exercices, moins de tours, et jamais plus longue que prévu.
+- **Épaule ou poignet à ménager** : du gainage sans appui sur les mains à la place des pompes.
+- Ce format est plus dense : le premier circuit reste au niveau atteint avant.
+- **Séance allégée** : 40 s de repos au plus entre deux exercices, moins de tours, et jamais plus longue que prévu.
 
 ### Le martial cross aussi (#188)
 
@@ -211,7 +213,7 @@ Après chaque circuit, ton ressenti règle le suivant. La séance ne devient pas
 - Un repos ne descend jamais sous 15 s. Le tour 1 reste une mise en route, et on n'accélère jamais sur les sauts.
 - Les réglages de temps se font sur les abdos et le renfo (45 s / 15 s au-dessus du plan). Le cardio et le sac gardent leur
   durée ; sous le plan, tu souffles aussi 10 à 20 s après eux.
-- Une seule chose monte à la fois : la semaine où le circuit gagne un niveau, la vitesse du cardio ne bouge pas.
+- Une seule chose monte à la fois : la semaine où le circuit gagne un niveau, la vitesse du cardio ne monte pas.
 - Un circuit plus facile réussi, par exemple en semaine légère, ne te fait pas perdre ton niveau (28 jours).
 - Après une douleur (14 jours), avec trop de fatigue, une récupération en baisse, une semaine déjà chargée ou plus de
   3 semaines sans circuit : jamais plus dur que le plan. Pareil en semaine légère.

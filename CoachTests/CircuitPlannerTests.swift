@@ -148,6 +148,29 @@ final class CircuitPlannerTests: XCTestCase {
         XCTAssertNil(fast.exercises(round: 1)[0].notes)
     }
 
+    // #49 : premier circuit au nouveau format, déjà plus dense : pas de niveau de plus en même temps.
+    func testPremierCircuitAuNouveauFormat() {
+        var plan = circuit("2030-01-16")
+        plan.circuit?.exercises[0].restSec = 0
+        plan.circuit?.exercises[0].perRound = nil
+        var last = result("2030-01-09")
+        last.chained = false
+        XCTAssertTrue(adjusted([plan], [last]).isEmpty)
+        last.level = 1
+        XCTAssertEqual(adjusted([plan], [last])["2030-01-16"]?.coachNote, CircuitPlanner.sameNote)
+        last.chained = true
+        XCTAssertEqual(adjusted([plan], [last])["2030-01-16"]?.coachNote, CircuitPlanner.upNote)
+    }
+
+    // Repos propre d'un plan importé gardé (#49).
+    func testReposPropreGarde() throws {
+        var plan = circuit("2030-01-16")
+        plan.circuit?.exercises[1].restSec = 60
+        plan.circuit?.exercises.append(Exercise(name: "Squat", durationSec: 40))
+        let c = try XCTUnwrap(adjusted([plan], [result("2030-01-09")])["2030-01-16"]?.circuit)
+        XCTAssertEqual(c.rest(after: c.exercises(round: 2)[1]), 55)
+    }
+
     func testAutreRegleRetireLesConsignes() throws {
         var plan = fullCircuit("2030-01-16")
         plan.notes = SessionBuilder.martialNote
