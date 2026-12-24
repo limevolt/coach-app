@@ -111,7 +111,7 @@ struct GoalSheet: View {
     }
 
     /// L'objectif et la date reportés sur des réglages (relus au moment d'appliquer).
-    private static func settings(_ base: PlanSettings, goal: GoalProfile, date: Date) -> PlanSettings {
+    nonisolated private static func settings(_ base: PlanSettings, goal: GoalProfile, date: Date) -> PlanSettings {
         var s = base
         s.goal = goal
         if case .event(let name, _) = s.objective { s.objective = .event(name: name, date: PlanCalendar.string(date)) }
