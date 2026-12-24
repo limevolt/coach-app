@@ -372,6 +372,7 @@ Le code reste la référence.
 | Données | `Eyebrow` | petit titre en capitales grises |
 | | `StatValue` | chiffre + unité + libellé |
 | | `Chip` | étiquette (muscles, niveau) ; muscles d'un étirement : `Chip` neutre (sans `hot`) sous le titre « Muscles étirés » (#222) |
+| | `ProgressRow` | ligne sans action de « Mes progrès » : icône, titre, valeur (#220) |
 | | `IntensityBars`, `DayDot`, `WeekHero`, `WizardProgress` | niveau, jour de la semaine, héros de l'accueil, avancement |
 
 **À unifier (lots suivants, avec maquette, car le rendu change)** : `secondaryActionStyle` et

@@ -76,6 +76,7 @@ struct PlanView: View {
             .background(Theme.bg.ignoresSafeArea())
             .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0).tabBarSpace() }
             .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).tabBarSpace() }
+            .navigationDestination(for: ProgressRoute.self) { _ in ProgressPage().tabBarSpace() }
             // Au retour dans l'app ou sur l'onglet (#69 : l'onglet reste en mémoire, caché), puis encore
             // 15 s, 45 s et 2 min après : l'entraînement de la montre arrive dans Santé avec du retard,
             // la séance doit passer « faite » sans rien faire (#153).
@@ -271,6 +272,9 @@ struct PlanView: View {
                     }
                 }
             }
+
+            // Progrès (#220) : série de semaines, jalons et records, sur leur page.
+            if current == 0 { ProgressLine() }
 
             // Semaines passées, repliées (relecture du lot #164) : marquer non faite ou reprogrammer une séance
             // d'une semaine finie reste possible. Les semaines suivantes, elles, se voient en glissant.

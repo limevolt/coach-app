@@ -7,8 +7,8 @@ import Observation
 @Observable
 @MainActor
 final class PlanStore {
-    var plan: TrainingPlan? { didSet { linksCache = nil; miniCache = nil } }
-    var logs: [SessionLog] = [] { didSet { linksCache = nil; miniCache = nil } }
+    var plan: TrainingPlan? { didSet { linksCache = nil; miniCache = nil; progressCache = [:] } }
+    var logs: [SessionLog] = [] { didSet { linksCache = nil; miniCache = nil; progressCache = [:] } }
     var templates: [IntervalTemplate] = []
     var status: String?
     /// Mises à jour de la montre en cours (création, resynchronisation, réinitialisation).
@@ -35,8 +35,8 @@ final class PlanStore {
     /// Séances Santé de la semaine affichée (#54), et les choix de l'utilisateur à leur sujet.
     /// Gardées sur l'iPhone (`activities.json`) : une séance faite avec une autre app reste faite,
     /// même quand elle sort de la période relue dans Santé.
-    private(set) var healthActivities: [HealthActivity] = [] { didSet { linksCache = nil; miniCache = nil } }
-    private(set) var activityChoices = ActivityChoices() { didSet { linksCache = nil; miniCache = nil } }
+    private(set) var healthActivities: [HealthActivity] = [] { didSet { linksCache = nil; miniCache = nil; progressCache = [:] } }
+    private(set) var activityChoices = ActivityChoices() { didSet { linksCache = nil; miniCache = nil; progressCache = [:] } }
 
     /// Dossier des fichiers (plan, journaux…) et réglages : ceux de l'app, ou temporaires dans les tests (#80).
     private let directory: URL
@@ -63,6 +63,10 @@ final class PlanStore {
             plan = DemoMode.plan
             logs = DemoMode.doneIds.enumerated().map { i, id in
                 var log = SessionLog(id: UUID(), sessionId: id, completedAt: .now.addingTimeInterval(Double(i)), rpe: 6)
+                // Séance d'un jour passé : faite ce jour-là (progrès, #220).
+                if DemoMode.painZone == nil, let day = plan?.sessions.first(where: { $0.id == id })?.startDate, day < Calendar.current.startOfDay(for: .now) {
+                    log.completedAt = day
+                }
                 // Même douleur sur chaque séance faite : conseil « deuxième alerte » sur l'accueil (#44).
                 log.pain = DemoMode.painZone.map { SessionPain(zone: $0, marked: false) }
                 return log
@@ -72,7 +76,7 @@ final class PlanStore {
             // « …:demo-s1 » : séance lancée depuis Coach, reliée d'office (#236).
             for (i, spec) in DemoMode.activitySpecs.enumerated() {
                 let p = spec.split(separator: ":").map(String.init)
-                if p.count > 4, let a = healthActivities.first(where: { $0.id == "demo-activity-\(i)" }) {
+                if p.count > 4, !p[4].hasPrefix("km"), let a = healthActivities.first(where: { $0.id == "demo-activity-\(i)" }) {
                     activityChoices.recordLaunch(p[4], at: a.start)
                 }
             }
@@ -156,7 +160,10 @@ final class PlanStore {
     /// Remplace le plan actuel (l'ancien est archivé) et synchronise la montre en arrière-plan :
     /// le plan est enregistré tout de suite, même si la montre met du temps à répondre (bug « Créer le plan » bloqué).
     func apply(_ newPlan: TrainingPlan) async throws {
-        if DoneState.isDifferentPlan(current: plan, new: newPlan) {
+        let different = DoneState.isDifferentPlan(current: plan, new: newPlan)
+        // Progrès (#220) : les semaines que le nouveau plan ne contient plus sont rangées.
+        keepProgress(now: .now, stillIn: different ? [] : Set(newPlan.sessions.map(\.id)))
+        if different {
             // Autre plan : les séances faites restent dans l'historique mais ne passent pas au nouveau (#45).
             let now = Date.now
             logs = DoneState.archiving(logs, at: now)
@@ -504,6 +511,7 @@ final class PlanStore {
     func resetPlan() async {
         archiveCurrentPlan()
         let now = Date.now
+        keepProgress(now: now)
         logs = DoneState.archiving(logs, at: now)
         persistLogs()
         defaults.set(now.timeIntervalSince1970, forKey: "lastReset")
@@ -1667,6 +1675,7 @@ final class PlanStore {
         recoveryReadiness = Recovery.readiness(hrv: m.hrv, now: now)
         recoveryState = Recovery.state(hrv: m.hrv, restingHR: m.resting, sleep: m.sleep, now: now)
         recoveryStateDay = Calendar.current.startOfDay(for: now)
+        if recoveryState == .veryLow { rememberRestDay(now) }
         defaults.set(recoveryState.rawValue, forKey: Self.recoveryStatePrefix + Day.key(now))
         for k in defaults.dictionaryRepresentation().keys
         where (k.hasPrefix(Self.recoveryStatePrefix) || k.hasPrefix(Self.recoveryKeptPrefix)) && !k.hasSuffix(Day.key(now)) {
@@ -2389,6 +2398,166 @@ final class PlanStore {
     /// Tous les tests de course faits, dans l'ordre.
     func runTests() -> [RunTestResult] { runTestResults }
 
+    // MARK: Progrès (#220)
+
+    private var progressURL: URL { directory.appending(path: "progress.json") }
+    @ObservationIgnored private var keptProgressCache: Achievements.Kept? { didSet { progressCache = [:] } }
+    /// Résumés déjà calculés, par jour et par limite ; vidés dès que le plan, un journal ou Santé change.
+    @ObservationIgnored private var progressCache: [String: ProgressSummary] = [:]
+
+    /// Semaines des anciens plans ; nil si le fichier existe mais ne se lit pas (iPhone pas encore déverrouillé) :
+    /// on ne l'écrase alors pas. Fichier abîmé : mis de côté, et on repart.
+    private func keptProgress() -> Achievements.Kept? {
+        if let keptProgressCache { return keptProgressCache }
+        var kept = Achievements.Kept()
+        if !DemoMode.isOn, FileManager.default.fileExists(atPath: progressURL.path) {
+            guard let data = try? Data(contentsOf: progressURL) else { return nil }
+            if let decoded = try? Coding.decoder.decode(Achievements.Kept.self, from: data) {
+                kept = decoded
+            } else {
+                let aside = directory.appending(path: "progress-illisible.json")
+                try? FileManager.default.removeItem(at: aside)
+                try? FileManager.default.moveItem(at: progressURL, to: aside)
+            }
+        }
+        keptProgressCache = kept
+        return kept
+    }
+
+    /// Plan remplacé, mis à jour ou supprimé : les semaines des séances qui disparaissent sont rangées, la série
+    /// continue. `stillIn` : séances gardées par la nouvelle version, à ne pas compter deux fois.
+    private func keepProgress(now: Date, stillIn ids: Set<String> = []) {
+        guard let plan, !DemoMode.isOn, var kept = keptProgress() else { return }
+        let today = Day.key(now)
+        // Pas les séances à venir : elles ne seront jamais à faire. Celles déjà manquées comptent.
+        let leaving = plan.sessions.filter { !ids.contains($0.id) && ($0.date < today || isDone($0.id)) }
+        kept.since = progressSince(kept)
+        kept.add(progressWeeks(of: leaving, until: .distantFuture))
+        save(progress: kept)
+    }
+
+    private func save(progress kept: Achievements.Kept) {
+        guard let data = try? Coding.encoder.encode(kept),
+              (try? data.write(to: progressURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil
+        else { return }
+        keptProgressCache = kept
+    }
+
+    /// Repos conseillé ce matin : la séance de ce jour, pas faite, ne sera pas comptée comme manquée.
+    func rememberRestDay(_ day: Date) {
+        guard !DemoMode.isOn, var kept = keptProgress() else { return }
+        guard kept.restDays?.contains(Day.key(day)) != true else { return }
+        kept.restDays = (kept.restDays ?? []).union([Day.key(day)])
+        save(progress: kept)
+    }
+
+    /// Jour où l'on commence à compter : première séance notée dans Coach, ou arrivée du premier plan.
+    /// Pas le début écrit dans un plan importé : il peut être bien avant l'app.
+    private func progressSince(_ kept: Achievements.Kept) -> String? {
+        let firstLog = logs.map(\.completedAt).min().map { Day.key($0) }
+        let firstPlan = lastReset.map { Day.key($0) } ?? plan?.sessions.map(\.date).min()
+        return [kept.since, firstLog, firstPlan].compactMap { $0 }.min()
+    }
+
+    /// Jour où une séance du plan a été faite ; nil si elle ne l'est pas.
+    private func doneDate(_ session: PlannedSession) -> Date? {
+        log(for: session.id)?.completedAt ?? healthLinks.bySession[session.id]?.activity.start
+    }
+
+    /// Autres sports faits depuis le début du plan (marche et yoga exceptés). Jamais une séance de Coach
+    /// enregistrée par la montre, ni une activité qui recouvre une séance faite un autre jour que prévu.
+    private func progressExtras() -> [HealthActivity] {
+        let done = logs.filter { $0.archivedAt == nil && $0.kind == nil }.map(\.completedAt)
+        let margin: TimeInterval = 15 * 60
+        return healthLinks.extras.filter { a in
+            LoadPlanner.countsForLoad(a) && !done.contains {
+                $0 >= a.start.addingTimeInterval(-margin) && $0 <= a.end.addingTimeInterval(margin)
+            }
+        }
+    }
+
+    /// Semaines de ces séances du plan actuel, avec ce qui était fait avant `end`.
+    private func progressWeeks(of planSessions: [PlannedSession], until end: Date) -> [Achievements.Week] {
+        let extras = progressExtras().filter { $0.start < end }
+        // Plan créé ou remis en cours de semaine : les séances d'avant, et celle du jour même, ne sont pas « manquées ».
+        let resetDay = lastReset.map { Day.key($0) } ?? ""
+        let restDays = keptProgress()?.restDays ?? []
+        let all = planSessions.filter {
+            $0.startDate != nil && (isDone($0.id) || ($0.date > resetDay && !restDays.contains($0.date)))
+        }
+        // Une séance ajoutée par l'utilisateur n'est jamais « à faire » : faite, elle vaut un autre sport.
+        let sessions = all.filter { !$0.isGenerated }
+        let added = all.filter(\.isGenerated).compactMap(doneDate).filter { $0 < end }
+        let byWeek = Dictionary(grouping: sessions) {
+            PlanWeeks.start(of: $0.startDate ?? .distantPast)
+        }
+        let excused = Achievements.excusedWeeks(logs.filter { $0.completedAt < end }.map {
+            .init(date: $0.completedAt, painZone: $0.pain?.zone, marked: $0.pain?.marked == true, fatigued: $0.fatigued == true)
+        })
+        return byWeek.map { start, sessions in
+            let next = PlanWeeks.calendar().date(byAdding: .weekOfYear, value: 1, to: start) ?? start
+            return Achievements.Week(start: Day.key(start), planned: sessions.count,
+                                     done: sessions.filter { s in doneDate(s).map { $0 < end } ?? false }.count,
+                                     extra: (extras.map(\.start) + added).contains { $0 >= start && $0 < next },
+                                     excused: excused.contains(Day.key(start)))
+        }
+    }
+
+    /// Progrès avec ce qui était fait avant `end`.
+    func progress(now: Date = .now, until end: Date = .distantFuture) -> ProgressSummary {
+        // Lus même quand le résumé est déjà prêt : l'écran se met à jour dès que l'un d'eux change.
+        _ = (plan?.version, logs.count, healthActivities.count, activityChoices.mainFor.count)
+        let key = "\(Day.key(now))|\(end.timeIntervalSince1970)"
+        if let ready = progressCache[key] { return ready }
+        let kept = keptProgress() ?? Achievements.Kept()
+        let weeks = Achievements.merged(kept.weeks, progressWeeks(of: plan?.sessions ?? [], until: end))
+        var out = ProgressSummary()
+        out.streak = Achievements.streak(weeks, currentWeek: Day.key(PlanWeeks.start(of: now)))
+        let since = progressSince(kept)
+        // Séance finie après minuit et enregistrée par la montre : le jour de son début, une seule fois.
+        let recorded = healthLinks.absorbedBySession
+        var days = Set(logs.filter { $0.kind == nil && $0.completedAt < end }.map { log in
+            Day.key((log.archivedAt == nil ? recorded[log.sessionId]?.start : nil) ?? log.completedAt)
+        })
+        // Séances faites avec une autre app comprises : une activité Santé est toujours un jour de sport.
+        for a in healthActivities where a.start < end && LoadPlanner.countsForLoad(a) {
+            let day = Day.key(a.start)
+            if let since, day >= since { days.insert(day) }
+        }
+        out.totals.days = days.count
+        out.totals.bestWeeks = out.streak.best
+        out.totals.planned = plan?.sessions.count ?? 0
+        out.totals.done = (plan?.sessions ?? []).filter { s in doneDate(s).map { $0 < end } ?? false }.count
+        out.totals.pushups = logs.filter { $0.completedAt < end }.reduce(0) { $0 + Achievements.pushups(in: $1) }
+        out.longestRun = Achievements.longestRun(healthActivities.filter { $0.start < end })
+        progressCache[key] = out
+        return out
+    }
+
+    /// Ce qui mérite d'être dit sur la séance du jour. Rien si une douleur ou de la fatigue a été signalée,
+    /// ni un jour où le coach conseillait le repos.
+    struct ProgressNews: Equatable {
+        var milestone: Achievements.Milestone?
+        var longestRun: Achievements.LongestRun?
+    }
+
+    func progressNews(for session: PlannedSession, now: Date = .now) -> ProgressNews? {
+        let cal = Calendar.current
+        guard let done = doneDate(session), cal.isDate(done, inSameDayAs: now) else { return nil }
+        let today = cal.startOfDay(for: now)
+        guard currentRecovery(now: now) != .veryLow, !logs.contains(where: { $0.completedAt >= today && ($0.pain != nil || $0.fatigued == true) }) else { return nil }
+        let before = progress(now: now, until: today), after = progress(now: now)
+        var news = ProgressNews()
+        news.milestone = Achievements.gained(from: before.totals, to: after.totals).first
+        // Seulement la course prévue par le coach, et à peu près comme prévu.
+        if let run = after.longestRun, let gain = run.gainKm, gain >= Achievements.minGainKm,
+           let activity = doneActivity(for: session.id), activity.id == run.activityId, session.type == .run,
+           Achievements.respectsPlan(minutes: activity.minutes, planned: session.plannedMinutes) {
+            news.longestRun = run
+        }
+        return news.milestone == nil && news.longestRun == nil ? nil : news
+    }
+
     // MARK: Coach adaptatif, lot B1 (#44)
 
     /// Une adaptation à la fois : chaque demande attend la précédente (pas de séances en double).
@@ -2518,7 +2687,8 @@ final class PlanStore {
             // Aujourd'hui : déjà terminée au moment de la capture, quelle que soit l'heure.
             let start = offset == 0 ? max(cal.startOfDay(for: now), now.addingTimeInterval(-(minutes + 10) * 60)) : noon
             return HealthActivity(id: "demo-activity-\(i)", start: start, end: start.addingTimeInterval(minutes * 60),
-                                  kind: p[1], durationSec: minutes * 60, distanceKm: nil,
+                                  kind: p[1], durationSec: minutes * 60,
+                                  distanceKm: p.first { $0.hasPrefix("km") }.flatMap { Double($0.dropFirst(2)) },
                                   avgHR: p.count > 3 ? Double(p[3]) : nil,
                                   sourceName: "Exercice", sourceBundleId: "demo.exercice")
         }

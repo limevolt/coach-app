@@ -503,8 +503,7 @@ bouge pas. Si le plan est recalculé, les jours libérés le restent. Un nouveau
   gainage), une version plus dure (pompes pieds surélevés, puis archer, 3 à 8 par côté…).
 - **Elle compte dans la charge** : durée × ressenti, comme les autres séances (facile 4, juste 5, dur 7).
 
-## 16. Ce qui vient ensuite
-## 14. L'épreuve visée fixe les priorités (#177, lot 1)
+## 16. L'épreuve visée fixe les priorités (#177, lot 1)
 
 Pour un plan avec une date, tu décris l'épreuve par des choix : disciplines (course, escaliers, renfo, combat),
 distance, parcours (plat, vallonné, montagne, escaliers) et ambition (finir à l'aise ou viser un temps). Le titre
@@ -534,7 +533,26 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 - **Renfo**, s'il est coché : sur un parcours qui monte, jambes et gainage d'abord.
 - **Sortie longue** (si tu n'en as pas choisi) : 5 km → 60 min, 10 km → 75 min, semi → 1 h 45, marathon → 2 h 30.
 
-## 15. Ce qui vient ensuite
+## 17. Mes progrès : semaines tenues, jalons, records (#220)
+
+- **Une semaine est tenue** quand ses séances sont faites. Une séance d'écart est acceptée dès 3 séances prévues, et une
+  de plus si tu as fait un autre sport cette semaine-là (la marche et le yoga ne comptent pas). Il faut toujours au moins
+  la moitié des séances. Une séance que tu as ajoutée toi-même n'est jamais comptée comme manquée.
+- **La série compte des semaines, pas des jours** : le repos ne la casse jamais. Une semaine manquée la met en pause ; il
+  en faut trois de suite pour repartir de zéro, donc deux semaines de vacances ne coûtent rien.
+- **Se reposer ne coûte rien.** Après une douleur marquée, ou la même gêne deux fois en 14 jours, la semaine et les deux
+  suivantes ne comptent jamais contre toi. De la fatigue signalée excuse la semaine (et la suivante si c'est le week-end).
+  Une séance sautée un matin où le coach conseillait le repos n'est pas comptée. Si tu fais quand même les séances
+  adaptées, la semaine compte.
+- **La série continue d'un plan à l'autre**, sauf après plus de 4 semaines sans plan.
+- **Jalons** : jours de sport (autres sports compris), semaines tenues, mi-parcours du plan, pompes faites en séance.
+- **Records** : ta plus longue course (parmi celles que Coach a lues) et ton meilleur 3 km.
+- **Le jour même**, la carte de la séance faite montre le jalon ou le record. Jamais quand une douleur ou de la fatigue est
+  signalée, ni un matin où le coach conseillait le repos. La plus longue course n'est fêtée que si c'était la course prévue,
+  à 10 % près : jamais de bravo pour avoir largement dépassé le plan.
+- Rien de tout ça ne change ton plan, et tout reste sur ton iPhone.
+
+## 18. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
@@ -577,3 +595,4 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #177, #223 | Montagne : le trail passe avant la 2e qualité, 3 séances dures au plus ; martial cross : consigne « une phrase » et vitesse du cardio recalée sur le ressenti |
 | 12/2026 | #49 | Martial cross : renfo en intervalles 40 s / 20 s, cardio et sac enchaînés avec les abdos, séance allégée jamais plus longue |
 | 12/2026 | #170 | « Pourquoi ? » : raison, règle et chiffres d'un changement du coach ; page « Comment le coach décide » |
+| 12/2026 | #220 | Mes progrès : semaines tenues, jalons et records, sans jamais pousser à ignorer une douleur ou le repos |
