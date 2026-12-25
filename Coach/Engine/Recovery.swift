@@ -171,15 +171,25 @@ enum Recovery {
         // Séance test (#168, lot 3) : jamais plus dure ; récupération en baisse → test reporté.
         if s.isRunTest { return !harder }
         // Allure tirée du test : une note d'information, la séance reste celle du plan.
-        if harder { return s.coachNote == nil || s.coachNote == RunTest.paceNote }
-        return s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == RunTest.paceNote
+        if harder {
+            return s.coachNote == nil || s.coachNote == RunTest.paceNote || s.coachNote == RunTest.speedNote
+                || s.coachNote == MartialCardio.note
+        }
+        return s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "")
+            || CircuitPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == RunTest.paceNote
+            || s.coachNote == RunTest.speedNote || s.coachNote == MartialCardio.note
     }
 
     /// Version plus dure ou plus facile de la séance du jour ; nil si rien à proposer. `allowHarder` : aucun
     /// signal ne bloque une hausse (douleur, fatigue, risque, frein, semaine légère ou forte hausse de volume).
-    static func todayVersion(_ s: PlannedSession, state: RecoveryState, allowHarder: Bool = true,
+    static func todayVersion(_ session: PlannedSession, state: RecoveryState, allowHarder: Bool = true,
                              sessionMinutes: Double? = nil) -> PlannedSession? {
-        let harder = state.allowsPush && allowHarder
+        // Séance allongée : le footing ajouté n'est pas un effort d'intervalles, sinon « un cran de moins » serait plus dur
+        // que la séance prévue (#203).
+        let s = SessionDuration.isAdapted(session) ? SessionDuration.withoutFiller(session) : session
+        // Durée choisie par l'utilisateur (« Adapter », #203) : jamais rallongée, mais toujours allégée si besoin.
+        let harder = state.allowsPush && allowHarder && !SessionDuration.isAdapted(s)
+        if s.renfo?.context != nil { return renfoVersion(s, state: state, harder: harder) }
         guard harder || state.blocksIncrease, isEligible(s, harder: harder) else { return nil }
         let note = harder ? harderNote : easierNote
         // Nettement en baisse : version facile (zone 2), comme les études (séance facile si la VFC est basse).
@@ -213,6 +223,23 @@ enum Recovery {
         return easy(s, note: note)
     }
 
+    /// Renfo en trois parties (#219) : frais → un cran plus long, en baisse → un cran plus court, nettement en
+    /// baisse → version calme (sans WOD) ; plafond de la semaine respecté. Même séance refaite, autre longueur.
+    static func renfoVersion(_ s: PlannedSession, state: RecoveryState, harder: Bool) -> PlannedSession? {
+        guard let r = s.renfo, let ctx = r.context, harder || state.blocksIncrease else { return nil }
+        // Séance déjà changée par le coach (gêne, allègement…) : jamais rallongée.
+        if harder, s.coachNote != nil { return nil }
+        let target = r.length.adjusted(for: harder ? .fresh : state, lighterWeek: ctx.lighterWeek ?? false,
+                                       hardSameDay: ctx.hardSameDay ?? false)
+        guard target != r.length, let builder = RenfoBuilder(context: ctx, length: target) else { return nil }
+        var copy = s
+        let renfo = builder.build()
+        copy.renfo = renfo
+        copy.strength = renfo.flattened
+        copy.coachNote = harder ? harderNote : (state == .veryLow ? veryLowNote : easierNote)
+        return copy
+    }
+
     /// Version allégée ; une course devenue facile le dit dans son titre (« au lieu de … » garde l'ancien).
     private static func easy(_ s: PlannedSession, note: String) -> PlannedSession {
         var copy = s.lightened(note: note)
@@ -236,6 +263,9 @@ enum Recovery {
             return "\(reps) × \(Durations.label(Int(r.workSec)))"
         }
         if let a = intervals(new), let b = intervals(original) { return "\(a) au lieu de \(b)" }
+        if let a = new.renfo?.length, let b = original.renfo?.length, a != b {
+            return "Séance \(a.label.lowercased()) au lieu de \(b.label.lowercased())"
+        }
         if original.countsAsHard && !new.countsAsHard {
             return "\(Int(LoadPlanner.minutes(of: new).rounded())) min faciles au lieu de « \(original.title) »"
         }

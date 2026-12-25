@@ -86,7 +86,17 @@ extension PlannedSession {
             : "- **Version maison, sans matériel** : les exercices avec charge sont remplacés."
         let home = notes.map(Bodyweight.homeText).map { isMartial ? Bodyweight.shadowText($0) : $0 }
         s.notes = [header, home].compactMap { $0 }.joined(separator: "\n")
-        if var strength = s.strength {
+        if let renfo = s.renfo, var ctx = renfo.context {
+            // Renfo en trois parties (#219) : la même séance refaite sans matériel. Prévue sans matériel : inchangée.
+            if !ctx.equipment.isEmpty {
+                ctx.equipment = []
+                if let home = RenfoBuilder(context: ctx, length: renfo.length)?.build() {
+                    s.renfo = home
+                    s.strength = home.flattened
+                }
+            }
+        } else if var strength = s.strength {
+            s.renfo = nil
             strength.exercises = strength.exercises.map(Bodyweight.convert)
             s.strength = strength
         }
@@ -236,7 +246,17 @@ enum Bodyweight {
         }
         for i in plan.sessions.indices {
             if let c = plan.sessions[i].circuit {
-                let exercises = c.exercises.map(migrateWithRounds)
+                var exercises = c.exercises.map(migrateWithRounds)
+                // Circuit allégé avant #49 : seul le repos commun était allongé, celui des exercices (alors ignoré) est resté court.
+                if plan.sessions[i].coachNote != nil, c.exercises.count > 1, c.restSec >= c.workSec {
+                    func rested(_ e: Exercise) -> Exercise {
+                        var e = e
+                        if let rest = e.restSec, rest < c.restSec { e.restSec = nil }
+                        e.perRound = e.perRound?.map(rested)
+                        return e
+                    }
+                    exercises = exercises.map(rested)
+                }
                 if exercises != c.exercises { plan.sessions[i].circuit?.exercises = exercises }
             }
         }
@@ -330,7 +350,8 @@ enum Bodyweight {
                             mistakes: nil,
                             animation: withoutEquipmentAnimation(alt.animation) ?? known?.animation,
                             videoURL: nil,
-                            homeVariant: true)
+                            homeVariant: true,
+                            targetSpeedKmh: alt.targetSpeedKmh)
         }
         let n = normalized(e.name)
         let rule = rules.first { r in r.keys.contains { n.contains($0) } }
@@ -418,13 +439,16 @@ enum DefaultSessions {
     static func make(_ choice: ActivityChoice, id: String, date: String, time: String?) -> PlannedSession {
         switch choice {
         case .run:
-            let step = RunStep(purpose: "work",
-                               goal: StepGoal(type: "time", value: 30, unit: "min"),
-                               alert: StepAlert(type: "hrZone", zone: 2))
+            // Course facile (#178) : échauffement et retour au calme sans alerte, zone 2 entre les deux.
+            var run = RunWorkout.easy(totalMinutes: 30) { body in
+                [RunStep(purpose: "work", goal: StepGoal(type: "time", value: body, unit: "min"),
+                         alert: StepAlert(type: "hrZone", zone: 2))]
+            }
+            run.location = "outdoor"
             return PlannedSession(id: id, date: date, time: time, type: .run,
                                   title: "Footing facile 30 min",
                                   notes: "- Footing en **zone 2** : tu dois pouvoir parler.\n- Séance proposée par l'app.",
-                                  run: RunWorkout(location: "outdoor", blocks: [RunBlock(iterations: 1, steps: [step])]))
+                                  run: run)
         case .stairs:
             return PlannedSession(id: id, date: date, time: time, type: .run,
                                   title: "Escaliers 30 min",
@@ -432,7 +456,8 @@ enum DefaultSessions {
                                   run: RunWorkout(location: "outdoor",
                                                   warmup: RunStep(purpose: nil,
                                                                   goal: StepGoal(type: "time", value: 10, unit: "min"),
-                                                                  alert: StepAlert(type: "hrZone", zone: 2)),
+                                                                  // Échauffement sans alerte de zone FC (#178).
+                                                                  alert: nil),
                                                   blocks: [RunBlock(iterations: 1, steps: [
                                                       RunStep(purpose: "work",
                                                               goal: StepGoal(type: "time", value: 15, unit: "min"),

@@ -13,7 +13,7 @@ enum DemoMode {
     /// Séances marquées « faites » (identifiants séparés par des virgules).
     static let doneIds: [String] = (ProcessInfo.processInfo.environment["COACH_DEMO_DONE"] ?? "")
         .split(separator: ",").map(String.init)
-    /// Séances Santé fictives (#54) : « jours depuis aujourd'hui:sport:minutes:FC », séparées par des virgules.
+    /// Séances Santé fictives (#54) : « jours depuis aujourd'hui:sport:minutes:FC:km8.4 » (FC et distance facultatifs), séparées par des virgules.
     /// Ex. « 0:squash:55:152,-2:hiking:100:112 ».
     static let activitySpecs: [String] = (ProcessInfo.processInfo.environment["COACH_DEMO_ACTIVITIES"] ?? "")
         .split(separator: ",").map(String.init)
@@ -26,9 +26,14 @@ enum DemoMode {
     /// Temps fictifs de tests 3 km (#168, lot 3), en secondes, du plus ancien au plus récent : « 845,822,798 ».
     static let runTestSeconds: [Double] = (ProcessInfo.processInfo.environment["COACH_DEMO_RUNTESTS"] ?? "")
         .split(separator: ",").compactMap { Double($0) }
+    /// Record fictif d'un WOD (#219), en secondes.
+    static let renfoRecordSeconds: Int? = ProcessInfo.processInfo.environment["COACH_DEMO_RENFO_RECORD"].flatMap { Int($0) }
     /// Ouvre l'écran du résultat du dernier test au lancement.
     static let showsRunTestResult: Bool = ProcessInfo.processInfo.arguments.contains("-runTestResult")
+    /// Mini-séances des jours de repos activées (#205).
+    static let restDayMini: Bool = ProcessInfo.processInfo.arguments.contains("-restDayMini")
     #else
+    static let restDayMini = false
     static let planJSON: String? = nil
     static let isOn = false
     static let doneIds: [String] = []
@@ -37,6 +42,7 @@ enum DemoMode {
     static let watchSessionId: String? = nil
     static let recovery: String? = nil
     static let runTestSeconds: [Double] = []
+    static let renfoRecordSeconds: Int? = nil
     static let showsRunTestResult = false
     #endif
 

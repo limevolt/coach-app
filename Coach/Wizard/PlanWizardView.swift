@@ -193,7 +193,9 @@ private struct WizardStepView: View {
         creationState = .working
         createError = nil
         let settings = draft.settings()
-        let profile = draft.profile
+        var newProfile = draft.profile
+        newProfile.ageBandFrom = nil   // nouveau plan : l'âge compte dès le début
+        let profile = newProfile
         let start = draft.startingPoint
         let memory = CoachStorage.loadMemory()
         let started = ContinuousClock.now
@@ -355,12 +357,7 @@ struct DisciplinesStep: View {
                 }
             } label: {
                 HStack(spacing: Space.m) {
-                    Image(systemName: Theme.icon(for: module.sessionType))
-                        .font(Theme.tintedIconFont)
-                        .foregroundStyle(Theme.onTint)
-                        .frame(width: Theme.dayDot - 4, height: Theme.dayDot - 4)
-                        .background(Theme.color(for: module.sessionType), in: Circle())
-                        .accessibilityHidden(true)
+                    IconBadge(symbol: Theme.icon(for: module.sessionType), tint: Theme.color(for: module.sessionType))
                     Text(module.label).font(.coach(.body, weight: .semibold)).foregroundStyle(Theme.text)
                     Spacer()
                     CoachCheckbox(isOn: on)
@@ -383,6 +380,11 @@ struct DisciplinesStep: View {
                         }
                     }
                     if module == .martialCross && draft.modules[.martialCross]?.hasClass == true { classRows }
+                    // Matériel du martial cross seul (#224) : toujours dans l'assistant ; dans « Modifier le plan »,
+                    // seulement s'il manque une machine.
+                    if module == .martialCross && draft.martialSolo && (showsPrincipal || !draft.hasCardioMachine) {
+                        InfoLine(text: "Sac de frappe indispensable, tapis de course ou rameur conseillé.")
+                    }
                 }
                 .padding(.leading, Theme.dayDot + 8)
                 .padding(.bottom, Space.l)
@@ -464,6 +466,7 @@ private struct AvailabilityStep: View {
                     }
                 }
                 .toggleStyle(.coach)
+                RestDayMiniToggle(isOn: $draft.restDayMini)
             }
         }
     }
@@ -532,7 +535,8 @@ struct SessionDurationFields: View {
 struct EquipmentStep: View {
     @Bindable var draft: PlanDraft
 
-    static let home: [Equipment] = [.dumbbells, .kettlebell, .bands, .pullUpBar, .bench, .mat, .punchingBag, .rower]
+    static let home: [Equipment] = [.dumbbells, .kettlebell, .bands, .pullUpBar, .jumpRope, .medicineBall, .bench, .mat,
+                                    .punchingBag, .treadmill, .rower]
     static let gym: [Equipment] = [.punchingBag, .rower, .treadmill, .barbell, .machines]
 
     var body: some View {
@@ -550,6 +554,10 @@ struct EquipmentStep: View {
                     ChipFlow { ForEach(Self.gym, id: \.self) { chip($0, in: \.gymEquipment) } }
                 }
             }
+            // #224 : après la dernière liste ; masquée tant que le sac de frappe bloque (jours à la salle, en haut).
+            if let note = draft.cardioFallbackNote, !(draft.missingGymDay && !draft.trainingDays.isEmpty) {
+                InfoLine(text: note)
+            }
             if draft.usesStairs {
                 StaircasesSection(draft: draft)
             }
@@ -559,6 +567,16 @@ struct EquipmentStep: View {
                         SelectChip(title: zone.label, isOn: draft.profile.sparedZones.contains(zone)) {
                             if draft.profile.sparedZones.contains(zone) { draft.profile.sparedZones.remove(zone) }
                             else { draft.profile.sparedZones.insert(zone) }
+                        }
+                    }
+                }
+            }
+            WizardSection(title: "Ton âge (facultatif)",
+                          footer: "À partir de 50 ans, le volume de course monte un peu plus doucement. L'intensité ne baisse pas.") {
+                ChipFlow {
+                    ForEach(AgeBand.allCases, id: \.self) { age in
+                        SelectChip(title: age.label, isOn: draft.profile.ageBand == age) {
+                            draft.profile.ageBand = draft.profile.ageBand == age ? nil : age
                         }
                     }
                 }

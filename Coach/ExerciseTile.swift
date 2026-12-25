@@ -103,7 +103,7 @@ extension Exercise {
 
     /// Sous la vignette d'un circuit : la durée en mots simples (« 2 min », « 40 s »).
     func circuitDetail(workSec: Int) -> String {
-        Durations.label(durationSec ?? workSec)
+        [Durations.label(durationSec ?? workSec), cardioTarget].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Sous la vignette d'un renfo : « 3 × 10 », « 3 × 40 s », sans le repos (il reste dans la fiche).

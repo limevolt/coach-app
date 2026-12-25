@@ -121,6 +121,10 @@ struct AdaptSessionView: View {
                     }
                 }
 
+                if let warning = Self.stairsWarning(choice: choice, date: slot.dayStart, alert: store.painAlert()) {
+                    InfoLine(text: warning, isAlert: true)
+                }
+
                 if let source, !isSame {
                     Text("Reprend « \(source.title) », prévue \(source.dateLabel.endingSentence)")
                         .font(.coach(.subheadline))
@@ -202,6 +206,16 @@ struct AdaptSessionView: View {
         return notes.joined(separator: " ")
     }
 
+    /// Escaliers pendant une alerte douleur (#82) : le choix reste possible, mais le coach dit ce qu'il conseille.
+    nonisolated static func stairsWarning(choice: ActivityChoice, date: Date?,
+                                          alert: PlanStore.PainAlert?) -> String? {
+        guard choice == .stairs, let alert else { return nil }
+        if let date, let until = alert.until, date > until { return nil }
+        let end = alert.until.map { " jusqu'au \($0.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))" } ?? ""
+        return "\(FeedbackText.zoneLabel(alert.zone)) : deuxième alerte en 14 jours. "
+            + "Le coach déconseille les escaliers\(end)".endingSentence
+    }
+
     /// Libellé du bouton (#72) : « avec / sans matériel » pour le renfo et le martial cross ; quand rien ne change,
     /// le bouton (inactif) dit pourquoi.
     nonisolated static func buttonTitle(choice: ActivityChoice, isSame: Bool, unchanged: Bool, noEquipment: Bool) -> String {
@@ -261,12 +275,9 @@ struct AdaptSessionView: View {
     /// Niveau (Explosif, Intense…) et durée estimée, en grand.
     private func levelHeader(_ preview: DurationAdaptation) -> some View {
         HStack(spacing: Space.m) {
-            Image(systemName: Self.levelSymbol(preview.level))
-                .font(Theme.tintedIconFont)
-                .foregroundStyle(preview.level == .calm ? Theme.muted : Theme.onTint)
-                .frame(width: Theme.dayDot - 4, height: Theme.dayDot - 4)
-                .background(preview.level == .calm ? Theme.card2 : Theme.warm, in: Circle())
-                .accessibilityHidden(true)
+            IconBadge(symbol: Self.levelSymbol(preview.level),
+                      tint: preview.level == .calm ? Theme.card2 : Theme.warm,
+                      foreground: preview.level == .calm ? Theme.muted : Theme.onTint)
             Text(preview.level.label)
                 .font(.number)
                 .foregroundStyle(Theme.text)
@@ -335,6 +346,7 @@ struct AdaptSessionView: View {
         case .normal: return "figure.run"
         case .volume: return "infinity"
         case .calm: return "leaf.fill"
+        case .tonic: return "hare.fill"
         }
     }
 
@@ -397,22 +409,7 @@ struct AdaptSessionView: View {
                                     return nil   // la séance change de jour, la fiche la suit
                                 }
                             } label: {
-                                VStack(spacing: Space.hairline) {
-                                    Text(day.formatted(.dateTime.weekday(.abbreviated)))
-                                        .font(.label)
-                                        .foregroundStyle(Theme.muted)
-                                    Text(day.formatted(.dateTime.day()))
-                                        .font(.coach(.headline))
-                                        .foregroundStyle(Theme.text)
-                                    Circle()
-                                        .fill(training ? Theme.accent : Color.clear)
-                                        .frame(width: Theme.trainingDayDot, height: Theme.trainingDayDot)
-                                }
-                                .padding(.horizontal, Theme.segmentSpacing)
-                                .frame(minWidth: Theme.dayTileWidth, minHeight: Theme.dayTileHeight)
-                                .overlay(RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous)
-                                    .strokeBorder(Theme.line, lineWidth: Theme.quietStroke))
-                                .contentShape(Rectangle())
+                                DayTile(day: day, hasDot: training)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide))

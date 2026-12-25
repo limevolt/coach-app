@@ -54,6 +54,69 @@ final class ReplacementPlannerTests: XCTestCase {
                                   isDone: { _ in false }, trainingDays: days, now: at(now, hour: 20))
     }
 
+    // MARK: Séance du plan faite avec une autre app (#236)
+
+    private func run(day: Int, minutes: Double) -> HealthActivity {
+        var a = sport("running", day: day)
+        a.durationSec = minutes * 60
+        a.end = a.start.addingTimeInterval(minutes * 60)
+        return a
+    }
+
+    func testSameSportLongEnoughIsTheSessionItself() {
+        // Samedi : sortie longue de 90 min ; dimanche libre ; la suivante est prévue à 100 min.
+        let sessions = [long("l1", 9), long("l2", 16, minutes: 100)]
+        let done = decide(run(day: 9, minutes: 90), replacing: "l1", sessions, now: 9)
+        XCTAssertEqual(done.fate, .countedDone, "pas refaite le lendemain")
+        XCTAssertTrue(done.lightened.isEmpty, "la sortie longue suivante ne bouge pas")
+        XCTAssertEqual(decide(run(day: 9, minutes: 63), replacing: "l1", sessions, now: 9).fate, .countedDone, "70 %")
+        // Bien plus courte, ou autre sport : règle du remplacement.
+        XCTAssertEqual(decide(run(day: 9, minutes: 20), replacing: "l1", sessions, now: 9).fate, .redoneOn(key(10)))
+        XCTAssertNotEqual(decide(sport("cycling", day: 9), replacing: "l1", sessions, now: 9).fate, .countedDone)
+    }
+
+    /// #221 : un HIIT n'est pas le renfo prévu ; il peut être le circuit prévu.
+    func testHIITIsNotTheStrengthSession() {
+        let hiit = sport("hiit", day: 5)
+        XCTAssertFalse(ReplacementPlanner.isSameSession(hiit, as: strength("r", 5, legs: true)))
+        XCTAssertTrue(ReplacementPlanner.isSameSession(sport("strength", day: 5), as: strength("r", 5, legs: true)))
+        XCTAssertTrue(ReplacementPlanner.isSameSession(hiit, as: PlannedSession(id: "c", date: key(5), type: .circuit, title: "Circuit")))
+    }
+
+    /// #221 : escaliers libres reliés à une séance à répétitions : faite, mais les intervalles ne progressent pas.
+    func testFreeStairsDoNotProveTheIntervals() {
+        var climbs = quality("q", 7)
+        climbs.title = "Côtes ou escaliers"
+        let stairs = sport("stairClimbing", day: 5)
+        XCTAssertFalse(ReplacementPlanner.showsIntervals(HealthLinks.Link(activity: stairs, kind: .main), for: climbs))
+        XCTAssertTrue(ReplacementPlanner.showsIntervals(HealthLinks.Link(activity: stairs, kind: .auto), for: climbs), "lancée depuis Coach")
+        XCTAssertTrue(ReplacementPlanner.showsIntervals(HealthLinks.Link(activity: run(day: 7, minutes: 50), kind: .main), for: climbs))
+    }
+
+    /// #221 : une randonnée (ou une longue marche avec du dénivelé) est légère, sauf ressenti noté.
+    func testHikeIsLight() {
+        XCTAssertEqual(ReplacementPlanner.intensity(of: sport("hiking", day: 5), effort: nil), .easy)
+        XCTAssertEqual(ReplacementPlanner.intensity(of: sport("hiking", day: 5), effort: 8), .hard)
+    }
+
+    /// #221 : escaliers de mardi comptés pour jeudi ; la séance dure de mardi soir reste allégée.
+    func testStairsForAnotherDayStillLightenTheSameEvening() {
+        var evening = quality("soir", 5)
+        evening.time = "19:00"
+        var stairs = quality("q", 7)
+        stairs.title = "Escaliers"
+        let d = decide(sport("stairClimbing", day: 5), replacing: "q", [evening, stairs], now: 5)
+        XCTAssertEqual(d.lightened["soir"]?.coachNote, "Allégée par le coach (escaliers plus tôt)")
+        var morning = evening
+        morning.time = "07:00"
+        XCTAssertNil(decide(sport("stairClimbing", day: 5), replacing: "q", [morning, stairs], now: 5).lightened["soir"])
+    }
+
+    func testIntervalsDoneElsewhereAreNotRedone() {
+        let sessions = [quality("q", 5)]
+        XCTAssertEqual(decide(run(day: 5, minutes: 50), replacing: "q", sessions, now: 5).fate, .countedDone)
+    }
+
     // MARK: Intensité du sport
 
     func testHIITHardByDefault() {

@@ -221,7 +221,10 @@ struct PlanGenerator {
         let chosen = settings.intensity
         let history = settings.startLevel == .health ? start.plausibleSessionsPerWeek : nil
         let ceiling = PlanIntensity.startCeiling(sessionsPerWeek: history)
-        func increase(_ level: PlanIntensity) -> Double { min(memory.weeklyIncreaseLimit, level.maxWeeklyIncrease) }
+        // Âge donné en cours de plan (#210) : il compte à partir de là, le volume déjà atteint reste.
+        func increase(_ level: PlanIntensity, _ monday: Date) -> Double {
+            min(memory.weeklyIncreaseLimit, level.maxWeeklyIncrease, profile.maxWeeklyIncrease(week: PlanCalendar.string(monday)))
+        }
         let weeks = PlanCalendar.weeks(firstDay: firstDay, eventDate: eventDate, deloadEvery: chosen.deloadEvery)
         let chosenByWeek = weeks.map { settings.intensity(forWeek: $0.monday) }
         let days = WeekComposer.usableDays(settings)
@@ -237,6 +240,10 @@ struct PlanGenerator {
             note("\(zone.label) à ménager : les séances qui sollicitent cette zone sont remplacées ou raccourcies. Si la gêne persiste, consulte.")
         }
 
+        if let age = profile.ageBand, age != .under50 {
+            note("\(age.label) : le volume de course monte un peu plus doucement. L'intensité reste.")
+        }
+
         // Volume de course : départ prudent si le niveau est inconnu ou la donnée Santé invraisemblable.
         let runCount = counts[.run] ?? 0
         let sessionCap = Double(settings.sessionMinutes)
@@ -245,8 +252,8 @@ struct PlanGenerator {
         let known = start.plausibleRunMinutes
         let startVolume = min(capacity, known ?? min(Self.unknownStartMinutes, sessionCap * Double(runCount)))
         let volumes = PlanCalendar.runMinutes(weeks: weeks, start: startVolume,
-                                              weeklyIncrease: increase(chosen), capacity: capacity,
-                                              increaseByWeek: chosenByWeek.map(increase))
+                                              weeklyIncrease: increase(chosen, firstDayStart), capacity: capacity,
+                                              increaseByWeek: zip(chosenByWeek, weeks).map { increase($0, $1.monday) })
         // Séance test : niveau choisi « séance test », ou Santé sans donnée utilisable. Reportée si impossible.
         let wantsTest = runCount > 0 && (settings.startLevel == .test || known == nil)
         // Une seule course par semaine : c'est la sortie longue, pas de séance test.
@@ -258,6 +265,8 @@ struct PlanGenerator {
         var previousSaturday = DayLoad.rest
         var sessions: [PlannedSession] = []
         var lastBuildRun: Int?
+        // Volume voulu, sans l'arrondi des séances de 5 en 5 min : il avance à la hausse permise (#210).
+        var wantedRun: Double?
         var lastBuildLong: Int?
         var afterDeload = false
         // A (#196) : semaines allégées, affûtage et entretien jamais au-dessus du dernier volume vraiment prévu.
@@ -329,10 +338,10 @@ struct PlanGenerator {
             // Sortie longue : la durée d'une séance au départ si le niveau est inconnu, puis +10 % (ou +5 min) au plus.
             var maxLong = Int(longCap)
             if let lastBuildLong {
-                // Doux : le plancher de +5 min une semaine sur deux, pour rester près de +5 %.
-                let floorStep = (weekChosen == .gentle && week.index % 2 == 1) ? 0 : 5
+                // Doux, ou 60 ans et plus (#210) : le plancher de +5 min une semaine sur deux, pour rester près de +5 %.
+                let floorStep = ((weekChosen == .gentle || profile.ageBand(week: PlanCalendar.string(week.monday)) == .sixtyPlus) && week.index % 2 == 1) ? 0 : 5
                 maxLong = min(maxLong, max(lastBuildLong + floorStep,
-                                           Int(Double(lastBuildLong) * (1 + weekChosen.maxWeeklyIncrease) / 5) * 5))
+                                           Int(Double(lastBuildLong) * (1 + min(weekChosen.maxWeeklyIncrease, profile.maxWeeklyIncrease(week: PlanCalendar.string(week.monday)))) / 5) * 5))
             } else if known == nil {
                 maxLong = min(maxLong, settings.sessionMinutes)
             }
@@ -352,15 +361,22 @@ struct PlanGenerator {
             composed = trim(composed, toDays: weekDays.count)
             // Hausse réelle : comparée à la dernière semaine complète de progression, ou au point de départ.
             if !week.isDeload && week.phase != .taper && !isPartial {
-                composed = capRunIncrease(composed, last: lastBuildRun ?? Int(startVolume.rounded()),
-                                          noIncrease: afterDeload, increase: increase(weekChosen))
+                let last = lastBuildRun ?? Int(startVolume.rounded())
+                let allowed = increase(weekChosen, week.monday)
+                if !afterDeload {
+                    // Repart toujours du volume réel, avec au plus une marche de 5 min d'avance (reprise, plan modifié).
+                    wantedRun = min(max(wantedRun ?? 0, Double(last)), Double(last) + 5) * (1 + allowed)
+                }
+                composed = capRunIncrease(composed, last: last, noIncrease: afterDeload, increase: allowed,
+                                          wanted: wantedRun ?? 0)
             }
 
             let nextMonday: DayLoad = (classDay == 1 && i + 1 < weeks.count) ? DayLoad([.martialCrossClass]) : .rest
             let monday = week.monday
             let placer = DayPlacer(usableDays: weekDays, gymDays: settings.gymDays.intersection(Set(weekDays)),
                                    allowTwoSessionsPerDay: settings.allowTwoSessionsPerDay,
-                                   hardPairs: intensity.hardPairsPerWeek, legsPairAllowed: intensity.legsPairAllowed,
+                                   hardPairs: min(intensity.hardPairsPerWeek, profile.maxHardPairs(week: PlanCalendar.string(week.monday))),
+                                   legsPairAllowed: intensity.legsPairAllowed,
                                    previousSunday: previousSunday, previousSaturday: previousSaturday,
                                    nextMonday: nextMonday, fixedLoads: current?.keptLoads ?? [:],
                                    allowed: { kind, iso in
@@ -389,12 +405,28 @@ struct PlanGenerator {
             if placed.isEmpty && !weekDays.isEmpty { weekNote("aucune séance possible avec ces jours.") }
 
             var weekSessions: [GeneratedSession] = []
-            let builder = SessionBuilder(settings: gen.settings, profile: profile, week: week)
-            let starter = SessionBuilder(settings: gen.settings, profile: profile, week: week.asBase)
+            let builder = SessionBuilder(settings: gen.settings, profile: profile, week: week, renfoRecords: gen.memory.renfoRecords)
+            let starter = SessionBuilder(settings: gen.settings, profile: profile, week: week.asBase, renfoRecords: gen.memory.renfoRecords)
             var n = 0
+            // Renfo (#219) : longueur selon le rang dans la semaine, la semaine allégée et une autre séance dure le
+            // même jour.
+            let renfoCount = placed.values.flatMap { $0 }.filter { $0.kind.module == .strength }.count
+            let lighter = week.isDeload || week.phase == .taper
+            var renfoIndex = 0
             for iso in placed.keys.sorted() {
-                for s in placed[iso] ?? [] {
+                for var s in placed[iso] ?? [] {
                     n += 1
+                    if s.kind.module == .strength {
+                        let hardSameDay = (placed[iso] ?? []).contains { $0 != s && $0.kind.module != .strength && $0.kind.countsAsHard }
+                        s.renfoLength = RenfoLength.planned(index: renfoIndex, count: renfoCount, lighterWeek: lighter,
+                                                            hardSameDay: hardSameDay)
+                        // Affûtage : renfo court ; la semaine de l'épreuve, version calme, sans WOD à fond.
+                        if week.tapers { s.renfoLength = isEventWeek ? .calm : .short }
+                        s.renfoIndex = renfoIndex
+                        s.renfoLighterWeek = lighter
+                        s.renfoHardSameDay = hardSameDay
+                        renfoIndex += 1
+                    }
                     let date = PlanCalendar.day(iso, of: week.monday)
                     let b = settlingModules.contains(s.kind.module) ? starter : builder
                     var planned = b.build(s, id: String(format: "w%02d-%d", week.index + 1, n),
@@ -475,7 +507,8 @@ struct PlanGenerator {
         if let run = settings.choice(for: .run), let planned = counts[.run], planned > 0 {
             // Petit volume : moins de courses plutôt que des courses gonflées par les durées minimales.
             let n = max(1, min(planned, Int(runVolume / Self.minVolumePerRun)))
-            var kinds = WeekComposer.runKinds(count: n, week: phaseWeek(for: .run), choice: run, profile: profile, intensity: intensity)
+            var kinds = WeekComposer.runKinds(count: n, week: phaseWeek(for: .run), choice: run, profile: profile,
+                                              intensity: intensity, goal: settings.eventGoal)
             // Semaine de l'événement : pas de sortie longue.
             if isEventWeek { kinds = kinds.map { ($0 == .longRunEasy || $0 == .longRunProgressive) ? .easyRun : $0 } }
             let spared = kinds.map { WeekComposer.spared($0, zones: zones) }
@@ -514,12 +547,19 @@ struct PlanGenerator {
                 if week.isDeload || week.phase == .taper { solo = min(solo, mc.hasClass ? 0 : 1) }
                 // Zone à ménager sollicitée par le martial cross : le cours suffit, pas de séance seule en plus.
                 if mc.hasClass && !zones.isDisjoint(with: SessionKind.martialCrossSolo.stressedZones) { solo = 0 }
+                // Affûtage : circuit réduit de 40 %, comme le volume de course ; l'intensité reste (Bosquet 2007).
+                let minutes = week.tapers ? Self.taperMinutes(settings.sessionMinutes) : settings.sessionMinutes
                 for _ in 0..<max(0, solo) {
-                    slots.append(ComposedSession(kind: .martialCrossSolo, minutes: settings.sessionMinutes))
+                    slots.append(ComposedSession(kind: .martialCrossSolo, minutes: minutes))
                 }
             }
         }
         return slots
+    }
+
+    /// Durée d'un circuit seul en affûtage : 60 % de la durée réglée, par 5 min, 20 min au moins (jamais plus long).
+    static func taperMinutes(_ minutes: Int) -> Int {
+        min(minutes, max(20, Int((Double(minutes) * 0.6 / 5).rounded()) * 5))
     }
 
     /// Part d'intensité (#43, #57) : « Modéré » = au plus 2 séances dures (modérées comprises) ou 40 % des séances ;
@@ -529,7 +569,8 @@ struct PlanGenerator {
     }
 
     /// On retire d'abord la séance seule de martial cross ajoutée au cours (un bonus), puis on rend facile
-    /// la sortie longue dynamique, puis les séances de qualité de course en trop (en gardant au moins une).
+    /// la sortie longue dynamique, puis les séances de qualité de course en trop (en gardant au moins une ; en
+    /// montagne, le trail passe avant la 2e qualité, #177).
     /// Les séances de renfo et le cours de martial cross ne deviennent pas faciles.
     /// En « Doux », toutes les qualités peuvent devenir faciles si d'autres séances dures remplissent la semaine.
     func capIntensity(_ slots: [ComposedSession], intensity: PlanIntensity = .moderate) -> [ComposedSession] {
@@ -549,21 +590,53 @@ struct PlanGenerator {
         if hardCount() > cap, let i = s.firstIndex(where: { $0.kind == .longRunProgressive }) {
             s[i].kind = .longRunEasy
         }
+        // Objectif en montagne (#177, décisions du 24/12/2026), en « Modéré » ou plus : le trail de la semaine passe
+        // avant la 2e qualité, c'est elle qui devient un footing. Au plus 3 séances dures : 1 qualité, le trail et le
+        // renfo jambes ; les autres renfos (socle coureur d'abord) sautent ces semaines-là. En « Doux » : règle générale.
+        let trailFirst = mountainTrailFirst(intensity) && s.contains { $0.kind == .trailRun }
+        let keepTrail = trailFirst ? 1 : 0
         while hardCount() > cap {
-            let qualities = s.indices.filter { s[$0].kind.module == .run && s[$0].kind.countsAsHard && !s[$0].isTest }
+            var qualities = s.indices.filter { s[$0].kind.module == .run && s[$0].kind.countsAsHard && !s[$0].isTest }
+            if trailFirst, let t = qualities.firstIndex(where: { s[$0].kind == .trailRun }), t > 1 {
+                qualities.insert(qualities.remove(at: t), at: 1)
+            }
             let tests = s.filter(\.isTest).count
-            guard qualities.count + tests > keep, let i = qualities.last else { break }
+            guard qualities.count + tests > keep + keepTrail, let i = qualities.last else { break }
             s[i].kind = .easyRun
         }
+        if trailFirst {
+            let limit = Self.mountainHardCap(cap)
+            while hardCount() > limit, let i = Self.mountainSpare(s) { s.remove(at: i) }
+        }
         return s
+    }
+
+    /// Montagne (#177) : le trail passe en premier en « Modéré » ou plus (en « Doux », règle générale).
+    func mountainTrailFirst(_ intensity: PlanIntensity) -> Bool {
+        settings.eventGoal?.weeklyTrail == true && intensity >= .moderate
+    }
+
+    /// Montagne (#177) : 3 séances dures (1 qualité, le trail, le renfo jambes) ; la règle ne baisse jamais le plafond
+    /// de l'intensité (« Intense » garde 4).
+    static func mountainHardCap(_ cap: Int) -> Int { max(3, cap) }
+
+    /// Montagne (#177) : séance dure à retirer d'abord (renfo autre que jambes, socle coureur en premier, puis martial
+    /// cross seul) ; jamais le trail ni le renfo jambes.
+    static func mountainSpare(_ s: [ComposedSession]) -> Int? {
+        s.lastIndex { $0.kind == .runnerCore && $0.fixedDay == nil }
+            ?? s.lastIndex { $0.kind.module == .strength && $0.kind != .strengthLower && $0.fixedDay == nil }
+            ?? s.lastIndex { $0.kind == .martialCrossSolo && $0.fixedDay == nil }
     }
 
     /// Hausse de volume réelle (#47) : au plus +10 % par rapport à la dernière semaine de progression complète,
     /// et aucune hausse juste après une semaine allégée. On raccourcit d'abord les footings, puis le reste.
     func capRunIncrease(_ slots: [ComposedSession], last: Int, noIncrease: Bool,
-                        increase allowed: Double? = nil) -> [ComposedSession] {
+                        increase allowed: Double? = nil, wanted: Double = 0) -> [ComposedSession] {
         let increase = noIncrease ? 0 : min(CoachMemory.maxWeeklyIncrease, allowed ?? memory.weeklyIncreaseLimit)
-        let limit = Int((Double(last) * (1 + increase)).rounded(.down))
+        var limit = Int((Double(last) * (1 + increase)).rounded(.down))
+        // Les séances vont de 5 en 5 min : un petit volume ne monterait jamais (+5 % de 90 min = 94). Une marche de 5 min
+        // quand le volume voulu (`wanted`, à la hausse permise) l'a rejointe : la moyenne reste la même (#210).
+        if !noIncrease { limit = max(limit, min(last + 5, Int(wanted.rounded(.down)))) }
         var s = slots
         func total() -> Int { s.filter { $0.kind.module == .run }.reduce(0) { $0 + $1.minutes } }
         func rank(_ k: SessionKind) -> Int { k.countsAsHard ? 1 : (k.isKeySession ? 2 : 0) }
@@ -628,10 +701,21 @@ struct PlanGenerator {
             }
         }
         // Plafond de la semaine entière : on retire d'abord les séances dures qui ne sont pas clés.
-        let cap = intensity.hardCap(sessions: s.count + current.consumed.count)
+        // Montagne (#177) : même plafond que `capIntensity` ; socle coureur et martial cross seul partent d'abord, le
+        // trail et le renfo jambes en tout dernier (jamais de dépassement du plafond).
+        var cap = intensity.hardCap(sessions: s.count + current.consumed.count)
+        let trailFirst = mountainTrailFirst(intensity) && (s.contains { $0.kind == .trailRun }
+            || current.consumed.contains { $0.title == SessionKind.trailRun.label })
+        if trailFirst { cap = Self.mountainHardCap(cap) }
+        let protected: Set<SessionKind> = trailFirst ? [.trailRun, .strengthLower] : []
         while s.filter({ $0.kind.countsAsHard }).count + current.keptHard > cap,
-              let i = s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !$0.kind.isKeySession })
-                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil }) {
+              let i = (trailFirst ? Self.mountainSpare(s) : nil)
+                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !$0.kind.isKeySession
+                                        && !protected.contains($0.kind) })
+                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !protected.contains($0.kind) })
+                // Dernier recours (semaine déjà chargée) : le renfo jambes, puis le trail, plutôt que dépasser le plafond.
+                ?? s.lastIndex(where: { $0.kind == .strengthLower && $0.fixedDay == nil })
+                ?? s.lastIndex(where: { $0.kind == .trailRun && $0.fixedDay == nil }) {
             s.remove(at: i)
         }
         // Volume : ce qui reste de la semaine prévue ; footings raccourcis, puis retirés.
@@ -685,8 +769,12 @@ struct PlanGenerator {
             return (s, "une séance de qualité devient un footing, pour bien récupérer.")
         }
         // 2. Un complément en moins (renfo, puis martial cross), jamais la discipline principale ni un cours.
+        // Parcours qui monte (#177) : le renfo jambes reste, un autre renfo part d'abord.
+        let legsFirst = settings.eventGoal?.strengthLegsFirst == true
         for module in [CoachModuleID.strength, .martialCross] where module != settings.principal {
-            if let i = s.lastIndex(where: { $0.kind.module == module && $0.fixedDay == nil }) {
+            let candidates = s.indices.filter { s[$0].kind.module == module && s[$0].fixedDay == nil }
+            let pick = legsFirst ? (candidates.last { s[$0].kind != .strengthLower } ?? candidates.last) : candidates.last
+            if let i = pick {
                 s.remove(at: i)
                 return (s, "\(module.label) : une séance en moins, pour éviter deux jours durs d'affilée.")
             }
@@ -736,8 +824,8 @@ struct PlanGenerator {
         t.test = RunTest.levelKind
         t.notes = "Après l'échauffement, cours 6 minutes le plus vite possible en tenant jusqu'au bout. Le coach en déduit ton niveau."
         t.run = RunWorkout(location: nil,
-                           warmup: RunStep(purpose: nil, goal: StepGoal(type: "time", value: warm, unit: "min"),
-                                           alert: StepAlert(type: "hrZone", zone: 2, min: nil, max: nil)),
+                           // Échauffement sans alerte de zone FC, comme toutes les séances de qualité (#178).
+                           warmup: RunStep(purpose: nil, goal: StepGoal(type: "time", value: warm, unit: "min"), alert: nil),
                            blocks: [RunBlock(iterations: 1, steps: [
                                RunStep(purpose: "work", goal: StepGoal(type: "time", value: 6, unit: "min"), alert: nil)])],
                            cooldown: RunStep(purpose: nil, goal: StepGoal(type: "time", value: cool, unit: "min"), alert: nil))

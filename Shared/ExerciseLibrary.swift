@@ -25,14 +25,24 @@ enum ExerciseLibrary {
         return animation(forName: exercise.name)
     }
 
+    /// Animation devinée d'après le nom, calculée une fois par nom (les vues la redemandent à chaque affichage).
     static func animation(forName name: String) -> ExerciseAnimation? {
-        let n = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
-            .lowercased()
+        nameCache.value(for: name) { guessAnimation(forName: name) }
+    }
+
+    private static let nameCache = NameCache<ExerciseAnimation?>()
+
+    private static func guessAnimation(forName name: String) -> ExerciseAnimation? {
+        // Fiche écrite d'un autre exercice que celui dessiné (« Étirement des mollets au mur », « Pompes piquées ») :
+        // aucune animation plutôt qu'une fausse.
+        if ExerciseSteps.sheet(forName: name)?.hidesNameAnimation == true { return nil }
+        let n = ExerciseSteps.folded(name)
+        let sidePlankId = n.contains("bras tendu") ? "sidePlankStraight" : "sidePlank"
         let rules: [(keys: [String], id: String)] = [
             (["squat saut", "jump squat", "squat jump"], "squatJump"),
             (["squat"], "squat"),
             (["pompe", "push"], "pushup"),
-            (["gainage lat", "planche lat", "side plank"], "sidePlank"),   // pas « lateral » seul : « unilatéral »
+            (["gainage lat", "planche lat", "side plank"], sidePlankId),   // pas « lateral » seul : « unilatéral »
             (["gainage", "planche", "plank"], "plank"),
             (["fente", "lunge"], "lunge"),
             (["jumping", "jack"], "jumpingJack"),
@@ -111,7 +121,7 @@ enum ExerciseLibrary {
     // MARK: Bibliothèque
 
     static let all: [ExerciseAnimation] = [
-        squat, squatJump, pushup, plankAnim, sidePlank, lunge,
+        squat, squatJump, pushup, plankAnim, sidePlank, sidePlankStraight, lunge,
         jumpingJack, mountainClimber, rdl, rdlSingleLeg, row, calfRaise, gluteBridge
     ]
 
@@ -227,27 +237,57 @@ enum ExerciseLibrary {
                        "Bloquer la respiration."])
     }()
 
-    static let sidePlank: ExerciseAnimation = {
-        let low = plank(toeX: 40, footAng: 30, shoulderY: 333, forearms: true, effort: 0.7, hipDrop: 14,
-                        freeArm: { CGPoint(x: $0.x + 8, y: $0.y - 70) })
-        var high = plank(toeX: 40, footAng: 30, shoulderY: 333, forearms: true, effort: 1, hipDrop: -6,
-                         freeArm: { CGPoint(x: $0.x + 8, y: $0.y - 112) })
-        high.handF = low.handF
+    /// Gainage latéral : corps droit de la tête aux pieds, bras du dessus vers le ciel. Le bras posé (dessiné derrière)
+    /// est sous l'épaule : coude au sol et avant-bras vers nous (raccourci), ou bras tendu.
+    private static func sidePlankPose(straightArm: Bool, breath: CGFloat, effort: Double) -> BodyPose {
+        let floor = G.ground - 9
+        var p = plank(toeX: 40, footAng: 30, shoulderY: floor - (straightArm ? G.upper + G.fore - 1 : G.upper), forearms: false,
+                      effort: effort, head: 0, hipDrop: -breath)
+        let sh = G.shoulder(hip: p.hip, torso: p.torso)
+        p.handN = CGPoint(x: sh.x + 2, y: sh.y - G.upper - G.fore)
+        if straightArm {
+            p.handF = CGPoint(x: sh.x + G.far.x, y: floor)
+        } else {
+            p.foreScaleF = 0.26
+            p.handF = CGPoint(x: sh.x + G.far.x + G.fore * 0.26, y: floor)
+        }
+        return p
+    }
+
+    private static func sidePlankAnimation(id: String, name: String, straightArm: Bool, level: String, raise: CGFloat,
+                                           steps: [String], mistakes: [String]) -> ExerciseAnimation {
+        let hold = sidePlankPose(straightArm: straightArm, breath: 0, effort: 0.85)
+        // Le bassin monte légèrement, sans jamais descendre ; la main ou le coude ne glisse pas.
+        var breathe = sidePlankPose(straightArm: straightArm, breath: 5, effort: 1)
+        breathe.handF = hold.handF
         return ExerciseAnimation(
-            id: "sidePlank", name: "Gainage latéral", muscles: [.core, .shoulders], wide: true, scale: 0.86, raise: 80,
+            id: id, name: name, muscles: [.core, .shoulders], wide: true, scale: 0.86, raise: raise, level: level,
             phases: [
-                AnimPhase(duration: 1.4, label: "Monte", cue: "Monte le bassin, bras vers le ciel", pose: high, step: 1),
-                AnimPhase(duration: 1.2, label: "Tiens", cue: "Corps en ligne droite", pose: high, step: 2),
-                AnimPhase(duration: 1.2, label: "Contrôle", cue: "Redescends légèrement sans toucher", pose: low, step: 3)
+                AnimPhase(duration: 2.0, label: "Tiens", cue: "Corps en ligne droite, ventre serré", pose: hold, step: 2),
+                AnimPhase(duration: 2.0, label: "Respire", cue: "Bassin haut, respire calmement", pose: breathe, step: 3)
             ],
-            steps: ["Sur le côté, coude sous l'épaule, pieds empilés.",
-                    "Monte le bassin, bras du dessus vers le ciel.",
-                    "Corps aligné de la tête aux pieds.",
-                    "Tiens, puis change de côté."],
-            mistakes: ["Bassin qui tombe vers le sol.",
-                       "Épaule qui s'écrase : pousse dans l'avant-bras.",
-                       "Buste qui bascule en avant."])
-    }()
+            steps: steps, mistakes: mistakes)
+    }
+
+    static let sidePlank = sidePlankAnimation(
+        id: "sidePlank", name: "Gainage latéral", straightArm: false, level: "Débutant", raise: 80,
+        steps: ["Sur le côté, coude sous l'épaule, pieds empilés.",
+                "Monte le bassin, bras du dessus vers le ciel.",
+                "Corps aligné de la tête aux pieds.",
+                "Tiens, puis change de côté."],
+        mistakes: ["Bassin qui tombe vers le sol.",
+                   "Épaule qui s'écrase : pousse dans l'avant-bras.",
+                   "Buste qui bascule en avant."])
+
+    static let sidePlankStraight = sidePlankAnimation(
+        id: "sidePlankStraight", name: "Gainage latéral bras tendu", straightArm: true, level: "Intermédiaire", raise: 60,
+        steps: ["Sur le côté, main au sol sous l'épaule, bras tendu, pieds empilés.",
+                "Monte le bassin, bras du dessus vers le ciel.",
+                "Corps aligné de la tête aux pieds.",
+                "Tiens, puis change de côté."],
+        mistakes: ["Bassin qui tombe vers le sol.",
+                   "Coude verrouillé : garde-le à peine fléchi.",
+                   "Épaule qui s'écrase : pousse dans la main."])
 
     static let lunge: ExerciseAnimation = {
         let standing = stand(hip: CGPoint(x: 192, y: 194), torso: 2, hands: .hips, effort: 0.1)

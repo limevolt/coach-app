@@ -124,6 +124,8 @@ struct SessionGenerator {
         var zone: BodyZone?
         var marked: Bool
     }
+    /// Records des WOD (#219).
+    var renfoRecords: [String: RenfoRecord] = [:]
 
     static let idPrefix = "gen-"
     /// Durées de départ (min) quand le plan n'en donne pas.
@@ -450,8 +452,11 @@ struct SessionGenerator {
             var planWeek = self.week(of: date)
             // Autre circuit : ateliers tirés d'un autre départ (rotation par semaine du moteur).
             if kind.module == .martialCross { planWeek.index += variant }
-            let builder = SessionBuilder(settings: settings, profile: effectiveProfile, week: planWeek)
-            session = builder.build(ComposedSession(kind: kind, minutes: length), id: sessionId, date: key)
+            let builder = SessionBuilder(settings: settings, profile: effectiveProfile, week: planWeek, renfoRecords: renfoRecords)
+            var composed = ComposedSession(kind: kind, minutes: length)
+            // Renfo (#219) : longueur selon la durée ; avis « doux » : version calme (sans WOD ni sauts).
+            if kind.module == .strength { composed.renfoLength = gentle ? .calm : RenfoLength.forMinutes(chosen ?? length) }
+            session = builder.build(composed, id: sessionId, date: key)
             if kind == .martialCrossSolo && !profile.homeEquipment.contains(.punchingBag)
                 && !settings.gymDays.contains(TrainingDays.isoWeekday(date)) {
                 session.equipment = "none"
@@ -462,7 +467,7 @@ struct SessionGenerator {
             intensity = choice == .run ? .easy : .hard
             if choice == .run { session = Self.retimed(session, minutes: length) }
         }
-        if session.type == .strength, let chosen, let strength = session.strength {
+        if session.type == .strength, session.renfo == nil, let chosen, let strength = session.strength {
             session.strength = Self.fitted(strength, minutes: chosen)
         }
         if calm {
@@ -470,10 +475,9 @@ struct SessionGenerator {
             session = session.lightened(factor: 1, note: "\(Self.easyNote) : \(advice.reason ?? "séance dure à côté")")
             session.title = original + " (facile)"
             intensity = .easy
-            // Escaliers : une seule étape en zone 2, à la durée voulue (une étape « libre » n'en a pas).
-            if var run = session.run, !run.blocks.isEmpty, !run.blocks[0].steps.isEmpty {
-                run.blocks[0].steps[0].goal = StepGoal(type: "time", value: Double(length), unit: "min")
-                session.run = run
+            // Escaliers : une course facile en zone 2 à la durée voulue, cadre compris (#178).
+            if let run = session.run, run.isContinuous {
+                session.run = run.retimedContinuous(to: Double(length))
             }
             // Circuit calme : repos plus longs, donc des tours en moins pour tenir dans la durée.
             while var circuit = session.circuit, circuit.rounds > 1,
@@ -576,9 +580,9 @@ struct SessionGenerator {
     /// Footing par défaut (plan importé) à la durée voulue.
     static func retimed(_ session: PlannedSession, minutes: Int) -> PlannedSession {
         var s = session
-        guard var run = s.run, !run.blocks.isEmpty, !run.blocks[0].steps.isEmpty else { return s }
-        run.blocks[0].steps[0].goal = StepGoal(type: "time", value: Double(minutes), unit: "min")
-        s.run = run
+        guard let run = s.run, run.isContinuous else { return s }
+        // Cadre d'une course facile (#178) recalculé pour la nouvelle durée totale.
+        s.run = run.retimedContinuous(to: Double(minutes))
         s.title = "Footing facile \(minutes) min"
         return s
     }

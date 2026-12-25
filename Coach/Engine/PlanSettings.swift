@@ -18,6 +18,8 @@ struct PlanSettings: Codable, Equatable {
     /// Note libre : gardée telle quelle, le moteur ne la lit pas.
     var description: String?
     var objective: PlanObjective
+    /// Ce que demande l'épreuve (#177) : fixe les priorités du coach parmi les disciplines cochées. nil : règle générale.
+    var goal: GoalProfile? = nil
     var modules: [ModuleChoice]
     /// Une seule discipline principale ; les autres servent de complément (#45).
     var principal: CoachModuleID
@@ -30,6 +32,8 @@ struct PlanSettings: Codable, Equatable {
     /// Autoriser deux séances le même jour (ex. renfo jambes juste après une course dure, #48).
     /// Désactivé par défaut : une seule séance par jour.
     var allowTwoSessionsPerDay: Bool = false
+    /// Mini-séance de renfo facultative les jours de repos (#205). Désactivée par défaut.
+    var restDayMini: Bool = false
     /// Jours (parmi `trainingDays`) avec accès à la salle.
     var gymDays: Set<Int>
     /// Choix unique dans l'assistant validé (#45) ; s'applique à chaque module.
@@ -86,8 +90,17 @@ struct PlanSettings: Codable, Equatable {
 
     /// Plafond de la sortie longue : le réglage, sinon le double d'une séance, entre 60 et 120 min.
     var defaultLongRunMinutes: Int {
-        longRunMinutes ?? min(120, max(60, sessionMinutes * 2))
+        longRunMinutes ?? eventGoal?.longRunMinutes ?? min(120, max(60, sessionMinutes * 2))
     }
+
+    /// Profil d'objectif, seulement pour un plan avec une date à viser (« Être en forme » n'a pas d'épreuve).
+    var eventGoal: GoalProfile? {
+        guard case .event = objective else { return nil }
+        return goal
+    }
+
+    /// Nom d'un plan dont l'épreuve n'a pas de nom.
+    static let defaultName = "Mon plan"
 
     /// Nom proposé à la fin de l'assistant.
     var suggestedName: String {
@@ -95,7 +108,7 @@ struct PlanSettings: Codable, Equatable {
         case .event(let name, let date):
             let year = date.split(separator: "-").first.map(String.init)
             let trimmed = name.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { return "Mon plan" }
+            guard !trimmed.isEmpty else { return Self.defaultName }
             if let year, !trimmed.contains(year) { return "\(trimmed) \(year)" }
             return trimmed
         case .fitness:
@@ -112,12 +125,14 @@ extension PlanSettings {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         description = try c.decodeIfPresent(String.self, forKey: .description)
         objective = try c.decodeIfPresent(PlanObjective.self, forKey: .objective) ?? .fitness
+        goal = try? c.decodeIfPresent(GoalProfile.self, forKey: .goal)
         modules = try c.decodeIfPresent([ModuleChoice].self, forKey: .modules) ?? []
         principal = (try? c.decodeIfPresent(CoachModuleID.self, forKey: .principal)) ?? modules.first?.module ?? .run
         trainingDays = Set(try c.decodeIfPresent([Int].self, forKey: .trainingDays) ?? [])
         sessionMinutes = try c.decodeIfPresent(Int.self, forKey: .sessionMinutes) ?? 60
         longRunMinutes = try c.decodeIfPresent(Int.self, forKey: .longRunMinutes)
         allowTwoSessionsPerDay = try c.decodeIfPresent(Bool.self, forKey: .allowTwoSessionsPerDay) ?? false
+        restDayMini = (try? c.decodeIfPresent(Bool.self, forKey: .restDayMini)) ?? false
         gymDays = Set(try c.decodeIfPresent([Int].self, forKey: .gymDays) ?? [])
         startLevel = (try? c.decodeIfPresent(StartLevelSource.self, forKey: .startLevel)) ?? .test
         intensity = (try? c.decodeIfPresent(PlanIntensity.self, forKey: .intensity)) ?? .moderate
@@ -224,6 +239,10 @@ struct AthleteProfile: Codable, Equatable {
     var staircases: [Staircase] = []
     var sparedZones: Set<BodyZone> = []
     var strengthGoals: Set<StrengthGoal> = [.supportRunning]
+    /// Tranche d'âge (#210), facultative : nil = pas donnée, rien ne change.
+    var ageBand: AgeBand?
+    /// Jour où l'âge a été donné en cours de plan (« 2030-01-07 ») ; nil : dès le début du plan.
+    var ageBandFrom: String?
 
     init() {}
 
@@ -235,6 +254,69 @@ struct AthleteProfile: Codable, Equatable {
         staircases = (try? c.decodeIfPresent([Staircase].self, forKey: .staircases)) ?? []
         sparedZones = LossyDecoding.set(BodyZone.self, in: c, forKey: .sparedZones) ?? []
         strengthGoals = LossyDecoding.set(StrengthGoal.self, in: c, forKey: .strengthGoals) ?? [.supportRunning]
+        ageBand = (try? c.decodeIfPresent(AgeBand.self, forKey: .ageBand)) ?? nil
+        ageBandFrom = (try? c.decodeIfPresent(String.self, forKey: .ageBandFrom)) ?? nil
+    }
+
+    // MARK: Règles d'âge (#210)
+
+    /// Hausse de volume de course par semaine, au plus.
+    func maxWeeklyIncrease(week monday: String) -> Double {
+        ageBand(week: monday)?.maxWeeklyIncrease ?? CoachMemory.maxWeeklyIncrease
+    }
+    /// Âge qui compte pour cette semaine : pas avant le jour où il a été donné.
+    func ageBand(week monday: String) -> AgeBand? {
+        if let ageBandFrom, monday < ageBandFrom { return nil }
+        return ageBand
+    }
+    /// Âge changé en cours de plan : compte dès aujourd'hui, sauf si la hausse permise reste la même (50-59 → 60 et plus) :
+    /// les semaines passées gardent leur calcul.
+    mutating func changeAge(to age: AgeBand?, today: String) {
+        let same = (age?.maxWeeklyIncrease ?? CoachMemory.maxWeeklyIncrease)
+            == (ageBand?.maxWeeklyIncrease ?? CoachMemory.maxWeeklyIncrease)
+        if !same || ageBand == nil { ageBandFrom = age == nil ? nil : today }
+        if age == nil { ageBandFrom = nil }
+        ageBand = age
+    }
+    /// Hausse d'une semaine à l'autre quand le modèle appris propose plus (#168).
+    var maxLearnedIncrease: Double { ageBand?.maxLearnedIncrease ?? LoadPlanner.progressionMaxIncrease }
+    /// Paires de jours durs d'affilée permises, au plus.
+    func maxHardPairs(week monday: String) -> Int { ageBand(week: monday)?.maxHardPairs ?? .max }
+}
+
+/// Tranche d'âge (#210). Les études ne montrent pas de récupération nettement plus lente à âge égal d'entraînement :
+/// les règles restent légères et ne baissent jamais l'intensité des séances elles-mêmes.
+enum AgeBand: String, Codable, CaseIterable, Hashable {
+    case under50, fifties, sixtyPlus
+
+    var label: String {
+        switch self {
+        case .under50: return "Moins de 50 ans"
+        case .fifties: return "50 à 59 ans"
+        case .sixtyPlus: return "60 ans et plus"
+        }
+    }
+
+    var maxWeeklyIncrease: Double {
+        switch self {
+        case .under50: return CoachMemory.maxWeeklyIncrease
+        case .fifties, .sixtyPlus: return 0.08
+        }
+    }
+
+    var maxLearnedIncrease: Double {
+        switch self {
+        case .under50: return LoadPlanner.progressionMaxIncrease
+        case .fifties: return 0.20
+        case .sixtyPlus: return 0.15
+        }
+    }
+
+    var maxHardPairs: Int {
+        switch self {
+        case .under50: return .max
+        case .fifties, .sixtyPlus: return 1
+        }
     }
 }
 
@@ -250,8 +332,11 @@ enum Equipment: String, Codable, CaseIterable, Hashable {
     case punchingBag
     case rower
     case treadmill
+    case jumpRope
+    case medicineBall
 
-    static let fullGym: Set<Equipment> = Set(allCases)
+    /// Tout le matériel de la liste « salle » ; corde à sauter et médecine-ball sont seulement dans la liste maison.
+    static let fullGym: Set<Equipment> = Set(allCases).subtracting([.jumpRope, .medicineBall])
 
     var label: String {
         switch self {
@@ -266,6 +351,8 @@ enum Equipment: String, Codable, CaseIterable, Hashable {
         case .punchingBag: return "Sac de frappe"
         case .rower: return "Rameur"
         case .treadmill: return "Tapis de course"
+        case .jumpRope: return "Corde à sauter"
+        case .medicineBall: return "Médecine-ball"
         }
     }
 }

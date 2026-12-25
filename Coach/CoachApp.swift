@@ -4,11 +4,16 @@ import SwiftUI
 
 @main
 struct CoachApp: App {
-    @State private var store = PlanStore()
+    @State private var store: PlanStore
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         LegacySettings.clean()
+        // Restauration interrompue (app fermée en route) : les données d'avant reviennent avant toute lecture (#238).
+        try? Backup.recoverIfInterrupted(directory: .documentsDirectory)
+        // Fichier chiffré préparé pour le partage, resté là si l'app a été fermée avant : supprimé.
+        Backup.removeLeftoverFiles()
+        _store = State(initialValue: PlanStore())
         TrainingDays.fillIfEmpty(from: CoachStorage.loadSettings())
     }
 
@@ -16,6 +21,7 @@ struct CoachApp: App {
         WindowGroup {
             ContentView()
                 .environment(store)
+                .environment(\.reloadStore, reloadStore)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
                 .font(.coach(.body))
@@ -27,9 +33,18 @@ struct CoachApp: App {
         .onChange(of: scenePhase) { _, phase in
             // Une fois par jour : reprogramme les prochaines séances sur la montre
             if phase == .active {
+                store.reloadMiniIfNeeded()
                 Task { await store.sync(force: false) }
             }
         }
+    }
+
+    /// Après une restauration (#238) : tout est relu depuis le disque (plan, journaux, réglages, mémoire du coach),
+    /// puis le plan et les séances faites repartent vers la montre et l'app Exercice.
+    @MainActor private func reloadStore() {
+        store.reloadFromDisk()
+        TrainingDays.fillIfEmpty(from: CoachStorage.loadSettings())
+        Task { await store.sync(force: true, quiet: true) }
     }
 }
 
@@ -77,6 +92,8 @@ struct ContentView: View {
             tabContent(.settings) { SettingsView() }
         }
         .overlay(alignment: .bottom) { bar }
+        // « Voir mon plan » après une restauration (#238).
+        .environment(\.openPlanTab) { tab = .plan }
         .onChange(of: tab) { _, new in visited.insert(new) }
         // Une séance de circuit tourne sur la montre : l'iPhone ouvert l'affiche en grand.
         // Vérifié à chaque message (toutes les 5 s) : l'iPhone ouvert en pleine séance la rattrape.

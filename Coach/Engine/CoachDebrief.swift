@@ -55,7 +55,7 @@ struct CoachDebrief: Equatable {
         if m.replacedBy != nil { return .replaced }
         if m.pain != nil { return .pain }
         if m.fatigued { return .fatigued }
-        let expected = session.role.expectedEffort
+        let expected = session.expectedEffort
         let hard = effort >= expected + 2
         if let share = doneShare(session: session, measures: m), share < shortRatio {
             return hard ? .shortHard : .short

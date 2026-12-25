@@ -39,6 +39,55 @@ struct RenfoRecord: Codable, Hashable {
     var increase = 0
     /// Variante : 0 = base ; chaque niveau rend un exercice plus dur.
     var level = 0
+    /// Dernière fois : réussi, mais les répétitions n'ont pas monté, pour cette raison (#169).
+    var held: RenfoHold?
+
+    init(key: String? = nil, bestSec: Int? = nil, bestRounds: Double? = nil, bestReps: Int? = nil,
+         targetSec: Int? = nil, targetReps: Int? = nil, increase: Int = 0, level: Int = 0, held: RenfoHold? = nil) {
+        self.key = key
+        self.bestSec = bestSec
+        self.bestRounds = bestRounds
+        self.bestReps = bestReps
+        self.targetSec = targetSec
+        self.targetReps = targetReps
+        self.increase = increase
+        self.level = level
+        self.held = held
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decodeIfPresent(String.self, forKey: .key)
+        bestSec = try c.decodeIfPresent(Int.self, forKey: .bestSec)
+        bestRounds = try c.decodeIfPresent(Double.self, forKey: .bestRounds)
+        bestReps = try c.decodeIfPresent(Int.self, forKey: .bestReps)
+        targetSec = try c.decodeIfPresent(Int.self, forKey: .targetSec)
+        targetReps = try c.decodeIfPresent(Int.self, forKey: .targetReps)
+        increase = try c.decode(Int.self, forKey: .increase)
+        level = try c.decode(Int.self, forKey: .level)
+        // Raison d'une version plus récente : ignorée, jamais au prix du record.
+        held = try? c.decodeIfPresent(RenfoHold.self, forKey: .held)
+    }
+}
+
+/// Pourquoi un WOD réussi ne fait pas monter les répétitions.
+enum RenfoHold: String, Codable, Hashable {
+    case effortMax, effortTwice, tired, pain, recovery
+    /// Mêmes freins que les intervalles et le circuit : douleur des 14 derniers jours, charge ou fatigue, semaine légère.
+    case recentPain, load, lighterWeek
+
+    var label: String {
+        switch self {
+        case .effortMax: return "effort 10"
+        case .effortTwice: return "effort 9 ou plus deux fois de suite"
+        case .tired: return "fatigue notée"
+        case .pain: return "douleur notée"
+        case .recovery: return "récupération en baisse"
+        case .recentPain: return "douleur récente"
+        case .load: return "fatigue ou charge élevée"
+        case .lighterWeek: return "semaine allégée"
+        }
+    }
 }
 
 /// Résultat d'un WOD fait (chrono, ou tours et répétitions).
@@ -49,6 +98,8 @@ struct RenfoResult: Hashable {
     var reps: Int?
     /// Séance ressentie très dure ou douleur signalée : pas de montée.
     var hard = false
+    /// Ce qui empêche la montée quand `hard` est vrai.
+    var hold: RenfoHold?
 }
 
 enum RenfoZone: String, Codable, Hashable {
@@ -89,6 +140,12 @@ extension RenfoLength {
         return l.capped(lighterWeek: lighterWeek, hardSameDay: hardSameDay)
     }
 
+    /// Longueur pour une durée choisie (« Adapter › durée », séance ajoutée) : jusqu'à 25 min courte, jusqu'à
+    /// 35 min normale, au-delà longue.
+    static func forMinutes(_ minutes: Int) -> RenfoLength {
+        minutes <= 25 ? .short : (minutes <= 35 ? .normal : .long)
+    }
+
     /// Plafond de la semaine : semaine allégée = jamais de longue ; autre séance dure le même jour = courte.
     func capped(lighterWeek: Bool, hardSameDay: Bool) -> RenfoLength {
         if self == .calm { return .calm }
@@ -127,7 +184,7 @@ enum RenfoProgress {
     /// Réussi, sans séance très dure ni forme en baisse → +1 répétition par tour la fois suivante ; après 3
     /// montées, variante plus dure et retour à la base (nouveau record).
     static func after(_ record: RenfoRecord?, block: RenfoBlock, result: RenfoResult,
-                      blocksIncrease: Bool = false) -> RenfoRecord {
+                      blocksIncrease: Bool = false, blockedBy: RenfoHold = .recovery) -> RenfoRecord {
         var r = record ?? RenfoRecord()
         guard let key = block.recordKey else { return r }
         let same = r.key == key
@@ -147,7 +204,12 @@ enum RenfoProgress {
             if !same || better { r.bestSec = sec }
         }
         if !same { r.key = key }
-        guard success, !result.hard, !blocksIncrease else { return r }
+        r.held = nil
+        guard success else { return r }
+        guard !result.hard, !blocksIncrease else {
+            r.held = result.hard ? result.hold : blockedBy
+            return r
+        }
         r.targetSec = r.bestSec.map { Int((Double($0) * targetSlack).rounded()) }
         r.targetReps = r.bestReps
         r.increase += 1
@@ -173,6 +235,13 @@ struct RenfoBuilder {
     var phase: TrainingPhase = .base
     /// Suivi des WOD, par modèle (`WodTemplate.id`).
     var records: [String: RenfoRecord] = [:]
+    /// Longueur prévue par le plan, quand `length` a été changée (forme du jour, durée choisie).
+    var plannedLength: RenfoLength? = nil
+    /// Plafond de la semaine, gardé pour la forme du jour.
+    var lighterWeek = false
+    var hardSameDay = false
+    /// Douleur récente (#203) : aussi sans les exercices de `SessionDuration.painExtraWords`.
+    var acuteZones: Set<BodyZone> = []
 
     static let pyramid = [10, 8, 6, 8, 10]
     static let amrapSec = 12 * 60
@@ -184,10 +253,20 @@ struct RenfoBuilder {
             blocks.append(wod)
             if length != .short, let f = finisherBlock(excluding: Set(wod.exercises.map(\.name))) { blocks.append(f) }
         }
-        var s = RenfoSession(length: length, warmup: warmup(), blocks: blocks, cooldown: cooldown())
+        var s = RenfoSession(length: length, warmup: warmup(), blocks: blocks, cooldown: cooldown(), context: context)
         trim(&s)
         return s
     }
+
+    /// De quoi refaire cette séance (autre longueur, forme du jour, record) sans relire les réglages.
+    var context: RenfoContext {
+        RenfoContext(zone: zone.rawValue, weekIndex: weekIndex, sessionIndex: sessionIndex, phase: phase.rawValue,
+                     equipment: equipment.map(\.rawValue).sorted(), sparedZones: sparedZones.map(\.rawValue).sorted(),
+                     goals: goals.map(\.rawValue).sorted(), plannedLength: plannedLength ?? length,
+                     lighterWeek: lighterWeek, hardSameDay: hardSameDay,
+                     acuteZones: acuteZones.isEmpty ? nil : acuteZones.map(\.rawValue).sorted())
+    }
+
 
     /// Trop long : le Finisher saute d'abord, puis une série de Force (jusqu'à 2), puis un exercice de Force (il en
     /// reste au moins un). Le WOD n'est jamais raccourci : son record doit rester comparable.
@@ -215,18 +294,23 @@ struct RenfoBuilder {
 
     /// Exercice permis selon les zones à ménager :
     /// genou = ni sauts ni fentes ; mollet, cheville, tibia, pied = aucun saut ; hanche = ni montées de genoux ni
-    /// mountain climbers ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ; épaule = ni poussée
+    /// mountain climbers ni relevés de genoux ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ; épaule = ni poussée
     /// au-dessus de la tête ni dips ; poignet = aucun appui sur les mains.
     func allowed(_ name: String) -> Bool {
+        Self.allowed(name, sparing: sparedZones) && SessionDuration.spares(name, zones: acuteZones)
+    }
+
+    /// Même filtre, pour des zones données (douleur récente dans « Adapter », #203).
+    static func allowed(_ name: String, sparing sparedZones: Set<BodyZone>) -> Bool {
         let n = SessionBuilder.folded(name)
         func any(_ words: [String]) -> Bool { words.contains { n.contains($0) } }
-        let jumps = Self.isExplosive(name) || any(["jumping", "skater", "talons-fesses"])
+        let jumps = Self.isExplosive(name) || any(["jumping", "skater", "talons-fesses", "corde a sauter"])
         if sparedZones.contains(.knee) && (SessionBuilder.isKneeLoading(name) || any(["bulgare", "wall ball", "skater"])) { return false }
         if !sparedZones.isDisjoint(with: [.calf, .ankle, .shin, .foot]) && (jumps || any(["montees de genoux"])) { return false }
-        if sparedZones.contains(.hip) && any(["montees de genoux", "mountain"]) { return false }
-        if sparedZones.contains(.back) && any(["souleve de terre", "superman", "good morning"]) { return false }
+        if sparedZones.contains(.hip) && any(["montees de genoux", "mountain", "releves de genoux"]) { return false }
+        if sparedZones.contains(.back) && any(["souleve de terre", "superman", "good morning", "swing", "wall ball"]) { return false }
         if sparedZones.contains(.hamstring) && any(["nordic"]) { return false }
-        if sparedZones.contains(.shoulder) && any(["piquee", "dessus de la tete", "dips"]) { return false }
+        if sparedZones.contains(.shoulder) && any(["piquee", "dessus de la tete", "dips", "wall ball", "suspendu"]) { return false }
         if sparedZones.contains(.wrist) && any(["pompe", "burpee", "mountain", "planche", "marche des mains", "chat-vache",
                                                 "cobra", "dips", "sprawl"]) { return false }
         return true
@@ -234,12 +318,28 @@ struct RenfoBuilder {
 
     private func has(_ e: Equipment) -> Bool { equipment.contains(e) }
     private var weights: Bool { has(.dumbbells) || has(.kettlebell) }
-    private var pull: String { has(.pullUpBar) ? "Tractions" : (has(.dumbbells) ? "Rowing haltères" : "Rowing inversé sous une table") }
+    /// Le tirage change avec le matériel : chaque version du WOD du haut a son propre record.
+    private var pullTag: String {
+        if has(.pullUpBar) { return "-barre" }
+        if has(.dumbbells) { return "-halteres" }
+        return has(.bands) ? "-elastique" : ""
+    }
+    private var pull: String {
+        if has(.pullUpBar) { return "Tractions" }
+        if has(.dumbbells) { return "Rowing haltères" }
+        return has(.bands) ? "Rowing élastique" : "Rowing inversé sous une table"
+    }
 
     /// Exercice fait d'un côté puis de l'autre (temps compté deux fois).
     static func perSide(_ name: String) -> Bool {
         let n = SessionBuilder.folded(name)
-        return ["une jambe", "bulgare", "fentes arriere"].contains { n.contains($0) }
+        return ["une jambe", "bulgare", "fentes arriere", "pallof"].contains { n.contains($0) }
+    }
+
+    /// Note d'un exercice fait d'un côté puis de l'autre : « Par côté » pour le Pallof press, sinon « Par jambe ».
+    static func perSideNote(_ name: String) -> String? {
+        guard perSide(name) else { return nil }
+        return SessionBuilder.folded(name).contains("pallof") ? RenfoDuration.perSideNotes[1] : RenfoDuration.perSideNotes[0]
     }
 
     // MARK: Échauffement et retour au calme
@@ -261,10 +361,12 @@ struct RenfoBuilder {
             names = ["Montées de genoux", "Squat lent avec pause", "Fente avec rotation du buste", "Rotations de hanches",
                      "Pont fessier", "Talons-fesses", "Chat-vache", "Rotations de bras", "Rotations des chevilles"]
         }
+        // Corde à sauter cochée : elle remplace les jumping jacks (#225).
+        let warm = has(.jumpRope) ? names.map { $0 == "Jumping jacks" ? "Corde à sauter" : $0 } : names
         switch length {
-        case .short: return moves(names, count: 4, sec: 40)
-        case .long: return moves(names, count: 6, sec: 45)
-        default: return moves(names, count: 5, sec: 40)
+        case .short: return moves(warm, count: 4, sec: 40)
+        case .long: return moves(warm, count: 6, sec: 45)
+        default: return moves(warm, count: 5, sec: 40)
         }
     }
 
@@ -298,18 +400,26 @@ struct RenfoBuilder {
         let late = phase == .development || phase == .specific
         switch zone {
         case .lower:
+            // Élastiques sans charge : le pont fessier se fait avec l'élastique (#225).
+            let bridge = weights ? "Pont fessier" : (has(.bands) ? "Pont fessier avec élastique" : "Pont fessier sur une jambe")
             return late
                 ? ["Squat bulgare", rdl, "Pont fessier sur une jambe", squat, "Squat", "Pont fessier"]
-                : [squat, rdl, weights ? "Pont fessier" : "Pont fessier sur une jambe", "Squat", "Pont fessier", "Mollets debout"]
+                : [squat, rdl, bridge, "Squat", "Pont fessier", "Mollets debout"]
         case .upper:
             let push = phase == .specific ? "Pompes diamant" : "Pompes"
-            return late ? [push, pull, "Dips sur chaise", "Pompes piquées", "Superman"]
-                        : ["Pompes", pull, "Pompes piquées", "Pompes inclinées", "Superman"]
+            // Élastiques : le tirage vers le visage équilibre les poussées (épaules) (#225).
+            let face = has(.bands) ? ["Tirage vers le visage à l'élastique"] : []
+            return late ? [push, pull] + face + ["Dips sur chaise", "Pompes piquées", "Superman"]
+                        : ["Pompes", pull] + face + ["Pompes piquées", "Pompes inclinées", "Superman"]
         case .full:
             return late ? ["Squat bulgare", "Pompes", pull, rdl, "Pont fessier"]
                         : [squat, "Pompes", pull, rdl, "Pont fessier"]
         case .core:
-            return [rdl, "Pont fessier", "Mollets debout", "Nordic curl", "Gainage planche", "Gainage latéral"]
+            // Barre de traction : relevés de genoux suspendu ; élastiques : Pallof press (gainage anti-rotation) (#225).
+            let hang = has(.pullUpBar) ? ["Relevés de genoux suspendu"] : []
+            let pallof = has(.bands) ? ["Pallof press à l'élastique"] : []
+            // Après les mollets et le Nordic curl (le cœur du socle coureur) ; ils servent surtout au Finisher (#225).
+            return [rdl, "Pont fessier", "Mollets debout", "Nordic curl"] + pallof + hang + ["Gainage planche", "Gainage latéral"]
         }
     }
 
@@ -331,7 +441,7 @@ struct RenfoBuilder {
             let n = SessionBuilder.folded(name)
             if n.contains("gainage") { return Self.ex(name, sets: sets, sec: 40, rest: rest) }
             var e = Self.ex(name, sets: sets, reps: n.contains("nordic") ? 4 : reps, rest: rest)
-            if Self.perSide(name) { e.notes = "Par jambe" }
+            e.notes = Self.perSideNote(name)
             return e
         }
         return RenfoBlock(kind: .force, format: .sets,
@@ -355,14 +465,25 @@ struct RenfoBuilder {
         let pullReps = pull == "Tractions" ? 5 : 10
         switch zone {
         case .lower:
+            // Kettlebell : le swing remplace les burpees (#225). Contenu différent = record à part.
+            let kb = has(.kettlebell)
+            let b: (name: String, n: Int) = kb ? ("Kettlebell swing", 12) : ("Burpees", 6)
             return [WodTemplate(id: "lower-A", format: .forTime, moves: [("Squat sauté", 1), ("Fentes alternées", 1), ("Mountain climbers", 2)]),
-                    WodTemplate(id: "lower-B", format: .amrap, moves: [("Squat", 15), ("Pont fessier", 15), ("Burpees", 6), ("Mountain climbers", 20)])]
+                    WodTemplate(id: "lower-B" + (kb ? "-kettlebell" : ""), format: .amrap,
+                                moves: [("Squat", 15), ("Pont fessier", 15), b, ("Mountain climbers", 20)])]
         case .upper:
-            return [WodTemplate(id: "upper-A", format: .forTime, moves: [("Pompes", 1), (pull, 1), ("Burpees", 1), ("Crunch", 1)]),
-                    WodTemplate(id: "upper-B", format: .amrap, moves: [("Pompes", 10), (pull, pullReps), ("Crunch", 15), ("Superman", 12)])]
+            // Sans burpees : ce renfo est permis la veille d'une séance clé, il ne doit pas fatiguer les jambes.
+            // Contenu différent de l'ancien « upper-A » = record à part.
+            return [WodTemplate(id: "upper-C" + pullTag, format: .forTime, moves: [("Pompes", 1), (pull, 1), ("Superman", 1), ("Crunch", 1)]),
+                    WodTemplate(id: "upper-B" + pullTag, format: .amrap, moves: [("Pompes", 10), (pull, pullReps), ("Crunch", 15), ("Superman", 12)])]
         case .full:
+            // L'exercice explosif du WOD change avec le matériel (#225) : wall ball (médecine-ball), sinon corde à
+            // sauter, sinon squat sauté. Un seul à la fois : au plus un exercice explosif par WOD.
+            let jump: (name: String, n: Int, tag: String) = has(.medicineBall) ? ("Wall ball", 10, "-medecine-ball")
+                : (has(.jumpRope) ? ("Corde à sauter", 50, "-corde") : ("Squat sauté", 10, ""))
             return [WodTemplate(id: "full-A", format: .forTime, moves: [("Burpees", 1), ("Squat", 1), ("Pompes", 1), ("Superman", 1)]),
-                    WodTemplate(id: "full-B", format: .amrap, moves: [("Squat sauté", 10), ("Pompes", 10), ("Fentes alternées", 10), ("Mountain climbers", 20)])]
+                    WodTemplate(id: "full-B" + jump.tag, format: .amrap,
+                                moves: [(jump.name, jump.n), ("Pompes", 10), ("Fentes alternées", 10), ("Mountain climbers", 20)])]
         case .core:
             return [WodTemplate(id: "core-A", format: .forTime, moves: [("Pont fessier", 1), ("Mollets debout", 2), ("Superman", 1), ("Crunch", 1)]),
                     WodTemplate(id: "core-B", format: .amrap, moves: [("Pont fessier", 15), ("Crunch", 15), ("Superman", 12), ("Mollets debout", 20)])]
@@ -378,13 +499,18 @@ struct RenfoBuilder {
     ]
 
     /// Remplaçants d'un exercice interdit par une zone à ménager, dans cet ordre.
+    /// Répétitions ajoutées par tour, au plus.
+    static let maxWodIncrease = 5
+
+    /// Répétitions ajoutées à chaque palier : 10 sauts pour la corde à sauter (50 par tour), 1 pour le reste (#225).
+    static func repStep(_ name: String) -> Int { SessionBuilder.folded(name).contains("corde a sauter") ? 10 : 1 }
+
     static let safeFallbacks = ["Pont fessier", "Superman", "Crunch", "Pompes inclinées", "Mollets debout", "Squat"]
 
     func wodBlock() -> RenfoBlock {
         let templates = wodTemplates()
         let t = templates[abs(weekIndex + sessionIndex) % templates.count]
         let record = records[t.id]
-        let increase = record?.increase ?? 0
         var moves = t.moves
         // Zones à ménager : remplaçants sûrs, sans doublon (un remplaçant n'est jamais explosif).
         for i in moves.indices where !allowed(moves[i].name) {
@@ -408,6 +534,10 @@ struct RenfoBuilder {
             moves[i].name = h
             applied += 1
         }
+        // Plus de variante possible (déjà toutes faites, ou interdites par une zone à ménager) : les répétitions
+        // continuent de monter au lieu de retomber, jusqu'au plafond.
+        let missing = max(0, (record?.level ?? 0) - applied)
+        let increase = min(Self.maxWodIncrease, (record?.increase ?? 0) + missing * RenfoProgress.maxIncreasesBeforeVariant)
         let names = moves.map { $0.name }
         switch t.format {
         case .forTime:
@@ -416,7 +546,7 @@ struct RenfoBuilder {
             return RenfoBlock(kind: .wod, format: .forTime, detail: Self.forTimeDetail(rr),
                               exercises: names.map { Self.ex($0) }, roundReps: rr, capSec: nil, recordKey: key, increase: increase)
         default:
-            let exercises = moves.map { Self.ex($0.name, reps: $0.n + increase) }
+            let exercises = moves.map { Self.ex($0.name, reps: $0.n + increase * Self.repStep($0.name)) }
             let key = "\(t.id).L\(applied).+\(increase).\(Self.amrapSec)|" + names.joined(separator: ",")
             return RenfoBlock(kind: .wod, format: .amrap, detail: Self.amrapDetail(Self.amrapSec), exercises: exercises,
                               roundReps: nil, capSec: Self.amrapSec, recordKey: key, increase: increase)
@@ -436,21 +566,36 @@ struct RenfoBuilder {
     func finisherBlock(excluding inWod: Set<String>) -> RenfoBlock? {
         let pool: [(String, Int)]
         switch zone {
-        case .lower: pool = [("Squat", 15), ("Mountain climbers", 20), ("Pont fessier", 15), ("Superman", 12), ("Crunch", 15)]
-        case .upper: pool = [("Pompes", 8), ("Mountain climbers", 20), ("Superman", 12), ("Crunch", 15), ("Pompes inclinées", 10)]
+        case .lower:
+            let rope: [(String, Int)] = has(.jumpRope) ? [("Corde à sauter", 50)] : []
+            pool = rope + [("Squat", 15), ("Mountain climbers", 20), ("Pont fessier", 15), ("Superman", 12), ("Crunch", 15)]
+        case .upper:
+            let bar: [(String, Int)] = has(.pullUpBar) ? [("Relevés de genoux suspendu", 8)] : []
+            let band: [(String, Int)] = has(.bands) ? [("Tirage vers le visage à l'élastique", 15)] : []
+            pool = bar + band + [("Pompes", 8), ("Mountain climbers", 20), ("Superman", 12), ("Crunch", 15), ("Pompes inclinées", 10)]
         case .full: pool = [("Burpees", 5), ("Squat", 10), ("Mountain climbers", 20), ("Crunch", 15), ("Superman", 12)]
-        case .core: pool = [("Mountain climbers", 20), ("Pont fessier", 15), ("Crunch", 15), ("Superman", 12), ("Mollets debout", 20)]
+        case .core:
+            // Gainage avec le matériel coché (#225) : relevés de genoux suspendu, Pallof press.
+            let bar: [(String, Int)] = has(.pullUpBar) ? [("Relevés de genoux suspendu", 8)] : []
+            let band: [(String, Int)] = has(.bands) ? [("Pallof press à l'élastique", 10)] : []
+            pool = bar + band + [("Mountain climbers", 20), ("Pont fessier", 15), ("Crunch", 15), ("Superman", 12), ("Mollets debout", 20)]
         }
         let fallbacks = Self.safeFallbacks.map { ($0, 12) }
         var picked: [(String, Int)] = []
         for m in pool + fallbacks where picked.count < 2 && allowed(m.0) && !inWod.contains(m.0) && !picked.contains(where: { $0.0 == m.0 }) {
             if Self.isExplosive(m.0) && inWod.contains(where: Self.isExplosive) { continue }
+            // Un seul exercice qui lève la cuisse (relevés de genoux, mountain climbers…).
+            if SessionBuilder.isHipFlexor(m.0) && picked.contains(where: { SessionBuilder.isHipFlexor($0.0) }) { continue }
             picked.append(m)
         }
         guard !picked.isEmpty else { return nil }
         let sec = length == .long ? 6 * 60 : 4 * 60
         return RenfoBlock(kind: .finisher, format: .amrap, detail: Self.amrapDetail(sec),
-                          exercises: picked.map { Self.ex($0.0, reps: $0.1) }, roundReps: nil,
+                          exercises: picked.map { m in
+                              var e = Self.ex(m.0, reps: m.1)
+                              e.notes = Self.perSideNote(m.0)
+                              return e
+                          }, roundReps: nil,
                           capSec: sec, recordKey: nil, increase: nil)
     }
 
@@ -459,5 +604,37 @@ struct RenfoBuilder {
     static func ex(_ name: String, sets: Int? = nil, reps: Int? = nil, sec: Int? = nil, rest: Int? = nil) -> Exercise {
         Exercise(name: name, sets: sets, reps: reps, durationSec: sec, weightKg: nil, restSec: rest, notes: nil,
                  instructions: nil, mistakes: nil, animation: nil, videoURL: nil, noEquipment: nil)
+    }
+}
+
+// Hors du corps de la structure : l'initialiseur par membre reste disponible.
+extension RenfoBuilder {
+    /// Refait la séance décrite par `context`, à la longueur voulue (par défaut celle du plan). Sans records
+    /// donnés : ceux enregistrés, pour que le WOD garde son niveau (répétitions ajoutées, variante).
+    init?(context c: RenfoContext, length: RenfoLength? = nil, records given: [String: RenfoRecord]? = nil) {
+        let records = given ?? RenfoRecords.stored()
+        guard let zone = RenfoZone(rawValue: c.zone) else { return nil }
+        let goals = Set(c.goals.compactMap(StrengthGoal.init(rawValue:)))
+        self.init(zone: zone, length: length ?? c.plannedLength,
+                  equipment: Set(c.equipment.compactMap(Equipment.init(rawValue:))),
+                  sparedZones: Set(c.sparedZones.compactMap(BodyZone.init(rawValue:))),
+                  goals: goals.isEmpty ? [.supportRunning] : goals,
+                  weekIndex: c.weekIndex, sessionIndex: c.sessionIndex,
+                  phase: TrainingPhase(rawValue: c.phase) ?? .base, records: records)
+        plannedLength = c.plannedLength
+        lighterWeek = c.lighterWeek ?? false
+        hardSameDay = c.hardSameDay ?? false
+        acuteZones = Set((c.acuteZones ?? []).compactMap(BodyZone.init(rawValue:)))
+    }
+}
+
+extension RenfoContext {
+    /// Même séance, en ménageant aussi les zones douloureuses du moment (#203, #219).
+    func sparing(_ zones: Set<BodyZone>) -> RenfoContext {
+        var copy = self
+        copy.sparedZones = Set(sparedZones).union(zones.map(\.rawValue)).sorted()
+        let acute = Set(acuteZones ?? []).union(zones.map(\.rawValue)).sorted()
+        copy.acuteZones = acute.isEmpty ? nil : acute
+        return copy
     }
 }

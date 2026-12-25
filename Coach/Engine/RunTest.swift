@@ -83,6 +83,7 @@ enum RunTest {
     static let note = "Séance test du coach (toutes les 4 semaines)"
     static let postponedNote = "Test 3 km reporté (récupération en baisse)"
     static let paceNote = "Allure tirée de ton test 3 km"
+    static let speedNote = "Vitesses du cardio tirées de ton test 3 km"
     static let hillAdvice = "En montée, garde l'effort, pas l'allure."
     static let thresholdRatio = 1.08
     static let vmaShare = 0.95
@@ -139,7 +140,7 @@ enum RunTest {
         }
         let candidates = sessions.filter { s in
             guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end,
-                  !isDone(s.id), !declined.contains(s.id), !s.isGenerated, IntervalFamily.of(s) != nil,
+                  !isDone(s.id), !declined.contains(s.id), !s.isGenerated, !SessionDuration.isAdapted(s), IntervalFamily.of(s) != nil,
                   // Escaliers en continu : jamais remplacés par le test (#243, comme avant qu'ils progressent).
                   IntervalFamily.of(s) != .continuousClimbs,
                   s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == paceNote
@@ -166,8 +167,8 @@ enum RunTest {
         t.targetMinutes = nil
         t.run = RunWorkout(
             location: s.run?.location,
-            warmup: RunStep(purpose: nil, goal: StepGoal(type: "time", value: warm, unit: "min"),
-                            alert: StepAlert(type: "hrZone", zone: 2, min: nil, max: nil)),
+            // Échauffement sans alerte de zone FC, comme toutes les séances de qualité (#178).
+            warmup: RunStep(purpose: nil, goal: StepGoal(type: "time", value: warm, unit: "min"), alert: nil),
             blocks: [RunBlock(iterations: 1, steps: [
                 RunStep(purpose: "work", goal: StepGoal(type: "distance", value: meters, unit: "m"), alert: nil)])],
             cooldown: RunStep(purpose: nil, goal: StepGoal(type: "time", value: cool, unit: "min"), alert: nil))
@@ -308,6 +309,20 @@ enum RunTest {
         if !(s.notes ?? "").contains(hillAdvice) {
             copy.notes = [s.notes, hillAdvice].compactMap { $0 }.joined(separator: "\n")
         }
+        return copy
+    }
+
+    /// Allure d'endurance tirée du test : allure du 3 km + 25 % (ex. 4:30/km au test → environ 5:38/km).
+    static let enduranceRatio = 1.25
+
+    /// Vitesse d'endurance (km/h) tirée du test : vitesse du tour 1 de l'atelier cardio du martial cross (#223).
+    static func enduranceSpeedKmh(_ paces: RunPaces) -> Double { 3600 / (paces.testPace * enduranceRatio) }
+
+    /// Martial cross (#223) : vitesses de l'atelier cardio recalées sur le test 3 km (tour 1 = allure d'endurance,
+    /// puis la même montée de tour en tour). nil si rien ne change (pas de vitesse à tenir, déjà recalée).
+    static func withCardioSpeed(_ s: PlannedSession, paces: RunPaces) -> PlannedSession? {
+        guard var copy = SessionBuilder.withCardioBase(s, speed: enduranceSpeedKmh(paces), watts: nil) else { return nil }
+        copy.coachNote = s.coachNote ?? speedNote
         return copy
     }
 

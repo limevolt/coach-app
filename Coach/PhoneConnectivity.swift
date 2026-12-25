@@ -34,6 +34,8 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     var onTemplate: ((Data) -> Void)?
     /// La montre a besoin du plan (app ouverte, réinstallée, de nouveau joignable) : l'iPhone le renvoie (#107).
     var onNeedsData: (() -> Void)?
+    /// « Commencer » d'une course touché sur la montre (JSON d'un RunStart) : séance lancée depuis Coach (#236).
+    var onRunStart: ((Data) -> Void)?
 
     /// Une montre avec Coach est jumelée : « Démarrer » lance la séance sur la montre ; sinon l'iPhone la
     /// mène seul (séance guidée, #130). Mode démo (captures) : comme avec une montre.
@@ -43,6 +45,9 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         let session = WCSession.default
         return session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
     }
+
+    /// La montre répond tout de suite (sinon, elle reçoit le plan à sa prochaine connexion).
+    var isWatchReachable: Bool { WCSession.isSupported() && WCSession.default.isReachable }
 
     private var pending: [String: Any]?
     /// Dernière demande « Démarrer sur la montre », gardée dans le contexte tant qu'elle est récente.
@@ -215,7 +220,10 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
             return
         }
         if let run = message[RunStart.messageKey] as? Data {
-            Task { @MainActor in RunInProgress.shared.receive(run) }
+            Task { @MainActor in
+                RunInProgress.shared.receive(run)
+                self.onRunStart?(run)
+            }
             return
         }
         guard message["needData"] != nil else { return }
@@ -244,7 +252,10 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         Task { @MainActor in
             if let log { self.onLog?(log) }
             if let template { self.onTemplate?(template) }
-            if let run { RunInProgress.shared.receive(run) }
+            if let run {
+                RunInProgress.shared.receive(run)
+                self.onRunStart?(run)
+            }
         }
     }
 }

@@ -154,6 +154,20 @@ final class FeedbackPlannerTests: XCTestCase {
         XCTAssertEqual(d.changed["s2"]?.plannedMinutes, 80)
     }
 
+    // #203 : une séance dont l'utilisateur a choisi la durée (« Adapter ») n'est pas un échec. Faite en entier :
+    // rien ne change ; même faite à moitié, son contenu court n'est pas recopié sur la suivante.
+    func testAdaptedSessionIsNotAShortenedFailure() throws {
+        let q = quality("s1", 5, reps: 6)
+        let adapted = try XCTUnwrap(SessionDuration.adapt(q, to: 15, kneeSpared: false)).session
+        XCTAssertTrue(SessionDuration.isAdapted(adapted))
+        let next = quality("s2", 12, reps: 7)
+        let done = decide(adapted, log(adapted, rpe: 8), [adapted, easy("s3", 7), next])
+        XCTAssertTrue(done.changed.isEmpty)
+        XCTAssertFalse(done.lines.contains { $0.contains("Sans progression (séance raccourcie)") })
+        let half = decide(adapted, log(adapted, rpe: 8, fraction: 0.5), [adapted, easy("s3", 7), next])
+        XCTAssertNil(half.changed["s2"], "pas de « Sans progression (séance raccourcie) » d'après la version courte")
+    }
+
     func testThreeQuartersChangesNothingAhead() {
         let q = quality("s1", 5)
         let d = decide(q, log(q, rpe: 8, fraction: 0.75), [q, quality("s2", 12, reps: 7)])
@@ -351,5 +365,105 @@ final class FeedbackPlannerTests: XCTestCase {
         let l = try JSONDecoder().decode(SessionLog.self, from: Data(json.utf8))
         XCTAssertNil(l.pain)
         XCTAssertNil(l.doneFraction)
+    }
+
+    // MARK: Relecture d'ensemble (24/12/2026)
+
+    private func wod(_ id: String, _ day: Int) -> PlannedSession {
+        let r = RenfoBuilder(zone: .lower, length: .normal).build()
+        var s = PlannedSession(id: id, date: key(day), type: .strength, title: "Renfo jambes", strength: r.flattened)
+        s.renfo = r
+        return s
+    }
+
+    private func circuit(_ id: String, _ day: Int) -> PlannedSession {
+        let names = ["Pompes", "Sac de frappe", "Squat", "Fentes alternées"]
+        return PlannedSession(id: id, date: key(day), type: .circuit, title: "Martial cross",
+                              circuit: CircuitWorkout(rounds: 2, workSec: 40, restSec: 20, roundRestSec: nil, prepareSec: 10,
+                                                      exercises: names.map { Exercise(name: $0, sets: 1, durationSec: 40, restSec: 20) }))
+    }
+
+    /// Un WOD se fait à fond : deux 8 de suite sont normaux, deux 9 de suite allègent la séance dure suivante.
+    func testWodAFondPasTropDurAvantDeuxNeuf() {
+        let a = wod("s1", 5), b = wod("s2", 7)
+        func changed(_ rpe: Int) -> PlannedSession? {
+            decide(b, log(b, rpe: rpe), history: [FeedbackEntry(session: a, log: log(a, rpe: rpe))],
+                   [a, b, quality("s3", 12)]).changed["s3"]
+        }
+        XCTAssertNil(changed(8))
+        XCTAssertNotNil(changed(9))
+    }
+
+    /// Gêne légère à l'épaule : le circuit perd les pompes et le sac, pas les exercices de jambes.
+    func testGeneEpauleChangeLesAteliersDuCircuit() throws {
+        let q = quality("s1", 5)
+        let d = decide(q, log(q, rpe: 7, pain: SessionPain(zone: "shoulder", marked: false)), [q, circuit("s2", 7)])
+        let names = try XCTUnwrap(d.changed["s2"]?.circuit).exercises.map(\.name)
+        XCTAssertFalse(names.contains("Pompes"))
+        XCTAssertTrue(names.contains("Squat"))
+    }
+
+    /// Séance déjà allégée pour un autre sport : une douleur marquée la remplace, une gêne légère la laisse.
+    func testDouleurMarqueePasseDevantLAllegementPourUnSport() {
+        let q = quality("s1", 5)
+        let light = quality("s2", 7).lightened(note: DayOffPlanner.sportNote)
+        func changed(marked: Bool) -> PlannedSession? {
+            decide(q, log(q, rpe: 8, pain: SessionPain(zone: "knee", marked: marked)), [q, light]).changed["s2"]
+        }
+        XCTAssertEqual(changed(marked: true)?.type, .strength)
+        XCTAssertNil(changed(marked: false))
+    }
+
+    /// Une gêne de mini-séance ne coupe pas la suite « deux séances trop dures » et ne la relance pas.
+    func testGeneDeMiniSeanceNeJugePasLEffort() throws {
+        let a = quality("s1", 4), b = quality("s2", 6), next = quality("s3", 13)
+        var mini = MiniDone(date: key(5), tracks: ["pushup"], minutes: 7, feeling: nil, doneFraction: nil, endedAt: nil)
+        mini.painZone = .shoulder
+        let entry = try XCTUnwrap(RestDayMini.painEntry(mini))
+        let first = FeedbackEntry(session: a, log: log(a, rpe: 10))
+        XCTAssertNotNil(decide(b, log(b, rpe: 10), history: [first, entry], [a, b, next]).changed["s3"])
+        let hard = FeedbackEntry(session: b, log: log(b, rpe: 10))
+        XCTAssertNil(decide(entry.session, entry.log, history: [first, hard], [a, b, next]).changed["s3"])
+    }
+
+    /// Deuxième gêne à l'épaule : les fractionnés restent, le circuit perd pompes et sac même au-delà de 3 jours.
+    func testDeuxiemeAlerteSeulementOuLaZoneTravaille() throws {
+        let a = upper("s1", 4), b = upper("s2", 6)
+        let pain = SessionPain(zone: "shoulder", marked: false)
+        let d = decide(b, log(b, pain: pain), history: [FeedbackEntry(session: a, log: log(a, pain: pain))],
+                       [a, b, quality("s3", 12), circuit("s4", 14)])
+        XCTAssertEqual(d.repeatedPainZone, "shoulder")
+        XCTAssertNil(d.changed["s3"])
+        let names = try XCTUnwrap(d.changed["s4"]?.circuit).exercises.map(\.name)
+        XCTAssertFalse(names.contains("Pompes"))
+    }
+
+    /// Sport, puis douleur marquée par-dessus, puis sport retiré, puis douleur retirée : la séance d'origine revient.
+    func testRetirerLaDouleurRendLaSeanceDOrigine() throws {
+        let full = quality("s2", 7)
+        let light = full.lightened(note: DayOffPlanner.sportNote)
+        let hurt = light.noImpact(note: "Sans impact (douleur : genou)", sparing: "knee")
+        var sport = ActivityChoices.Adaptation()
+        sport.originals = [full]
+        sport.lightNotes = [full.id: DayOffPlanner.sportNote]
+        var pain = ActivityChoices.Adaptation()
+        pain.originals = [light]
+        pain.lightNotes = [full.id: try XCTUnwrap(hurt.coachNote)]
+        let plan = TrainingPlan(schemaVersion: 1, planId: "demo", version: 1, title: "Plan de démo", notes: nil, goals: nil,
+                                sessions: [hurt])
+        func restored(_ choices: ActivityChoices) throws -> PlannedSession? {
+            ReplacementPlanner.undo(try XCTUnwrap(choices.byFeedback["douleur"]), in: plan, isDone: { _ in false }).sessions.first
+        }
+        // Sport lu dans Santé.
+        var a = ActivityChoices()
+        a.byFeedback = [ExtraActivityPlanner.key("hiit"): sport, "douleur": pain]
+        let after = ExtraActivityPlanner.reconcile(plan: plan, choices: a, extras: [], isDone: { _ in false }, now: at(6))
+        XCTAssertEqual(after.0.sessions.first, hurt, "la douleur reste devant")
+        XCTAssertEqual(try restored(after.1), full)
+        // Jour « sport dur » annulé.
+        var b = ActivityChoices()
+        b.byFeedback = ["douleur": pain]
+        b.uncover(DayOffChange(dayOff: DayOff(date: key(6), reason: .hardSport), before: [full], after: [light]))
+        XCTAssertEqual(try restored(b), full)
     }
 }

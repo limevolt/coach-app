@@ -107,11 +107,11 @@ final class PlanIntensityTests: XCTestCase {
         let g = try generate(settings(.gentle, objective: .fitness), start: StartingPoint(runMinutesPerWeek: 120, sessionsPerWeek: 5))
         XCTAssertTrue(g.weeks[2].week.isDeload, "Doux : 3e semaine allégée")
         XCTAssertFalse(g.weeks[3].week.isDeload)
-        // Volume de course du plan généré : au plus +5 % d'une semaine de progression complète à la suivante.
+        // Volume de course du plan généré : au plus +5 %, ou une marche de 5 min (#210), d'une semaine de progression complète à la suivante.
         for i in 1..<g.weeks.count {
             let a = g.weeks[i - 1], b = g.weeks[i]
             guard !a.week.isDeload, !b.week.isDeload, !a.isPartial, !b.isPartial else { continue }
-            XCTAssertLessThanOrEqual(b.runMinutes, Int(Double(a.runMinutes) * 1.05), "Doux : semaine \(i + 1) à +5 % au plus")
+            XCTAssertLessThanOrEqual(b.runMinutes, max(a.runMinutes + 5, Int(Double(a.runMinutes) * 1.05)), "Doux : semaine \(i + 1) à +5 % au plus")
         }
         let moderate = try generate(settings(.moderate, objective: .fitness), start: regular)
         XCTAssertTrue(moderate.weeks[3].week.isDeload, "Modéré : 4e semaine allégée (règle inchangée)")

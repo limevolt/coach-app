@@ -147,10 +147,10 @@ struct SessionDoneView: View {
 }
 
 extension WorkoutManager {
-    /// « 32 min » depuis le début de la séance Santé.
+    /// « 32 min » de séance Santé, sans les pauses.
     var durationLabel: String? {
-        guard let startedAt else { return nil }
-        let minutes = Int(((endedAt ?? .now).timeIntervalSince(startedAt) / 60).rounded())
+        guard let activeDuration else { return nil }
+        let minutes = Int((activeDuration / 60).rounded())
         return "\(max(1, minutes))"
     }
 }

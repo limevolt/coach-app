@@ -65,8 +65,8 @@ struct SessionRunningBanner: View {
             let set = ex.map { "Série \(clock.setNumber) sur \($0.setCount)" } ?? ""
             let left = Durations.clock(Int(clock.remaining(at: now).rounded(.up)))
             switch clock.step {
-            case .prepare: return "Prêt ? \(left)"
-            case .work: return [ex?.name, set].compactMap { $0 }.joined(separator: " · ")
+            case .prepare, .ready: return "Prêt ? \(left)"
+            case .work: return [ex?.name, StrengthGuidedView.chronoLine(clock, now: now) ?? set].compactMap { $0 }.joined(separator: " · ")
             case .timed: return "\(set) · \(left)"
             case .rest: return "\(set) · repos \(left)"
             case .finished: return "Terminée"

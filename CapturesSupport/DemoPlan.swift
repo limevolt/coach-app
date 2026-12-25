@@ -72,7 +72,7 @@ extension XCTestCase {
     @MainActor
     func launchDemo(plan: String?, done: [String] = [], activities: [String] = [], pain: String? = nil,
                     watchSession: String? = nil, recovery: String? = nil, runTests: [Double] = [],
-                    arguments: [String] = []) -> XCUIApplication {
+                    renfoRecord: Int? = nil, arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_BE"]
@@ -85,6 +85,7 @@ extension XCTestCase {
         if !runTests.isEmpty {
             app.launchEnvironment["COACH_DEMO_RUNTESTS"] = runTests.map { String(Int($0)) }.joined(separator: ",")
         }
+        if let renfoRecord { app.launchEnvironment["COACH_DEMO_RENFO_RECORD"] = String(renfoRecord) }
         if !activities.isEmpty { app.launchEnvironment["COACH_DEMO_ACTIVITIES"] = activities.joined(separator: ",") }
         app.launch()
         _ = app.wait(for: .runningForeground, timeout: 60)

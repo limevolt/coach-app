@@ -14,6 +14,7 @@ struct PlanView: View {
     @State private var busy = false
     /// Assistant de création d'un plan par le coach local (#45).
     @State private var showWizard = false
+    @State private var showRestore = false
     @State private var confirmReset = false
     @State private var exporting = false
     @State private var exportFile: SharedFile?
@@ -27,6 +28,10 @@ struct PlanView: View {
     @State private var page: Int? = 0
     /// Jour pour lequel on génère une séance (#159).
     @State private var generateFor: GenerateTarget?
+    /// Mini-séance d'un jour de repos (#205) : ouverte d'ici, elle reste à l'écran même si la carte change (minuit).
+    @State private var mini: MiniTarget?
+    /// « Pas dispo un jour » (#232) : jour choisi au départ.
+    @State private var dayOffFor: DayOffTarget?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     /// Ré-appui sur l'onglet Plan (#64) : retour à l'accueil, puis en haut de la page.
@@ -72,6 +77,7 @@ struct PlanView: View {
             .background(Theme.bg.ignoresSafeArea())
             .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0).tabBarSpace() }
             .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).tabBarSpace() }
+            .navigationDestination(for: ProgressRoute.self) { _ in ProgressPage().tabBarSpace() }
             // Au retour dans l'app ou sur l'onglet (#69 : l'onglet reste en mémoire, caché), puis encore
             // 15 s, 45 s et 2 min après : l'entraînement de la montre arrive dans Santé avec du retard,
             // la séance doit passer « faite » sans rien faire (#153).
@@ -89,6 +95,13 @@ struct PlanView: View {
             // Nouveau jour ou autre semaine : la carte revient à aujourd'hui.
             .onChange(of: Calendar.current.startOfDay(for: now)) { selectedDay = nil; page = 0 }
             .sheet(item: $generateFor) { GenerateSessionSheet(date: $0.date) }
+            .sheet(item: $dayOffFor) { DayOffSheet(day: $0.date) }
+            .sheet(item: $mini) { target in
+                switch target {
+                case .start(let proposal): RestDayMiniSheet(proposal: proposal)
+                case .rate(let date): MiniFeelingSheet(date: date)
+                }
+            }
             // Séance test (#168, lot 3) : le résultat s'ouvre seul quand le temps est lu.
             .sheet(item: Binding(get: { store.newRunTestResult }, set: { store.newRunTestResult = $0 })) {
                 RunTestResultSheet(result: $0)
@@ -111,6 +124,8 @@ struct PlanView: View {
                 }
             }
             .fullScreenCover(isPresented: $showWizard) { PlanWizardView() }
+            // Posée ici, pas sur l'écran vide : il disparaît dès que le plan revient, la feuille avec (#238).
+            .sheet(isPresented: $showRestore) { BackupRestoreSheet() }
             .shareFileSheet($exportFile)
             .confirmationDialog("Marquer comme non faite ?",
                                 isPresented: Binding(get: { notDone != nil }, set: { if !$0 { notDone = nil } }),
@@ -156,6 +171,7 @@ struct PlanView: View {
             return WeekOverview.make(plan: plan, isDone: { store.isDone($0) }, now: now,
                                      weekOf: offset == 0 ? nil : day)
                 .decorated(with: links, now: now)
+                .marked(daysOff: store.activityChoices.daysOff)
         }
     }
 
@@ -171,7 +187,8 @@ struct PlanView: View {
             if current > 0 {
                 // Semaine à venir : la carte du jour choisi (premier jour avec une séance au départ).
                 if let day = shown.days.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDay ?? shown.start) }) {
-                    SelectedDayCard(day: day, generate: { generateFor = GenerateTarget(date: day.date) })
+                    SelectedDayCard(day: day, generate: { generateFor = GenerateTarget(date: day.date) },
+                                    chooseDayOff: { dayOffFor = DayOffTarget(date: day.date) })
                         .id(day.date)
                         .transition(.opacity)
                 }
@@ -183,15 +200,38 @@ struct PlanView: View {
                         .id(day.date)
                         .transition(.opacity)
                 } else {
-                    SelectedDayCard(day: day, generate: { generateFor = GenerateTarget(date: day.date) })
+                    SelectedDayCard(day: day, generate: { generateFor = GenerateTarget(date: day.date) },
+                                    chooseDayOff: { dayOffFor = DayOffTarget(date: day.date) })
                         .transition(.opacity)
                 }
+            } else if let day = week.days.first(where: \.isToday), day.dayOff != nil, day.status != .done {
+                // Aujourd'hui « pas dispo » : la carte le dit, et permet de revenir au plan.
+                SelectedDayCard(day: day, chooseDayOff: { dayOffFor = DayOffTarget(date: day.date) })
+                    .transition(.opacity)
             } else {
                 TodayCard(today: week.today, planEnded: week.planEnded,
                           openTimers: openTimers, newPlan: { showWizard = true },
                           generate: { generateFor = GenerateTarget(date: now) },
+                          openMini: { mini = $0 },
                           onRated: { debriefToken += 1 })
                     .transition(.opacity)
+            }
+
+            // Autres séances du jour (#236), sous la carte : même ligne qu'une activité, coche et icône en couleur.
+            // (La carte d'un autre jour, `SelectedDayCard`, les montre déjà.)
+            let cardDay = current > 0 ? nil
+                : selectedDay.map { d in week.days.first { Calendar.current.isDate($0.date, inSameDayAs: d) && $0.doneCard != nil } }
+                    ?? week.days.first(where: \.isToday)
+            if let mains = cardDay?.moreMains, !mains.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(mains.enumerated()), id: \.element.activity.id) { i, item in
+                        NavigationLink(value: item.activity) {
+                            ExtraActivityLine(activity: item.activity, showsSeparator: i < mains.count - 1,
+                                              mainTint: Theme.color(for: item.type))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
 
             PainAdviceCard()
@@ -236,6 +276,9 @@ struct PlanView: View {
                     }
                 }
             }
+
+            // Progrès (#220) : série de semaines, jalons et records, sur leur page.
+            if current == 0 { ProgressLine() }
 
             // Semaines passées, repliées (relecture du lot #164) : marquer non faite ou reprogrammer une séance
             // d'une semaine finie reste possible. Les semaines suivantes, elles, se voient en glissant.
@@ -391,6 +434,8 @@ struct PlanView: View {
             WeekDots(days: week.days, selected: Binding(
                 get: { selectedDay ?? (index == 0 ? now : week.start) },
                 set: { selectedDay = index == 0 && Calendar.current.isDate($0, inSameDayAs: now) ? nil : $0 })) { sessionMenu($0) }
+                // Place pour la petite pastille du sport, que le carrousel couperait (#221).
+                .padding(.bottom, Space.xs)
         }
     }
 
@@ -461,6 +506,9 @@ struct PlanView: View {
         Menu {
             Button("Créer un nouveau plan", systemImage: "sparkles") { showWizard = true }
             if let plan = store.plan {
+                Button("Pas dispo un jour", systemImage: "calendar.badge.minus") {
+                    dayOffFor = DayOffTarget(date: selectedDay ?? now)
+                }
                 Divider()
                 Button("Exporter le plan", systemImage: "square.and.arrow.up") { export(plan) }
                 Divider()
@@ -571,6 +619,10 @@ struct PlanView: View {
                     Text("Créer mon plan")
                 }
                 .buttonStyle(.coachPrimary())
+                // Sauvegarde complète (#238) : tout retrouver avant de créer un plan.
+                Button("J'ai déjà une sauvegarde") { showRestore = true }
+                    .buttonStyle(.coachQuiet())
+                    .accessibilityIdentifier("deja-une-sauvegarde")
             }
         }
         .padding(.horizontal, Theme.screenMargin)

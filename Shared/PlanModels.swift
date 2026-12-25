@@ -117,6 +117,10 @@ struct Exercise: Codable, Hashable {
     /// en boucle s'il y a plus de tours. Les champs absents (séries, durée, repos) reprennent ceux de l'exercice.
     /// Absent : le même exercice à chaque tour.
     var perRound: [Exercise]?
+    /// Atelier cardio de course (#223) : vitesse à tenir, en km/h (tapis ou course dehors).
+    var targetSpeedKmh: Double?
+    /// Atelier cardio au rameur (#223) : puissance à tenir, en watts.
+    var targetWatts: Int?
 }
 
 /// Variante d'un exercice sans matériel. Les champs absents reprennent ceux de l'exercice d'origine.
@@ -129,6 +133,8 @@ struct ExerciseAlternative: Codable, Hashable {
     var notes: String?
     var instructions: [String]?
     var animation: String?
+    /// Variante qui reste de la course (course dehors au lieu du tapis, #223) : vitesse à tenir, en km/h.
+    var targetSpeedKmh: Double?
 }
 
 // MARK: Circuit / Tabata (enchaîné automatiquement)
@@ -242,7 +248,10 @@ struct SessionLog: Codable, Identifiable, Hashable {
     var note: String?
     var sets: [SetLog]?
     var title: String?
-    var kind: String?         // nil = séance du plan, "libre" = minuteur libre
+    var kind: String?         // nil = séance du plan, "libre" = minuteur libre, `replacedKind` = voir ci-dessous
+    /// Retour d'une séance dont l'activité était en fait un autre sport (« C'était quoi ? », #221) : il ne rend plus
+    /// la séance faite, mais il est gardé (la douleur notée compte toujours, et on peut revenir en arrière).
+    static let replacedKind = "remplacee"
     /// Plan réinitialisé : le journal reste dans l'historique mais n'est plus relié à une séance.
     var archivedAt: Date? = nil
     /// Retour rapide après séance (#44, B2).
@@ -250,6 +259,10 @@ struct SessionLog: Codable, Identifiable, Hashable {
     /// Séance raccourcie : part faite (0,25 / 0,5 / 0,75).
     var doneFraction: Double? = nil
     var fatigued: Bool? = nil
+    /// « Je l'ai faite » : noté après coup, `completedAt` n'est pas l'heure réelle (#236). nil = heure réelle.
+    var declared: Bool? = nil
+    /// Renfo (#219) : résultats chronométrés du WOD et du finisher, pour les records.
+    var chrono: [ChronoResult]? = nil
 }
 
 /// Douleur signalée après une séance : zone (`BodyZone`, ou « other ») et gêne légère ou douleur marquée.
@@ -315,6 +328,9 @@ extension PlannedSession {
     var isStairs: Bool {
         type == .run && foldedTitle.contains(anyOf: ["escalier", "stair"]) && !isHillsOrStairs
     }
+
+    /// Des escaliers faits avec une autre app peuvent être cette séance (#221).
+    var acceptsStairs: Bool { isStairs || isHillsOrStairs }
 
     /// « Côtes ou escaliers » du coach : des côtes quand on n'a pas d'escalier (CoachModules).
     var isHillsOrStairs: Bool {
@@ -508,6 +524,29 @@ extension Exercise {
         return s
     }
 
+    /// Vitesse plausible (km/h) : une valeur non finie, nulle ou énorme d'un plan importé est ignorée.
+    static let speedRange: Range<Double> = 0.1..<100
+    /// Puissance plausible (W), même règle.
+    static let wattsRange: Range<Int> = 1..<2000
+
+    /// Cible de l'atelier cardio (#223) : « 10,5 km/h » (course) ou « 140 W » (rameur), sinon nil.
+    var cardioTarget: String? {
+        if let targetSpeedKmh, let label = Self.speedLabel(targetSpeedKmh) { return label }
+        if let targetWatts, Self.wattsRange.contains(targetWatts) { return "\(targetWatts) W" }
+        return nil
+    }
+
+    /// 10.5 → « 10,5 km/h », 11 → « 11 km/h » ; nil hors de `speedRange` (jamais de plantage à l'arrondi).
+    static func speedLabel(_ kmh: Double) -> String? {
+        guard kmh.isFinite, speedRange.contains(kmh) else { return nil }
+        let tenths = Int((kmh * 10).rounded())
+        let text = tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10),\(tenths % 10)"
+        return text + " km/h"
+    }
+
+    /// Nom affiché pendant la séance guidée : « Tapis de course · 11 km/h ».
+    var guidedTitle: String { cardioTarget.map { "\(name) · \($0)" } ?? name }
+
     var video: URL? {
         guard let videoURL, let url = URL(string: videoURL), url.scheme != nil else { return nil }
         return url
@@ -531,6 +570,15 @@ extension Exercise {
 }
 
 extension CircuitWorkout {
+    /// Repos après cet exercice, dans le tour (#49) : le sien, sinon le repos commun. 0 : on enchaîne.
+    func rest(after e: Exercise) -> Int { Swift.max(0, e.restSec ?? restSec) }
+
+    /// Des exercices ont leur propre repos (#49) : le repos commun ne dit pas tout.
+    var hasOwnRests: Bool {
+        guard rounds > 0, exercises.count > 1 else { return false }
+        return (1...rounds).contains { r in exercises(round: r).dropLast().contains { rest(after: $0) != restSec } }
+    }
+
     /// Exercices de ce tour (1 = premier tour) : le contenu peut changer d'un tour à l'autre (#157).
     func exercises(round: Int) -> [Exercise] {
         exercises.map { $0.forRound(round) }
@@ -543,12 +591,14 @@ extension CircuitWorkout {
 
     var summary: String {
         let roundRest = roundRestSec.map { " · \($0) s entre les tours" } ?? ""
+        if hasOwnRests { return "\(rounds) tours de \(Durations.label(roundSeconds))\(roundRest)" }
         return "\(rounds) tours · \(workSec) s effort / \(restSec) s repos\(roundRest)"
     }
 
     /// Durée d'un tour : efforts + repos entre les exercices.
     func roundSeconds(round: Int) -> Int {
-        exercises(round: round).reduce(0) { $0 + ($1.durationSec ?? workSec) } + restSec * Swift.max(0, exercises.count - 1)
+        let list = exercises(round: round)
+        return list.reduce(0) { $0 + ($1.durationSec ?? workSec) } + list.dropLast().reduce(0) { $0 + rest(after: $1) }
     }
 
     /// Durée du premier tour.

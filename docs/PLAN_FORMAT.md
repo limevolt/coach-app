@@ -98,6 +98,7 @@ Tout s'enchaîne automatiquement : effort → repos → exercice suivant → …
 ```
 
 - `durationSec` sur un exercice remplace `workSec` pour cet exercice.
+- `restSec` sur un exercice remplace le repos commun après cet exercice ; `0` : on enchaîne sans repos (#49).
 - `roundRestSec` : repos entre deux tours (sinon `restSec`). `prepareSec` : compte à rebours de départ (5 s par défaut, 5 s minimum ; le chrono de la séance part à sa fin).
 - Tabata classique = 1 exercice, `rounds` 8, `workSec` 20, `restSec` 10.
 - **Contenu différent à chaque tour** (`perRound`, ex. martial cross) : mêmes ateliers à chaque tour, mais
@@ -108,6 +109,16 @@ Tout s'enchaîne automatiquement : effort → repos → exercice suivant → …
 ```json
 { "name": "Jab-cross au sac", "durationSec": 180,
   "perRound": [ { "name": "Jab-cross au sac" }, { "name": "Crochets au sac" }, { "name": "Coups de pied bas au sac" } ] }
+```
+
+- **Cible de l'atelier cardio** (#223) : `targetSpeedKmh` (vitesse à tenir en course, en km/h) ou `targetWatts`
+  (puissance à tenir au rameur). La séance guidée et la montre l'affichent avec le nom (« Tapis de course · 11 km/h »).
+  `noEquipment` peut aussi donner `targetSpeedKmh` (course dehors au lieu du tapis).
+
+```json
+{ "name": "Tapis de course", "durationSec": 180,
+  "perRound": [ { "name": "Tapis de course", "targetSpeedKmh": 10 }, { "name": "Tapis de course", "targetSpeedKmh": 11 } ],
+  "noEquipment": { "name": "Course dehors", "targetSpeedKmh": 10 } }
 ```
 
 ### Renfo en trois parties (`renfo`) → app Coach (#219)
@@ -137,6 +148,8 @@ Tout s'enchaîne automatiquement : effort → repos → exercice suivant → …
 - `format` : `sets` (champs `sets`, `reps` ou `durationSec`, `restSec` des exercices) ; `forTime` (pyramide chrono :
   `roundReps[tour][exercice]`, le plus vite possible) ; `amrap` (le plus de tours possible en `capSec` secondes,
   `reps` de chaque exercice par tour).
+- `context` (rempli par l'app) : de quoi refaire la séance à une autre longueur (zone, semaine, matériel, zones à ménager…).
+- `strength` reste rempli par l'app avec une version en séries, pour la séance guidée et une montre pas à jour.
 - `recordKey` : même contenu = même clé, pour retrouver le record ; `increase` : répétitions ajoutées par tour depuis la base.
 
 ### Variante sans matériel (`noEquipment`)
@@ -169,7 +182,7 @@ Dans un plan mis à jour, **supprime `originalDate`, `replaces`, `coachNote` et 
 
 - `instructions` : liste de 2 à 5 phrases courtes (position, mouvement, erreurs à éviter). Affichées sur la montre (« Comment faire ? ») et sur l'iPhone.
 - `mistakes` : erreurs à éviter (facultatif ; sinon celles de la bibliothèque).
-- `animation` : animation intégrée à utiliser. Valeurs : `squat`, `squatJump`, `pushup`, `plank`, `sidePlank`, `lunge`, `jumpingJack`, `mountainClimber`, `rdl` (soulevé de terre roumain aux haltères), `rdlSingleLeg` (soulevé de terre roumain sur une jambe, sans matériel), `row` (rowing haltères), `calfRaise` (mollets), `gluteBridge` (pont fessier). Si absent, l'app la devine d'après le nom (« Squat sauté », « Pompes », « Fentes »…), sauf pour une autre version que celle dessinée (« … sur une jambe », « sans charge », « inversé ») : pas d'animation plutôt qu'une fausse. Privilégie ces exercices : ils sont animés. Pour un autre exercice, mets des `instructions` détaillées.
+- `animation` : animation intégrée à utiliser. Valeurs : `squat`, `squatJump`, `pushup`, `plank`, `sidePlank` (gainage latéral sur le coude), `sidePlankStraight` (bras tendu), `lunge`, `jumpingJack`, `mountainClimber`, `rdl` (soulevé de terre roumain aux haltères), `rdlSingleLeg` (soulevé de terre roumain sur une jambe, sans matériel), `row` (rowing haltères), `calfRaise` (mollets), `gluteBridge` (pont fessier). Si absent, l'app la devine d'après le nom (« Squat sauté », « Pompes », « Fentes »…), sauf pour une autre version que celle dessinée (« … sur une jambe », « sans charge », « inversé ») : pas d'animation plutôt qu'une fausse. Privilégie ces exercices : ils sont animés. Pour un autre exercice, mets des `instructions` détaillées.
 - `videoURL` : lien vers une démo (YouTube, fichier iCloud, vidéo générée par IA…). Bouton « Voir la démo » sur l'iPhone.
 
 ## Limites

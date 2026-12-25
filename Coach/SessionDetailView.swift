@@ -7,6 +7,7 @@ struct SessionDetailView: View {
     /// Séance affichée quand « Adapter » a mis une autre séance à ce jour (échange, #160) ; nil = `initial`.
     @State private var shownId: String?
     @Environment(PlanStore.self) private var store
+    @State private var showWhy = false
     @State private var showFeedback = false
     @State private var showAdapt = false
     @State private var confirmRevert = false
@@ -17,6 +18,9 @@ struct SessionDetailView: View {
     @State private var feedbackAfterGuided = false
     /// Montre jumelée avec Coach : relu quelques secondes à l'ouverture (la liaison peut encore démarrer).
     @State private var hasWatch = PhoneConnectivity.shared.hasWatch
+
+    /// Records des WOD (#219), relus quand la séance ou les séances faites changent.
+    @State private var renfoRecords: [String: RenfoRecord]?
 
     init(session: PlannedSession) {
         initial = session
@@ -33,32 +37,30 @@ struct SessionDetailView: View {
     /// Ce qu'il faut vraiment faire (variante sans matériel appliquée).
     private var session: PlannedSession { stored.effective }
 
+    /// Change quand une séance est notée ou que le WOD change : le record a pu bouger.
+    private var renfoRecordsKey: String {
+        "\(sessionId)-\(session.renfo?.wod?.recordKey ?? "")-\(store.logs.count)-\(store.log(for: sessionId)?.rpe ?? 0)"
+    }
+
+    private func loadRenfoRecords() {
+        guard let wod = session.renfo?.wod else { return }
+        renfoRecords = DemoMode.isOn ? RenfoRecords.demo(for: wod) : CoachStorage.loadMemory().renfoRecords
+    }
+
     var body: some View {
         let log = store.log(for: session.id)
         let done = store.isDone(session.id)
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
                 hero
-                if !done && inPlan {
-                    if !hasWatch, canGuide {
-                        // Pas de montre : l'iPhone mène la séance (#130).
-                        Button { showGuided = true } label: { Label("Démarrer", systemImage: "play.fill") }
-                            .buttonStyle(.coachPrimary())
-                    } else {
-                        // Avec une montre : la séance part sur la montre et l'iPhone l'affiche en grand (#130, #142).
-                        // Rouvrir seulement une séance qui tourne encore sur la montre.
-                        let state = WatchRunningState(session, store: store)
-                        StartOnWatchButton(reopen: state.reopen, running: state.running, runActive: state.run) {
-                            await store.startOnWatch(session)
-                        }  // taille normale (#101)
-                        // Pendant la séance sur la montre : pas de 2e séance sur l'iPhone.
-                        if canGuide, !runningOnWatch, GuidedMirror.shared.expectedId != session.id {
-                            Button { showGuided = true } label: { Label("Sans la montre", systemImage: "iphone") }
-                                .buttonStyle(.coachQuiet())
-                                // Départ d'une autre séance en cours : pas de 2e écran par-dessus.
-                                .disabled(GuidedMirror.shared.expectedId != nil)
-                        }
+                if let renfo = session.renfo, !renfo.blocks.isEmpty {
+                    // Renfo en trois parties (#219) : « Démarrer » dans la carte du haut.
+                    RenfoSummaryCard(renfo: renfo, session: session, position: renfoPosition,
+                                     records: renfoRecords, done: done, log: log) {
+                        if !done && inPlan { startControls }
                     }
+                } else if !done && inPlan {
+                    startControls
                 }
                 if store.isMissed(stored) {
                     missedCard
@@ -68,7 +70,11 @@ struct SessionDetailView: View {
                 }
                 if let run = session.run { runSection(run) }
                 if let circuit = session.circuit { circuitSection(circuit) }
-                if let strength = session.strength { strengthSection(strength) }
+                if let renfo = session.renfo, !renfo.blocks.isEmpty {
+                    RenfoParts(renfo: renfo, onOpen: { guide = $0 })
+                } else if let strength = session.strength {
+                    strengthSection(strength)
+                }
                 feedbackSection(log)
             }
             .padding(Space.l)
@@ -81,6 +87,8 @@ struct SessionDetailView: View {
                 hasWatch = PhoneConnectivity.shared.hasWatch
             }
         }
+        .sheet(isPresented: $showWhy) { CoachWhySheet(sessionId: sessionId) }
+        .task(id: renfoRecordsKey) { loadRenfoRecords() }
         .sheet(isPresented: $showFeedback) { FeedbackSheet(session: session) }
         .sheet(isPresented: $showAdapt) { AdaptSessionView(sessionId: sessionId) { shownId = $0 } }
         .sheet(item: $guide) { ExerciseGuideView(exercise: $0) }
@@ -98,6 +106,36 @@ struct SessionDetailView: View {
         }
     }
 
+    /// Démarrer : sur la montre si elle est là (l'iPhone suit), sinon sur l'iPhone (#130, #142).
+    @ViewBuilder private var startControls: some View {
+        if !hasWatch, canGuide {
+            // Pas de montre : l'iPhone mène la séance (#130).
+            Button { showGuided = true } label: { Label("Démarrer", systemImage: "play.fill") }
+                .buttonStyle(.coachPrimary())
+        } else {
+            // Avec une montre : la séance part sur la montre et l'iPhone l'affiche en grand (#130, #142).
+            // Rouvrir seulement une séance qui tourne encore sur la montre.
+            let state = WatchRunningState(session, store: store)
+            StartOnWatchButton(reopen: state.reopen, running: state.running, runActive: state.run) {
+                await store.startOnWatch(session)
+            }  // taille normale (#101)
+            // Pendant la séance sur la montre : pas de 2e séance sur l'iPhone.
+            if canGuide, !runningOnWatch, GuidedMirror.shared.expectedId != session.id {
+                Button { showGuided = true } label: { Label("Sans la montre", systemImage: "iphone") }
+                    .buttonStyle(.coachQuiet())
+                    // Départ d'une autre séance en cours : pas de 2e écran par-dessus.
+                    .disabled(GuidedMirror.shared.expectedId != nil)
+            }
+        }
+    }
+
+    /// « Séance 6 sur 18 » : rang de cette séance parmi les renfo du plan (#219).
+    private var renfoPosition: (index: Int, count: Int)? {
+        let all = (store.plan?.sessions ?? []).filter { $0.renfo != nil }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+        guard let i = all.firstIndex(where: { $0.id == session.id }) else { return nil }
+        return (i + 1, all.count)
+    }
+
     /// La séance tourne en ce moment sur la montre (#146).
     private var runningOnWatch: Bool { GuidedMirror.shared.live?.sessionId == session.id }
 
@@ -109,6 +147,9 @@ struct SessionDetailView: View {
     private var inPlan: Bool {
         store.plan?.sessions.contains(where: { $0.id == sessionId }) == true
     }
+
+    /// Changée par le coach pour une raison qu'il sait expliquer (#170).
+    private var showsWhy: Bool { stored.coachNote.flatMap { CoachWhy.explain(note: $0) } != nil }
 
     // MARK: En-tête
 
@@ -123,13 +164,24 @@ struct SessionDetailView: View {
                 badge("Version sans matériel", icon: "house.fill", color: Theme.teal)
             }
             if let change = stored.changeLabel {
-                badge(change, icon: "arrow.left.arrow.right", color: Theme.warm)
+                badge(showsWhy ? CoachWhy.short(change, note: stored.coachNote) : change, icon: "arrow.left.arrow.right", color: Theme.warm)
+            }
+            if showsWhy {
+                Button { showWhy = true } label: {
+                    Label("Pourquoi ?", systemImage: "questionmark.circle")
+                        .font(.detail.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: Theme.minTap)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Pourquoi le coach a changé cette séance")
             }
             if store.feedbackChange(for: sessionId) != nil && !store.isDone(sessionId) {
                 // Changée après un retour de séance (#44, B2) : revenir à la séance prévue.
                 Button { Task { await store.undoFeedbackChange(sessionId) } } label: {
                     Label("Annuler ce changement", systemImage: "arrow.uturn.backward")
-                        .font(.coach(.subheadline, weight: .semibold))
+                        .font(.detail.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(minHeight: Theme.minTap)
                         .contentShape(Rectangle())
@@ -200,24 +252,30 @@ struct SessionDetailView: View {
         .disabled(store.isSyncing)
     }
 
-    /// Pastille ; touchée, elle propose de revenir à la séance d'origine.
+    /// Pastille ; touchée, elle propose de revenir à la séance d'origine. Sans retour possible, une simple étiquette
+    /// (un bouton désactivé serait atténué, donc illisible).
     @ViewBuilder private func badge(_ text: String, icon: String, color: Color) -> some View {
-        let canRevert = store.original(for: sessionId) != nil
-        Button { if canRevert { confirmRevert = true } } label: {
-            HStack(spacing: Space.s) {
-                Image(systemName: icon)
-                Text(text).multilineTextAlignment(.leading)
-                if canRevert {
-                    Image(systemName: "arrow.uturn.backward.circle.fill")
-                }
-            }
-            .font(.coach(size: 12, weight: .bold))
-            .foregroundStyle(color)
-            .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
-            .background(color.opacity(0.14), in: Capsule())
+        if store.original(for: sessionId) != nil {
+            Button { confirmRevert = true } label: { badgeLabel(text, icon: icon, color: color, canRevert: true) }
+                .buttonStyle(.plain)
+        } else {
+            badgeLabel(text, icon: icon, color: color, canRevert: false)
+                .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
-        .disabled(!canRevert)
+    }
+
+    private func badgeLabel(_ text: String, icon: String, color: Color, canRevert: Bool) -> some View {
+        HStack(spacing: Space.s) {
+            Image(systemName: icon).accessibilityHidden(true)
+            Text(text).multilineTextAlignment(.leading)
+            if canRevert {
+                Image(systemName: "arrow.uturn.backward.circle.fill")
+            }
+        }
+        .font(.coach(size: 12, weight: .bold))
+        .foregroundStyle(color)
+        .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
+        .background(color.opacity(0.14), in: Capsule())
     }
 
     /// Confirmation « Revenir à la séance d'origine ? ».
@@ -301,10 +359,10 @@ struct SessionDetailView: View {
                     .id(session.id)
             }
             if circuit.restSec > 0 {
-                Label(Durations.label(circuit.restSec), systemImage: "timer")
+                Label(circuit.hasOwnRests ? "Repos selon l'exercice" : Durations.label(circuit.restSec), systemImage: "timer")
                     .font(.detail)
                     .foregroundStyle(Theme.muted)
-                    .accessibilityLabel("\(Durations.label(circuit.restSec)) de repos entre deux exercices")
+                    .accessibilityLabel(circuit.hasOwnRests ? "Repos différent selon l'exercice" : "\(Durations.label(circuit.restSec)) de repos entre deux exercices")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -342,7 +400,7 @@ struct SessionDetailView: View {
                             .foregroundStyle(Theme.accent)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: Space.hairline) {
-                            Text(link.kind == .main ? "Remplacée par : \(link.activity.info.label)"
+                            Text(store.replaces(link, session) ? "Remplacée par : \(link.activity.info.label)"
                                                     : "Faite avec \(link.activity.sourceName)")
                                 .font(.coach(.body, weight: .semibold)).foregroundStyle(Theme.text)
                             Text("\(link.activity.minutes) min · voir l'activité et noter ton ressenti")

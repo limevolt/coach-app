@@ -1,7 +1,7 @@
 // PlanEditView.swift — page « Modifier le plan » (#46, maquette « Coach — modifier le plan (#46) », validée le
 // 12/12/2026). Tous les réglages du plan au même endroit, une ligne par réglage, chacune avec sa feuille :
 // l'effet, puis « Appliquer ». Ouverte depuis l'écran Plan et depuis Réglages › Mon plan.
-// « Mes objectifs » arrivera avec #177.
+// En haut, l'objectif du plan (#177, lot 1) : sa carte ouvre la feuille « Objectif ».
 
 import SwiftUI
 
@@ -22,6 +22,10 @@ struct PlanEditView: View {
                     .font(.screenTitle)
                     .foregroundStyle(Theme.text)
                     .accessibilityAddTraits(.isHeader)
+                // Objectif daté (#177) : ce que demande l'épreuve fixe les priorités du coach.
+                if current.settings.objective.eventDate != nil && !isOver {
+                    EventGoalCard(settings: current.settings) { sheet = .goal }
+                }
                 rows([
                     line("Disciplines", value: "", types: current.settings.modules.map(\.module.sessionType),
                          a11yValue: current.settings.modules.map(\.module.label).joined(separator: ", "),
@@ -35,6 +39,10 @@ struct PlanEditView: View {
                         ? line("Jours de salle", value: current.gymDaysValue, kind: .gymDays, id: "reglage-salle") : nil,
                     line("Durée des séances", value: current.durationValue, kind: .duration, id: "reglage-duree"),
                 ])
+                if !isOver {
+                    RestDayMiniToggle(isOn: Binding(get: { store.restDayMiniOn }, set: { store.setRestDayMini($0) }))
+                        .accessibilityIdentifier("reglage-mini-seances")
+                }
                 rows([recalcLine])
             }
             .padding(.horizontal, Theme.screenMargin)
@@ -174,6 +182,7 @@ struct DraftPlanSheet: View {
         var gym: Set<Equipment>?
         var staircases: [Staircase]?
         var spared: Set<BodyZone>?
+        var age: AgeBand??
 
         func settings(_ p: PlanChangePlanner) -> PlanSettings {
             var s = modules.map { p.settingsWith(modules: $0) } ?? p.settings
@@ -187,12 +196,13 @@ struct DraftPlanSheet: View {
         }
 
         func profile(_ p: PlanChangePlanner) -> AthleteProfile? {
-            guard home != nil || gym != nil || staircases != nil || spared != nil else { return nil }
+            guard home != nil || gym != nil || staircases != nil || spared != nil || age != nil else { return nil }
             var profile = p.profile
             if let home { profile.homeEquipment = home }
             if let gym { profile.gymEquipment = gym }
             if let staircases { profile.staircases = staircases }
             if let spared { profile.sparedZones = spared }
+            if let age { profile.changeAge(to: age, today: Day.key(.now)) }
             return profile
         }
     }
@@ -205,6 +215,7 @@ struct DraftPlanSheet: View {
         if p.gymEquipment != original.gymEquipment { e.gym = p.gymEquipment }
         if p.staircases != original.staircases { e.staircases = p.staircases }
         if p.sparedZones != original.sparedZones { e.spared = p.sparedZones }
+        if p.ageBand != original.ageBand { e.age = .some(p.ageBand) }
         switch kind {
         case .disciplines:
             e.modules = draft.settings().modules
@@ -271,6 +282,9 @@ struct DraftPlanSheet: View {
             let parts = planner.sessionsPerModule(s).map { "\($0.module.label.lowercased()) \($0.count)" }
             return "Par semaine : \(parts.joined(separator: ", ")). " + start.capitalizedFirst + " pour les séances qui restent."
         case .equipment:
+            if draft.profile.ageBand != planner.profile.ageBand {
+                return "Le coach recalcule les séances à venir avec ce matériel et ton âge, \(start)."
+            }
             return "Le coach ne propose que des exercices faisables avec ce matériel, \(start)."
         case .duration:
             var text = "Séances d'environ \(PlanDiff.minutesText(s.sessionMinutes))"
