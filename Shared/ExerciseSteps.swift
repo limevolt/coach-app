@@ -147,11 +147,6 @@ enum ExerciseSteps {
         "Rythme régulier, environ 2 fois plus long au retour qu'à la poussée."
     ]
     static let rowerCardio = rower + ["Tiens la puissance indiquée.", talkWatts]
-    static let jumpRope = [
-        "Petits sauts sur l'avant du pied, genoux souples.",
-        "Les poignets font tourner la corde, les coudes restent près du corps.",
-        "Raté ? Reprends tout de suite, sans t'arrêter."
-    ]
 
     /// Ordre important : la première entrée qui correspond l'emporte (le plus précis d'abord).
     static let catalogue: [ExerciseSheet] = [
@@ -161,7 +156,6 @@ enum ExerciseSteps {
                          "Grandes foulées, talon loin devant : raccourcis le pas.",
                          "Traverser une route en plein effort : choisis un trajet sans voiture."],
               muscles: [.quads, .calves, .hamstrings]),
-        .init(["corde a sauter"], jumpRope),
         // Échauffement (#219, #222) : mouvements doux, amplitude qui grandit peu à peu.
         .init(["squat lent", "squat avec pause"], [
             "Pieds largeur d'épaules, pointes légèrement ouvertes.",
