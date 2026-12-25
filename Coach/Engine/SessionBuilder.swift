@@ -652,22 +652,26 @@ enum MartialCardio {
 // MARK: Courses faciles encadrées (#178)
 
 extension RunWorkout {
-    /// Échauffement d'une course facile, sans alerte de zone FC : 10 min, 5 min sous 25 min de séance.
+    /// Échauffement d'une course facile, sans alerte de zone FC : 10 min, 5 min sous 40 min de séance.
     static let easyWarmupMinutes = 10.0
     static let shortEasyWarmupMinutes = 5.0
     /// Retour au calme d'une course facile, sans alerte de zone FC.
     static let easyCooldownMinutes = 5.0
-    /// En dessous : échauffement réduit à 5 min (décision du 13/12/2026).
-    static let shortEasyRunMinutes = 25.0
+    /// En dessous : échauffement de 5 min et pas de retour au calme imposé (#177, décision du 25/12/2026). Pris sur
+    /// la durée, le cadre long ne laissait que 10 min utiles à un footing de 20 min.
+    static let shortEasyRunMinutes = 40.0
 
     /// Échauffement et retour au calme d'une course facile de `total` minutes, pris dans cette durée.
-    /// Sous 15 min (valeur prudente, non fixée dans #178) : pas de retour au calme, pour garder au moins 5 min
-    /// de bloc principal ; sous 10 min, pas d'échauffement non plus.
+    /// Sous 10 min, pas d'échauffement.
     static func easyFrame(totalMinutes total: Double) -> (warm: Double, cool: Double) {
         if total >= shortEasyRunMinutes { return (easyWarmupMinutes, easyCooldownMinutes) }
-        if total >= 15 { return (shortEasyWarmupMinutes, easyCooldownMinutes) }
-        if total >= 10 { return (shortEasyWarmupMinutes, 0) }
-        return (0, 0)
+        return (total >= 10 ? shortEasyWarmupMinutes : 0, 0)
+    }
+
+    /// Cadre d'avant le 25/12/2026 : les séances déjà écrites restent des footings que le coach ajuste.
+    private static func formerEasyFrame(totalMinutes total: Double) -> (warm: Double, cool: Double) {
+        if total >= 25 { return (easyWarmupMinutes, easyCooldownMinutes) }
+        return (total >= 10 ? shortEasyWarmupMinutes : 0, total >= 15 ? easyCooldownMinutes : 0)
     }
 
     /// Course facile de `total` minutes : échauffement sans alerte, bloc principal (`main` reçoit sa durée en
@@ -709,8 +713,9 @@ extension RunWorkout {
             return s.alert == nil ? s.goal.seconds : nil
         }
         guard let w = seconds(warmup), let c = seconds(cooldown) else { return false }
-        let frame = Self.easyFrame(totalMinutes: (w + c + mainSeconds) / 60)
-        return w == frame.warm * 60 && c == frame.cool * 60
+        let total = (w + c + mainSeconds) / 60
+        return [Self.easyFrame(totalMinutes: total), Self.formerEasyFrame(totalMinutes: total)]
+            .contains { w == $0.warm * 60 && c == $0.cool * 60 }
     }
 
     /// Course continue (`isContinuous`) à `minutes` au total : l'étape garde sa zone ; le cadre d'une course

@@ -38,6 +38,24 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   avec 3, un tiers à partir de 4. Elle gagne au plus 10 % (ou 5 min) par semaine ; le total de la semaine reste
   limité à +10 % : au départ, les autres courses sont un peu plus courtes. Semaine allégée : jamais plus longue que
   la précédente.
+- **De vrais footings et une sortie longue qui ne recule pas (#177).** Hors semaine allégée et affûtage :
+  - un footing dure **30 min au moins** (25 min la semaine où une course s'ajoute, ou si tes séances sont plus courtes) ;
+  - la sortie longue ne raccourcit **jamais** d'une semaine normale à l'autre. Seule exception : le passage de une à
+    deux courses par semaine ;
+  - le coach préfère moins de courses, mais utiles. Une course de plus n'arrive que si la sortie longue garde sa durée ;
+  - quand les courses de la semaine ne peuvent plus s'allonger, ou que la sortie longue prend presque tout, une course de
+    25 min s'ajoute : la semaine peut alors monter de **30 % au plus**, et pas plus d'une course ajoutée toutes les 4 semaines ;
+  - les minutes gagnées vont d'abord à la sortie longue, puis à la séance dure (jusqu'à 45 min), puis aux footings.
+- **Le plan repart de tes vraies courses (#177).** Au début, le coach part de ce que tu courais **avant** le plan. Si tu
+  cours ensuite plus que prévu, il le voit : il regarde les **4 dernières semaines terminées** (avec des courses dans au
+  moins 3), et si elles dépassent d'au moins 10 % ce que le plan prévoit pour les 2 semaines à venir, les semaines
+  suivantes repartent de là, dès lundi prochain. Il regarde une fois par semaine et te prévient. « Recalculer » fait la même chose.
+  - Il ne baisse jamais le plan pour ça : une semaine manquée ne le fait pas reculer.
+  - Il ne monte pas tout seul après une **douleur** notée ces 14 derniers jours, ni dans les 4 dernières semaines avant l'épreuve.
+  - La hausse d'une semaine à l'autre reste limitée comme d'habitude, et la sortie longue repart au plus de la moitié de
+    ton volume réel.
+- **Préciser ton objectif ne te retire pas de séance (#177)** : le reste de la semaine en cours est refait, mais les courses
+  qui restaient sont raccourcies au besoin, pas supprimées (10 min de plus que prévu au maximum).
 - **Escaliers cochés (#230)**, sans parcours d'objectif (sinon, voir l'objectif plus bas) : ils restent au programme en phase de développement, en alternance avec les intervalles
   longs, à la place du tempo ; avec deux séances dures par semaine, escaliers chaque semaine, et intervalles longs ou
   tempo en alternance.
@@ -63,8 +81,8 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   du poignet peut tarder à le capter (surtout par temps froid). Les courses faciles (footing, récupération, sortie
   longue, sortie progressive, trail) commencent donc par **10 min d'échauffement en aisance, sans alerte**, puis
   le bloc principal avec son alerte de zone, et finissent par **5 min de retour au calme**, sans alerte. La durée
-  totale ne change pas : le bloc principal est raccourci d'autant. Sous 25 min, l'échauffement passe à 5 min
-  (et sous 15 min, il n'y a plus de retour au calme, pour garder au moins 5 min de bloc principal). Les séances
+  totale ne change pas : le bloc principal est raccourci d'autant. **Sous 40 min**, l'échauffement
+  passe à 5 min et il n'y a plus de retour au calme imposé (#177) : un footing de 30 min donne 25 min en zone 2. Les séances
   de qualité et la séance test gardent leur échauffement, sans alerte non plus. La même règle vaut pour les
   **versions faciles décidées par le coach** (séance allégée après un autre sport, une gêne, une récupération en
   baisse, une semaine trop chargée…), pour le footing proposé par l'app et pour « Adapter » (section 11).
@@ -419,7 +437,7 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   14 derniers jours, fatigue au plafond, risque de blessure en hausse ou frein demandé = version **calme**
   seulement, 45 min au plus. L'écran dit toujours pourquoi.
 - **Échauffement sans alerte cardiaque (#178)** : une version calme, ou un footing à 45 min ou 1 h, a le cadre
-  d'une course facile (10 min d'échauffement, 5 sous 25 min ; 5 min de retour au calme), pris dans la durée
+  d'une course facile (10 min d'échauffement et 5 min de retour au calme ; sous 40 min, 5 min d'échauffement seulement), pris dans la durée
   choisie. Une version plus dure garde son échauffement et son retour au calme, sans alerte non plus.
 - Une nouvelle durée repart toujours de la séance prévue (15 puis 60 min = 60 min directement), sauf si le
   coach a changé la séance entre-temps.
@@ -672,3 +690,4 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #225 | Renfo : exercices avec le matériel de la maison (élastiques, barre, kettlebell, médecine-ball, corde) |
 | 12/2026 | #219, #169 | Séance de renfo : record du WOD ou objectif affiché, et la raison quand il ne monte pas |
 | 12/2026 | Relecture d'ensemble | Gêne après une mini-séance lue par tout le plan ; régler le cardio du martial cross n'annule plus la progression des courses ; affûtage du renfo et du circuit ; mêmes freins pour le WOD ; WOD du haut sans burpees ; séance clé variée une semaine sur trois ; gêne à l'épaule ou au poignet prise en compte dans le circuit ; douleur marquée prioritaire sur un allègement ; deuxième alerte limitée aux séances qui font travailler la zone ; jour « pas dispo » qui ne cache plus une semaine légère |
+| 12/2026 | #177 (lot 2) | Footings de 30 min au moins, échauffement de 5 min sous 40 min, sortie longue qui ne recule plus, plan qui repart des courses vraiment faites, objectif précisé sans séance perdue |

@@ -197,6 +197,46 @@ final class PlanRecalcTests: XCTestCase {
         XCTAssertFalse(store.coachHasNews(planId: s.id))
     }
 
+    /// Peu de course avant le plan, puis trois courses par semaine : sans nouvelle version du coach, le plan monte de
+    /// lui-même (#177), une seule fois. Rien après une douleur récente.
+    func testLePlanMonteAvecLesCoursesFaites() async throws {
+        for pain in [false, true] {
+            var s = settings()
+            s.modules = [ModuleChoice(module: .run)]
+            s.startingPoint = StartingPoint(runMinutesPerWeek: 30, sessionsPerWeek: 2)
+            let store = try await store(with: try plan(s))
+            store.markEngineVersion(planId: s.id)
+            let monday = PlanCalendar.monday(of: midPlan)
+            func day(_ w: Int, _ d: Int) -> Date {
+                PlanCalendar.calendar.date(byAdding: .day, value: -7 * w + d, to: monday)!.addingTimeInterval(36_000)
+            }
+            store.setHealthActivitiesForTesting((1...4).flatMap { w in [0, 2, 5].map { d in
+                HealthActivity(id: "a-\(w)-\(d)", start: day(w, d), end: day(w, d).addingTimeInterval(2400), kind: "running",
+                               durationSec: 2400, distanceKm: 6, avgHR: nil, sourceName: "Autre app",
+                               sourceBundleId: "com.example.autre")
+            } })
+            if pain {
+                var log = SessionLog(id: UUID(), sessionId: "ancienne", completedAt: day(1, 5))
+                log.pain = SessionPain(zone: BodyZone.knee.rawValue, marked: false)
+                store.logs = [log]
+            }
+            let before = try XCTUnwrap(store.plan)
+            XCTAssertEqual(store.runsOutgrowPlan(now: midPlan), !pain, "douleur : \(pain)")
+            await store.updatePlan(with: planner(s), now: midPlan)
+            let after = try XCTUnwrap(store.plan)
+            func minutes(_ p: TrainingPlan) -> Int {
+                p.sessions.filter { $0.type == .run && $0.date >= nextMonday }.reduce(0) { $0 + ($1.plannedMinutes ?? 0) }
+            }
+            if pain {
+                XCTAssertEqual(after.version, before.version)
+            } else {
+                XCTAssertGreaterThan(minutes(after), minutes(before))
+                XCTAssertTrue(store.alertMessage?.contains("il monte avec toi") == true)
+                XCTAssertFalse(store.runsOutgrowPlan(now: midPlan), "une fois par semaine")
+            }
+        }
+    }
+
     func testLesSeancesModifieesRestent() async throws {
         let s = settings()
         let store = try await store(with: try oldPlan(s))

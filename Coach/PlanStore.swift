@@ -3315,7 +3315,7 @@ extension PlanStore {
     /// les règles de « Recalculer » (dès lundi prochain). Rien pour un plan importé, terminé, ou pendant une séance.
     func updatePlanAfterAppUpdate(now: Date = .now) async {
         guard connectsToWatch, !DemoMode.isOn, !planUpdateRunning, !planUpdateFailed, let plan,
-              coachHasNews(planId: plan.planId), runningIds.isEmpty,
+              coachHasNews(planId: plan.planId) || runsOutgrowPlan(now: now), runningIds.isEmpty,
               // Très ancien plan : resté manuel (voir `updatePlan`), inutile de relire Santé.
               let settings = CoachStorage.loadSettings(), settings.id == plan.planId,
               settings.startingPoint != nil || settings.startLevel != .health,
@@ -3323,11 +3323,39 @@ extension PlanStore {
         await updatePlan(with: planner, now: now)
     }
 
+    static let runAnchorWeekKey = "runAnchorWeek"
+
+    /// Courses d'où le plan peut repartir (#177) : aucune après une douleur récente, le plan ne monte pas tout seul.
+    func runsForPlan(now: Date = .now) -> [LoadItem] {
+        let since = now.addingTimeInterval(-Double(RunAnchor.painDays) * 86_400)
+        return notedPains().contains { $0.date >= since } ? [] : loadItems()
+    }
+
+    /// Les courses des 4 dernières semaines dépassent nettement ce que le plan prévoit pour les 2 semaines à venir
+    /// (#177) : il est refait à partir de lundi. Regardé une fois par semaine, jamais dans les 4 semaines avant l'épreuve.
+    func runsOutgrowPlan(now: Date = .now) -> Bool {
+        let cal = PlanCalendar.calendar
+        let monday = PlanCalendar.monday(of: now)
+        guard defaults.string(forKey: Self.runAnchorWeekKey) != PlanCalendar.string(monday),
+              let base = planBeforeAdaptations(),
+              let cut = cal.date(byAdding: .day, value: 7, to: monday),
+              let anchor = RunAnchor.measured(items: runsForPlan(now: now), cut: cut, now: now) else { return false }
+        if let event = base.goals?.compactMap({ StrictDate.date($0.date) }).max(),
+           (cal.dateComponents([.day], from: monday, to: event).day ?? 0) < 28 { return false }
+        let planned = (0..<2).map { w -> Int in
+            guard let a = cal.date(byAdding: .day, value: 7 * w, to: cut), let b = cal.date(byAdding: .day, value: 7, to: a) else { return 0 }
+            let from = PlanCalendar.string(a), to = PlanCalendar.string(b)
+            return base.sessions.filter { $0.type == .run && $0.date >= from && $0.date < to }
+                .reduce(0) { $0 + ($1.plannedMinutes ?? 0) }
+        }.max() ?? 0
+        return planned > 0 && Double(anchor.runMinutes) >= Double(planned) * RunAnchor.minimumGain
+    }
+
     /// Le calcul, puis l'écriture seulement si rien n'a bougé entre-temps (sinon : à la prochaine ouverture).
     func updatePlan(with planner: PlanChangePlanner, now: Date = .now) async {
         // Profil illisible (iPhone pas encore déverrouillé) : réessayé à la prochaine lecture, sans marquer d'échec.
-        guard !planUpdateRunning, !planner.profileUnreadable, let plan, planner.matches(plan), coachHasNews(planId: plan.planId),
-              runningIds.isEmpty, planner.effectWeek(today: planner.recalcStart(today: now)) != nil else { return }
+        guard !planUpdateRunning, !planner.profileUnreadable, let plan, planner.matches(plan), runningIds.isEmpty,
+              coachHasNews(planId: plan.planId) || runsOutgrowPlan(now: now), planner.effectWeek(today: planner.recalcStart(today: now)) != nil else { return }
         // Très ancien plan : son point de départ serait relu dans Santé. Si la lecture échouait, tout le plan
         // baisserait en silence : « Recalculer » reste à faire à la main, avec son aperçu.
         if planner.settings.startingPoint == nil && planner.settings.startLevel == .health { return }
@@ -3339,8 +3367,10 @@ extension PlanStore {
         let base = planBeforeAdaptations() ?? plan
         let done = doneSessionIds
         let protected = protectedSessions(in: plan)
+        let news = coachHasNews(planId: plan.planId)
+        let runs = runsForPlan(now: now)
         let outcome = await Task.detached(priority: .utility) {
-            Result { try planner.recalculateAll(plan: plan, done: done, protected: protected, today: now) }
+            Result { try planner.recalculateAll(plan: plan, done: done, protected: protected, recentRuns: runs, today: now) }
         }.value
         if case .failure = outcome { planUpdateFailed = true }
         guard case .success(let result) = outcome, self.plan == plan, doneSessionIds == done, runningIds.isEmpty,
@@ -3349,13 +3379,23 @@ extension PlanStore {
               !PlanChangePlanner.clashes(around: Set(protected.map(\.id)), from: plan.sessions, to: result.plan.sessions)
         else { return }
         let changes = PlanDiff.changes(from: base.sessions, to: withoutDaysOff(result).sessions, keptIds: result.keptIds)
-        guard !changes.isEmpty else { return markEngineVersion(planId: plan.planId) }
-        do { try await applyPlanChange(result, savingSettings: false) } catch { return }
+        let week = PlanCalendar.string(PlanCalendar.monday(of: now))
+        guard !changes.isEmpty else {
+            defaults.set(week, forKey: Self.runAnchorWeekKey)
+            return markEngineVersion(planId: plan.planId)
+        }
+        // Départ des courses faites (#177) : gardé avec les réglages, pour que les prochains calculs repartent de là.
+        let anchored = result.settings.runAnchor != planner.settings.runAnchor
+        if anchored, connectsToWatch, CoachStorage.loadSettings() != planner.settings { return }
+        do { try await applyPlanChange(result, savingSettings: anchored) } catch { return }
+        defaults.set(week, forKey: Self.runAnchorWeekKey)
         let day = PlanDate.label(PlanCalendar.string(planner.recalcStart(today: now)))
         let count = changes.count > 1 ? "\(changes.count) séances changent" : "1 séance change"
         // Un message déjà affiché (import…) n'est pas remplacé.
         if alertMessage == nil {
-            alertMessage = "Ton plan est à jour avec la nouvelle version du coach : \(count) à partir du \(day).\n\n"
+            let why = news ? "Ton plan est à jour avec la nouvelle version du coach"
+                : "Tu cours plus que ce que ton plan prévoyait : il monte avec toi"
+            alertMessage = "\(why) : \(count) à partir du \(day).\n\n"
                 + "Tes séances faites et celles que tu as modifiées ne bougent pas."
         }
     }

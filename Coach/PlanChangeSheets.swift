@@ -483,8 +483,9 @@ struct RecalcPlanSheet: View {
         let done = store.doneSessionIds
         let readapts = store.hasAdaptations
         let now = Date.now
+        let runs = store.runsForPlan(now: now)
         let outcome = await Task.detached(priority: .userInitiated) {
-            Result { try fresh.recalculateAll(plan: plan, done: done, today: now) }
+            Result { try fresh.recalculateAll(plan: plan, done: done, recentRuns: runs, today: now) }
         }.value
         switch outcome {
         case .success(let result):

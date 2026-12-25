@@ -203,8 +203,12 @@ final class PlanGeneratorTests: XCTestCase {
         let older = try generate(s, profile: athlete(.sixtyPlus), start: start)
         XCTAssertLessThan(runTotals(older).reduce(0, +), runTotals(young).reduce(0, +))
         // L'intensité reste : autant de séances dures de course dans le plan.
-        func hardRuns(_ g: GeneratedPlan) -> Int { g.weeks.flatMap(\.sessions).filter { $0.kind.module == .run && $0.kind.countsAsHard }.count }
-        XCTAssertEqual(hardRuns(older), hardRuns(young))
+        // (à nombre de courses égal : moins de volume peut donner une course de moins, #177).
+        func hardRuns(_ w: GeneratedWeek) -> Int { w.sessions.filter { $0.kind.module == .run && $0.kind.countsAsHard }.count }
+        func runs(_ w: GeneratedWeek) -> Int { w.sessions.filter { $0.kind.module == .run }.count }
+        let same = zip(older.weeks, young.weeks).filter { runs($0) == runs($1) }
+        XCTAssertGreaterThan(same.count, older.weeks.count / 2)
+        for (o, y) in same { XCTAssertEqual(hardRuns(o), hardRuns(y), "S\(o.week.index + 1)") }
         for w in older.weeks {
             let hard = (1...7).map { d in w.sessions.contains { $0.isoDay == d && $0.kind.countsAsHard } }
             XCTAssertLessThanOrEqual(zip(hard, hard.dropFirst()).filter { $0 && $1 }.count, 1)
