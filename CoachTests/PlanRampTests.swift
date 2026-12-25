@@ -249,6 +249,10 @@ final class PlanRampTests: XCTestCase {
         XCTAssertNotNil(changed.settings.ramp?.firstStepMonday)
         let recalc = try planner(changed.settings).recalculateAll(plan: changed.plan, today: midPlan)
         XCTAssertEqual(PlanDiff.changes(from: changed.plan.sessions, to: recalc.plan.sessions, keptIds: recalc.keptIds), [])
+        // Même avec l'ancien plan pour départ (nouvelle version du coach, #177) : la semaine coupée ne compte pas.
+        let updated = try planner(changed.settings).recalculateAll(plan: changed.plan, base: changed.plan, today: midPlan)
+        XCTAssertNil(updated.settings.runCarry)
+        XCTAssertEqual(updated.plan.sessions, recalc.plan.sessions)
     }
 
     // B : deux changements le même lundi : le palier de la semaine n'est pas refait une seconde fois.

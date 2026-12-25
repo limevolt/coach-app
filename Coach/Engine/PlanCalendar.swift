@@ -163,7 +163,7 @@ enum PlanCalendar {
 
     /// Volume de course de chaque semaine (#47) :
     /// +`weeklyIncrease` au plus par semaine de progression, jamais au-dessus de `capacity` ;
-    /// semaine allégée à 65 %, puis reprise au niveau d'avant (pas au-dessus) ; affûtage à 60 % puis 50 % du pic ;
+    /// semaine allégée à 65 %, puis la progression reprend, depuis le volume d'avant (#177) ; affûtage à 60 % puis 50 % du pic ;
     /// entretien sans hausse.
     /// `increaseByWeek` (une valeur par semaine) : hausse permise semaine par semaine, quand l'intensité change
     /// en cours de plan (#46) ; sinon `weeklyIncrease` pour toutes.
@@ -176,7 +176,6 @@ enum PlanCalendar {
         var result: [Double] = []
         var lastBuild = min(start, capacity)
         var built = false
-        var afterDeload = false
         let taperWeeks = weeks.filter { $0.phase == .taper }.count
         var taperSeen = 0
         for (i, week) in weeks.enumerated() {
@@ -191,11 +190,9 @@ enum PlanCalendar {
             default:
                 if week.isDeload {
                     result.append(lastBuild * deloadFactor)
-                    afterDeload = true
                 } else {
-                    if built && !afterDeload { lastBuild = min(capacity, lastBuild * (1 + increase)) }
+                    if built { lastBuild = min(capacity, lastBuild * (1 + increase)) }
                     built = true
-                    afterDeload = false
                     result.append(lastBuild)
                 }
             }

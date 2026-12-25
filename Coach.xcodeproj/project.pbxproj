@@ -111,6 +111,7 @@
 		717CC985D3C28FA95D2714C0 /* Outfit-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9065AE64029D887414A302BC /* Outfit-Medium.ttf */; };
 		71C78F6391EE995302756648 /* ExerciseLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5A6F77FC2EA09B7D407281 /* ExerciseLibrary.swift */; };
 		72CA453B9DEF66AEEE4851BB /* CoachButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD1FAEC2DEACF2FC8226ED6 /* CoachButtons.swift */; };
+		73A440B8AF01276610979886 /* RunCarry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 849398DA0E0B1D5F7BF1D7FD /* RunCarry.swift */; };
 		7434CFD4D220169FEB62F61B /* LiveRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 344555363022BC58F994704C /* LiveRun.swift */; };
 		757442836AE9F885E8AB490A /* ClimbCounterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D07617B5E2E61F5866F6B1C /* ClimbCounterTests.swift */; };
 		765CD33B0EA5F3317DFAA13B /* WeekOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E54238CA3796A3D428E0F5B /* WeekOverview.swift */; };
@@ -409,6 +410,7 @@
 		7F7A31251C7C102888E383FC /* HomeWeek.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWeek.swift; sourceTree = "<group>"; };
 		8157CB03D0044B8872D100BA /* CoachDebrief.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachDebrief.swift; sourceTree = "<group>"; };
 		828BFCA5524A7DC0A035F3DE /* RunTestViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunTestViews.swift; sourceTree = "<group>"; };
+		849398DA0E0B1D5F7BF1D7FD /* RunCarry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunCarry.swift; sourceTree = "<group>"; };
 		878695E8F5702F5BAD5B8D8D /* CoachUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CoachUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		89507D7418D9791A7BB6AFC7 /* MartialRoundsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MartialRoundsTests.swift; sourceTree = "<group>"; };
 		8B47CC4BE644A7A75DBD0F51 /* PlanChangeSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanChangeSheets.swift; sourceTree = "<group>"; };
@@ -784,6 +786,7 @@
 				FBB48E70F03A457B66D6E38F /* ReplacementPlanner.swift */,
 				06C01EE30037F9E5C4800F85 /* RestDayMini.swift */,
 				0D72463989158E01ECA9D25B /* RunAnchor.swift */,
+				849398DA0E0B1D5F7BF1D7FD /* RunCarry.swift */,
 				D93C8E5D62DA8B9C0C5C740D /* RunTest.swift */,
 				27D8F44A98303FEE3588914E /* SessionBuilder.swift */,
 				4BF15AF088A1D4EC91B739DA /* SessionDuration.swift */,
@@ -1152,6 +1155,7 @@
 				20BC221B3BE4F9DA12F0EBC5 /* RisqueBlessure4.mlmodel in Sources */,
 				EAB38D0088BB53BA8F2F5CCD /* RisqueBlessure5.mlmodel in Sources */,
 				3169359F585386D4E3E30038 /* RunAnchor.swift in Sources */,
+				73A440B8AF01276610979886 /* RunCarry.swift in Sources */,
 				0B6016E70A86E39AEB9CEDEA /* RunInProgress.swift in Sources */,
 				C61AF41F4D2C715D8A8F1CA0 /* RunInProgressView.swift in Sources */,
 				801C62B7D0E42C0843D23D1C /* RunScheduler.swift in Sources */,

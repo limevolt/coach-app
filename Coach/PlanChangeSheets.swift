@@ -448,7 +448,14 @@ struct RecalcPlanSheet: View {
             case .success(let p):
                 preview = p
                 // Rien à changer : le plan est à jour, l'étiquette « Nouveau » disparaît.
-                if p.changes.isEmpty, let id = store.plan?.planId { store.markEngineVersion(planId: id) }
+                if p.changes.isEmpty, let id = store.plan?.planId {
+                    if let saved = CoachStorage.loadSettings(), p.result.movesStart(from: saved) {
+                        // Le nouveau départ (#177) est enregistré : sinon le prochain calcul rattraperait les hausses passées.
+                        try? await store.applyPlanChange(p.result)
+                    } else {
+                        store.markEngineVersion(planId: id)
+                    }
+                }
             case .failure(let message):
                 errorMessage = message
             }
@@ -480,12 +487,13 @@ struct RecalcPlanSheet: View {
             return .failure(planChangeMessage(for: PlanChangeError.notCoachPlan))
         }
         let base = store.planBeforeAdaptations() ?? plan
+        let carryFrom = store.planForCarry()
         let done = store.doneSessionIds
         let readapts = store.hasAdaptations
         let now = Date.now
         let runs = store.runsForPlan(now: now)
         let outcome = await Task.detached(priority: .userInitiated) {
-            Result { try fresh.recalculateAll(plan: plan, done: done, recentRuns: runs, today: now) }
+            Result { try fresh.recalculateAll(plan: plan, done: done, recentRuns: runs, base: carryFrom, today: now) }
         }.value
         switch outcome {
         case .success(let result):

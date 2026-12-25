@@ -228,6 +228,129 @@ final class GoalPreparationTests: XCTestCase {
         } } }
     }
 
+    /// Après une semaine allégée, la course repart au-dessus du niveau d'avant : +10 % (ou +5 min) au plus, sans course en
+    /// plus. Si une course venait de s'ajouter avant la semaine allégée, la semaine suivante reste stable.
+    func testHausseApresSemaineAllegee() throws {
+        var raised = 0, held = 0
+        for level in [PlanIntensity.gentle, .moderate, .firm] { for start in [30.0, 45, 55, 60, 65, 70, 75, 80, 90, 105, 120] { for (terrain, distance) in cases {
+            var s = settings(terrain: terrain, distance: distance, days: start < 90 && start > 45 ? [1, 2, 4, 6, 7] : [2, 4, 7])
+            s.intensity = level
+            let g = try generate(s, start: start)
+            for (i, w) in g.weeks.enumerated() where w.week.isDeload && i >= 2 && i + 1 < g.weeks.count {
+                let before = g.weeks[i - 1], after = g.weeks[i + 1]
+                guard after.week.phase != .taper, !before.week.isDeload, !g.weeks[i - 2].isPartial else { continue }
+                let context = "\(level) départ \(start) S\(i + 2)\n\(dump(g))"
+                func runs(_ w: GeneratedWeek) -> Int { w.sessions.filter { $0.kind.module == .run }.count }
+                let rate = level == .gentle ? 1.05 : 1.10
+                XCTAssertLessThanOrEqual(after.runMinutes, max(before.runMinutes + 5, Int(Double(before.runMinutes) * rate)), context)
+                XCTAssertLessThanOrEqual(runs(after), runs(before), context)
+                XCTAssertLessThan(w.runMinutes, before.runMinutes, context)
+                if !g.weeks[i - 2].week.isDeload, runs(before) > runs(g.weeks[i - 2]) {
+                    XCTAssertLessThanOrEqual(after.runMinutes, before.runMinutes, context)
+                    if level != .gentle { held += 1 }
+                } else if after.runMinutes > before.runMinutes { raised += 1 }
+            }
+        } } }
+        XCTAssertGreaterThan(raised, 60, "la course monte bien après les semaines allégées")
+        XCTAssertGreaterThan(held, 0, "le cas « course ajoutée puis semaine allégée » est bien couvert")
+    }
+
+    /// Mise à jour du coach sur un plan commencé : lundi prochain ne rattrape pas les hausses des semaines passées. On
+    /// raccourcit les courses d'un plan pour imiter une version plus prudente.
+    func testMiseAJourNeFaitPasBondirLePlan() throws {
+        var strict = 0, carried = 0
+        for start in [60.0, 90, 120] { for week in 3...11 { for factor in [0.6, 0.75] {
+            let s = settings(terrain: .hilly, distance: .half)
+            let g = try generate(s, start: start)
+            var old = g.plan
+            for i in old.sessions.indices where old.sessions[i].type == .run {
+                guard var run = old.sessions[i].run, run.isContinuous, let m = old.sessions[i].plannedMinutes else { continue }
+                let goal = max(20, Double(Int(Double(m) * factor / 5) * 5))
+                run.warmup = nil; run.cooldown = nil
+                run.blocks = [RunBlock(iterations: 1, steps: [RunStep(purpose: "work", goal: StepGoal(type: "time", value: goal, unit: "min"))])]
+                old.sessions[i].run = run
+            }
+            let now = Calendar.current.date(byAdding: .day, value: 7 * week + 2, to: today)!
+            let planner = PlanChangePlanner(settings: s, profile: profile,
+                                            start: StartingPoint(runMinutesPerWeek: start, sessionsPerWeek: 3))
+            let r = try planner.recalculateAll(plan: old, base: old, today: now)
+            func minutes(_ p: TrainingPlan, _ w: GeneratedWeek) -> (Int, Int) {
+                let from = PlanCalendar.string(w.week.monday)
+                let to = PlanCalendar.string(Calendar.current.date(byAdding: .day, value: 7, to: w.week.monday)!)
+                let runs = p.sessions.filter { $0.type == .run && $0.date >= from && $0.date < to }
+                return (runs.reduce(0) { $0 + ($1.plannedMinutes ?? 0) }, runs.count)
+            }
+            let cut = planner.recalcStart(today: now)
+            let normal = g.weeks.filter { !$0.week.isDeload && $0.week.phase != .taper && !$0.isPartial }
+            guard let before = normal.last(where: { $0.week.monday < cut }), let after = normal.first(where: { $0.week.monday >= cut }) else { continue }
+            let (was, count) = minutes(old, before), (new, newCount) = minutes(r.plan, after)
+            let context = "départ \(start), semaine \(week + 1), × \(factor) : \(was) (\(count)) → \(new) (\(newCount))"
+            XCTAssertLessThanOrEqual(new, max(was + 25, Int(Double(was) * 1.3)), context)
+            // Courses déjà assez longues, ou aucun départ noté : la hausse normale, pas plus.
+            // (+3 min : la durée écrite d'une séance d'intervalles s'écarte un peu de celle du calcul.)
+            let from = PlanCalendar.string(before.week.monday)
+            let to = PlanCalendar.string(Calendar.current.date(byAdding: .day, value: 7, to: before.week.monday)!)
+            let short = old.sessions.contains { $0.type == .run && $0.date >= from && $0.date < to && ($0.plannedMinutes ?? 0) < 30 }
+            if r.settings.runCarry == nil || (!short && newCount <= count) {
+                XCTAssertLessThanOrEqual(Double(new), max(Double(was + 5), Double(was) * 1.10) + 3, context)
+                strict += 1
+            }
+            if r.settings.runCarry != nil { carried += 1 }
+            XCTAssertGreaterThanOrEqual(new, was - 5, context)
+            // Refait encore avec la même version : rien ne bouge.
+            let again = try PlanChangePlanner(settings: r.settings, profile: profile, start: planner.start)
+                .recalculateAll(plan: r.plan, base: r.plan, today: now)
+            XCTAssertEqual(again.plan.sessions, r.plan.sessions, context)
+        } } }
+        XCTAssertGreaterThan(strict, 10, "le cas des courses déjà assez longues est bien couvert")
+        XCTAssertGreaterThan(carried, 20, "le départ noté sert vraiment")
+        // Même version, plan intact : aucun départ à noter.
+        let s = settings(terrain: .hilly, distance: .half), g = try generate(s, start: 90)
+        let p = PlanChangePlanner(settings: s, profile: profile, start: StartingPoint(runMinutesPerWeek: 90, sessionsPerWeek: 3))
+        for week in 0...12 {
+            let now = Calendar.current.date(byAdding: .day, value: 7 * week + 2, to: today)!
+            XCTAssertNil(try p.recalculateAll(plan: g.plan, base: g.plan, today: now).settings.runCarry, "semaine \(week + 1)")
+        }
+    }
+
+    /// Une course ajoutée 2 ou 3 semaines avant la mise à jour compte encore : 4 semaines entre deux ajouts.
+    func testMiseAJourSeSouvientDeLaCourseAjoutee() throws {
+        let s = settings(terrain: .hilly, distance: .half, days: [1, 2, 4, 6, 7])
+        let g = try generate(s, start: 60)
+        let weeks = builds(g)
+        let add = try XCTUnwrap(zip(weeks, weeks.dropFirst()).first { $1.sessions.count > $0.sessions.count }?.1)
+        for later in 1...3 {
+            let cut = Calendar.current.date(byAdding: .day, value: 7 * later, to: add.week.monday)!
+            var fast = g
+            for i in fast.weeks.indices where fast.weeks[i].week.monday >= cut {
+                for j in fast.weeks[i].sessions.indices { fast.weeks[i].sessions[j].minutes *= 2 }
+            }
+            fast.plan.sessions = g.plan.sessions.map { s in
+                var s = s
+                guard var run = s.run, run.isContinuous, let m = s.plannedMinutes else { return s }
+                run.warmup = nil; run.cooldown = nil
+                run.blocks = [RunBlock(iterations: 1, steps: [RunStep(purpose: "work", goal: StepGoal(type: "time", value: Double(m) * 1.5, unit: "min"))])]
+                s.run = run
+                return s
+            }
+            let carry = try XCTUnwrap(RunCarry.measured(old: g.plan.sessions, generated: fast, cut: cut, settings: s, sparedZones: []))
+            let short = carry.addedOn == PlanCalendar.string(cut)
+            XCTAssertTrue(short || carry.addedOn == PlanCalendar.string(add.week.monday), "\(later) : \(carry)")
+        }
+    }
+
+    /// Le nouveau départ est enregistré avec les réglages, sinon le prochain calcul repartirait d'ailleurs.
+    func testNouveauDepartAEnregistrer() throws {
+        let s = settings(terrain: .hilly)
+        let g = try generate(s, start: 60)
+        var result = PlanChangeResult(plan: g.plan, settings: s, keptIds: [])
+        XCTAssertFalse(result.movesStart(from: s))
+        result.settings.runCarry = RunCarry(monday: "2030-02-04", runMinutes: 90, longest: 40, runs: 3, addedOn: nil)
+        XCTAssertTrue(result.movesStart(from: s))
+        let read = try JSONDecoder().decode(PlanSettings.self, from: JSONEncoder().encode(result.settings))
+        XCTAssertEqual(read.runCarry, result.settings.runCarry)
+    }
+
     /// Plan changé le lundi de la semaine où une course s'ajoute : la semaine suivante ne monte pas pour autant.
     func testChangementPendantLaSemaineDAjout() throws {
         let s = settings(terrain: .flat, days: [2, 4, 5, 7]), start = StartingPoint(runMinutesPerWeek: 75, sessionsPerWeek: 3)

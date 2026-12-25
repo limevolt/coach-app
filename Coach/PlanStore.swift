@@ -3371,13 +3371,14 @@ extension PlanStore {
         planUpdateRunning = true
         defer { planUpdateRunning = false }
         let base = planBeforeAdaptations() ?? plan
+        let carryFrom = planForCarry()
         let done = doneSessionIds
         let protected = protectedSessions(in: plan)
         let news = coachHasNews(planId: plan.planId)
         let tired = tooTiredToRaisePlan(now: now)
         let runs = tired ? [] : runsForPlan(now: now)
         let outcome = await Task.detached(priority: .utility) {
-            Result { try planner.recalculateAll(plan: plan, done: done, protected: protected, recentRuns: runs, today: now) }
+            Result { try planner.recalculateAll(plan: plan, done: done, protected: protected, recentRuns: runs, base: carryFrom, today: now) }
         }.value
         if case .failure = outcome { planUpdateFailed = true }
         guard case .success(let result) = outcome, self.plan == plan, doneSessionIds == done, runningIds.isEmpty,
@@ -3399,18 +3400,19 @@ extension PlanStore {
             return
         }
         let changes = PlanDiff.changes(from: base.sessions, to: withoutDaysOff(result).sessions, keptIds: result.keptIds)
-        guard !changes.isEmpty else {
+        let savesStart = result.movesStart(from: planner.settings)
+        guard !changes.isEmpty || savesStart else {
             if !tired { defaults.set(week, forKey: Self.runAnchorWeekKey) }
             return markEngineVersion(planId: plan.planId)
         }
-        if anchored, connectsToWatch, CoachStorage.loadSettings() != planner.settings { return }
-        do { try await applyPlanChange(result, savingSettings: anchored) } catch { return }
+        if savesStart, connectsToWatch, CoachStorage.loadSettings() != planner.settings { return }
+        do { try await applyPlanChange(result, savingSettings: savesStart) } catch { return }
         // Trop fatigué : les courses n'ont pas été regardées, elles le seront dès que ça va mieux.
         if !tired { defaults.set(week, forKey: Self.runAnchorWeekKey) }
         let day = PlanDate.label(PlanCalendar.string(planner.recalcStart(today: now)))
         let count = changes.count > 1 ? "\(changes.count) séances changent" : "1 séance change"
         // Un message déjà affiché (import…) n'est pas remplacé.
-        if alertMessage == nil {
+        if alertMessage == nil, !changes.isEmpty {
             let why = news ? "Ton plan est à jour avec la nouvelle version du coach"
                 : "Tu cours plus que ce que ton plan prévoyait : il monte avec toi"
             alertMessage = "\(why) : \(count) à partir du \(day).\n\n"
@@ -3483,6 +3485,14 @@ extension PlanStore {
             if current == before { break }
         }
         return current
+    }
+
+    /// Nouvelle version du coach (#177) : le plan que l'ancienne avait prévu, sans les séances changées par l'utilisateur.
+    /// Le nouveau repart de ses minutes de course (`RunCarry`). Rien si la version n'a pas changé.
+    func planForCarry() -> TrainingPlan? {
+        guard let plan, coachHasNews(planId: plan.planId), var base = planBeforeAdaptations() else { return nil }
+        base.sessions = base.sessions.map { original(for: $0.id) ?? $0 }
+        return base
     }
 
     /// Le plan recalculé, comparable à `planBeforeAdaptations` : les jours libérés y sont défaits aussi (#232).

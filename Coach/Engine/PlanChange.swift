@@ -52,6 +52,11 @@ struct PlanChangeResult {
     var keptIds: Set<String>
     /// Matériel changé (#46) : enregistré avec les réglages.
     var profile: AthleteProfile? = nil
+
+    /// Le calcul a noté un nouveau départ (#177) : à enregistrer, sinon le prochain calcul ne repartirait pas de là.
+    func movesStart(from old: PlanSettings) -> Bool {
+        settings.runAnchor != old.runAnchor || settings.runCarry != old.runCarry
+    }
 }
 
 enum PlanChangeError: Error, Equatable {

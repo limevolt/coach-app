@@ -52,6 +52,8 @@ struct PlanSettings: Codable, Equatable {
     var ramp: PlanRamp? = nil
     /// Courses réellement faites, d'où le coach repart (#177) ; nil : le point de départ de la création.
     var runAnchor: RunAnchor? = nil
+    /// Plan en cours refait par une nouvelle version du coach (#177) : il repart de ce qui était prévu.
+    var runCarry: RunCarry? = nil
 
     static let sessionMinuteChoices = [30, 45, 60, 90]
     static let longRunMinuteChoices = [60, 90, 120, 150, 180]
@@ -143,6 +145,7 @@ extension PlanSettings {
         startingPoint = try? c.decodeIfPresent(StartingPoint.self, forKey: .startingPoint)
         ramp = try? c.decodeIfPresent(PlanRamp.self, forKey: .ramp)
         runAnchor = try? c.decodeIfPresent(RunAnchor.self, forKey: .runAnchor)
+        runCarry = try? c.decodeIfPresent(RunCarry.self, forKey: .runCarry)
     }
 }
 

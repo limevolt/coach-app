@@ -295,12 +295,16 @@ struct PlanGenerator {
         var lastRunCount = 0
         // Courses vraiment faites (#177) : le plan repart de là à partir de cette semaine.
         var anchored = false
+        var carried = false
         // Le volume a dépassé celui calculé à la création (courses faites, course ajoutée) : ce calcul ne limite plus
         // rien, seules les hausses d'une semaine à l'autre comptent.
         var outgrown = false
         var lastAdded = -Self.weeksBetweenAddedRuns
         let firstTaper = weeks.firstIndex { $0.phase == .taper } ?? .max
+        // Semaine qui suit une semaine allégée : elle progresse (#177), mais aucune course ne s'y ajoute.
         var afterDeload = false
+        // Course reprise après une pause (#196) : la première semaine complète reste au niveau décidé, sans hausse.
+        var resuming = false
         // A (#196) : semaines allégées, affûtage et entretien jamais au-dessus du dernier volume vraiment prévu.
         let taperWeeks = weeks.filter { $0.phase == .taper }.count
         var taperSeen = 0
@@ -336,10 +340,20 @@ struct PlanGenerator {
                     if let long = ramp.longBefore { lastBuildLong = long }
                     if let run = ramp.runMinutesBefore, ramp.runResumes {
                         lastBuildRun = run
-                        // Reprise : la première semaine complète reste au niveau décidé, sans hausse.
-                        afterDeload = true
+                        resuming = true
                     }
                 }
+            }
+            if let carry = settings.runCarry, !carried, runCount > 0, PlanCalendar.string(week.monday) >= carry.monday {
+                carried = true
+                lastBuildRun = min(Int(capacity), carry.runMinutes)
+                lastBuildLong = min(Int(longCap), carry.longest)
+                lastRunCount = carry.runs
+                wantedRun = nil
+                lastAdded = carry.addedOn.flatMap(StrictDate.date)
+                    .map { i - (PlanCalendar.calendar.dateComponents([.day], from: $0, to: week.monday).day ?? 0) / 7 }
+                    ?? -Self.weeksBetweenAddedRuns
+                outgrown = true
             }
             if let anchor = settings.runAnchor, !anchored, runCount > 0, PlanCalendar.string(week.monday) >= anchor.monday {
                 anchored = true
@@ -397,8 +411,9 @@ struct PlanGenerator {
             let allowed = increase(weekChosen, week.monday)
             // Une course vient de s'ajouter : la semaine suivante reste stable. Profil prudent (« Doux », 50 ans et plus,
             // hausse freinée) : stable jusqu'à 4 semaines après, pour garder la même hausse sur un mois.
-            let settles = i - lastAdded < (allowed < CoachMemory.maxWeeklyIncrease ? Self.weeksBetweenAddedRuns : 2)
-            let steady = afterDeload || settles
+            // Une semaine allégée entre les deux ne compte pas comme la semaine stable.
+            let stableUntil = lastAdded + (allowed < CoachMemory.maxWeeklyIncrease ? Self.weeksBetweenAddedRuns : (afterDeload ? 3 : 2))
+            let steady = resuming || i < stableUntil
             if builds {
                 if !steady {
                     // Repart toujours du volume réel, avec au plus une marche de 5 min d'avance (reprise, plan modifié).
@@ -410,7 +425,7 @@ struct PlanGenerator {
                 let limit = gen.runLimit(last: last, noIncrease: steady || !builds, increase: allowed, wanted: wantedRun ?? 0)
                 let s = gen.runShape(planned: runCount, volume: min(runVolume, Double(limit)), last: last,
                                      lastLong: lastBuildLong, lastCount: lastRunCount, maxLong: maxLong,
-                                     mayAdd: builds && !afterDeload && week.phase != .maintenance
+                                     mayAdd: builds && !afterDeload && !resuming && week.phase != .maintenance
                                          && i - lastAdded >= Self.weeksBetweenAddedRuns
                                          && i + Self.weeksBeforeTaperWithoutAdding < firstTaper,
                                      increase: allowed,
@@ -536,6 +551,7 @@ struct PlanGenerator {
                             .map(\.minutes).max().map { $0 + spared(true) } ?? lastBuildLong
                     }
                     afterDeload = false
+                    resuming = false
                 }
             }
             // Semaine changée en cours de route : la suivante progresse depuis ce qui était vraiment prévu.
@@ -548,7 +564,10 @@ struct PlanGenerator {
                 lastBuildRun = min(lastBuildRun ?? run, run)
             }
             // Reprise commencée en milieu de semaine : la semaine complète suivante est encore sans hausse.
-            if let ramp, rampWeek == 0, ramp.runResumes, rampPartial { afterDeload = true }
+            if let ramp, rampWeek == 0, ramp.runResumes, rampPartial { resuming = true }
+            // Plan changé pendant une semaine allégée : la suivante reprend le volume d'avant, sans hausse (une course
+            // venait peut-être de s'ajouter dans l'ancien plan).
+            if rampWeek == 0, week.isDeload { resuming = true }
             if rampWeek >= 0 && !rampPartial { settledIn = true }
             previousSunday = DayLoad((placed[7] ?? []).map(\.kind)).merged(current?.keptLoads[7])
             previousSaturday = DayLoad((placed[6] ?? []).map(\.kind)).merged(current?.keptLoads[6])
@@ -713,7 +732,7 @@ struct PlanGenerator {
     }
 
     /// Hausse de volume réelle (#47) : au plus +10 % par rapport à la dernière semaine de progression complète,
-    /// et aucune hausse juste après une semaine allégée. On raccourcit d'abord les footings, puis le reste.
+    /// et aucune hausse la première semaine d'une reprise ni juste après une course ajoutée. On raccourcit d'abord les footings, puis le reste.
     func capRunIncrease(_ slots: [ComposedSession], last: Int, noIncrease: Bool,
                         increase allowed: Double? = nil, wanted: Double = 0, adds: Bool = false) -> [ComposedSession] {
         let limit = adds ? Int(wanted) : runLimit(last: last, noIncrease: noIncrease, increase: allowed, wanted: wanted)

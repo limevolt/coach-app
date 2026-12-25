@@ -40,6 +40,11 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   la précédente.
 - **De vrais footings et une sortie longue qui ne recule pas (#177).** Hors semaine allégée et affûtage :
   - un footing dure **30 min au moins** (25 min la semaine où une course s'ajoute, ou si tes séances sont plus courtes) ;
+  - **la progression reprend juste après une semaine allégée** : le volume repart de la dernière semaine normale, avec la
+    hausse habituelle (+10 % ou +5 min au plus), au lieu de refaire d'abord la même semaine. Aucune course ne s'ajoute cette
+    semaine-là, et le volume reste stable si une course venait de s'ajouter avant la semaine allégée. Si tu as bien fait la semaine
+    allégée et celle d'avant, la progression apprise garde la reprise prévue, sans la raccourcir ni l'allonger. Pas si le
+    coach avait réduit une séance (douleur, fatigue…), si ta forme montre de la fatigue, ou si tu as peu couru ;
   - la sortie longue ne raccourcit **jamais** d'une semaine normale à l'autre ;
   - le coach préfère moins de courses, mais utiles. **Une course s'ajoute** (un footing de 25 min) si la sortie longue garde sa
     durée : dès la 2e semaine si tu pars d'une seule course, puis quand la sortie longue atteint 40 min (45 min à partir de
@@ -52,6 +57,10 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   - **zone à ménager** : les courses qui la sollicitent restent 20 % plus courtes (un footing peut faire 20 min), mais cette baisse ne s'ajoute
     plus de semaine en semaine : la sortie longue continue de progresser.
   - les minutes gagnées vont d'abord à la sortie longue, puis à la séance dure (jusqu'à 45 min), puis aux footings.
+- **Une mise à jour du coach ne fait pas bondir ton plan (#177).** Un plan en cours, refait par une nouvelle version, repart
+  de sa dernière semaine normale : les hausses des semaines passées ne sont pas rattrapées. Des courses de moins de 30 min
+  y passent, dans la limite de +25 min ou +30 % sur la semaine (moins en « Doux » ou à partir de 50 ans), et la semaine
+  suivante reste stable. Une séance que tu as changée ou supprimée ne fait pas baisser le plan.
 - **Le plan repart de tes vraies courses (#177).** Au début, le coach part de ce que tu courais **avant** le plan. Si tu
   cours ensuite plus que prévu, il le voit : il regarde les **4 dernières semaines terminées** (avec des courses dans au
   moins 3), et si elles dépassent d'au moins 10 % ce que le plan prévoit pour les 2 semaines à venir, les semaines
@@ -320,7 +329,8 @@ cross. Avec les objectifs (#177), c'est l'épreuve visée qui fixera les priorit
   tout de suite.
 - Sortie longue : elle repart de la plus longue course prévue avant le changement, puis +10 % (ou +5 min) par semaine.
 - Semaines allégées, affûtage et entretien : jamais au-dessus du dernier volume vraiment prévu (×0,65 pour une semaine
-  allégée). Un changement fait pendant une semaine allégée ne fait pas bondir la suivante.
+  allégée). Un changement fait pendant une semaine allégée ne fait pas bondir la suivante :
+  elle reprend le volume d'avant.
 - Course recochée après une pause : moins de 2 semaines, on reprend au même niveau ; 2 à 4 semaines, à 85 % ;
   plus, à 70 % ; et la première semaine complète de reprise reste à ce niveau, sans hausse. Course ajoutée en cours
   de plan : le niveau d'avant le plan compte comme une reprise depuis le début du plan.
@@ -697,4 +707,4 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #225 | Renfo : exercices avec le matériel de la maison (élastiques, barre, kettlebell, médecine-ball, corde) |
 | 12/2026 | #219, #169 | Séance de renfo : record du WOD ou objectif affiché, et la raison quand il ne monte pas |
 | 12/2026 | Relecture d'ensemble | Gêne après une mini-séance lue par tout le plan ; régler le cardio du martial cross n'annule plus la progression des courses ; affûtage du renfo et du circuit ; mêmes freins pour le WOD ; WOD du haut sans burpees ; séance clé variée une semaine sur trois ; gêne à l'épaule ou au poignet prise en compte dans le circuit ; douleur marquée prioritaire sur un allègement ; deuxième alerte limitée aux séances qui font travailler la zone ; jour « pas dispo » qui ne cache plus une semaine légère |
-| 12/2026 | #177 (lot 2) | Footings de 30 min au moins, échauffement de 5 min sous 40 min, sortie longue qui ne recule plus, plan qui repart des courses vraiment faites, objectif précisé sans séance perdue |
+| 12/2026 | #177 (lot 2) | Footings de 30 min au moins, échauffement de 5 min sous 40 min, sortie longue qui ne recule plus, plan qui repart des courses vraiment faites, objectif précisé sans séance perdue ; la course progresse aussi juste après une semaine allégée ; une mise à jour ne fait pas bondir un plan en cours |

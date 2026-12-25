@@ -462,6 +462,11 @@ enum LoadPlanner {
         return d
     }
 
+    /// Notes du coach qui ne disent ni douleur, ni fatigue, ni charge trop haute : la séance n'a pas été réduite.
+    static let harmlessNotes: Set<String> = CircuitPlanner.notes.union([
+        progressionUpNote, RunTest.paceNote, RunTest.speedNote, MartialCardio.note, IntervalPlanner.upNote, IntervalPlanner.sameNote,
+        IntervalPlanner.maxNote])
+
     /// Progression apprise (#168) : footings et sorties longues à venir ajustés pour que le volume de course
     /// de la semaine vise « course de la semaine dernière × `factor` ». Rien si une autre règle a changé une
     /// séance de la semaine (douleur, fatigue, remplacement : pas de rattrapage), ni en semaine que le plan
@@ -572,6 +577,18 @@ enum LoadPlanner {
         // (Les minutes en gris d'une course prévue ne sont pas de l'avance, #236.)
         let aheadNow = doneNow - greyForPlanned > thisWeek.filter { $0.type == .run && isDone($0.id) }.reduce(0) { $0 + minutes(of: $1) } + 5
         if !restart, scale < 1, (factor ?? 0) >= 1, missedSome, !aheadNow { return [:] }
+        // Semaine dernière allégée par le plan et bien faite (#177) : la baisse était voulue. La forme se juge sur la
+        // semaine normale d'avant, et la semaine prévue reste telle quelle. Jamais si le coach a réduit une séance la
+        // semaine dernière (douleur, fatigue, charge…), si un frein ou de la fatigue limite la hausse, ou si la semaine
+        // prévue dépasse 1,3 × la semaine normale vraiment courue.
+        let lastWeek = sessions.filter { inWeek($0, lastWeekInterval) }
+        let twoAgo = DateInterval(start: lastWeekInterval.start.addingTimeInterval(-7 * 86_400), end: lastWeekInterval.start)
+        let plannedTwoAgo = sessions.filter { $0.type == .run && inWeek($0, twoAgo) }.reduce(0) { $0 + plannedRunMinutes(of: $1) } + dropped(twoAgo)
+        let doneTwoAgo = runDone(from: twoAgo.start, to: twoAgo.end)
+        let plannedLight = plannedBefore > 0 && plannedBefore < plannedTwoAgo * 0.90 && plannedNow >= plannedTwoAgo * 0.90
+            && lastWeek.allSatisfy { $0.coachNote.map(harmlessNotes.contains) ?? true }
+        if !restart, (factor ?? 0) >= 1, plannedLight, !noIncrease, !aheadNow, limits.weeklyIncrease >= CoachMemory.maxWeeklyIncrease,
+           doneBefore >= plannedBefore * 0.80, doneTwoAgo >= plannedTwoAgo * 0.80, plannedNow <= doneTwoAgo * noProgressionRatio { return [:] }
         let longest = longestRecentRun(items, now: now)  // progression : référence d'aujourd'hui
         guard abs(scale - 1) >= progressionMinimumChange, !((lighterWeek || noIncrease) && scale > 1) else { return [:] }
 

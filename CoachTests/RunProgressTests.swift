@@ -524,6 +524,40 @@ final class RunProgressTests: XCTestCase {
         XCTAssertFalse(ReplacementPlanner.isSportLightNote(LoadPlanner.heavyWeekNote))
     }
 
+    /// #177 : après une semaine allégée bien faite, la reprise prévue n'est ni raccourcie ni allongée.
+    func testRepriseApresSemaineAllegeeGardeLePlan() {
+        func week(_ start: Int, _ minutes: [Double], _ id: String) -> [PlannedSession] {
+            minutes.enumerated().map { easy("\(id)\($0.offset)", start + 2 * $0.offset, minutes: $0.element) }
+        }
+        let plan = week(-14, [45, 50, 70], "a") + week(-7, [30, 30, 45], "b") + week(0, [50, 55, 75], "c")
+        func done(_ before: [Double]) -> [LoadItem] {
+            [45, 50, 70].enumerated().map { item(-14 + 2 * $0.offset, $0.element) }
+                + before.enumerated().map { item(-7 + 2 * $0.offset, $0.element) }
+        }
+        for factor in [1.0, 1.10, 1.30] {
+            let d = LoadPlanner.decide(items: done([30, 30, 45]), sessions: plan, isDone: { !$0.hasPrefix("c") }, progression: factor, now: now)
+            XCTAssertTrue(d.changed.isEmpty, "facteur \(factor) : \(d.changed.mapValues { $0.plannedMinutes ?? 0 })")
+        }
+        // Séance réduite par le coach (douleur), course en plus du plan, frein, fatigue : la reprise reste plus douce.
+        func reworked(_ change: (inout PlannedSession) -> Void) -> [PlannedSession] {
+            plan.map { s in var s = s; if s.id == "b2" { change(&s) }; return s }
+        }
+        func changed(_ sessions: [PlannedSession], extra: [LoadItem] = [], limits: ProgressionLimits = ProgressionLimits(), brake: Bool = false) -> Bool {
+            !LoadPlanner.decide(items: done([30, 30, 45]) + extra, sessions: sessions, isDone: { !$0.hasPrefix("c") }, progression: 1.0,
+                                limits: limits, noVolumeIncrease: brake, now: now).changed.isEmpty
+        }
+        XCTAssertFalse(changed(plan))
+        XCTAssertFalse(changed(reworked { $0.coachNote = LoadPlanner.progressionUpNote }))
+        XCTAssertTrue(changed(reworked { $0.coachNote = FeedbackPlanner.tiredNote }), "semaine réduite par le coach")
+        XCTAssertTrue(changed(plan, limits: ProgressionLimits(weeklyIncrease: 0.05)), "fatigue signalée")
+        XCTAssertTrue(changed(plan, brake: true), "frein")
+        // Semaine allégée à peine courue, ou forme en baisse : la reprise reste plus douce.
+        for (items, factor) in [(done([20]), 1.10), (done([30, 30, 45]), 0.85)] {
+            let d = LoadPlanner.decide(items: items, sessions: plan, isDone: { !$0.hasPrefix("c") }, progression: factor, now: now)
+            XCTAssertFalse(d.changed.isEmpty, "facteur \(factor)")
+        }
+    }
+
     func testUnAutreSportNeBloquePlusLesAutresCourses() {
         // 40 min ramenées à 28 par le squash : les 12 min perdues ne sont pas rattrapées, mais la hausse reste.
         let sessions = [easy("a", 1, minutes: 28, note: sportNote), easy("b", 3, minutes: 40), easy("c", 5, minutes: 40)]

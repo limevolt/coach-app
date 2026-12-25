@@ -278,6 +278,19 @@ final class PlanRecalcTests: XCTestCase {
         XCTAssertNotNil(store.original(for: moved.id), "« Revenir » reste possible")
     }
 
+    /// Départ d'une nouvelle version (#177) : une séance changée par l'utilisateur y compte comme prévu, et la même
+    /// version du coach n'a pas d'ancien plan à suivre.
+    func testDepartSansLesChoixDeLUtilisateur() async throws {
+        let s = settings()
+        let store = try await store(with: try oldPlan(s))
+        let moved = try XCTUnwrap(store.plan?.sessions.first { $0.date >= "2030-02-18" && $0.type == .run })
+        await store.move(moved.id, to: "2030-02-22")
+        XCTAssertEqual(store.plan?.sessions.first { $0.id == moved.id }?.date, "2030-02-22")
+        XCTAssertEqual(store.planForCarry()?.sessions.first { $0.id == moved.id }?.date, moved.date)
+        store.markEngineVersion(planId: s.id)
+        XCTAssertNil(store.planForCarry())
+    }
+
     func testPlanImporteTermineOuSansPointDeDepart() async throws {
         let s = settings()
         let old = try oldPlan(s)
