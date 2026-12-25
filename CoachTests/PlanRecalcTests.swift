@@ -197,6 +197,70 @@ final class PlanRecalcTests: XCTestCase {
         XCTAssertFalse(store.coachHasNews(planId: s.id))
     }
 
+    /// Un seul jour, déjà à la durée maximale : le plan ne peut pas monter, il ne change pas et ne dit rien.
+    func testPlanAuMaximumNeBougePas() async throws {
+        var s = settings()
+        s.modules = [ModuleChoice(module: .run)]
+        s.trainingDays = [7]
+        s.longRunMinutes = 60
+        s.startingPoint = StartingPoint(runMinutesPerWeek: 60, sessionsPerWeek: 1)
+        let store = try await store(with: try plan(s))
+        store.markEngineVersion(planId: s.id)
+        let monday = PlanCalendar.monday(of: midPlan)
+        store.setHealthActivitiesForTesting((1...4).flatMap { w in [0, 2, 5].map { d in
+            let day = PlanCalendar.calendar.date(byAdding: .day, value: -7 * w + d, to: monday)!.addingTimeInterval(36_000)
+            return HealthActivity(id: "a-\(w)-\(d)", start: day, end: day.addingTimeInterval(2400), kind: "running",
+                                  durationSec: 2400, distanceKm: 6, avgHR: nil, sourceName: "Autre app",
+                                  sourceBundleId: "com.example.autre")
+        } })
+        let version = store.plan?.version
+        XCTAssertTrue(store.runsOutgrowPlan(now: midPlan))
+        await store.updatePlan(with: planner(s), now: midPlan)
+        XCTAssertEqual(store.plan?.version, version)
+        XCTAssertNil(store.alertMessage)
+        XCTAssertFalse(store.runsOutgrowPlan(now: midPlan), "pas recalculé à chaque lecture")
+    }
+
+    /// Peu de course avant le plan, puis trois courses par semaine : sans nouvelle version du coach, le plan monte de
+    /// lui-même (#177), une seule fois. Rien après une douleur récente.
+    func testLePlanMonteAvecLesCoursesFaites() async throws {
+        for pain in [false, true] {
+            var s = settings()
+            s.modules = [ModuleChoice(module: .run)]
+            s.startingPoint = StartingPoint(runMinutesPerWeek: 30, sessionsPerWeek: 2)
+            let store = try await store(with: try plan(s))
+            store.markEngineVersion(planId: s.id)
+            let monday = PlanCalendar.monday(of: midPlan)
+            func day(_ w: Int, _ d: Int) -> Date {
+                PlanCalendar.calendar.date(byAdding: .day, value: -7 * w + d, to: monday)!.addingTimeInterval(36_000)
+            }
+            store.setHealthActivitiesForTesting((1...4).flatMap { w in [0, 2, 5].map { d in
+                HealthActivity(id: "a-\(w)-\(d)", start: day(w, d), end: day(w, d).addingTimeInterval(2400), kind: "running",
+                               durationSec: 2400, distanceKm: 6, avgHR: nil, sourceName: "Autre app",
+                               sourceBundleId: "com.example.autre")
+            } })
+            if pain {
+                var log = SessionLog(id: UUID(), sessionId: "ancienne", completedAt: day(1, 5))
+                log.pain = SessionPain(zone: BodyZone.knee.rawValue, marked: false)
+                store.logs = [log]
+            }
+            let before = try XCTUnwrap(store.plan)
+            XCTAssertEqual(store.runsOutgrowPlan(now: midPlan), !pain, "douleur : \(pain)")
+            await store.updatePlan(with: planner(s), now: midPlan)
+            let after = try XCTUnwrap(store.plan)
+            func minutes(_ p: TrainingPlan) -> Int {
+                p.sessions.filter { $0.type == .run && $0.date >= nextMonday }.reduce(0) { $0 + ($1.plannedMinutes ?? 0) }
+            }
+            if pain {
+                XCTAssertEqual(after.version, before.version)
+            } else {
+                XCTAssertGreaterThan(minutes(after), minutes(before))
+                XCTAssertTrue(store.alertMessage?.contains("il monte avec toi") == true)
+                XCTAssertFalse(store.runsOutgrowPlan(now: midPlan), "une fois par semaine")
+            }
+        }
+    }
+
     func testLesSeancesModifieesRestent() async throws {
         let s = settings()
         let store = try await store(with: try oldPlan(s))
@@ -212,6 +276,19 @@ final class PlanRecalcTests: XCTestCase {
         XCTAssertEqual(kept.title, moved.title, "gardée telle quelle")
         XCTAssertEqual(after.filter { $0.date >= "2030-02-18" && $0.date < "2030-02-25" }.count, count, "pas de doublon")
         XCTAssertNotNil(store.original(for: moved.id), "« Revenir » reste possible")
+    }
+
+    /// Départ d'une nouvelle version (#177) : une séance changée par l'utilisateur y compte comme prévu, et la même
+    /// version du coach n'a pas d'ancien plan à suivre.
+    func testDepartSansLesChoixDeLUtilisateur() async throws {
+        let s = settings()
+        let store = try await store(with: try oldPlan(s))
+        let moved = try XCTUnwrap(store.plan?.sessions.first { $0.date >= "2030-02-18" && $0.type == .run })
+        await store.move(moved.id, to: "2030-02-22")
+        XCTAssertEqual(store.plan?.sessions.first { $0.id == moved.id }?.date, "2030-02-22")
+        XCTAssertEqual(store.planForCarry()?.sessions.first { $0.id == moved.id }?.date, moved.date)
+        store.markEngineVersion(planId: s.id)
+        XCTAssertNil(store.planForCarry())
     }
 
     func testPlanImporteTermineOuSansPointDeDepart() async throws {

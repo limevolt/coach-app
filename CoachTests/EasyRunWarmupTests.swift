@@ -1,5 +1,5 @@
-// EasyRunWarmupTests.swift — #178 : courses faciles avec 10 min d'échauffement sans alerte de zone FC (5 min sous
-// 25 min), bloc principal avec son alerte, 5 min de retour au calme sans alerte, durée totale inchangée ;
+// EasyRunWarmupTests.swift — #178 puis #177 : courses faciles avec 10 min d'échauffement sans alerte de zone FC et 5 min de
+// retour au calme ; sous 40 min, 5 min d'échauffement et pas de retour au calme. Durée totale inchangée ;
 // plus d'alerte pendant l'échauffement des séances de qualité. Une règle = un test. Données fictives uniquement.
 
 import XCTest
@@ -43,11 +43,11 @@ final class EasyRunWarmupTests: XCTestCase {
     // Les cinq courses faciles : même cadre, sans alerte, durée totale inchangée, alerte gardée sur le bloc principal.
     func testToutesLesCoursesFacilesEncadreesSansAllongerLaSeance() {
         for kind in easyKinds {
-            for m in [30, 45, 60, 90] {
+            for m in [30, 35, 40, 45, 60, 90] {
                 let run = builder().runWorkout(kind, minutes: m).0
-                XCTAssertEqual(minutes(run.warmup), 10, "\(kind) \(m) min")
+                XCTAssertEqual(minutes(run.warmup), m < 40 ? 5 : 10, "\(kind) \(m) min")
                 XCTAssertNil(run.warmup?.alert, "\(kind)")
-                XCTAssertEqual(minutes(run.cooldown), 5, "\(kind)")
+                XCTAssertEqual(minutes(run.cooldown), m < 40 ? nil : 5, "\(kind)")
                 XCTAssertNil(run.cooldown?.alert, "\(kind)")
                 XCTAssertEqual(total(run), Double(m), "\(kind) : durée totale inchangée")
                 XCTAssertTrue(run.blocks.flatMap(\.steps).allSatisfy { $0.alert?.type == "hrZone" }, "\(kind)")
@@ -62,15 +62,24 @@ final class EasyRunWarmupTests: XCTestCase {
         XCTAssertEqual(builder().runWorkout(.longRunEasy, minutes: 90).0.blocks[0].steps[0].alert?.zone, 2)
     }
 
-    // Moins de 25 min : échauffement de 5 min (décision du 13/12/2026), retour au calme de 5 min.
+    // Moins de 40 min : échauffement de 5 min, pas de retour au calme imposé (décision du 25/12/2026).
     func testSeanceCourteEchauffementCinqMinutes() {
         let run = builder().runWorkout(.recoveryRun, minutes: 20).0
         XCTAssertEqual(minutes(run.warmup), 5)
         XCTAssertNil(run.warmup?.alert)
-        XCTAssertEqual(minutes(run.blocks[0].steps[0]), 10)
-        XCTAssertEqual(minutes(run.cooldown), 5)
+        XCTAssertEqual(minutes(run.blocks[0].steps[0]), 15)
+        XCTAssertNil(run.cooldown)
         XCTAssertEqual(total(run), 20)
-        XCTAssertEqual(minutes(builder().runWorkout(.easyRun, minutes: 25).0.warmup), 10, "25 min : 10 min d'échauffement")
+        XCTAssertEqual(minutes(builder().runWorkout(.easyRun, minutes: 30).0.blocks[0].steps[0]), 25, "30 min : 25 en zone 2")
+    }
+
+    // Séances écrites avant le 25/12/2026 (10 · 15 · 5) : toujours des footings, avec le nouveau cadre une fois ajustés.
+    func testAncienCadreResteAjustable() {
+        func frame(_ m: Double) -> RunStep { RunStep(purpose: nil, goal: StepGoal(type: "time", value: m, unit: "min"), alert: nil) }
+        let old = RunWorkout(location: nil, warmup: frame(10), blocks: [RunBlock(iterations: 1, steps: [zoneStep(15, zone: 2)])],
+                             cooldown: frame(5))
+        XCTAssertTrue(old.isContinuous)
+        assertEasyFrame(old.retimedContinuous(to: 35), warm: 5, cool: 0, total: 35, "ancien footing ajusté")
     }
 
     // Moins de 15 min (valeur prudente) : pas de retour au calme, au moins 5 min de bloc principal.
@@ -92,7 +101,7 @@ final class EasyRunWarmupTests: XCTestCase {
         XCTAssertEqual(steps.map { $0.alert?.zone }, [2, 4])
         let short = builder().runWorkout(.longRunProgressive, minutes: 45).0.blocks[0].steps
         XCTAssertEqual(short.map { minutes($0) }, [20, 10], "45 min : 30 min de bloc principal → 10 min de fin")
-        let veryShort = builder().runWorkout(.longRunProgressive, minutes: 20).0.blocks[0].steps
+        let veryShort = builder().runWorkout(.longRunProgressive, minutes: 12).0.blocks[0].steps
         XCTAssertEqual(veryShort.count, 1, "jamais d'étape de 0 min")
     }
 
@@ -139,7 +148,7 @@ final class EasyRunWarmupTests: XCTestCase {
         XCTAssertNil(workout.cooldown?.alert)
     }
 
-    // Le coach change la durée d'une course facile : le cadre suit (5 min d'échauffement sous 25 min).
+    // Le coach change la durée d'une course facile : le cadre suit (5 min d'échauffement sous 40 min).
     func testDureeChangeeLeCadreSuit() {
         let run = builder().runWorkout(.easyRun, minutes: 45).0
         XCTAssertTrue(run.isContinuous)
@@ -147,7 +156,7 @@ final class EasyRunWarmupTests: XCTestCase {
         XCTAssertEqual([minutes(longer.warmup), minutes(longer.blocks[0].steps[0]), minutes(longer.cooldown)], [10, 37, 5])
         XCTAssertEqual(longer.blocks[0].steps[0].alert?.zone, 2)
         let shorter = run.retimedContinuous(to: 20)
-        XCTAssertEqual([minutes(shorter.warmup), minutes(shorter.blocks[0].steps[0]), minutes(shorter.cooldown)], [5, 10, 5])
+        XCTAssertEqual([minutes(shorter.warmup), minutes(shorter.blocks[0].steps[0]), minutes(shorter.cooldown)], [5, 15, nil])
         XCTAssertTrue(shorter.isContinuous)
     }
 
@@ -219,37 +228,37 @@ final class EasyRunWarmupTests: XCTestCase {
         XCTAssertEqual(total(run), expected, "\(label) : durée totale", file: file, line: line)
     }
 
-    // Version facile (`lightened`) : footing de 40 min allégé à 30 min → 10 · 15 · 5 ; reste ajustable (continu).
+    // Version facile (`lightened`) : footing de 40 min allégé à 30 min → 5 · 25 ; reste ajustable (continu).
     func testSeanceAllegeeEncadree() {
         let light = fictiveFooting(40).lightened(note: "Allégée par le coach (démo)")
-        assertEasyFrame(light.run, warm: 10, cool: 5, total: 30, "footing allégé")
+        assertEasyFrame(light.run, warm: 5, cool: 0, total: 30, "footing allégé")
         XCTAssertEqual(light.plannedMinutes, 30)
         XCTAssertTrue(light.run?.isContinuous ?? false, "le coach peut encore ajuster sa durée")
         // Fractionné de 48 min : version facile de 35 min (48 × 0,7 ≈ 33,6 → 35), zone 2, plus d'intervalles.
         let easy = fictiveIntervals().lightened(note: "Allégée par le coach (démo)")
-        assertEasyFrame(easy.run, warm: 10, cool: 5, total: 35, "fractionné allégé")
+        assertEasyFrame(easy.run, warm: 5, cool: 0, total: 35, "fractionné allégé")
         XCTAssertEqual(easy.run?.blocks.count, 1)
     }
 
-    // Version allégée courte : 15 min au moins → 5 min d'échauffement, 5 de bloc, 5 de retour au calme.
+    // Version allégée courte : 15 min au moins → 5 min d'échauffement, 10 de bloc.
     func testSeanceAllegeeCourte() {
         let light = fictiveFooting(20).lightened(note: "Allégée par le coach (démo)")
-        assertEasyFrame(light.run, warm: 5, cool: 5, total: 15, "footing court allégé")
+        assertEasyFrame(light.run, warm: 5, cool: 0, total: 15, "footing court allégé")
     }
 
     // Gêne ou deuxième alerte (FeedbackPlanner) : la version facile garde le même cadre.
     func testFeedbackPlannerVersionsFacilesEncadrees() {
-        assertEasyFrame(fictiveIntervals().painLight(note: "Gêne (démo)").run, warm: 10, cool: 5, total: 35, "gêne")
+        assertEasyFrame(fictiveIntervals().painLight(note: "Gêne (démo)").run, warm: 5, cool: 0, total: 35, "gêne")
         let flat = fictiveIntervals().flatEasy(note: "Sans escaliers (démo)")
         XCTAssertEqual(flat.title, "Footing facile sur le plat")
-        assertEasyFrame(flat.run, warm: 10, cool: 5, total: 35, "footing sur le plat")
+        assertEasyFrame(flat.run, warm: 5, cool: 0, total: 35, "footing sur le plat")
     }
 
     // Récupération nettement en baisse (Recovery) : footing facile encadré.
     func testRecuperationEnBaisseVersionFacileEncadree() {
         let v = Recovery.todayVersion(fictiveIntervals(), state: .veryLow)
         XCTAssertEqual(v?.title, "Footing facile")
-        assertEasyFrame(v?.run, warm: 10, cool: 5, total: 35, "récupération en baisse")
+        assertEasyFrame(v?.run, warm: 5, cool: 0, total: 35, "récupération en baisse")
     }
 
     // Sport dur la veille (ExtraActivityPlanner, ReplacementPlanner) : la séance du lendemain allégée est encadrée.
@@ -261,7 +270,7 @@ final class EasyRunWarmupTests: XCTestCase {
                                   sourceBundleId: "com.example.autre")
         let changed = ExtraActivityPlanner.decide(activity: hiit, effort: nil, sessions: [fictiveIntervals()],
                                                   isDone: { _ in false }, now: start.addingTimeInterval(28_800))
-        assertEasyFrame(changed["q"]?.run, warm: 10, cool: 5, total: 35, "sport la veille")
+        assertEasyFrame(changed["q"]?.run, warm: 5, cool: 0, total: 35, "sport la veille")
     }
 
     // « Adapter » en version calme (séance allégée par le coach) : cadre d'une course facile, sans alerte.
@@ -270,10 +279,10 @@ final class EasyRunWarmupTests: XCTestCase {
         s.coachNote = "Allégée par le coach (démo)"
         let a = SessionDuration.adapt(s, to: 30, kneeSpared: false)
         XCTAssertEqual(a?.level, .calm)
-        XCTAssertEqual(a?.warmupMinutes, 10)
-        XCTAssertEqual(a?.cooldownMinutes, 5)
+        XCTAssertEqual(a?.warmupMinutes, 5)
+        XCTAssertEqual(a?.cooldownMinutes, 0)
         XCTAssertEqual(a?.estimatedMinutes, 30)
-        assertEasyFrame(a?.session.run, warm: 10, cool: 5, total: 30, "Adapter calme")
+        assertEasyFrame(a?.session.run, warm: 5, cool: 0, total: 30, "Adapter calme")
     }
 
     // « Adapter » d'un footing à une durée proche ou plus longue : cadre d'une course facile de la nouvelle durée.
@@ -334,7 +343,7 @@ final class EasyRunWarmupTests: XCTestCase {
     // « Adapter » › autre activité : le footing proposé par l'app est une course facile encadrée.
     func testFootingParDefautEncadre() {
         let s = DefaultSessions.make(.run, id: "d", date: "2030-03-06", time: nil)
-        assertEasyFrame(s.run, warm: 10, cool: 5, total: 30, "footing par défaut")
+        assertEasyFrame(s.run, warm: 5, cool: 0, total: 30, "footing par défaut")
         XCTAssertEqual(s.run?.location, "outdoor")
         XCTAssertNil(DefaultSessions.make(.stairs, id: "e", date: "2030-03-06", time: nil).run?.warmup?.alert)
     }

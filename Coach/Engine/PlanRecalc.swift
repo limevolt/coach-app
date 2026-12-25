@@ -20,8 +20,10 @@ import Foundation
 /// 12 = renfo en trois parties et records des WOD (#219).
 /// 13 = renfo à la maison avec le matériel coché (#225).
 /// 14 = affûtage du renfo et du circuit, séance clé 2 semaines sur 3, WOD du haut sans burpees (relecture d'ensemble).
+/// 15 = footings de 30 min au moins, sortie longue qui ne recule pas, départ des courses vraiment faites (#177).
+/// 16 = la course progresse aussi juste après une semaine allégée (#177).
 enum CoachEngine {
-    static let version = 14
+    static let version = 16
 }
 
 /// Séance à venir que l'utilisateur a modifiée, ou que le coach a changée pour un autre sport : le recalcul
@@ -61,8 +63,12 @@ extension PlanChangePlanner {
     /// création du plan. Le passé, la semaine en cours et les séances faites ne bougent pas. Avec la même version du
     /// moteur et les mêmes réglages, rien ne change (le calcul repart du plan prévu, pas de la semaine allégée).
     /// `protected` : séances à garder telles quelles après une mise à jour de l'app (vide pour « Recalculer »).
+    /// `base` : seulement si le coach a changé de version, l'ancien plan d'avant les ajustements du coach et les choix de
+    /// l'utilisateur (`PlanStore.planForCarry`). La nouvelle version repart de ses minutes de course
+    /// (#177, `RunCarry`), au lieu de rattraper d'un coup les hausses des semaines passées.
+    /// `recentRuns` : courses faites (#177) ; le plan repart d'elles si elles le font monter, jamais pour le baisser.
     func recalculateAll(plan: TrainingPlan, done: Set<String> = [], protected: [ProtectedSession] = [],
-                        today: Date = .now) throws -> PlanChangeResult {
+                        recentRuns: [LoadItem] = [], base: TrainingPlan? = nil, today: Date = .now) throws -> PlanChangeResult {
         guard matches(plan) else { throw PlanChangeError.notCoachPlan }
         try checkProfile()
         guard let startDay = StrictDate.date(settings.startDate) else { throw PlanChangeError.invalidPlan }
@@ -72,12 +78,31 @@ extension PlanChangePlanner {
         // Ancien plan : le point de départ relu dans Santé est gardé, pour que les prochains calculs soient identiques.
         if newSettings.startingPoint == nil && settings.startLevel == .health { newSettings.startingPoint = start }
 
-        let generated: GeneratedPlan
+        var generated: GeneratedPlan
         do {
             // Le week-end gardé (séances déplacées comprises) compte pour les enchaînements du lundi.
-            generated = try PlanGenerator(settings: newSettings, profile: profile, memory: memory, start: start,
-                                          boundary: Self.boundary(of: plan.sessions, before: cut))
-                .generate(today: startDay)
+            func generate(_ s: PlanSettings) throws -> GeneratedPlan {
+                try PlanGenerator(settings: s, profile: profile, memory: memory, start: start,
+                                  boundary: Self.boundary(of: plan.sessions, before: cut)).generate(today: startDay)
+            }
+            generated = try generate(newSettings)
+            if let base, let carry = RunCarry.measured(old: base.sessions, generated: generated, cut: cut, settings: newSettings,
+                                                       increase: min(memory.weeklyIncreaseLimit, settings.intensity.maxWeeklyIncrease,
+                                                                     profile.maxWeeklyIncrease(week: PlanCalendar.string(cut))),
+                                                       sparedZones: profile.sparedZones) {
+                newSettings.runCarry = carry
+                generated = try generate(newSettings)
+            }
+            if let anchor = RunAnchor.measured(items: recentRuns, cut: cut, event: settings.objective.eventDate, now: today) {
+                func volume(_ g: GeneratedPlan) -> Int { g.weeks.filter { $0.week.monday >= cut }.reduce(0) { $0 + $1.runMinutes } }
+                var real = newSettings
+                real.runAnchor = anchor
+                let fromRuns = try generate(real)
+                if volume(fromRuns) > volume(generated) {
+                    generated = fromRuns
+                    newSettings = real
+                }
+            }
         } catch PlanGeneratorError.invalidSettings(let issues) {
             throw PlanChangeError.invalidSettings(issues)
         }
