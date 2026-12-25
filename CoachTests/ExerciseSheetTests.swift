@@ -203,6 +203,18 @@ final class ExerciseSheetTests: XCTestCase {
         XCTAssertNil(ExerciseLibrary.animation(forName: "Mollets sur une jambe"))
     }
 
+    /// Nouveaux exercices demandés dans #222 : fiche complète, sans animation d'un autre exercice.
+    func testNewExercisesHaveACompleteSheet() {
+        for name in ["Corde à sauter", "Wall ball", "Sprawl", "Fentes sautées", "Montée sur chaise", "Chaise au mur",
+                     "Bird dog", "Skater jumps"] {
+            XCTAssertTrue(hasCompleteSheet(name), name)
+            XCTAssertNil(ExerciseLibrary.animation(forName: name), name)
+        }
+        // Le plus précis garde sa fiche.
+        XCTAssertNotNil(ExerciseSteps.sheet(forName: "Dips sur chaise")?.steps.first { $0.contains("coudes") })
+        XCTAssertNotNil(ExerciseSteps.sheet(forName: "Fentes arrière")?.steps.first { $0.contains("en arrière") })
+    }
+
     /// Un exercice « sur les genoux » n'est pas un coup de genou, des dips aux barres ne sont pas les dips sur chaise.
     func testWideNamesDoNotFindAnotherExercise() {
         for name in ["Pompes sur les genoux", "Gainage sur les genoux", "Dips aux barres parallèles", "Fentes goblet"] {
