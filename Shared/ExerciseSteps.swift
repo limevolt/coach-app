@@ -148,6 +148,12 @@ enum ExerciseSteps {
     ]
     static let rowerCardio = rower + ["Tiens la puissance indiquée.", talkWatts]
 
+    static let jumpRope = [
+        "Petits sauts sur l'avant du pied, genoux souples.",
+        "Les poignets font tourner la corde, les coudes restent près du corps.",
+        "Raté ? Reprends tout de suite, sans t'arrêter."
+    ]
+
     /// Ordre important : la première entrée qui correspond l'emporte (le plus précis d'abord).
     static let catalogue: [ExerciseSheet] = [
         // Atelier cardio du martial cross sans machine (#223).
