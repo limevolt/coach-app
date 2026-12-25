@@ -330,7 +330,7 @@ struct AdaptSessionView: View {
     }
 
     nonisolated static func minutesLabel(_ minutes: Int) -> String {
-        minutes == 60 ? "1 h" : "\(minutes) min"
+        SessionDuration.label(minutes)
     }
 
     /// Bouton de « Durée » : inactif quand la durée choisie est déjà celle de la séance.
