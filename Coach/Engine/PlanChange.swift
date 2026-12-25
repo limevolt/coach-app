@@ -72,6 +72,8 @@ struct PlanChangePlanner {
     var start: StartingPoint = .unknown
     /// Profil présent mais illisible : `profile` est le profil par défaut, tout calcul est refusé (#200).
     var profileUnreadable = false
+    /// Zones à ménager d'avant ce changement (nil : les mêmes que dans `profile`).
+    var sparedZonesBefore: Set<BodyZone>? = nil
 
     /// Refuse un calcul fait avec le profil par défaut à la place d'un profil illisible (zones à ménager perdues).
     func checkProfile() throws {
@@ -194,8 +196,9 @@ struct PlanChangePlanner {
         let keptIds = Set(kept.map(\.id))
         let started = weeks.contains { PlanCalendar.string($0.monday) == mondayKey }
         let thisWeek = plan.sessions.filter { $0.date >= mondayKey && $0.date < nextKey }
-        let current = started ? Self.currentWeek(kept: kept.filter { $0.date >= mondayKey && $0.date < nextKey },
+        var current = started ? Self.currentWeek(kept: kept.filter { $0.date >= mondayKey && $0.date < nextKey },
                                                  planned: thisWeek, monday: monday, today: today) : nil
+        current?.sparedZonesBefore = sparedZonesBefore ?? profile.sparedZones
 
         // La montée est enregistrée avec les réglages : un changement suivant et « Recalculer » repartent de là.
         newSettings.ramp = started ? ramp(from: plan, newSettings: newSettings, today: today) : nil

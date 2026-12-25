@@ -168,6 +168,30 @@ final class GoalPreparationTests: XCTestCase {
         }
     }
 
+    /// Zone à ménager cochée en cours de semaine : les courses qui restent raccourcissent tout de suite. Déjà cochée :
+    /// préciser son objectif ne les raccourcit pas une deuxième fois, ni la semaine d'après.
+    func testZoneAMenagerEnCoursDeSemaine() throws {
+        let s = settings(), start = StartingPoint(runMinutesPerWeek: 110, sessionsPerWeek: 3)
+        var knee = profile
+        knee.sparedZones = [.knee]
+        let now = PlanCalendar.calendar.date(byAdding: .day, value: 44, to: today)!   // mercredi
+        func long(_ p: TrainingPlan, _ from: String, _ to: String) -> Int {
+            p.sessions.filter { $0.date >= from && $0.date < to && $0.type == .run && PlanChangePlanner.slot($0) == .longRun }
+                .compactMap(\.plannedMinutes).max() ?? 0
+        }
+        let plain = try PlanGenerator(settings: s, profile: profile, start: start).generate(today: today).plan
+        let added = try PlanChangePlanner(settings: s, profile: profile, start: start)
+            .change(to: s, profile: knee, plan: plain, today: now)
+        let before = long(plain, "2030-02-18", "2030-02-25")
+        XCTAssertEqual(long(added.plan, "2030-02-18", "2030-02-25"), Int(Double(before) * 0.8 / 5) * 5)
+        let spared = try PlanGenerator(settings: s, profile: knee, start: start).generate(today: today).plan
+        var goal = s
+        goal.goal = GoalProfile(distance: .k10, terrain: .hilly)
+        let changed = try PlanChangePlanner(settings: s, profile: knee, start: start).change(to: goal, plan: spared, today: now)
+        XCTAssertEqual(long(changed.plan, "2030-02-18", "2030-02-25"), long(spared, "2030-02-18", "2030-02-25"))
+        XCTAssertGreaterThanOrEqual(long(changed.plan, "2030-03-04", "2030-03-11"), long(spared, "2030-02-18", "2030-02-25"))
+    }
+
     /// Petit départ, 3 jours cochés : le plan arrive à 3 courses, sans jamais raccourcir la sortie longue.
     func testPetitDepartArriveATroisCourses() throws {
         for start in [30.0, 45, 60, 75] {
@@ -202,6 +226,27 @@ final class GoalPreparationTests: XCTestCase {
                 }
             }
         } } }
+    }
+
+    /// Plan changé le lundi de la semaine où une course s'ajoute : la semaine suivante ne monte pas pour autant.
+    func testChangementPendantLaSemaineDAjout() throws {
+        let s = settings(terrain: .flat, days: [2, 4, 5, 7]), start = StartingPoint(runMinutesPerWeek: 75, sessionsPerWeek: 3)
+        let g = try PlanGenerator(settings: s, profile: profile, start: start).generate(today: today)
+        let weeks = builds(g)
+        let add = try XCTUnwrap(zip(weeks, weeks.dropFirst()).first { $1.runMinutes > $0.runMinutes + 10 }?.1)
+        var goal = s
+        goal.goal = GoalProfile(distance: .k10, terrain: .hilly)
+        let r = try PlanChangePlanner(settings: s, profile: profile, start: start)
+            .change(to: goal, plan: g.plan, today: add.week.monday.addingTimeInterval(28_800))
+        func total(_ n: Int) -> Int {
+            let a = PlanCalendar.string(PlanCalendar.calendar.date(byAdding: .day, value: 7 * n, to: add.week.monday)!)
+            let b = PlanCalendar.string(PlanCalendar.calendar.date(byAdding: .day, value: 7 * n + 7, to: add.week.monday)!)
+            // Séances écrites en intervalles : leur durée estimée dépend du contenu, on compte les courses faciles et le nombre.
+            return r.plan.sessions.filter { $0.type == .run && $0.date >= a && $0.date < b && PlanChangePlanner.slot($0) != .quality }
+                .reduce(0) { $0 + ($1.plannedMinutes ?? 0) }
+        }
+        XCTAssertGreaterThan(total(0), 0)
+        XCTAssertLessThanOrEqual(total(1), total(0), "semaine \(add.week.index + 2) stable")
     }
 
     // MARK: Départ des courses faites

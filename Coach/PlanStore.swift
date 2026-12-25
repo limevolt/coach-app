@@ -3374,7 +3374,8 @@ extension PlanStore {
         let done = doneSessionIds
         let protected = protectedSessions(in: plan)
         let news = coachHasNews(planId: plan.planId)
-        let runs = tooTiredToRaisePlan(now: now) ? [] : runsForPlan(now: now)
+        let tired = tooTiredToRaisePlan(now: now)
+        let runs = tired ? [] : runsForPlan(now: now)
         let outcome = await Task.detached(priority: .utility) {
             Result { try planner.recalculateAll(plan: plan, done: done, protected: protected, recentRuns: runs, today: now) }
         }.value
@@ -3399,12 +3400,13 @@ extension PlanStore {
         }
         let changes = PlanDiff.changes(from: base.sessions, to: withoutDaysOff(result).sessions, keptIds: result.keptIds)
         guard !changes.isEmpty else {
-            defaults.set(week, forKey: Self.runAnchorWeekKey)
+            if !tired { defaults.set(week, forKey: Self.runAnchorWeekKey) }
             return markEngineVersion(planId: plan.planId)
         }
         if anchored, connectsToWatch, CoachStorage.loadSettings() != planner.settings { return }
         do { try await applyPlanChange(result, savingSettings: anchored) } catch { return }
-        defaults.set(week, forKey: Self.runAnchorWeekKey)
+        // Trop fatigué : les courses n'ont pas été regardées, elles le seront dès que ça va mieux.
+        if !tired { defaults.set(week, forKey: Self.runAnchorWeekKey) }
         let day = PlanDate.label(PlanCalendar.string(planner.recalcStart(today: now)))
         let count = changes.count > 1 ? "\(changes.count) séances changent" : "1 séance change"
         // Un message déjà affiché (import…) n'est pas remplacé.

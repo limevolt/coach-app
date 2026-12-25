@@ -20,7 +20,10 @@ extension PlanChangePlanner {
         try checkProfile()
         if let issue = issues(for: newSettings, profile: newProfile).first { throw PlanChangeError.invalidSettings([issue]) }
         var planner = self
-        if let newProfile { planner.profile = newProfile }
+        if let newProfile {
+            planner.profile = newProfile
+            planner.sparedZonesBefore = profile.sparedZones
+        }
         var result = try planner.recalculate(with: newSettings, plan: plan, done: done, today: today)
         result.profile = newProfile
         return result
@@ -98,7 +101,14 @@ extension PlanChangePlanner {
             let w = PlanCalendar.string(PlanCalendar.monday(of: day))
             // D : seules les séances déjà passées comptent (une séance de mise en route à venir ne suffit pas).
             if s.date < todayKey { typesByWeek[w, default: []].insert(s.type) }
-            if s.type == .run, let m = s.plannedMinutes {
+            if s.type == .run, var m = s.plannedMinutes {
+                // Zone à ménager : la durée prévue est déjà 20 % plus courte ; on repart de celle d'avant cette baisse
+                // (sinon chaque changement du plan la ferait reculer encore, #177).
+                let role = Self.slot(s)
+                let kind: SessionKind? = role == .longRun ? .longRunEasy : (role == .easyRun ? .easyRun : nil)
+                if let kind, !kind.stressedZones.isDisjoint(with: sparedZonesBefore ?? profile.sparedZones) {
+                    m = Int((Double(m) / 0.8 / 5).rounded(.up)) * 5
+                }
                 runByWeek[w, default: 0] += m
                 longestByWeek[w] = max(longestByWeek[w] ?? 0, m)
             }

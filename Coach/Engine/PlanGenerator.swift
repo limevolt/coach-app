@@ -110,6 +110,8 @@ struct CurrentWeek: Equatable {
     var plannedRunMinutes: Int
     /// Courses qui restaient à faire avant le changement : préciser son objectif n'en retire pas (#177).
     var plannedRunsLeft: [PlannedRun] = []
+    /// Zones déjà à ménager quand ces courses ont été prévues : leur durée en tient déjà compte.
+    var sparedZonesBefore: Set<BodyZone> = []
 
     struct PlannedRun: Equatable {
         var role: SessionRole
@@ -420,6 +422,8 @@ struct PlanGenerator {
                 shape = s
                 runVolume = s.volume
             }
+            // Plan changé pendant la semaine où une course s'ajoutait : la suivante reste stable quand même.
+            if let current, builds, lastRunCount > 0, current.keptRuns + current.plannedRunsLeft.count > lastRunCount { lastAdded = i }
             var composed = gen.compose(week: week, counts: counts, runVolume: runVolume, withTest: testPending,
                                    isEventWeek: isEventWeek, maxLong: maxLong, intensity: intensity,
                                    settlingModules: settlingModules, shape: shape,
@@ -892,11 +896,19 @@ struct PlanGenerator {
         let slots = s.indices.filter { s[$0].kind.module == .run }
         if slots.count <= current.plannedRunsLeft.count {
             var pool = current.plannedRunsLeft
+            let newZones = profile.sparedZones.subtracting(current.sparedZonesBefore)
             var waiting: [Int] = []
             func give(_ i: Int, _ p: Int) {
                 let k = s[i].kind
                 let cap = k.isLongRun ? max(settings.sessionMinutes, settings.defaultLongRunMinutes) : settings.sessionMinutes
-                s[i].minutes = min(cap, max(k.countsAsHard ? Self.minQualityMinutes : Self.minRunMinutes, pool.remove(at: p).minutes))
+                var m = pool.remove(at: p).minutes
+                // Zone à ménager ajoutée cette semaine : la baisse de 20 % compte dès maintenant.
+                if !newZones.isEmpty && (s[i].sparedMinutes > 0 || !k.stressedZones.isDisjoint(with: newZones)) {
+                    s[i].minutes = min(cap, max(Self.minRunMinutes, Int(Double(m) * 0.8 / 5) * 5))
+                    return
+                }
+                m = max(k.countsAsHard ? Self.minQualityMinutes : Self.minRunMinutes, m)
+                s[i].minutes = min(cap, m)
             }
             for i in slots {
                 if let p = pool.firstIndex(where: { $0.role == s[i].kind.coachRole }) { give(i, p) } else { waiting.append(i) }
