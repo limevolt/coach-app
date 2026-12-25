@@ -78,6 +78,9 @@ struct DurationAdaptation: Hashable {
 enum SessionDuration {
     /// Durées proposées dans « Adapter » (minutes).
     static let choices = [15, 30, 45, 60]
+
+    static func label(_ minutes: Int) -> String { minutes == 60 ? "1 h" : "\(minutes) min" }
+
     /// Écart toléré entre la durée choisie et la durée estimée.
     static let tolerance = 0.10
     /// Allure de repère pour estimer une étape à la distance (6:00/km).

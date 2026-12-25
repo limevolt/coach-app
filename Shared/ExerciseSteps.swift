@@ -147,6 +147,7 @@ enum ExerciseSteps {
         "Rythme régulier, environ 2 fois plus long au retour qu'à la poussée."
     ]
     static let rowerCardio = rower + ["Tiens la puissance indiquée.", talkWatts]
+
     static let jumpRope = [
         "Petits sauts sur l'avant du pied, genoux souples.",
         "Les poignets font tourner la corde, les coudes restent près du corps.",
@@ -161,7 +162,6 @@ enum ExerciseSteps {
                          "Grandes foulées, talon loin devant : raccourcis le pas.",
                          "Traverser une route en plein effort : choisis un trajet sans voiture."],
               muscles: [.quads, .calves, .hamstrings]),
-        .init(["corde a sauter"], jumpRope),
         // Échauffement (#219, #222) : mouvements doux, amplitude qui grandit peu à peu.
         .init(["squat lent", "squat avec pause"], [
             "Pieds largeur d'épaules, pointes légèrement ouvertes.",
@@ -470,6 +470,82 @@ enum ExerciseSteps {
                          "Bas du dos qui se creuse : tends la jambe plus haut.",
                          "Pédaler vite : cherche la rotation, pas la vitesse."],
               muscles: [.core]),
+        // Nouveaux exercices (#222) : fiches prêtes avant que le coach ne les propose.
+        .init(["corde a sauter", "saut a la corde", "sauts a la corde"], [
+            "Pieds joints, coudes près du corps, poignées à hauteur des hanches.",
+            "Tourne la corde avec les poignets, pas avec les bras.",
+            "Saute juste assez haut pour la laisser passer, sur l'avant des pieds.",
+            "Atterris souple, genoux un peu fléchis. Plus facile : sans corde, petits sauts sur place, ou un pied après l'autre."],
+              mistakes: ["Sauter trop haut : 2 à 3 cm suffisent.",
+                         "Écarter les bras : garde les coudes près du corps.",
+                         "En faire trop au début : commence par 30 s de sauts, 30 s de repos. Les mollets mettent plusieurs semaines à s'habituer.",
+                         "Douleur au mollet ou au tendon d'Achille : arrête."],
+              muscles: [.calves, .shoulders, .core]),
+        .init(["wall ball", "wall-ball", "wallball"], [
+            "Face à un mur solide, à un bras de distance, médecine-ball souple contre la poitrine.",
+            "Descends en squat, dos droit, talons au sol.",
+            "Remonte d'un coup et lance le ballon vers le haut du mur.",
+            "Suis le ballon des yeux, rattrape-le devant toi et enchaîne sur le squat suivant. Plus facile : ballon plus léger, ou lance moins haut."],
+              mistakes: ["Ballon dur qui rebondit : il peut revenir dans le visage, prends un ballon souple.",
+                         "Rattraper bras tendus : garde les coudes pliés, amortis avec les jambes.",
+                         "Lancer avec les bras seuls : la force vient des jambes.",
+                         "Dos rond en bas : descends moins bas."],
+              muscles: [.quads, .glutes, .shoulders, .core]),
+        .init(["sprawl"], [
+            "Debout, pieds largeur d'épaules, genoux souples.",
+            "Pose les mains au sol et envoie les pieds en arrière, un peu écartés : corps droit, ventre serré, comme en planche.",
+            "Ramène les pieds près des mains, un peu écartés.",
+            "Relève-toi en garde et enchaîne. Plus facile : recule et ramène les pieds un par un."],
+              mistakes: ["Bas du dos qui se creuse : serre le ventre et les fessiers.",
+                         "Tomber lourdement sur les mains : pose-les d'abord, puis envoie les jambes.",
+                         "Se relever dos rond : plie les genoux."],
+              muscles: [.core, .quads, .shoulders, .chest]),
+        .init(["fentes sautees", "fente sautee"], [
+            "Descends en fente, dos droit, genou arrière près du sol.",
+            "Pousse fort et saute en changeant de jambe en l'air.",
+            "Atterris souple, directement en fente, genou avant dans l'axe du pied, sans cogner le genou arrière.",
+            "Alterne en gardant l'équilibre. Plus facile : fentes sans saut."],
+              mistakes: ["Réception raide : amortis avec les genoux et les hanches.",
+                         "Genou avant qui rentre vers l'intérieur.",
+                         "Continuer quand la réception n'est plus stable : passe aux fentes sans saut."],
+              muscles: [.quads, .glutes, .calves], hidesNameAnimation: true),
+        .init(["montee sur chaise", "montees sur chaise", "montee sur banc", "montees sur banc", "step-up", "step up"], [
+            "Devant une chaise solide calée contre un mur, pose un pied entier au milieu de l'assise.",
+            "Pousse dans ce talon et monte, buste droit.",
+            "Tends la jambe en haut, sans verrouiller le genou.",
+            "Redescends lentement, le même pied reste sur la chaise. Fais un côté, puis l'autre. Plus facile : une marche plus basse, une main au mur."],
+              mistakes: ["Pousser avec le pied resté au sol : c'est la jambe du haut qui travaille.",
+                         "Genou qui rentre vers l'intérieur.",
+                         "Support trop haut : si le genou monte plus haut que la hanche, prends une marche plus basse.",
+                         "Chaise pliante, à roulettes ou qui glisse : change de support."],
+              muscles: [.quads, .glutes]),
+        .init(["chaise au mur", "chaise contre le mur", "wall sit"], [
+            "Dos contre un mur, avance les pieds d'environ deux longueurs de pied.",
+            "Glisse le long du mur jusqu'à avoir les cuisses presque à l'horizontale. Ajuste tes pieds si les genoux dépassent les chevilles.",
+            "Genoux au-dessus des chevilles, dos collé au mur.",
+            "Tiens en respirant calmement. Plus facile : reste plus haut."],
+              mistakes: ["Mains qui appuient sur les cuisses : laisse-les le long du corps.",
+                         "Bloquer la respiration.",
+                         "Douleur au genou : arrête. La prochaine fois, reste plus haut, et seulement si tu n'as plus mal."],
+              muscles: [.quads, .glutes]),
+        .init(["bird dog", "bird-dog"], [
+            "À quatre pattes, mains sous les épaules, genoux sous les hanches. Poignets sensibles : sur les poings.",
+            "Tends un bras devant toi et la jambe opposée derrière, à hauteur du dos.",
+            "Tiens 2 s, dos plat, ventre serré.",
+            "Reviens lentement et change de côté. Plus facile : seulement la jambe, ou seulement le bras."],
+              mistakes: ["Lever la jambe trop haut : le bas du dos se creuse.",
+                         "Bassin qui bascule : garde les hanches à la même hauteur.",
+                         "Lever la tête : regarde le sol."],
+              muscles: [.core, .glutes, .back]),
+        .init(["skater jump", "skaters"], [
+            "Debout sur une jambe, genou un peu fléchi, buste légèrement penché.",
+            "Saute sur le côté et atterris sur l'autre jambe.",
+            "Amortis et stabilise 1 s, l'autre pied derrière toi.",
+            "Repars dans l'autre sens. Plus facile : un grand pas de côté, sans saut."],
+              mistakes: ["Genou qui rentre vers l'intérieur à la réception.",
+                         "Sauter trop loin, ou sur un sol glissant : la stabilité d'abord.",
+                         "Réception raide : plie le genou et la hanche."],
+              muscles: [.glutes, .quads, .calves]),
         // Variantes sans matériel (aussi utilisées par « Sans matériel » dans Adapter) : avant les versions avec charge.
         .init(["souleve de terre roumain sur une jambe", "roumain sur une jambe", "roumain une jambe", "roumain a une jambe", "rdl sur une jambe", "rdl une jambe", "single leg rdl", "single leg deadlift"], [
             "Debout sur une jambe, genou légèrement fléchi.",
