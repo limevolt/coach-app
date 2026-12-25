@@ -21,10 +21,14 @@ struct RunAnchor: Codable, Equatable {
     /// Le plan est refait en cours de route seulement si les courses faites dépassent le prévu d'au moins 10 %.
     static let minimumGain = 1.10
 
+    /// Plus près de l'épreuve que ça : le plan ne monte plus (dernières semaines et affûtage).
+    static let daysBeforeEvent = 28
+
     /// Courses des 4 semaines terminées avant la semaine de `now`, pour un plan refait à partir de `cut`.
-    static func measured(items: [LoadItem], cut: Date, now: Date) -> RunAnchor? {
+    static func measured(items: [LoadItem], cut: Date, event: Date? = nil, now: Date) -> RunAnchor? {
         let cal = PlanCalendar.calendar
         let thisMonday = PlanCalendar.monday(of: now)
+        if let event, (cal.dateComponents([.day], from: thisMonday, to: event).day ?? 0) < daysBeforeEvent { return nil }
         guard let start = cal.date(byAdding: .day, value: -7 * weeks, to: thisMonday) else { return nil }
         let runs = items.filter { $0.isRun && $0.date >= start && $0.date < thisMonday }
         guard Set(runs.map { PlanCalendar.string(PlanCalendar.monday(of: $0.date)) }).count >= minWeeksWithRuns else { return nil }

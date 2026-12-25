@@ -19,8 +19,8 @@ import Foundation
 /// 10 = tout ce qui précède réuni ; 11 = échauffement sans alerte des courses faciles (#178).
 /// 12 = renfo en trois parties et records des WOD (#219).
 /// 13 = renfo à la maison avec le matériel coché (#225).
-/// 15 = footings de 30 min au moins, sortie longue qui ne recule pas, départ des courses vraiment faites (#177).
 /// 14 = affûtage du renfo et du circuit, séance clé 2 semaines sur 3, WOD du haut sans burpees (relecture d'ensemble).
+/// 15 = footings de 30 min au moins, sortie longue qui ne recule pas, départ des courses vraiment faites (#177).
 enum CoachEngine {
     static let version = 15
 }
@@ -82,7 +82,7 @@ extension PlanChangePlanner {
                                   boundary: Self.boundary(of: plan.sessions, before: cut)).generate(today: startDay)
             }
             generated = try generate(newSettings)
-            if let anchor = RunAnchor.measured(items: recentRuns, cut: cut, now: today) {
+            if let anchor = RunAnchor.measured(items: recentRuns, cut: cut, event: settings.objective.eventDate, now: today) {
                 func volume(_ g: GeneratedPlan) -> Int { g.weeks.filter { $0.week.monday >= cut }.reduce(0) { $0 + $1.runMinutes } }
                 var real = newSettings
                 real.runAnchor = anchor

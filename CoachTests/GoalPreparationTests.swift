@@ -63,12 +63,12 @@ final class GoalPreparationTests: XCTestCase {
         }
     }
 
-    /// La sortie longue ne raccourcit jamais d'une semaine normale à l'autre (sauf passage d'une à deux courses).
+    /// La sortie longue ne raccourcit jamais d'une semaine normale à l'autre.
     func testSortieLongueNeReculePas() throws {
-        for (terrain, distance) in cases { for start in [60.0, 75, 90, 120] { for minutes in [30, 45, 60] {
+        for (terrain, distance) in cases { for start in [30.0, 60, 75, 90, 120] { for minutes in [30, 45, 60] {
             for days in [Set([2, 4, 7]), Set([2, 3, 5, 6, 7])] {
                 let g = try generate(settings(terrain: terrain, distance: distance, days: days, minutes: minutes), start: start)
-                for (a, b) in zip(builds(g), builds(g).dropFirst()) where a.sessions.count >= 2 {
+                for (a, b) in zip(builds(g), builds(g).dropFirst()) {
                     XCTAssertGreaterThanOrEqual(long(b), long(a), "départ \(start), S\(b.week.index + 1)\n\(dump(g))")
                 }
             }
@@ -92,7 +92,7 @@ final class GoalPreparationTests: XCTestCase {
             // Hausse d'une semaine normale à l'autre : +10 % (ou 5 min), +30 % une fois quand une course s'ajoute.
             for (a, b) in zip(weeks, weeks.dropFirst()) {
                 let adds = b.sessions.count > a.sessions.count
-                let limit = max(Double(a.runMinutes) * (adds ? 1.30 : 1.10), Double(a.runMinutes + 5))
+                let limit = max(Double(a.runMinutes) * (adds ? 1.30 : 1.10), Double(a.runMinutes + (adds ? 25 : 5)))
                 XCTAssertLessThanOrEqual(Double(b.runMinutes), limit + 0.01, "S\(b.week.index + 1)\n\(dump(g))")
             }
         }
@@ -114,11 +114,92 @@ final class GoalPreparationTests: XCTestCase {
                 goal.goal = GoalProfile(distance: .k10, terrain: terrain)
                 let r = try PlanChangePlanner(settings: s, profile: profile, start: sp)
                     .recalculate(with: goal, plan: g.plan, done: [], today: now)
-                func left(_ p: TrainingPlan) -> [String] {
-                    p.sessions.filter { $0.date >= from && $0.date < to }.map { "\($0.date) \($0.title) \($0.plannedMinutes ?? 0)" }
+                func week(_ p: TrainingPlan) -> [PlannedSession] { p.sessions.filter { $0.date >= from && $0.date < to } }
+                func left(_ p: TrainingPlan) -> [String] { week(p).map { "\($0.date) \($0.title) \($0.plannedMinutes ?? 0)" } }
+                func minutes(_ p: TrainingPlan, _ role: SessionRole) -> Int {
+                    week(p).filter { $0.type == .run && PlanChangePlanner.slot($0) == role }.compactMap(\.plannedMinutes).max() ?? 0
+                }
+                let context = "départ \(start), jour \(day) : \(left(g.plan)) → \(left(r.plan))"
+                if minutes(r.plan, .longRun) > 0 {
+                    XCTAssertGreaterThanOrEqual(minutes(r.plan, .longRun), minutes(g.plan, .longRun), context)
+                }
+                if minutes(g.plan, .quality) > 0 {
+                    XCTAssertLessThanOrEqual(minutes(r.plan, .quality), max(30, minutes(g.plan, .quality)) + 5, context)
                 }
                 XCTAssertGreaterThanOrEqual(left(r.plan).count, left(g.plan).count,
                                             "départ \(start), jour \(day) : \(left(g.plan)) → \(left(r.plan))")
+            }
+        } } }
+    }
+
+    /// Même chose pour une semaine écrite par une ancienne version (3 courses courtes, 75 min), changée le lundi.
+    func testSemaineCourteDUneAncienneVersionGardeSesCourses() throws {
+        var s = settings()
+        s.goal = nil
+        let sp = StartingPoint(runMinutesPerWeek: 75, sessionsPerWeek: 3)
+        var plan = try PlanGenerator(settings: s, profile: profile, start: sp).generate(today: today).plan
+        plan.sessions.removeAll { $0.date >= "2030-02-11" && $0.date < "2030-02-18" }
+        for (i, day) in ["2030-02-12", "2030-02-14", "2030-02-17"].enumerated() {
+            plan.sessions.append(PlannedSession(id: "ancienne-\(i)", date: day, type: .run, title: i == 2 ? "Sortie longue calme" : "Endurance fondamentale",
+                                                run: RunWorkout.easy(totalMinutes: 25) { [RunStep(goal: StepGoal(type: "time", value: $0, unit: "min"))] }))
+        }
+        plan.sessions.sort { $0.date < $1.date }
+        for offset in 35...36 {   // lundi, puis mardi avant la première séance
+            let now = PlanCalendar.calendar.date(byAdding: .day, value: offset, to: today)!
+            var goal = s
+            goal.goal = GoalProfile(distance: .k10, terrain: .hilly)
+            let r = try PlanChangePlanner(settings: s, profile: profile, start: sp).recalculate(with: goal, plan: plan, done: [], today: now)
+            let week = r.plan.sessions.filter { $0.date >= "2030-02-11" && $0.date < "2030-02-18" && $0.type == .run }
+            XCTAssertEqual(week.count, 3, "\(week.map { "\($0.date) \($0.title) \($0.plannedMinutes ?? 0)" })")
+            XCTAssertLessThanOrEqual(week.reduce(0) { $0 + ($1.plannedMinutes ?? 0) }, 85)
+        }
+    }
+
+    /// Zone à ménager : séances plus courtes, mais la sortie longue ne baisse pas de semaine en semaine.
+    func testZoneAMenagerSortieLongueProgresse() throws {
+        for zone in [BodyZone.knee, .calf] {
+            var p = profile
+            p.sparedZones = [zone]
+            let g = try PlanGenerator(settings: settings(terrain: .hilly), profile: p,
+                                      start: StartingPoint(runMinutesPerWeek: 90, sessionsPerWeek: 3)).generate(today: today)
+            for (a, b) in zip(builds(g), builds(g).dropFirst()) {
+                XCTAssertGreaterThanOrEqual(long(b), long(a), "\(zone) S\(b.week.index + 1)\n\(dump(g))")
+            }
+        }
+    }
+
+    /// Petit départ, 3 jours cochés : le plan arrive à 3 courses, sans jamais raccourcir la sortie longue.
+    func testPetitDepartArriveATroisCourses() throws {
+        for start in [30.0, 45, 60, 75] {
+            let g = try generate(settings(terrain: .hilly), start: start)
+            let weeks = builds(g)
+            XCTAssertEqual(weeks.last?.sessions.count, 3, "départ \(start)\n\(dump(g))")
+            XCTAssertGreaterThanOrEqual(weeks.map(long).max() ?? 0, start == 30 ? 40 : 45, "départ \(start)\n\(dump(g))")
+        }
+    }
+
+    /// Une course s'ajoute : +25 min ou +30 % au plus, semaine suivante stable, 4 semaines entre deux ajouts, aucun ajout
+    /// juste avant l'affûtage. En « Doux » : aucune hausse pendant 4 semaines.
+    func testCourseAjouteePuisSemaineStable() throws {
+        for level in [PlanIntensity.gentle, .moderate, .firm] { for start in [30.0, 60, 85, 120] { for minutes in [30, 60] {
+            var s = settings(terrain: .hilly, days: [1, 2, 4, 6, 7], minutes: minutes)
+            s.intensity = level
+            let g = try generate(s, start: start)
+            let weeks = builds(g)
+            let taper = g.weeks.first { $0.week.phase == .taper }?.week.index ?? 99
+            var lastAdd = -9
+            for (a, b) in zip(weeks, weeks.dropFirst()) {
+                let i = b.week.index
+                let context = "\(level) départ \(start) S\(i + 1)\n\(dump(g))"
+                if b.runMinutes > max(a.runMinutes + 5, Int(Double(a.runMinutes) * 1.10)) {
+                    XCTAssertGreaterThan(b.sessions.count, a.sessions.count, context)
+                    XCTAssertLessThanOrEqual(Double(b.runMinutes), max(Double(a.runMinutes) * 1.3, Double(a.runMinutes + 25)), context)
+                    XCTAssertGreaterThanOrEqual(i - lastAdd, 4, context)
+                    XCTAssertLessThan(i + 3, taper, context)
+                    lastAdd = i
+                } else if i - lastAdd < (level == .gentle ? 4 : 2) {
+                    XCTAssertLessThanOrEqual(b.runMinutes, a.runMinutes, context)
+                }
             }
         } } }
     }
@@ -164,6 +245,19 @@ final class GoalPreparationTests: XCTestCase {
         XCTAssertEqual(again.plan.sessions, with.plan.sessions)
         let data = try JSONEncoder().encode(with.settings)
         XCTAssertEqual(try JSONDecoder().decode(PlanSettings.self, from: data).runAnchor, with.settings.runAnchor)
+    }
+
+    /// Moins de 4 semaines avant l'épreuve : le plan ne monte plus, même avec beaucoup de courses faites.
+    func testPasDeHausseJusteAvantLEpreuve() throws {
+        let s = settings(terrain: .hilly)
+        let start = StartingPoint(runMinutesPerWeek: 30, sessionsPerWeek: 2)
+        let g = try PlanGenerator(settings: s, profile: profile, start: start).generate(today: today)
+        let planner = PlanChangePlanner(settings: s, profile: profile, start: start)
+        for (offset, raised) in [(7 * 11, true), (7 * 12 + 1, false), (7 * 13 + 1, false)] {
+            let now = PlanCalendar.calendar.date(byAdding: .day, value: offset, to: today)!
+            let r = try planner.recalculateAll(plan: g.plan, recentRuns: runs(before: now, weeks: 5, minutes: [45, 45, 60]), today: now)
+            XCTAssertEqual(r.settings.runAnchor != nil, raised, "jour \(offset)")
+        }
     }
 
     /// Moins de courses que prévu, trop peu de semaines ou rien : le plan reste comme il était.

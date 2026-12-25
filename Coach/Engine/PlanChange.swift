@@ -257,7 +257,8 @@ struct PlanChangePlanner {
                            consumed: counted.map { CurrentWeek.Consumed(role: slot($0), title: $0.title) },
                            keptHard: kept.filter(\.countsAsHard).count,
                            keptRunMinutes: runMinutes(kept), plannedRunMinutes: runMinutes(planned),
-                           plannedRunsLeft: planned.filter { p in p.type == .run && !kept.contains { $0.id == p.id } }.count,
+                           plannedRunsLeft: planned.filter { p in p.type == .run && !kept.contains { $0.id == p.id } }
+                               .map { .init(role: slot($0), minutes: $0.plannedMinutes ?? 0) },
                            keptRuns: kept.filter { $0.type == .run }.count)
     }
 

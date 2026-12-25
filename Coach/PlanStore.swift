@@ -3331,17 +3331,23 @@ extension PlanStore {
         return notedPains().contains { $0.date >= since } ? [] : loadItems()
     }
 
+    /// Fatigue au plafond, risque de blessure élevé ou récupération nettement en baisse : le plan ne monte pas tout seul
+    /// (#177) ; regardé de nouveau à la prochaine lecture.
+    func tooTiredToRaisePlan(now: Date = .now) -> Bool {
+        fatigueAboveCeiling(now: now) || injuryRiskLevel(now: now) >= .high || currentRecovery(now: now) == .veryLow
+    }
+
     /// Les courses des 4 dernières semaines dépassent nettement ce que le plan prévoit pour les 2 semaines à venir
     /// (#177) : il est refait à partir de lundi. Regardé une fois par semaine, jamais dans les 4 semaines avant l'épreuve.
     func runsOutgrowPlan(now: Date = .now) -> Bool {
         let cal = PlanCalendar.calendar
         let monday = PlanCalendar.monday(of: now)
         guard defaults.string(forKey: Self.runAnchorWeekKey) != PlanCalendar.string(monday),
-              let base = planBeforeAdaptations(),
+              !tooTiredToRaisePlan(now: now), let base = planBeforeAdaptations(),
               let cut = cal.date(byAdding: .day, value: 7, to: monday),
-              let anchor = RunAnchor.measured(items: runsForPlan(now: now), cut: cut, now: now) else { return false }
-        if let event = base.goals?.compactMap({ StrictDate.date($0.date) }).max(),
-           (cal.dateComponents([.day], from: monday, to: event).day ?? 0) < 28 { return false }
+              let anchor = RunAnchor.measured(items: runsForPlan(now: now), cut: cut,
+                                              event: base.goals?.compactMap({ StrictDate.date($0.date) }).max(), now: now)
+        else { return false }
         let planned = (0..<2).map { w -> Int in
             guard let a = cal.date(byAdding: .day, value: 7 * w, to: cut), let b = cal.date(byAdding: .day, value: 7, to: a) else { return 0 }
             let from = PlanCalendar.string(a), to = PlanCalendar.string(b)
@@ -3368,24 +3374,34 @@ extension PlanStore {
         let done = doneSessionIds
         let protected = protectedSessions(in: plan)
         let news = coachHasNews(planId: plan.planId)
-        let runs = runsForPlan(now: now)
+        let runs = tooTiredToRaisePlan(now: now) ? [] : runsForPlan(now: now)
         let outcome = await Task.detached(priority: .utility) {
             Result { try planner.recalculateAll(plan: plan, done: done, protected: protected, recentRuns: runs, today: now) }
         }.value
         if case .failure = outcome { planUpdateFailed = true }
         guard case .success(let result) = outcome, self.plan == plan, doneSessionIds == done, runningIds.isEmpty,
-              protectedSessions(in: plan) == protected,
-              // Deux séances le même jour ou deux jours durs collés autour d'une séance gardée : à l'utilisateur de voir.
-              !PlanChangePlanner.clashes(around: Set(protected.map(\.id)), from: plan.sessions, to: result.plan.sessions)
-        else { return }
-        let changes = PlanDiff.changes(from: base.sessions, to: withoutDaysOff(result).sessions, keptIds: result.keptIds)
+              protectedSessions(in: plan) == protected else { return }
         let week = PlanCalendar.string(PlanCalendar.monday(of: now))
+        // Départ des courses faites (#177) : gardé avec les réglages, pour que les prochains calculs repartent de là.
+        let anchored = result.settings.runAnchor != planner.settings.runAnchor
+        // Refait seulement pour suivre les courses : s'il ne monte pas (jours et durées au maximum), rien ne change.
+        if !news && !anchored { return defaults.set(week, forKey: Self.runAnchorWeekKey) }
+        // Deux séances le même jour ou deux jours durs collés autour d'une séance gardée : à l'utilisateur de voir.
+        if PlanChangePlanner.clashes(around: Set(protected.map(\.id)), from: plan.sessions, to: result.plan.sessions) {
+            if !news {
+                defaults.set(week, forKey: Self.runAnchorWeekKey)
+                if alertMessage == nil {
+                    alertMessage = "Tu cours plus que ce que ton plan prévoyait. Il peut monter avec toi : touche "
+                        + "« Recalculer » dans « Modifier le plan » pour voir ce qui changerait."
+                }
+            }
+            return
+        }
+        let changes = PlanDiff.changes(from: base.sessions, to: withoutDaysOff(result).sessions, keptIds: result.keptIds)
         guard !changes.isEmpty else {
             defaults.set(week, forKey: Self.runAnchorWeekKey)
             return markEngineVersion(planId: plan.planId)
         }
-        // Départ des courses faites (#177) : gardé avec les réglages, pour que les prochains calculs repartent de là.
-        let anchored = result.settings.runAnchor != planner.settings.runAnchor
         if anchored, connectsToWatch, CoachStorage.loadSettings() != planner.settings { return }
         do { try await applyPlanChange(result, savingSettings: anchored) } catch { return }
         defaults.set(week, forKey: Self.runAnchorWeekKey)

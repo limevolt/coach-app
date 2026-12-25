@@ -40,22 +40,29 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   la précédente.
 - **De vrais footings et une sortie longue qui ne recule pas (#177).** Hors semaine allégée et affûtage :
   - un footing dure **30 min au moins** (25 min la semaine où une course s'ajoute, ou si tes séances sont plus courtes) ;
-  - la sortie longue ne raccourcit **jamais** d'une semaine normale à l'autre. Seule exception : le passage de une à
-    deux courses par semaine ;
-  - le coach préfère moins de courses, mais utiles. Une course de plus n'arrive que si la sortie longue garde sa durée ;
-  - quand les courses de la semaine ne peuvent plus s'allonger, ou que la sortie longue prend presque tout, une course de
-    25 min s'ajoute : la semaine peut alors monter de **30 % au plus**, et pas plus d'une course ajoutée toutes les 4 semaines ;
+  - la sortie longue ne raccourcit **jamais** d'une semaine normale à l'autre ;
+  - le coach préfère moins de courses, mais utiles. **Une course s'ajoute** (un footing de 25 min) si la sortie longue garde sa
+    durée : dès la 2e semaine si tu pars d'une seule course, puis quand la sortie longue atteint 40 min (45 min à partir de
+    3 courses), jusqu'au nombre de jours choisi ;
+  - cette semaine-là monte de **25 min, ou de 30 % au plus**. La semaine suivante reste stable, il y a au moins 4 semaines entre
+    deux ajouts, et rien ne s'ajoute dans les 3 semaines avant l'affûtage. En « Doux », à partir de 50 ans, ou quand le coach freine la hausse, le
+    volume reste stable jusqu'à 4 semaines après, et la 3e course attend qu'elle tienne dans la hausse habituelle de ces
+    4 semaines ;
+  - avec peu de minutes, les séances dures attendent : d'abord deux footings, puis une séance dure quand il y a la place ;
+  - **zone à ménager** : les courses qui la sollicitent restent 20 % plus courtes (un footing peut faire 20 min), mais cette baisse ne s'ajoute
+    plus de semaine en semaine : la sortie longue continue de progresser.
   - les minutes gagnées vont d'abord à la sortie longue, puis à la séance dure (jusqu'à 45 min), puis aux footings.
 - **Le plan repart de tes vraies courses (#177).** Au début, le coach part de ce que tu courais **avant** le plan. Si tu
   cours ensuite plus que prévu, il le voit : il regarde les **4 dernières semaines terminées** (avec des courses dans au
   moins 3), et si elles dépassent d'au moins 10 % ce que le plan prévoit pour les 2 semaines à venir, les semaines
-  suivantes repartent de là, dès lundi prochain. Il regarde une fois par semaine et te prévient. « Recalculer » fait la même chose.
+  suivantes repartent de là, dès lundi prochain. Il monte au plus une fois par semaine et te prévient. « Recalculer » fait la même chose.
   - Il ne baisse jamais le plan pour ça : une semaine manquée ne le fait pas reculer.
-  - Il ne monte pas tout seul après une **douleur** notée ces 14 derniers jours, ni dans les 4 dernières semaines avant l'épreuve.
+  - Il ne monte pas tout seul après une **douleur** notée ces 14 derniers jours, quand la fatigue est au plafond, le
+    risque de blessure élevé ou la récupération nettement en baisse, ni dans les 4 dernières semaines avant l'épreuve.
   - La hausse d'une semaine à l'autre reste limitée comme d'habitude, et la sortie longue repart au plus de la moitié de
     ton volume réel.
 - **Préciser ton objectif ne te retire pas de séance (#177)** : le reste de la semaine en cours est refait, mais les courses
-  qui restaient sont raccourcies au besoin, pas supprimées (10 min de plus que prévu au maximum).
+  qui restaient gardent leur durée prévue. Seul leur contenu change (10 min de plus que prévu au maximum, car une séance dure fait 30 min au moins).
 - **Escaliers cochés (#230)**, sans parcours d'objectif (sinon, voir l'objectif plus bas) : ils restent au programme en phase de développement, en alternance avec les intervalles
   longs, à la place du tempo ; avec deux séances dures par semaine, escaliers chaque semaine, et intervalles longs ou
   tempo en alternance.

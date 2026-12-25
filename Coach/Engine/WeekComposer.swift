@@ -17,6 +17,8 @@ struct ComposedSession: Equatable {
     var renfoIndex: Int = 0
     var renfoLighterWeek = false
     var renfoHardSameDay = false
+    /// Minutes retirées pour une zone à ménager : la semaine suivante repart de la durée d'avant (#177).
+    var sparedMinutes: Int = 0
 }
 
 enum WeekComposer {
