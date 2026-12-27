@@ -57,6 +57,11 @@ final class CoachCaptures: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'reponse-'")).firstMatch.tap()
         shot("164-conversation-fait", settle: 2)
         if app.buttons["reponse-Oui"].exists { app.buttons["reponse-Oui"].tap(); shot("165-conversation-confirme", settle: 2) }
+        // Depuis le message lui-même, puis tout revient comme avant (#286).
+        if app.buttons["annuler-message"].firstMatch.waitForExistence(timeout: 4) {
+            app.buttons["annuler-message"].firstMatch.tap()
+            shot("165b-conversation-annule", settle: 2)
+        } else { note("« Annuler » absent sous le message (#286)") }
         _ = tap("Fermer la conversation", in: app)
         shot("166-annuler", settle: 1)
         if tap("Réglages", in: app) { shot("167-reglages", settle: 1.5); _ = tap("Fermer les réglages", in: app) }
@@ -74,6 +79,9 @@ final class CoachCaptures: XCTestCase {
         app.buttons["bulle-coach"].tap()
         if app.buttons["reponse-Facile"].waitForExistence(timeout: 5) { app.buttons["reponse-Facile"].tap(); shot("171-ressenti", settle: 2) }
         else { note("Question « C'était comment ? » absente (#286)") }
+        // Repos avec la prochaine séance posée en bas de la carte.
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -2), done: ["demo-s1"])
+        shot("168b-repos-prochaine", settle: 3)
         app = launchDemo(plan: nil)
         shot("172-sans-plan", settle: 2)
         app = launchDemo(plan: DemoPlan.json(), arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
@@ -112,6 +120,10 @@ final class CoachCaptures: XCTestCase {
         shot("208-ton-plan-avant-apres", settle: 1.5)
         _ = tap("Valider", in: app)
         shot("209-ton-plan-fait", settle: 3)
+        if app.buttons["annuler-message"].firstMatch.waitForExistence(timeout: 4) {
+            app.buttons["annuler-message"].firstMatch.tap()
+            shot("209b-ton-plan-annule", settle: 3)
+        } else { note("« Annuler » absent après un changement du plan (#286)") }
         _ = tap("C'est tout", in: app)
         app.buttons["objectif-du-plan"].firstMatch.tap()
         shot("210-objectif", settle: 1.5)
@@ -476,7 +488,9 @@ final class CoachCaptures: XCTestCase {
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         shot("104-mini-proposee")
         audit("Mini-séance — accueil", app)
-        guard tap("Voir la mini-séance", in: app) else { return }
+        let mini = app.buttons["Voir la mini-séance"].firstMatch
+        guard mini.waitForExistence(timeout: 10) else { return note("Mini-séance introuvable (#205)") }
+        mini.tap()
         shot("105-mini-apercu")
         guard tap("Commencer", in: app) else { return }
         guard finishMini(app, shots: true) else { return }
@@ -519,7 +533,9 @@ final class CoachCaptures: XCTestCase {
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         app.swipeUp()
         shot("110-xl-mini-proposee")
-        guard tap("Voir la mini-séance", in: app) else { return }
+        let mini = app.buttons["Voir la mini-séance"].firstMatch
+        guard mini.waitForExistence(timeout: 10) else { return note("Mini-séance introuvable (#205)") }
+        mini.tap()
         shot("111-xl-mini-apercu")
         guard tap("Commencer", in: app), finishMini(app, shots: false) else { return }
         shot("112-xl-mini-ressenti", settle: 1)
@@ -631,7 +647,7 @@ final class CoachCaptures: XCTestCase {
             sessions = out + sessions
         }
         let past = (1...3).flatMap { ["passe-\($0)-1", "passe-\($0)-5"] }
-        let activities = ["-20:running:52:141:km8.4", "-12:squash:55:152", "-6:running:61:143:km9.8", "-9:cycling:70:125", "-8:walking:45:98", "0:running:43:139:km7.2:demo-s1"]
+        let activities = ["-60:running:80:148:km13.1", "-20:running:52:141:km8.4", "-12:squash:55:152", "-6:running:61:143:km9.8", "-9:cycling:70:125", "-8:walking:45:98", "0:running:43:139:km7.2:demo-s1"]
         var app = launchDemo(plan: plan, done: past, activities: activities, runTests: [845, 822])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         app.swipeUp()
@@ -654,6 +670,36 @@ final class CoachCaptures: XCTestCase {
         audit("Progrès, courbes", app)
         app.swipeUp()
         shot("145-progres-courbes-bas", settle: 1)
+
+        // Six footings : ce que la courbe raconte, un point touché, puis sa séance (#285).
+        let footings = ["-24:running:42:146:km6.6", "-21:running:41:145:km6.5", "-17:running:42:144:km6.7",
+                        "-14:running:41:142:km6.8", "-10:running:42:141:km7.0", "-3:running:41:140:km6.9"]
+        let easy = DemoPlan.json { sessions in
+            let model = sessions[0]
+            sessions = footings.enumerated().map { i, f in
+                var s = model
+                s["id"] = "footing-\(i)"
+                s["title"] = "Footing facile"
+                // Le modèle a des répétitions : sans son contenu, c'est un vrai footing.
+                s["run"] = nil
+                s["date"] = Self.dayFormat.string(from: Calendar.current.date(byAdding: .day, value: Int(f.prefix { $0 != ":" })!, to: .now)!)
+                return s
+            } + sessions
+        }
+        app = launchDemo(plan: easy, done: footings.indices.map { "footing-\($0)" },
+                         activities: footings.enumerated().map { "\($1):footing-\($0)" })
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        openProgress(app)
+        _ = tap("Courbes", in: app)
+        shot("144b-courbe-footing", settle: 2)
+        audit("Progrès, courbe d'un footing", app)
+        let curve = app.descendants(matching: .any)["courbe"].firstMatch
+        if curve.waitForExistence(timeout: 5) {
+            curve.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
+            shot("144c-courbe-point", settle: 1)
+            let row = app.buttons["seance-courbe"].firstMatch
+            if row.waitForExistence(timeout: 3) { row.tap(); shot("144d-courbe-seance", settle: 1.5) } else { note("Séance du point introuvable (#285)") }
+        } else { note("Courbe introuvable (#285)") }
 
         app = launchDemo(plan: DemoPlan.json())
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
@@ -930,7 +976,7 @@ final class CoachCaptures: XCTestCase {
         shot(sheet)
         audit("Objectif", app)
         _ = tap("10 km", in: app)
-        _ = tap("Vallonné", in: app)
+        _ = tap("Des côtes", in: app)
         app.swipeUp()
         shot(deduction)
         guard tap("Enregistrer", in: app) else { return }

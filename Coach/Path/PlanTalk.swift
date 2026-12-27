@@ -4,13 +4,7 @@
 import SwiftUI
 
 enum PlanTalk {
-    /// Ce qui change, affiché avant de valider.
-    struct Line: Equatable, Identifiable {
-        var id: String { name }
-        var name: String
-        var before: String
-        var after: String
-    }
+    typealias Line = ChangeLine
 
     enum Change: Equatable { case days(Set<Int>), intensity(PlanIntensity) }
 
@@ -67,14 +61,13 @@ struct PlanTalkView: View {
     @State private var planner: PlanChangePlanner
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var log: [Entry] = [Entry(coach: true, text: Self.hello)]
     @State private var node = Node.menu
     @State private var typing = false
     @State private var picked: Set<Int> = []
     @State private var sheet: PlanChangeSheetKind?
     /// Plan avant l'ouverture d'une feuille : a-t-elle changé quelque chose ?
     @State private var before: String?
+    @State private var undoBefore: UUID?
 
     init(planner: PlanChangePlanner, newPlan: @escaping () -> Void) {
         _planner = State(initialValue: planner)
@@ -84,35 +77,21 @@ struct PlanTalkView: View {
     static let hello = "Qu'est-ce qui change ? Ton historique et ta flamme ne bougent pas."
 
     private enum Node: Equatable { case menu, more, days, force, recap(PlanTalk.Change), after }
-    private struct Entry: Identifiable {
-        let id = UUID()
-        var coach: Bool
-        var text = ""
-        var lines: [PlanTalk.Line] = []
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        ForEach(log) { entry in
-                            if entry.lines.isEmpty { MessageBubble(text: entry.text, fromCoach: entry.coach) } else { ChangeCard(lines: entry.lines) }
-                        }
-                        if typing { TypingBubble() }
-                        Color.clear.frame(height: 0).id("bas")
-                    }
-                    .padding(.horizontal, Theme.screenMargin).padding(.vertical, Space.m)
-                }
-                .onChange(of: log.count) { withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo("bas", anchor: .bottom) } }
-            }
+            ThreadScroll(isTyping: typing, undo: takeBack)
             answers
                 .padding(.horizontal, Theme.screenMargin).padding(.vertical, Space.m)
                 .frame(maxWidth: .infinity, minHeight: Theme.primaryButtonHeight * 2, alignment: .topLeading)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: Theme.quietStroke) }
         }
         .background(Theme.bg.ignoresSafeArea())
+        // La même conversation que la bulle : tout reste dans le fil.
+        .onAppear {
+            guard node == .menu, store.thread.messages.last?.text != Self.hello else { return }
+            store.editThread { $0.setAside(); $0.say(Self.hello, at: .now); $0.markRead(at: .now) }
+        }
         .planChangeSheet($sheet, planner: planner, store: store)
         .onChange(of: sheet) { old, new in if old != nil, new == nil { Task { await sheetClosed() } } }
     }
@@ -182,27 +161,48 @@ struct PlanTalkView: View {
 
     private func ask(_ reply: String, _ question: String, _ next: Node, prepare: () -> Void = {}) {
         prepare()
-        log.append(Entry(coach: false, text: reply))
+        hear(reply)
         Task { await say(question); node = next }
     }
 
-    private func say(_ text: String, lines: [PlanTalk.Line] = []) async {
+    private func hear(_ reply: String) { store.editThread { $0.answer(reply, at: .now) } }
+
+    /// Le changement qui vient d'être fait, pour l'annuler depuis son message.
+    private func fresh(since last: UUID?) -> UUID? { store.undos.last.flatMap { $0.id == last ? nil : $0.id } }
+
+    private func takeBack(_ id: UUID) {
+        guard !typing else { return }
+        hear("Annuler")
+        typing = true
+        Task {
+            let said = await store.undoAndTell(id)
+            if let fresh = await store.planChangePlanner() { planner = fresh }
+            await say(said)
+            node = .after
+        }
+    }
+
+    private func say(_ text: String, lines: [PlanTalk.Line] = [], undo: UUID? = nil) async {
         typing = true
         try? await Task.sleep(for: .milliseconds(500))
         typing = false
-        log.append(Entry(coach: true, text: text))
-        if !lines.isEmpty { log.append(Entry(coach: true, lines: lines)) }
+        store.editThread {
+            $0.say(text, undo: undo, at: .now)
+            if !lines.isEmpty { $0.say("", lines: lines, at: .now) }
+            $0.markRead(at: .now)
+        }
         let change = lines.map { "\($0.name) : \($0.before), devient \($0.after)" }.joined(separator: ". ")
         AccessibilityNotification.Announcement("Coach. \(text) \(change)").post()
     }
 
     private func recap(_ reply: String, _ recap: PlanTalk.Recap) {
-        log.append(Entry(coach: false, text: reply))
+        hear(reply)
         Task { await say(recap.text, lines: recap.lines); node = recap.change.map(Node.recap) ?? .after }
     }
 
     private func apply(_ change: PlanTalk.Change) {
-        log.append(Entry(coach: false, text: "Valider"))
+        hear("Valider")
+        let last = store.undos.last?.id
         typing = true
         Task {
             let failure = await applyChange(store: store) { planner, plan, done, now in
@@ -212,26 +212,27 @@ struct PlanTalkView: View {
                 }
             }
             if failure == nil, let fresh = await store.planChangePlanner() { planner = fresh }
-            await say(failure ?? "C'est fait. On continue.")
+            await say(failure ?? "C'est fait. On continue.", undo: failure == nil ? fresh(since: last) : nil)
             node = .after
         }
     }
 
     private func open(_ kind: PlanChangeSheetKind) {
         before = store.plan?.key
+        undoBefore = store.undos.last?.id
         sheet = kind
     }
 
     private func sheetClosed() async {
         guard before != store.plan?.key else { return }
         if let fresh = await store.planChangePlanner() { planner = fresh }
-        await say("C'est fait. On continue.")
+        await say("C'est fait. On continue.", undo: fresh(since: undoBefore))
         node = .after
     }
 }
 
 /// « Avant → après » : ce qui change si on valide.
-private struct ChangeCard: View {
+struct ChangeCard: View {
     let lines: [PlanTalk.Line]
 
     var body: some View {

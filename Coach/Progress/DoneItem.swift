@@ -136,17 +136,21 @@ extension PlanStore {
     }
 
     /// Courbes de l'onglet Progrès, à partir des séances faites du plan.
-    func sportCurves() -> [SportCurve] {
-        let done = (plan?.sessions ?? []).compactMap { session -> SportCurve.Done? in
+    func sportCurves() -> [SportCurve] { SportCurve.make(doneForCurves(), runs: healthActivities) }
+
+    /// Record du défi refait le plus souvent.
+    func bestChallenge() -> SportCurve.Point? { SportCurve.bestChallenge(doneForCurves()) }
+
+    private func doneForCurves() -> [SportCurve.Done] {
+        (plan?.sessions ?? []).compactMap { session -> SportCurve.Done? in
             guard let date = doneDate(session) else { return nil }
             let link = healthLinks.bySession[session.id]
             let other = link.map { replaces($0, session) } ?? false
             // Un autre sport à la place ne dit rien des progrès dans celui-ci.
             guard !other else { return nil }
             return .init(session: session.effective, date: date, activity: doneActivity(for: session.id),
-                         log: log(for: session.id))
+                         log: log(for: session.id), planned: session)
         }
-        return SportCurve.make(done, runs: healthActivities)
     }
 
     /// Le cœur pendant la séance, en `points` valeurs de 0 à 1 ; vide sans mesures.

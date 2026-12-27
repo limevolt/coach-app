@@ -9,6 +9,8 @@ final class CoachDesk {
     private(set) var isTyping = false
     /// « Oui / Non » ou suite de la question en cours ; nil : la question en attente du fil, sinon l'accueil du coach.
     private var live: ChatTurn?
+    /// Question à laquelle « Retour » ramène.
+    private var back: ChatStep?
     private var shownAt = Date.now
     /// Séance menée par l'iPhone : affichée tout en haut de l'app, car la page d'où elle part change dès qu'elle est comptée.
     var guided: PlannedSession?
@@ -31,17 +33,45 @@ final class CoachDesk {
     /// Le temps d'une phrase : on voit que le coach répond, sans attendre.
     private static let typing = Duration.milliseconds(600)
 
+    private static let later = "Plus tard"
+    /// Temps avant de reposer une question remise à plus tard.
+    private static let wait: TimeInterval = 2 * 3600
+
     /// Réponses à montrer maintenant.
     func replies(_ store: PlanStore) -> [ChatReply] {
         if isTyping { return [] }
-        if let live { return quick.map { ChatReply(label: $0.label, effect: .step(.start)) } + live.replies }
-        if let step = store.thread.pending, store.isOpen(step) { return store.chat().turn(step).replies }
+        if let live { return quick.map { ChatReply(label: $0.label, effect: .step(.start)) } + live.replies + backReply(live.replies) }
+        if let step = store.thread.pending, store.isOpen(step) {
+            let replies = store.chat().turn(step).replies
+            return replies + [ChatReply(label: Self.later, effect: .step(.start))]
+        }
         return start(store)
     }
 
     private func start(_ store: PlanStore) -> [ChatReply] {
         let base = store.chat().turn(.start).replies
-        return store.canUndo ? [ChatReply(label: "Annuler", effect: .action(.undo))] + base : base
+        // Un changement fait ailleurs que dans la conversation : il n'a pas de message à lui dans le fil.
+        guard let undo = store.lastUndo(), !store.thread.messages.contains(where: { $0.undo == undo.id }) else { return base }
+        return [ChatReply(label: "Annuler « \(undo.label) »", effect: .action(.undo(undo.id)))] + base
+    }
+
+    /// « Retour » dans une question, sauf si une réponse y ramène déjà.
+    private func backReply(_ replies: [ChatReply]) -> [ChatReply] {
+        guard let back, !replies.contains(where: { $0.effect == .step(back) || $0.effect == .step(.start) }) else { return [] }
+        return [ChatReply(label: back == .start ? "Autre chose" : "Retour", effect: .step(back))]
+    }
+
+    /// Ressenti ou séance sautée : la question se repose.
+    func redo(_ step: ChatStep, _ store: PlanStore) {
+        guard !isTyping else { return }
+        store.editThread { $0.setAside() }
+        Task { await reply(ChatReply(label: "Changer ma réponse", effect: .step(step)), store) }
+    }
+
+    func undo(_ id: UUID, _ store: PlanStore) {
+        guard !isTyping else { return }
+        store.editThread { $0.setAside() }
+        Task { await reply(ChatReply(label: "Annuler", effect: .action(.undo(id))), store) }
     }
 
     func open(_ store: PlanStore) {
@@ -80,14 +110,18 @@ final class CoachDesk {
             await say(ChatTurn(text: text, replies: after), step: nil, store)
         case .keep, .adapt:
             // La journée a pu changer depuis la question (séance lancée, nouveau jour) : rien n'est promis à tort.
+            var undo: UUID?
             let isValid = store.wordOfDay()?.quick.contains(chosen) == true
             if isValid {
                 isTyping = true
                 store.markWordAnswered()
+                let last = store.undos.last?.id
                 if case .adapt(let id) = chosen.act { await store.adaptTodayToRecovery(id) } else { await store.keepPlannedToday() }
+                undo = store.undos.last.flatMap { $0.id == last ? nil : $0.id }
             }
             let done = isValid && store.wordOfDay()?.quick.contains(chosen) != true
-            await say(ChatTurn(text: done ? "C'est fait." : "Je n'ai rien changé. Regarde ta séance du jour.", replies: []), step: nil, store)
+            await say(ChatTurn(text: done ? "C'est fait." : "Je n'ai rien changé. Regarde ta séance du jour.", replies: []), step: nil,
+                      undo: undo, store)
             live = nil
         }
         return true
@@ -111,6 +145,10 @@ final class CoachDesk {
         guard !isTyping else { return }
         if await answerQuick(reply.label, store) { return }
         let asked = live == nil ? min(shownAt, store.thread.messages.last?.date ?? shownAt) : shownAt
+        if reply.label == Self.later {
+            store.questionsWaitUntil = .now.addingTimeInterval(Self.wait)
+            store.editThread { $0.postpone() }
+        }
         store.editThread { $0.answer(reply.label, at: .now); $0.markRead(at: .now) }
         let now = Date.now
         switch store.chat(now: now).resolve(reply.effect, shownAt: max(asked, Calendar.current.startOfDay(for: shownAt)),
@@ -125,23 +163,24 @@ final class CoachDesk {
             showProgress()
         case .go(let action, let done):
             isTyping = true
-            let better = await store.perform(action)
-            try? await Task.sleep(for: Self.typing)
+            await store.performAndSay(action, done: done, pause: Self.typing)
             isTyping = false
             live = nil
             shownAt = .now
-            store.editThread { $0.say(better ?? done, at: .now); $0.markRead(at: .now) }
+            store.editThread { $0.markRead(at: .now) }
             if isOpen { store.postCoachNews(); store.editThread { $0.markRead(at: .now) } }
         }
     }
 
-    private func say(_ turn: ChatTurn, step: ChatStep?, _ store: PlanStore) async {
+    private func say(_ turn: ChatTurn, step: ChatStep?, undo: UUID? = nil, _ store: PlanStore) async {
         isTyping = true
         try? await Task.sleep(for: Self.typing)
         isTyping = false
-        live = turn
+        // Le menu de départ se relit à neuf, avec « Annuler » s'il y a de quoi.
+        live = step == .start ? nil : turn
+        back = step.flatMap(CoachChat.parent)
         shownAt = .now
-        store.editThread { $0.say(turn.text, step: step, at: .now); $0.markRead(at: .now) }
+        store.editThread { $0.say(turn.text, step: step, undo: undo, at: .now); $0.markRead(at: .now) }
     }
 
     /// Demande précise depuis un écran (« Je la fais aujourd'hui ») : même chemin qu'une réponse touchée.

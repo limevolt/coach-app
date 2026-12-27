@@ -28,7 +28,13 @@ final class PlanStore {
 
     /// Conversation avec le coach (#286), et le dernier changement qu'on peut annuler.
     private(set) var thread = ChatThread()
-    private(set) var undoPoint: UndoPoint?
+    /// Changements qu'on peut encore retirer (#286), et celui que le bandeau montre.
+    private(set) var undos: [PlanUndo] = []
+    private(set) var undoShown: UUID?
+    /// Fichier des annulations présent mais pas encore lisible (iPhone verrouillé).
+    @ObservationIgnored private var undosUnread = false
+    /// « Plus tard » : aucune question du coach avant cette heure.
+    @ObservationIgnored var questionsWaitUntil: Date?
 
     private var planURL: URL { directory.appending(path: "plan.json") }
     private var logsURL: URL { directory.appending(path: "logs.json") }
@@ -78,8 +84,8 @@ final class PlanStore {
             // « …:demo-s1 » : séance lancée depuis Coach, reliée d'office (#236).
             for (i, spec) in DemoMode.activitySpecs.enumerated() {
                 let p = spec.split(separator: ":").map(String.init)
-                if p.count > 4, !p[4].hasPrefix("km"), let a = healthActivities.first(where: { $0.id == "demo-activity-\(i)" }) {
-                    activityChoices.recordLaunch(p[4], at: a.start)
+                if let id = p.dropFirst(4).first(where: { !$0.hasPrefix("km") }), let a = healthActivities.first(where: { $0.id == "demo-activity-\(i)" }) {
+                    activityChoices.recordLaunch(id, at: a.start)
                 }
             }
             return
@@ -119,6 +125,7 @@ final class PlanStore {
         }
         loadMini()
         loadThread()
+        loadUndos()
         if let data = try? Data(contentsOf: activitiesURL),
            let decoded = try? Coding.decoder.decode(ActivityFile.self, from: data) {
             activityChoices = decoded.choices
@@ -147,7 +154,8 @@ final class PlanStore {
         originals = [:]
         durationBases = [:]
         logs = []
-        undoPoint = nil
+        undos = []
+        undoShown = nil
         thread = ChatThread()
         activityChoices = ActivityChoices()
         healthActivities = []
@@ -474,6 +482,8 @@ final class PlanStore {
     /// « Reprendre le plan prévu » : tout revient comme avant, sauf les séances faites entre-temps.
     func cancelDayOff(_ date: String, now: Date = .now) async {
         guard activityChoices.daysOff.contains(where: { $0.dayOff.date == date }) else { return }
+        let start = undoStart("Plan prévu repris", dayOff: date)
+        defer { offerUndo(start) }
         await editDayOff(date, to: nil, now: now)
     }
 
@@ -797,6 +807,7 @@ final class PlanStore {
         guard var newPlan = plan else { return "" }
         let off = sessionsOffTrainingDays(days)
         guard !off.isEmpty else { return "Toutes tes séances sont déjà sur tes jours." }
+        let start = undoStart("Séances déplacées")
 
         var iso = Calendar(identifier: .iso8601)
         iso.timeZone = .current
@@ -831,7 +842,10 @@ final class PlanStore {
             moved.append("\(session.title) → \(PlanDate.label(Day.key(best)))")
         }
 
-        if !moved.isEmpty { await saveEdits(newPlan) }
+        if !moved.isEmpty {
+            await saveEdits(newPlan)
+            offerUndo(start)
+        }
         var lines: [String] = []
         if !moved.isEmpty {
             lines.append(moved.count == 1 ? "1 séance déplacée :" : "\(moved.count) séances déplacées :")
@@ -858,53 +872,198 @@ final class PlanStore {
 
     // MARK: Annuler le dernier changement (#286)
 
-    /// Le plan juste avant un changement demandé par l'utilisateur.
-    struct UndoPoint {
-        var id = UUID()
+    private var undoURL: URL { directory.appending(path: "undo.json") }
+
+    /// Ce qui valait juste avant un changement demandé par l'utilisateur.
+    private struct UndoStart {
         var label: String
-        fileprivate var plan: TrainingPlan?
-        fileprivate var after: TrainingPlan?
-        fileprivate var originals: [String: SessionOriginal]
-        fileprivate var durationBases: [String: DurationBase]
-        /// « Pas dispo » ou « Autre sport » : le jour, et ce qui était noté avant.
-        fileprivate var dayOff: String?
-        fileprivate var previousDayOff: DayOff?
+        var plan: TrainingPlan?
+        var originals: [String: SessionOriginal]
+        var bases: [String: DurationBase]
+        var dayOff: String?
+        var previousDayOff: DayOff?
+        var notes: PlanUndo.CoachNotes
     }
 
-    private func undoStart(_ label: String, dayOff: String? = nil) -> UndoPoint {
-        UndoPoint(label: label, plan: plan, originals: originals, durationBases: durationBases, dayOff: dayOff,
-                  previousDayOff: dayOff.flatMap { date in activityChoices.daysOff.first { $0.dayOff.date == date }?.dayOff })
+    private var coachNotes: PlanUndo.CoachNotes {
+        .init(byFeedback: activityChoices.byFeedback, adaptations: activityChoices.adaptations,
+              daysOff: activityChoices.daysOff, declined: activityChoices.feedbackDeclined)
     }
 
-    private func offerUndo(_ start: UndoPoint) {
-        guard plan != start.plan || start.dayOff != nil else { return }
-        var point = start
-        point.after = plan
-        undoPoint = point
+    private func dayOff(on date: String) -> DayOff? { activityChoices.daysOff.first { $0.dayOff.date == date }?.dayOff }
+
+    private func undoStart(_ label: String, dayOff date: String? = nil) -> UndoStart {
+        UndoStart(label: label, plan: plan, originals: originals, bases: durationBases, dayOff: date,
+                  previousDayOff: date.flatMap { dayOff(on: $0) }, notes: coachNotes)
     }
 
-    /// Possible tant que rien d'autre n'a bougé dans le plan, et qu'aucune séance touchée n'est faite ou en cours.
-    var canUndo: Bool {
-        guard let undoPoint, undoPoint.after == plan, let before = undoPoint.plan else { return false }
-        let was = Dictionary(before.sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let touched = (plan?.sessions ?? []).filter { was[$0.id] != $0 }
-        return !touched.contains { lockedCheck($0.id) }
-    }
-
-    func undoLastChange(now: Date = .now) async {
-        guard canUndo, let point = undoPoint, let before = point.plan else { return }
-        undoPoint = nil
-        if let date = point.dayOff {
-            await editDayOff(date, to: point.previousDayOff, now: now)
-        } else {
-            originals = point.originals
-            durationBases = point.durationBases
-            persistOriginals()
-            await saveEdits(before)
+    /// `settings`, `profile` : ceux d'avant un plan recalculé.
+    private func offerUndo(_ start: UndoStart, isWhole: Bool = false, settings: PlanSettings? = nil, profile: AthleteProfile? = nil) {
+        guard let plan, let before = start.plan, plan.planId == before.planId else { return }
+        var undo = PlanUndo(label: start.label, planId: plan.planId)
+        undo.slots = PlanUndo.slots(before: before.sessions, after: plan.sessions, originals: start.originals, bases: start.bases)
+        if let date = start.dayOff, dayOff(on: date) != start.previousDayOff {
+            undo.dayOff = .init(date: date, before: start.previousDayOff, after: dayOff(on: date))
         }
+        if isWhole {
+            var header = before
+            header.sessions = []
+            undo.whole = .init(header: header, settings: settings, profile: profile, before: start.notes, after: coachNotes,
+                               settingsAfter: settings == nil ? nil : CoachStorage.loadSettings(),
+                               profileAfter: profile == nil ? nil : CoachStorage.loadProfileForPlanChange())
+        }
+        keepUndo(undo)
     }
 
-    func dismissUndo() { undoPoint = nil }
+    private func keepUndo(_ undo: PlanUndo) {
+        guard !undo.isEmpty else { return }
+        undos = Array((undos + [undo]).suffix(PlanUndo.kept))
+        undoShown = undo.id
+        persistUndos()
+    }
+
+    private func persistUndos() {
+        if undosUnread { let new = undos; loadUndos(); undos = Array((undos + new).suffix(PlanUndo.kept)) }
+        guard !DemoMode.isOn, !undosUnread, let data = try? Coding.encoder.encode(undos) else { return }
+        try? data.write(to: undoURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// Une annulation illisible n'emporte pas les autres ; un fichier encore verrouillé n'est jamais écrasé.
+    private func loadUndos() {
+        struct Lossy: Decodable {
+            var undo: PlanUndo?
+            init(from decoder: Decoder) throws { undo = try? PlanUndo(from: decoder) }
+        }
+        let data = try? Data(contentsOf: undoURL)
+        undosUnread = data == nil && FileManager.default.fileExists(atPath: undoURL.path)
+        undos = data.flatMap { try? Coding.decoder.decode([Lossy].self, from: $0) }?.compactMap(\.undo) ?? []
+    }
+
+    func canUndo(_ id: UUID, now: Date = .now) -> Bool {
+        guard let undo = undos.first(where: { $0.id == id }), let plan,
+              undo.fits(plan, today: Day.key(now), isLocked: lockedCheck) else { return false }
+        if let off = undo.dayOff { guard off.date >= Day.key(now), dayOff(on: off.date) == off.after else { return false } }
+        if let whole = undo.whole {
+            let prefix = Self.recoveryKeyPrefix
+            guard whole.after.ignoring(prefix) == coachNotes.ignoring(prefix), !whole.addsSparedZone, isUnchanged(whole) else { return false }
+        }
+        if undo.bringsBackHardExtra, coachStaysQuiet(now: now) { return false }
+        if let r = undo.recovery {
+            guard r.day == Day.key(now), !lockedCheck(r.sessionId),
+                  r.session == nil || plan.sessions.first(where: { $0.id == r.sessionId }) == r.session,
+                  (activityChoices.byFeedback[recoveryKey(now)] != nil) == r.adapted else { return false }
+        }
+        return true
+    }
+
+    /// Réglages et profil toujours comme ce changement les a laissés.
+    private func isUnchanged(_ whole: PlanUndo.Whole) -> Bool {
+        guard connectsToWatch else { return true }
+        if let settings = whole.settingsAfter, CoachStorage.loadSettings() != settings { return false }
+        if let profile = whole.profileAfter, CoachStorage.loadProfileForPlanChange() != profile { return false }
+        return true
+    }
+
+    /// Le dernier changement qu'on peut encore retirer.
+    func lastUndo(now: Date = .now) -> PlanUndo? { undos.last { canUndo($0.id, now: now) } }
+
+    /// Remet comme avant ; faux : ce n'est plus possible, rien n'a bougé.
+    @discardableResult
+    func undo(_ id: UUID, now: Date = .now) async -> Bool {
+        guard canUndo(id, now: now), let undo = undos.first(where: { $0.id == id }) else { return false }
+        if let r = undo.recovery {
+            let known = Set(undos.map(\.id))
+            if r.adapted { await keepPlannedToday(now: now) } else { await adaptTodayToRecovery(r.sessionId, now: now) }
+            // La récupération a pu changer entre-temps : rien n'est annoncé à tort.
+            guard (activityChoices.byFeedback[recoveryKey(now)] != nil) != r.adapted else { return false }
+            // L'inverse qu'elle vient de noter elle-même n'est pas à annuler.
+            undos.removeAll { !known.contains($0.id) }
+            forgetUndo(id)
+            return true
+        }
+        if let off = undo.dayOff {
+            await editDayOff(off.date, to: off.before, now: now)
+            forgetUndo(id)
+            return true
+        }
+        var done = false
+        // Après les adaptations déjà en route : jamais deux écritures du plan en même temps.
+        await enqueueAdaptation {
+            guard self.canUndo(id, now: now), let plan = self.plan else { return }
+            let restored = undo.removed(from: plan)
+            if let whole = undo.whole {
+                guard self.write(restored, settings: whole.settings, profile: whole.profile) else { return }
+                let morning = self.activityChoices.byFeedback.filter { $0.key.hasPrefix(Self.recoveryKeyPrefix) }
+                self.activityChoices.byFeedback = whole.before.byFeedback.merging(morning) { _, now in now }
+                self.activityChoices.adaptations = whole.before.adaptations
+                self.activityChoices.daysOff = whole.before.daysOff
+                self.activityChoices.feedbackDeclined = whole.before.declined
+                if !DemoMode.isOn { self.persistActivityFile() }
+            }
+            for slot in undo.slots {
+                self.originals[slot.id] = slot.original
+                self.durationBases[slot.id] = slot.base
+            }
+            if DemoMode.isOn { self.plan = restored } else { await self.saveEdits(restored) }
+            if !DemoMode.isOn {
+                self.persistOriginals()
+                await self.readaptRestored(now: now)
+            }
+            done = true
+        }
+        if done { forgetUndo(id) }
+        return done
+    }
+
+    /// Les séances remises suivent ce que le corps a dit depuis : douleur, fatigue, matin de repos.
+    private func readaptRestored(now: Date) async {
+        let recent = logs.filter { $0.archivedAt == nil && $0.completedAt > now.addingTimeInterval(-7 * 86_400) }
+        for log in recent { await readaptFeedback(log.id) }
+        for mini in miniMemory.history where activityChoices.byFeedback[RestDayMini.painKey(mini.date)] != nil {
+            await readaptMiniPain(mini.date)
+        }
+        await readaptExtras(now: now)
+        await adaptToday(now: now)
+    }
+
+    /// Remet comme avant, et ce que le coach en dit : allégée depuis une douleur, ou deux jours durs qui se suivent.
+    func undoAndTell(_ id: UUID, now: Date = .now) async -> String {
+        let slots = undos.first { $0.id == id }?.slots ?? []
+        guard await undo(id, now: now), let plan else { return "Je ne peux plus revenir en arrière." }
+        let back = slots.compactMap(\.before)
+        if back.contains(where: { old in plan.sessions.first { $0.id == old.id }.map { $0 != old } ?? false }) {
+            return "C'est remis, en plus doux : tu as signalé une gêne ou de la fatigue."
+        }
+        let advice = slots.count > 2 ? nil : slots.lazy.compactMap { slot -> String? in
+            guard let old = slot.before, old.date != slot.after?.date, let day = old.dayStart,
+                  // Sa place d'origine, entre des séances qui n'ont pas bougé : rien à redire.
+                  plan.sessions.contains(where: { other in
+                      other.id != old.id && self.originals[other.id] != nil
+                          && other.dayStart.map { abs($0.timeIntervalSince(day)) < 1.5 * 86_400 } ?? false
+                  }) else { return nil }
+            return self.placementPlanner(now: now).advice(moving: old, to: old.date, in: plan.sessions)
+        }.first
+        return ["C'est remis comme avant.", advice].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// Réglages, profil et plan d'avant, d'un seul bloc (#200).
+    private func write(_ plan: TrainingPlan, settings: PlanSettings?, profile: AthleteProfile?) -> Bool {
+        guard connectsToWatch, let settings, let data = try? Coding.encoder.encode(plan) else { return true }
+        let file = FileWrite(url: planURL, data: data, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        guard (try? CoachStorage.save(settings: settings, profile: profile, with: DemoMode.isOn ? [] : [file])) != nil else { return false }
+        if !DemoMode.isOn { TrainingDays.adopt(settings) }
+        return true
+    }
+
+    /// Retiré : ce changement n'est plus à annuler.
+    private func forgetUndo(_ id: UUID) {
+        undos.removeAll { $0.id == id }
+        undoShown = nil
+        persistUndos()
+    }
+
+    /// Bandeau effacé ; le changement se retire encore depuis la conversation.
+    func dismissUndo() { undoShown = nil }
 
     // MARK: Conversation avec le coach (#233, #286)
 
@@ -969,6 +1128,8 @@ final class PlanStore {
 
     /// Annule toutes les adaptations de la séance (et de celles échangées avec elle).
     func revert(_ id: String) async {
+        let start = undoStart("Version d'origine")
+        defer { offerUndo(start) }
         guard var newPlan = plan else { return }
         var queue = [id]
         var seen = Set<String>()
@@ -1934,13 +2095,25 @@ final class PlanStore {
 
     /// Bouton « Alléger » ou « Corser » (réglage désactivé), pour la séance affichée.
     func adaptTodayToRecovery(_ id: String, now: Date = .now) async {
+        let was = activityChoices.byFeedback[recoveryKey(now)] != nil
         defaults.removeObject(forKey: Self.recoveryKeptPrefix + Day.key(now))
         await enqueueAdaptation { await self.applyRecovery(to: id, now: now) }
         updateRecoveryProposal(now: now)
+        noteRecovery(id, was: was, now: now)
+    }
+
+    /// Adaptée ou remise comme prévue : l'un annule l'autre.
+    private func noteRecovery(_ id: String?, was: Bool, now: Date) {
+        let adapted = activityChoices.byFeedback[recoveryKey(now)] != nil
+        guard let id, let plan, adapted != was else { return }
+        var undo = PlanUndo(label: adapted ? "Séance adaptée" : "Séance gardée", planId: plan.planId)
+        undo.recovery = .init(sessionId: id, day: Day.key(now), adapted: adapted, session: plan.sessions.first { $0.id == id })
+        keepUndo(undo)
     }
 
     /// « Garder le plan prévu » : la séance du jour redevient celle du plan, et le reste aujourd'hui.
     func keepPlannedToday(now: Date = .now) async {
+        let adapted = activityChoices.byFeedback[recoveryKey(now)]?.originals.first?.id
         await enqueueAdaptation {
             guard let before = self.plan, let existing = self.activityChoices.byFeedback[self.recoveryKey(now)],
                   let applied = existing.originals.first, !self.runningIds.contains(applied.id),
@@ -1956,6 +2129,7 @@ final class PlanStore {
             }
         }
         updateRecoveryProposal(now: now)
+        noteRecovery(adapted, was: adapted != nil, now: now)
     }
 
     /// Réglage désactivé, ou plan gardé : versions proposées pour les séances du jour (calculées ici, pas à
@@ -2636,6 +2810,9 @@ final class PlanStore {
 
     /// Jour où l'on commence à compter : première séance notée dans Coach, ou arrivée du premier plan.
     /// Pas le début écrit dans un plan importé : il peut être bien avant l'app.
+    /// Premier jour de ce plan (« AAAA-MM-JJ »).
+    var planStart: String? { plan?.sessions.map(\.date).min() }
+
     private func progressSince(_ kept: Achievements.Kept) -> String? {
         let firstLog = logs.map(\.completedAt).min().map { Day.key($0) }
         let firstPlan = lastReset.map { Day.key($0) } ?? plan?.sessions.map(\.date).min()
@@ -2684,21 +2861,24 @@ final class PlanStore {
     }
 
     /// Progrès avec ce qui était fait avant `end`.
-    func progress(now: Date = .now, until end: Date = .distantFuture) -> ProgressSummary {
+    /// `inPlan` : ce plan seulement (records et jalons de l'onglet Progrès) ; sinon depuis le début.
+    func progress(now: Date = .now, until end: Date = .distantFuture, inPlan: Bool = false) -> ProgressSummary {
         // Lus même quand le résumé est déjà prêt : l'écran se met à jour dès que l'un d'eux change.
         _ = (plan?.version, logs.count, healthActivities.count, activityChoices.mainFor.count)
-        let key = "\(Day.key(now))|\(end.timeIntervalSince1970)"
+        let key = "\(Day.key(now))|\(end.timeIntervalSince1970)|\(inPlan)"
         if let ready = progressCache[key] { return ready }
         let kept = keptProgress() ?? Achievements.Kept()
-        let weeks = Achievements.merged(kept.weeks, progressWeeks(of: plan?.sessions ?? [], until: end))
+        let weeks = Achievements.merged(inPlan ? [] : kept.weeks, progressWeeks(of: plan?.sessions ?? [], until: end))
         var out = ProgressSummary()
         out.streak = Achievements.streak(weeks, currentWeek: Day.key(PlanWeeks.start(of: now)))
-        let since = progressSince(kept)
+        let start = inPlan ? planStart : nil
+        let since = start ?? progressSince(kept)
         // Séance finie après minuit et enregistrée par la montre : le jour de son début, une seule fois.
         let recorded = healthLinks.absorbedBySession
         var days = Set(logs.filter { $0.kind == nil && $0.completedAt < end }.map { log in
             Day.key((log.archivedAt == nil ? recorded[log.sessionId]?.start : nil) ?? log.completedAt)
         })
+        if let start { days = days.filter { $0 >= start } }
         // Séances faites avec une autre app comprises : une activité Santé est toujours un jour de sport.
         for a in healthActivities where a.start < end && LoadPlanner.countsForLoad(a) {
             let day = Day.key(a.start)
@@ -2708,8 +2888,8 @@ final class PlanStore {
         out.totals.bestWeeks = out.streak.best
         out.totals.planned = plan?.sessions.count ?? 0
         out.totals.done = (plan?.sessions ?? []).filter { s in doneDate(s).map { $0 < end } ?? false }.count
-        out.totals.pushups = logs.filter { $0.completedAt < end }.reduce(0) { $0 + Achievements.pushups(in: $1) }
-        out.longestRun = Achievements.longestRun(healthActivities.filter { $0.start < end })
+        out.totals.pushups = logs.filter { $0.completedAt < end && Day.key($0.completedAt) >= start ?? "" }.reduce(0) { $0 + Achievements.pushups(in: $1) }
+        out.longestRun = Achievements.longestRun(healthActivities.filter { $0.start < end && Day.key($0.start) >= start ?? "" })
         progressCache[key] = out
         return out
     }
@@ -2726,9 +2906,11 @@ final class PlanStore {
         guard let done = doneDate(session), cal.isDate(done, inSameDayAs: now) else { return nil }
         let today = cal.startOfDay(for: now)
         guard currentRecovery(now: now) != .veryLow, !logs.contains(where: { $0.completedAt >= today && ($0.pain != nil || $0.fatigued == true) }) else { return nil }
-        let before = progress(now: now, until: today), after = progress(now: now)
+        let after = progress(now: now)
         var news = ProgressNews()
-        news.milestone = Achievements.gained(from: before.totals, to: after.totals).first
+        // Les jalons sont ceux du plan, comme dans l'onglet Progrès ; un record de distance vaut depuis toujours.
+        news.milestone = Achievements.gained(from: progress(now: now, until: today, inPlan: true).totals,
+                                             to: progress(now: now, inPlan: true).totals).first
         // Seulement la course prévue par le coach, et à peu près comme prévu.
         if let run = after.longestRun, let gain = run.gainKm, gain >= Achievements.minGainKm,
            let activity = doneActivity(for: session.id), activity.id == run.activityId, session.type == .run,
@@ -3274,7 +3456,7 @@ extension PlanStore {
     /// Ancien plan sans point de départ enregistré : relu dans Santé, sur les 8 semaines avant son début
     /// (une fois par plan, gardé ensuite dans les réglages au premier changement).
     func planChangePlanner() async -> PlanChangePlanner? {
-        guard let settings = DemoCoach.settings ?? CoachStorage.loadSettings(), let plan, plan.planId == settings.id else { return nil }
+        guard let settings = CoachStorage.loadSettings(), let plan, plan.planId == settings.id else { return nil }
         var start = settings.startingPoint ?? startCache[settings.id] ?? .unknown
         if settings.startingPoint == nil, startCache[settings.id] == nil, settings.startLevel == .health,
            !DemoMode.isOn, let day = StrictDate.date(settings.startDate) {
@@ -3402,6 +3584,9 @@ extension PlanStore {
         // Magasins de test : jamais les réglages de l'app (#80).
         // Réglages, profil et plan sont enregistrés d'un seul bloc (#200) : jamais un profil nouveau avec l'ancien plan.
         let saveSettings = savingSettings && connectsToWatch
+        let start = undoStart("Plan modifié")
+        let oldSettings = saveSettings ? CoachStorage.loadSettings() : nil
+        let oldProfile = saveSettings && result.profile != nil ? CoachStorage.loadProfileForPlanChange() : nil
         try await applyUpcoming(result.plan, keeping: result.keptIds) { planWrite in
             if saveSettings {
                 try CoachStorage.save(settings: result.settings, profile: result.profile, with: [planWrite])
@@ -3412,6 +3597,10 @@ extension PlanStore {
         }
         // Les séances qui restent viennent maintenant de cette version du moteur (#191).
         markEngineVersion(planId: result.plan.planId)
+        // Une mise à jour de l'app n'est pas un changement demandé ; sans les réglages d'avant, rien à remettre.
+        if savingSettings, !saveSettings || oldSettings != nil {
+            offerUndo(start, isWhole: true, settings: oldSettings, profile: oldProfile)
+        }
     }
 
     // MARK: Recalculer le plan (#191)

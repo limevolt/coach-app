@@ -59,13 +59,13 @@ struct UndoBanner: View {
     private static let shown = Duration.seconds(8)
 
     var body: some View {
-        if let point = store.undoPoint, store.canUndo || working {
+        if let point = store.undos.first(where: { $0.id == store.undoShown }), store.canUndo(point.id) || working {
             HStack(spacing: Space.m) {
                 Label(point.label, systemImage: "checkmark").font(.strong).foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button {
                     working = true
-                    Task { await store.undoLastChange(); working = false }
+                    Task { await store.undo(point.id); working = false }
                 } label: {
                     Text("Annuler").font(.strong).foregroundStyle(Theme.onAccent).underline()
                         .frame(minHeight: Theme.minTap).contentShape(Rectangle())

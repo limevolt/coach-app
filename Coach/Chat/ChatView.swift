@@ -5,37 +5,11 @@ import SwiftUI
 struct ChatView: View {
     @Environment(PlanStore.self) private var store
     @Environment(CoachDesk.self) private var desk
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let bottom = "bas"
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        ForEach(Array(store.thread.messages.enumerated()), id: \.element.id) { i, message in
-                            if i == 0 || !Calendar.current.isDate(message.date, inSameDayAs: store.thread.messages[i - 1].date) {
-                                Text(Self.day(message.date)).font(.label).foregroundStyle(Theme.muted)
-                                    .padding(.top, Space.s)
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                            MessageBubble(text: message.text, fromCoach: message.fromCoach)
-                                .transition(reduceMotion ? .opacity : .pop(message.fromCoach ? .bottomLeading : .bottomTrailing))
-                        }
-                        if desk.isTyping { TypingBubble().transition(reduceMotion ? .opacity : .pop(.bottomLeading)) }
-                        Color.clear.frame(height: 0).id(Self.bottom)
-                    }
-                    .animation(Motion.bounce, value: store.thread.messages.count)
-                    .animation(Motion.bounce, value: desk.isTyping)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Theme.screenMargin)
-                    .padding(.vertical, Space.m)
-                }
-                .defaultScrollAnchor(.bottom)
-                .onChange(of: store.thread.messages.count) { scroll(proxy) }
-                .onChange(of: desk.isTyping) { scroll(proxy) }
-            }
+            ThreadScroll(isTyping: desk.isTyping, undo: { desk.undo($0, store) }, redo: { desk.redo($0, store) })
             ReplyChips(replies: desk.replies(store)) { reply in Task { await desk.reply(reply, store) } }
                 .padding(.horizontal, Theme.screenMargin)
                 .padding(.vertical, Space.m)
@@ -48,10 +22,6 @@ struct ChatView: View {
             guard let message, message.fromCoach else { return }
             AccessibilityNotification.Announcement("Coach. \(message.text)").post()
         }
-    }
-
-    private func scroll(_ proxy: ScrollViewProxy) {
-        withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(Self.bottom, anchor: .bottom) }
     }
 
     private var header: some View {
@@ -71,6 +41,102 @@ struct ChatView: View {
         }
         .padding(.horizontal, Theme.screenMargin)
         .padding(.vertical, Space.s)
+    }
+}
+
+/// Le fil gardé, le même partout : jours, phrases, changements qu'on peut encore retirer.
+struct ThreadScroll: View {
+    let isTyping: Bool
+    let undo: (UUID) -> Void
+    /// nil : la question ne se repose pas depuis cet écran.
+    var redo: ((ChatStep) -> Void)?
+    @Environment(PlanStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let bottom = "bas"
+    /// Le fil s'ouvre sur les derniers messages ; les autres se demandent.
+    private static let page = 60
+    @State private var shown = Self.page
+    @State private var scrolling: Task<Void, Never>?
+
+    var body: some View {
+        let all = store.thread.messages
+        let messages = Array(all.suffix(shown))
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.s) {
+                    if all.count > messages.count {
+                        Button("Messages plus anciens") {
+                            // On reste où on lisait.
+                            let first = messages.first?.id
+                            shown += Self.page
+                            Task { proxy.scrollTo(first, anchor: .top) }
+                        }
+                            .buttonStyle(.coachQuiet())
+                            .padding(.bottom, Space.s)
+                    }
+                    ForEach(Array(messages.enumerated()), id: \.element.id) { i, message in
+                        if i == 0 || !Calendar.current.isDate(message.date, inSameDayAs: messages[i - 1].date) {
+                            Text(Self.day(message.date)).font(.label).foregroundStyle(Theme.muted)
+                                .padding(.top, Space.s)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let lines = message.lines { ChangeCard(lines: lines) } else {
+                                MessageBubble(text: message.text, fromCoach: message.fromCoach)
+                            }
+                            if !isTyping { takeBack(message) }
+                        }
+                        .transition(reduceMotion ? .opacity : .pop(message.fromCoach ? .bottomLeading : .bottomTrailing))
+                    }
+                    if isTyping { TypingBubble().transition(reduceMotion ? .opacity : .pop(.bottomLeading)) }
+                }
+                .animation(reduceMotion ? nil : Motion.bounce, value: all.last?.id)
+                .animation(reduceMotion ? nil : Motion.bounce, value: isTyping)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.screenMargin)
+                .padding(.vertical, Space.m)
+                // Tout le fil, marge du bas comprise.
+                .id(Self.bottom)
+            }
+            .defaultScrollAnchor(.bottom)
+            .onChange(of: all.last?.id) { scroll(proxy) }
+            // La barre de réponses change de hauteur : la dernière phrase reste visible.
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in scroll(proxy) }
+            .onChange(of: isTyping) { scroll(proxy) }
+        }
+    }
+
+    /// « Annuler » sous ce qui a été fait, « Changer ma réponse » sous un ressenti.
+    @ViewBuilder private func takeBack(_ message: ChatMessage) -> some View {
+        if let id = message.undo, store.canUndo(id) {
+            link("Annuler", id: "annuler-message") { undo(id) }
+        } else if let redo, let step = message.redo, store.canRedo(step), isLatest(message) {
+            link("Changer ma réponse", id: "changer-reponse") { redo(step) }
+        }
+    }
+
+    /// Une seule fois par question : sous la dernière réponse donnée.
+    private func isLatest(_ message: ChatMessage) -> Bool { store.thread.messages.last { $0.redo == message.redo }?.id == message.id }
+
+    private func link(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: "arrow.uturn.backward").font(.strong).foregroundStyle(Theme.muted)
+                .padding(.horizontal, Space.s)
+                .frame(minHeight: Theme.minTap)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.coachPressable)
+        .accessibilityIdentifier(id)
+    }
+
+    /// Une fois la phrase et la barre du bas en place : plus tôt, le fil s'arrêterait avant la dernière ligne.
+    private func scroll(_ proxy: ScrollViewProxy) {
+        scrolling?.cancel()
+        scrolling = Task {
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(Self.bottom, anchor: .bottom) }
+        }
     }
 
     static func day(_ date: Date, calendar: Calendar = .current) -> String {

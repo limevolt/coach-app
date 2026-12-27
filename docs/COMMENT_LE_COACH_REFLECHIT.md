@@ -616,7 +616,9 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
   adaptées, la semaine compte.
 - **La série continue d'un plan à l'autre**, sauf après plus de 4 semaines sans plan.
 - **Jalons** : jours de sport (autres sports compris), semaines tenues, mi-parcours du plan, pompes faites en séance.
-- **Records** : ta plus longue course (parmi celles que Coach a lues) et ton meilleur 3 km.
+  Ils se comptent **dans ce plan** : un nouveau plan repart de zéro. Seule la série de semaines du calendrier continue.
+- **Records de ce plan** : ta plus longue course (parmi celles que Coach a lues) et ton meilleur 3 km depuis le début du
+  plan. Si tu as déjà fait mieux avant, ton record de toujours est rappelé en petit.
 - **Le jour même**, la carte de la séance faite montre le jalon ou le record. Jamais quand une douleur ou de la fatigue est
   signalée, ni un matin où le coach conseillait le repos. La plus longue course n'est fêtée que si c'était la course prévue,
   à 10 % près : jamais de bravo pour avoir largement dépassé le plan.
@@ -624,9 +626,33 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
   marche, le yoga et les étirements se voient, sans compter. Une séance pas faite est un rond vide, comme un repos.
 - **Semaine parfaite** : toutes les séances prévues sont faites. C'est un bonus, sans série à part : c'est la semaine
   tenue qui compte.
-- **Tes courbes** : une par sport (allure de tes footings, temps ou répétitions en renfo, minutes d'escaliers et de
-  Martial cross). Quand c'est mieux, le coach le dit ; quand c'est moins bien, il ne dit rien.
+- **Tes courbes** : une par sport. En course, l'allure de tes footings (sans la sortie longue) ; en renfo, les
+  répétitions de la même séance, ou le temps du même défi ; escaliers et Martial cross, la durée. Le coach dit d'abord ce
+  que ça veut dire, la courbe vient après :
+  - **À partir de 6 séances**, il compare la valeur du milieu des 3 premières et des 3 dernières : une séance ratée ne
+    fausse rien. Avant, il compte seulement. La courbe montre les 12 dernières.
+  - **Footing** : un changement se dit à partir de **10 secondes par km**. Le cœur compte à partir de **3 battements**,
+    s'il est mesuré sur au moins 2 séances de chaque côté. Plus vite sans mesure du cœur : le coach te demande si tu peux encore
+    parler, il ne félicite pas à tort. Les séances toniques ne comptent pas comme des footings. Plus vite avec un cœur plus haut : le coach te dit de garder
+    tes footings faciles. Plus lent avec un cœur plus bas : c'est plus facile, pas moins bien.
+  - **Défi** : 3 % et 5 secondes au moins. **Répétitions** : 5 % et 5 au moins ; plus lourd avec moins de répétitions
+    est un progrès, si aucun autre exercice n'a baissé. Plus de répétitions avec moins de poids n'est pas annoncé « mieux ».
+  - **Moins bien** : c'est dit simplement, sans reproche et sans inventer la cause.
+  - **Pas de conclusion** sur une durée, ni sur des courses de tous les genres mélangées.
+  - **3 semaines sans ce sport** : on repart de zéro, l'avant n'est plus comparé.
+  - Douleur, fatigue ou repos conseillé : le coach ne pousse pas, il te dit d'écouter ton corps.
+  - Touche un point pour voir la séance, puis touche-la pour l'ouvrir.
 - Rien de tout ça ne change ton plan, et tout reste sur ton iPhone.
+
+### Revenir en arrière (#286)
+
+- **Chaque changement que tu demandes se retire**, depuis son message dans la conversation, même plus tard (les 10
+  derniers). Il faut que ses séances soient encore à venir et n'aient pas changé depuis ; le plus récent se retire d'abord.
+- **Ton corps passe avant.** Si tu as signalé une gêne ou de la fatigue entre-temps, la séance remise est tout de suite
+  adaptée, et le coach le dit. Une séance dure que tu avais ajoutée toi-même ne revient pas ces jours-là.
+- **Une zone à ménager ajoutée reste ménagée** : l'ancien plan, qui n'en tenait pas compte, ne revient pas.
+- **Tes autres réglages ne bougent jamais** : si tu les as changés depuis, un plan recalculé ne s'annule plus.
+- « Plus tard » repousse une question du coach de 2 heures.
 
 ## 18. Le premier lancement : six questions, un plan (#289)
 
@@ -743,3 +769,5 @@ Le coach pose ses questions une par une ; chaque réponse règle le plan. Rien n
 | 12/2026 | #286, #290 | Rincé vaut 10 (9 après un défi) et Costaud 7 ; une question à la fois ; grosse séance manquée remise dans sa semaine seulement ; conseils « deuxième sortie longue » et « plus de jour de repos » |
 | 12/2026 | #244 | Course menée par Coach : zones avec le pouls au repos, « Accélère » réservé aux efforts durs |
 | 12/2026 | #286 | Une séance en plus se demande dans la conversation : mêmes règles, mêmes avis |
+| 12/2026 | #285 | Tes courbes : ce que ça veut dire d'abord (6 séances, 3 premières face aux 3 dernières) ; records et jalons de ce plan |
+| 12/2026 | #286 | La conversation garde tout ; chaque changement se retire depuis son message, même plus tard ; une séance remise suit la douleur ou la fatigue notée depuis |

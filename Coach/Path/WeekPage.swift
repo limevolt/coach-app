@@ -53,7 +53,7 @@ struct WeekPage: View {
         VStack(spacing: Space.s) {
             ForEach(week.days) { day in
                 ForEach(day.sessions) { session in
-                    NavigationLink(value: session) { tile(session, day: day).zoomSource(session.id) }
+                    NavigationLink(value: session) { tile(session, day: day).zoomSource(session.id, radius: Radius.m) }
                         .buttonStyle(.coachPressable)
                         .accessibilityIdentifier("seance-\(session.id)")
                 }

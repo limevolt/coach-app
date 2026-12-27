@@ -184,9 +184,12 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
 
 - **Aujourd'hui (#286)** : semaine et jours en haut (glisser pour changer), puis la carte du jour en mangue : un titre parlé
   (« Aujourd'hui, on pousse. »), les blocs en lignes (durée dans une pastille noire), « C'est parti » en noir et le crayon à
-  gauche. Repos : pas de bouton, une phrase et « Pourquoi ? ». La flamme et le compte à rebours sont dans l'en-tête.
+  gauche. Repos : le cercle qui respire au milieu, la prochaine séance posée en bas de la carte. **Marges égales** : le haut
+  des lettres du titre, les côtés et le bas du dernier élément sont à la même distance du bord (`dayTitleTop`). La flamme et le compte à rebours sont dans l'en-tête.
 - **La conversation (#233, #286)** : `CoachBubble`, en bas à droite, ouvre `ChatView`. Réponses à toucher uniquement, jamais
-  de texte libre ; cinq au plus. « Annuler » suit chaque changement. La bulle a un **contour noir** pour se détacher d'une
+  de texte libre ; cinq au plus. **Un seul fil, gardé** (300 messages) : « Ton plan » y écrit aussi (`ThreadScroll`). Sous
+  chaque changement, « Annuler » tant qu'il peut encore se retirer (`PlanUndo`, 10 derniers, même après avoir fermé l'app) ;
+  sous un ressenti, « Changer ma réponse ». Dans une question, « Retour » ramène à celle d'avant. La bulle a un **contour noir** pour se détacher d'une
   carte mangue, et disparaît là où une barre du bas prend sa place.
 - **Plan (#287)** : un chemin de semaines qui monte jusqu'au drapeau ; toucher une semaine ouvre sa page. Aucune semaine ne
   porte de reproche. « Ton plan » se change en conversation, l'effet est chiffré avant.
@@ -210,7 +213,7 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
   de repos, « Ajouter une séance » un autre jour libre). Son avis d'abord, jamais bloquant, puis le sport, la durée et
   la séance proposée : « Je la prends », « Autre proposition », « Changer de sport » ou « Non merci ». Pas de page à part.
 - **Choix en onglets : composant `SegmentedChoice`**, jamais le `Picker` segmenté natif (style par défaut
-  d'Apple, pas celui de Coach) : cadre `Theme.card2`, option choisie blanche avec texte noir,
+  d'Apple, pas celui de Coach) : cadre `Theme.card2` de 44 en pilule, option de 36, choisie en blanc avec texte noir,
   les autres en gris (#284). La mangue reste à l'action principale. Un choix qui dépend d'un autre
   (« Genre de course » sous « Course ») vient juste en dessous, avec son petit titre gris (`Font.detail`) ;
   jamais un 4e onglet qui ne tiendrait pas sur 375 pt (#73).
@@ -246,8 +249,8 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
 - **Pas dispo un jour (#232)** : la conversation, ou « Pas dispo ce jour-là » sur la carte d'un jour à
   venir : le coach dit ce qui bouge avant de le faire. Le jour libéré garde un tiret ; sa carte dit
   « pas dispo » ou « autre sport », ce qui a bougé, et « Reprendre le plan prévu ».
-- **Mini-séance d'un jour de repos (#205)** : une `CoachTile` dans la carte « Jour de repos » (« Mini-séance facultative · 7 min »),
-  bouton discret, jamais mangue : le repos reste la proposition normale. Feuille `RestDayMiniSheet` : `ExerciseGrid`,
+- **Mini-séance d'un jour de repos (#205)** : une ligne `RestRow` en bas de la carte de repos (« En option · Mini-séance · 7 min »),
+  de la même forme que la prochaine séance, jamais mangue : le repos reste la proposition normale. Feuille `RestDayMiniSheet` : `ExerciseGrid`,
   « Commencer », séance guidée habituelle, puis « C'était comment ? » (`SegmentedChoice` Facile / Bien / Dur), « Une gêne ? »
   (`SelectChip`) et, en bas, « Retirer cette mini-séance » en rouge avec confirmation. « Plus tard » ramène à l'accueil.
 - **« Pourquoi ? » (#170)** : sur le détail d'une séance changée par le coach, sous l'étiquette du changement, un lien blanc
@@ -285,7 +288,7 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
   « Réduire les animations » est activé.
 - **Mouvements** (#237, `Coach/Motion.swift`) : ce qui s'ouvre part de ce qu'on a touché et y retourne. La conversation
   s'ouvre en cercle depuis la bulle du coach (0,5 s) et s'y replie (0,32 s) ; la carte du jour, une semaine du chemin
-  et une séance faite s'agrandissent en page (`zoomSource` / `zoomed`, iOS 18 ; avant : le glissement habituel). Messages
+  et une séance faite s'agrandissent en page (`zoomSource` / `zoomed`, avec l'arrondi de la vue de départ dans `radius` : sinon un carré noir apparaît à la fermeture, iOS 18 ; avant : le glissement habituel). Messages
   et réponses arrivent avec un petit rebond, l'une après l'autre (`popIn`). « Réduire les animations » : simple fondu.
 - **Le coach ne parle que là où on peut lui répondre** : pas de bulle décorative sur une page (page d'une semaine : seul
   le bouton « Modifier avec le coach » ou « Tout revoir dans Progrès »).
@@ -337,7 +340,7 @@ Le code reste la référence.
 | Couleurs | voir « Couleurs » | `Theme.…` |
 
 - **Rayons concentriques** : un élément collé au bord d'une carte ou d'un cadre (écart de 8 au plus) a un
-  rayon = rayon du cadre − marge. Exemple : `SegmentedChoice`, cadre 18, marge 4, option 14. Un bouton
+  rayon = rayon du cadre − marge. Exemple : `SegmentedChoice`, cadre 22, marge 4, option 18. Un bouton
   posé dans une carte reste une pilule.
 - **Désactivé** : jamais une simple transparence. Un bouton indisponible = fond `card2`, texte `muted` lisible (#45,
   confirmé par le propriétaire le 24/11/2026 : « la lisibilité est clé ») :
@@ -356,7 +359,7 @@ Le code reste la référence.
 | | `primaryActionStyle()` / `quietActionStyle()` | seulement l'étiquette d'un `Menu` (qui n'accepte pas de style de bouton) |
 | | `StartSession`, `BarIcon`, `DestructiveButton` | chargement, lancer sur la montre, bouton du haut, action destructive |
 | Boutons montre | `.coachPrimary`, `.coachQuiet` | mêmes rôles que sur l'iPhone, tailles de la montre |
-| Choix | `SegmentedChoice` | 2 ou 3 options exclusives en onglets (exception : 4 durées dans « Adapter », #1, avec `details` pour « Prévue ») |
+| Choix | `SegmentedChoice` | 2 ou 3 options exclusives en onglets (exception : 4 durées dans « Adapter », #1, avec `details` pour « Prévue ») ; `fitsText` à côté d'un titre |
 | | `RadioRow` | choix unique avec explication (rond) |
 | | `CoachCheckbox` | plusieurs choix possibles (carré) |
 | | `SelectChip` | pastille à choisir dans un groupe |
@@ -375,7 +378,9 @@ Le code reste la référence.
 | | `Chip` | étiquette (muscles, niveau) ; muscles d'un étirement : `Chip` sous le titre « Muscles étirés » (#222) |
 | | `ProgressRow` | ligne sans action de « Progrès » : pastille, titre, valeur (#220) |
 | Progrès (#285) | `MonthCalendar`, `CalendarDot` | le mois en pastilles : mangue = compté, gris = activité calme, anneau mangue = aujourd'hui, pointillés = prévu, anneau gris = rien de fait (repos ou séance pas faite, sans reproche), anneau blanc = jour choisi |
-| | `TrendLine` | courbe épaisse noire sur la mangue, dessinée d'un trait (immobile si « Réduire les animations ») |
+| | `CurveCard` | ce que la courbe raconte (`CurveStory`), puis la courbe ; un point touché montre sa séance |
+| | `TrendLine` | courbe épaisse noire sur la mangue, un point par séance, dessinée d'un trait (immobile si « Réduire les animations ») |
+| | `CompareRow` | un chiffre avant → après |
 | | `DoneItemCard`, `OpenDayCard` | séance faite en mangue ; repos, prévu ou pas fait en simple contour |
 | | `Flame`, `CoachMark`, `BubbleShape` | semaine tenue ; la bulle du coach (la même que l'icône) ; la forme de ses messages |
 | | `IntensityBars`, `DayDot`, `WizardProgress` | niveau, jour de la semaine, héros de l'accueil, avancement |

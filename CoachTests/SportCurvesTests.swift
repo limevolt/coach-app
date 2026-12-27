@@ -25,25 +25,85 @@ final class SportCurvesTests: XCTestCase {
                    sets: sets.enumerated().map { SetLog(exercise: "Squat", setNumber: $0 + 1, reps: $1) }, title: nil, kind: nil)
     }
 
-    /// L'allure baisse : c'est mieux, la courbe monte et l'écart se dit.
-    func testFasterPaceGoesUp() throws {
-        let curves = SportCurve.make([
-            .init(session: session("b"), date: Self.day(8), activity: activity(8, minutes: 30, km: 5)),
-            .init(session: session("a"), date: Self.day(1), activity: activity(1, minutes: 31, km: 5))
-        ])
-        let curve = try XCTUnwrap(curves.first)
-        XCTAssertEqual(curve.sport, .run)
-        XCTAssertEqual(curve.values, [372, 360], "dans l'ordre des dates")
-        XCTAssertEqual(curve.value, "6:00")
-        XCTAssertTrue(curve.caption.hasSuffix(", 12 s de mieux"), curve.caption)
-        XCTAssertEqual(curve.heights, [0, 1])
+    /// Footings du même genre, un par semaine de 4 jours : allure en secondes par km, cœur facultatif.
+    private func easyRuns(_ paces: [Double], hearts: [Double]? = nil, from first: Int = 1) -> SportCurve? {
+        SportCurve.make(paces.enumerated().map { i, pace in
+            var a = activity(first + 4 * i, minutes: pace * 6 / 60, km: 6)
+            a.avgHR = hearts?[i]
+            return .init(session: session("r\(i)"), date: Self.day(first + 4 * i), activity: a)
+        }).first
     }
 
-    /// Un jour moins bon ne se commente pas.
-    func testSlowerPaceSaysNothing() throws {
-        let curve = try XCTUnwrap(SportCurve.make([], runs: [activity(1, minutes: 30, km: 5), activity(8, minutes: 31, km: 5)]).first)
-        XCTAssertEqual(curve.measure, .pace(easy: false))
-        XCTAssertEqual(curve.caption, "au km")
+    private func story(_ curve: SportCurve?, quiet: Bool = false) throws -> CurveStory {
+        let curve = try XCTUnwrap(curve)
+        return CurveStory.make(curve, quiet: quiet, now: curve.lastActive.addingTimeInterval(86_400))
+    }
+
+    private func strength(_ day: Int, reps: [Int], kg: Double? = nil, title: String = "Renfo A") -> SportCurve.Done {
+        var l = log(sets: reps)
+        l.sets = l.sets?.map { var s = $0; s.weightKg = kg; return s }
+        return .init(session: session("f\(day)", .strength, title: title), date: Self.day(day), log: l)
+    }
+
+    func testFasterPaceGoesUp() throws {
+        let curve = try XCTUnwrap(easyRuns([372, 360]))
+        XCTAssertEqual(curve.measure, .easyPace)
+        XCTAssertEqual(curve.points.map(\.value), [372, 360])
+        XCTAssertEqual(curve.heights, [0, 1])
+        XCTAssertEqual(curve.label(360), "6:00 /km")
+    }
+
+    /// Avant 6 séances, on compte seulement.
+    func testFiveSessionsOnlyCount() throws {
+        let story = try story(easyRuns([380, 375, 370, 365, 360]))
+        XCTAssertEqual(story.verdict, .tooEarly)
+        XCTAssertEqual(story.count, 5)
+        XCTAssertNil(story.coach)
+    }
+
+    /// La valeur du milieu : une sortie ratée ne change pas la conclusion.
+    func testComparesFirstAndLastThreeAndIgnoresOneBadDay() throws {
+        let story = try story(easyRuns([380, 380, 380, 360, 500, 360]))
+        XCTAssertEqual(story.verdict, .better)
+        XCTAssertEqual(story.detail, "20 secondes de mieux par km, en footing.")
+        XCTAssertEqual([story.before?.value, story.after?.value], ["6:20 /km", "6:00 /km"])
+    }
+
+    func testPaceNeedsTenSecondsToChange() throws {
+        XCTAssertEqual(try story(easyRuns([370, 370, 370, 361, 361, 361])).verdict, .steady)
+        XCTAssertEqual(try story(easyRuns([370, 370, 370, 360, 360, 360])).verdict, .better)
+        XCTAssertEqual(try story(easyRuns([360, 360, 360, 370, 370, 370])).verdict, .worse)
+    }
+
+    func testHeartRateChangesWhatPaceMeans() throws {
+        let slower: [Double] = [360, 360, 360, 375, 375, 375]
+        XCTAssertEqual(try story(easyRuns(slower, hearts: [150, 150, 150, 147, 147, 147])).verdict, .easier, "plus lent et cœur plus bas : plus facile")
+        XCTAssertEqual(try story(easyRuns(slower, hearts: [150, 150, 150, 148, 148, 148])).verdict, .worse, "2 battements ne comptent pas")
+        let harder = try story(easyRuns([375, 375, 375, 360, 360, 360], hearts: [145, 145, 145, 150, 150, 150]))
+        XCTAssertTrue(harder.coach?.contains("ton cœur travaille plus") == true)
+        XCTAssertEqual(harder.rows, [.init(title: "Cœur en footing", before: "145", after: "150 bpm")])
+    }
+
+    /// Douleur, fatigue ou repos conseillé : le coach ne pousse pas.
+    func testQuietDayDoesNotPush() throws {
+        XCTAssertEqual(try story(easyRuns([380, 380, 380, 360, 360, 360]), quiet: true).coach, "Écoute ton corps d'abord. La courbe peut attendre.")
+    }
+
+    func testThreeWeeksBreakStartsAgain() throws {
+        var runs = [activity(1, minutes: 30, km: 5)]
+        runs += [23, 25].map { activity($0, minutes: 30, km: 5) }
+        let curve = try XCTUnwrap(SportCurve.make([], runs: runs).first)
+        XCTAssertTrue(curve.isComeback)
+        XCTAssertEqual(curve.points.count, 2, "22 jours sans courir : l'avant n'est plus comparé")
+        XCTAssertEqual(CurveStory.make(curve, now: Self.day(25).addingTimeInterval(21 * 86_400)).verdict, .waiting)
+    }
+
+    func testMixedRunsNeverConclude() throws {
+        let curve = try XCTUnwrap(SportCurve.make([], runs: (1...8).map { activity($0, minutes: 40 - Double($0), km: 5) }).first)
+        XCTAssertEqual(curve.measure, .anyPace)
+        let story = try story(curve)
+        XCTAssertEqual(story.verdict, .plain)
+        XCTAssertNil(story.coach)
     }
 
     func testRunsWithoutUsableDistanceGiveNoCurve() {
@@ -51,32 +111,56 @@ final class SportCurvesTests: XCTestCase {
                                                 activity(3, minutes: 60, km: 5, kind: "hiking")]).isEmpty)
     }
 
-    /// Sans WOD comparable, le renfo se mesure en répétitions.
-    func testStrengthFallsBackToReps() throws {
-        let curve = try XCTUnwrap(SportCurve.make([
-            .init(session: session("a", .strength, title: "Renfo A"), date: Self.day(1), log: log(sets: [10, 10])),
-            .init(session: session("b", .strength, title: "Renfo A"), date: Self.day(3), log: log(sets: [12, 12, 12]))
-        ]).first)
-        XCTAssertEqual(curve.measure, .reps)
-        XCTAssertEqual(curve.value, "36")
-        XCTAssertEqual(curve.caption, "répétitions dans ta séance, 16 de plus")
+    /// Répétitions : la même séance seulement, 5 % et 5 au moins.
+    func testRepsCompareTheSameSession() throws {
+        let more = (0..<6).map { strength(1 + 3 * $0, reps: $0 < 3 ? [30, 30] : [33, 33]) } + [strength(2, reps: [5], title: "Renfo B")]
+        let story = try story(SportCurve.make(more).first)
+        XCTAssertEqual(story.verdict, .better)
+        XCTAssertEqual(story.detail, "6 de plus par séance.")
+        let same = (0..<6).map { strength(1 + 3 * $0, reps: $0 < 3 ? [30, 30] : [32, 32]) }
+        XCTAssertEqual(try self.story(SportCurve.make(same).first).verdict, .steady)
     }
 
-    func testStairsUseTheirOwnCurve() throws {
-        let curve = try XCTUnwrap(SportCurve.make([
-            .init(session: session("e", title: "Escaliers"), date: Self.day(1), activity: activity(1, minutes: 36, kind: "stairClimbing"))
-        ]).first)
+    /// Plus lourd avec moins de répétitions : un progrès, pas un recul.
+    func testHeavierIsNotWorse() throws {
+        let story = try story(SportCurve.make((0..<6).map { strength(1 + 3 * $0, reps: $0 < 3 ? [30, 30] : [20, 20], kg: $0 < 3 ? 10 : 14) }).first)
+        XCTAssertEqual(story.verdict, .heavier)
+        XCTAssertEqual(story.detail, "Squat : 10 kg → 14 kg.")
+    }
+
+    /// Moins de poids et plus de répétitions : jamais annoncé comme un progrès.
+    func testLighterWithMoreRepsIsNotBetter() throws {
+        let story = try story(SportCurve.make((0..<6).map { strength(1 + 3 * $0, reps: $0 < 3 ? [12, 12] : [20, 20], kg: $0 < 3 ? 20 : 10) }).first)
+        XCTAssertEqual(story.verdict, .steady)
+        XCTAssertFalse(story.coach?.contains("plus de travail") ?? true)
+    }
+
+    /// Plus vite sans mesure du cœur : pas de félicitation, un footing couru trop fort va plus vite aussi.
+    func testFasterWithoutHeartRateStaysCareful() throws {
+        XCTAssertEqual(try story(easyRuns([380, 380, 380, 360, 360, 360])).coach,
+                       "Si tu peux encore parler en courant, c'est bon signe. Sinon, ralentis.")
+    }
+
+    func testStairsShowMinutesWithoutConclusion() throws {
+        let done = (0..<7).map { SportCurve.Done(session: session("e\($0)", title: "Escaliers"), date: Self.day(1 + $0),
+                                                 activity: activity(1 + $0, minutes: 30 + Double($0), kind: "stairClimbing")) }
+        let curve = try XCTUnwrap(SportCurve.make(done).first)
         XCTAssertEqual(curve.sport, .stairs)
-        XCTAssertEqual([curve.value, curve.caption], ["36", "minutes d'escaliers"])
-        XCTAssertNil(curve.start, "une seule séance : pas encore de courbe")
+        XCTAssertEqual(try story(curve).verdict, .plain)
     }
 
     func testCurveKeepsTheLatestSessionsAndFlatValues() {
-        let runs = (1...20).map { activity($0, minutes: 30, km: 5) }
-        let curve = SportCurve.make([], runs: runs).first
-        XCTAssertEqual(curve?.values.count, SportCurve.maxPoints)
-        XCTAssertEqual(curve?.dates.last, Self.day(20))
+        let curve = SportCurve.make([], runs: (1...20).map { activity($0, minutes: 30, km: 5) }).first
+        XCTAssertEqual(curve?.points.count, SportCurve.maxPoints)
+        XCTAssertEqual(curve?.points.last?.date, Self.day(20))
         XCTAssertEqual(Set(curve?.heights ?? []), [0.5], "toutes pareilles : une ligne au milieu")
+    }
+
+    /// Un point ouvre la séance du plan qu'il montre.
+    func testPointOpensItsSession() throws {
+        let curve = try XCTUnwrap(easyRuns([372, 360]))
+        guard case .session(let opened)? = curve.points[1].opens else { return XCTFail("rien à ouvrir") }
+        XCTAssertEqual(opened.id, "r1")
     }
 
     // MARK: Cœur

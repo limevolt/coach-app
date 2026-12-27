@@ -275,4 +275,26 @@ final class AchievementsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: isolated.directory.appending(path: "progress-illisible.json").path))
         XCTAssertNoThrow(try Coding.decoder.decode(Achievements.Kept.self, from: Data("{}".utf8)))
     }
+
+    /// Records et jalons de l'onglet Progrès : ceux de ce plan ; l'ancien record reste connu à part.
+    @MainActor
+    func testPlanProgressIgnoresWhatCameBefore() async throws {
+        struct File: Codable { var choices: ActivityChoices, activities: [HealthActivity] }
+        func run(_ offset: Int, km: Double) -> HealthActivity {
+            let start = Calendar.current.date(byAdding: .day, value: offset, to: .now)!
+            return HealthActivity(id: "r\(offset)", start: start, end: start.addingTimeInterval(3_600), kind: "running",
+                                  durationSec: 3_600, distanceKm: km, avgHR: nil, sourceName: "Démo", sourceBundleId: "demo.app")
+        }
+        let isolated = try IsolatedStore(self)
+        let day = Day.key(Calendar.current.date(byAdding: .day, value: -7, to: .now)!)
+        let plan = TrainingPlan(schemaVersion: 1, planId: "demo", version: 1, title: "Démo", notes: nil, goals: nil,
+                                sessions: [PlannedSession(id: "a", date: day, type: .run, title: "Footing")])
+        try Coding.encoder.encode(plan).write(to: isolated.directory.appending(path: "plan.json"))
+        try Coding.encoder.encode(File(choices: ActivityChoices(), activities: [run(-60, km: 13), run(-3, km: 8)]))
+            .write(to: isolated.directory.appending(path: "activities.json"))
+        let store = PlanStore(directory: isolated.directory, defaults: isolated.defaults, connectsToWatch: false)
+        XCTAssertEqual(store.progress(inPlan: true).longestRun?.km, 8)
+        XCTAssertEqual(store.progress().longestRun?.km, 13)
+        XCTAssertEqual(store.progress(inPlan: true).totals.days, 1)
+    }
 }

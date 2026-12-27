@@ -99,7 +99,7 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) { bar }
         .overlay(alignment: .bottomTrailing) { bubble }
-        .overlay(alignment: .top) { UndoBanner().animation(reduceMotion ? nil : .snappy, value: store.undoPoint?.id) }
+        .overlay(alignment: .top) { UndoBanner().animation(reduceMotion ? nil : .snappy, value: store.undoShown) }
         .accessibilityHidden(desk.isOpen)
         // Par-dessus l'app, pas une page à part : les alertes et le suivi de la montre passent encore devant.
         .overlay {

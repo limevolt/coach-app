@@ -23,7 +23,8 @@ enum ChatAction: Hashable {
     case effort(String, Int)
     /// « On la saute » : la séance reste où elle est, le coach n'en reparle pas.
     case skip(String)
-    case undo
+    /// Retire un changement déjà fait (`PlanUndo`).
+    case undo(UUID)
     case showProgress
     /// La séance en plus que le coach vient de proposer, telle qu'il l'a dite.
     case add(PlannedSession)
@@ -36,6 +37,8 @@ struct ExtraRequest: Codable, Hashable {
     /// nil : le coach choisit.
     var minutes: Int?
     var variant = 0
+
+    var withoutLength: ExtraRequest { ExtraRequest(date: date, choice: choice) }
 }
 
 /// Où en est la conversation.
@@ -234,6 +237,20 @@ struct CoachChat {
         return parts.joined(separator: " ")
     }
     private static let namedExercises = 3
+
+    /// « Retour » : la question d'avant ; nil : il n'y en a pas.
+    static func parent(of step: ChatStep) -> ChatStep? {
+        switch step {
+        case .start: nil
+        case .session, .later: .pickSession
+        case .duration(let id), .sport(let id), .day(let id): .session(id)
+        case .sportEffort: .otherSport
+        case .postpone(let id): .missed(id)
+        case .extraLength(let asked): .extra(asked.date)
+        case .extraProposal(let asked): .extraLength(asked.withoutLength)
+        case .pickSession, .unavailable, .otherSport, .week, .howWasIt, .missed, .extra: .start
+        }
+    }
 
     /// Une réponse vient d'être touchée. `shownAt` : quand la question a été posée ; `preview` : l'effet réel, calculé
     /// maintenant (nil : rien ne changerait). À appeler sur un `CoachChat` neuf, avec l'heure et le plan du moment.
@@ -467,6 +484,20 @@ struct ChatMessage: Codable, Hashable, Identifiable {
     var event: String?
     /// Question posée : les réponses se recalculent à partir d'elle, avec le plan du moment.
     var step: ChatStep?
+    /// Ce changement se retire depuis le message (`PlanUndo`).
+    var undo: UUID?
+    /// Réponse qui se change : la question à reposer (ressenti, séance sautée).
+    var redo: ChatStep?
+    /// « Avant → après », affiché en carte à la place du texte.
+    var lines: [ChangeLine]?
+}
+
+/// Ce qu'un changement du plan modifie : « Tes jours : Lu Me → Lu Ve ».
+struct ChangeLine: Codable, Hashable, Identifiable {
+    var id: String { name }
+    var name: String
+    var before: String
+    var after: String
 }
 
 /// Messages gardés sur l'iPhone. La pastille de la bulle compte ceux du coach arrivés depuis la dernière ouverture.
@@ -476,7 +507,7 @@ struct ChatThread: Codable, Hashable {
     /// Événements déjà postés, gardés même quand leur message est effacé.
     private(set) var events: [String] = []
 
-    static let keptMessages = 100
+    static let keptMessages = 300
     static let keptEvents = 300
 
     /// Messages automatiques pas encore lus, du plus ancien au plus récent.
@@ -512,6 +543,14 @@ struct ChatThread: Codable, Hashable {
         events.removeAll { $0 == event }
     }
 
+    /// « Plus tard » : la question reste écrite dans le fil, et pourra se reposer.
+    mutating func postpone() {
+        guard let i = messages.indices.last, messages[i].fromCoach, messages[i].step != nil else { return }
+        if let event = messages[i].event { events.removeAll { $0 == event } }
+        messages[i].event = nil
+        messages[i].step = nil
+    }
+
     func knows(_ event: String) -> Bool { events.contains(event) }
 
     /// Rien à demander plus tard sur ce sujet (« On la saute »).
@@ -522,8 +561,9 @@ struct ChatThread: Codable, Hashable {
     mutating func answer(_ text: String, at date: Date) { add(ChatMessage(date: date, fromCoach: false, text: text)) }
 
     /// Le coach parle sans rien demander (ouverture depuis « Modifier »).
-    mutating func say(_ text: String, step: ChatStep? = nil, at date: Date) {
-        add(ChatMessage(date: date, fromCoach: true, text: text, step: step))
+    mutating func say(_ text: String, step: ChatStep? = nil, undo: UUID? = nil, redo: ChatStep? = nil, lines: [ChangeLine]? = nil,
+                      at date: Date) {
+        add(ChatMessage(date: date, fromCoach: true, text: text, step: step, undo: undo, redo: redo, lines: lines))
     }
 
     /// La question en attente : la dernière phrase du coach, si rien n'a été répondu depuis.
@@ -551,6 +591,9 @@ extension ChatMessage {
         text = try c.decode(String.self, forKey: .text)
         event = try? c.decodeIfPresent(String.self, forKey: .event)
         step = try? c.decodeIfPresent(ChatStep.self, forKey: .step)
+        undo = try? c.decodeIfPresent(UUID.self, forKey: .undo)
+        redo = try? c.decodeIfPresent(ChatStep.self, forKey: .redo)
+        lines = try? c.decodeIfPresent([ChangeLine].self, forKey: .lines)
     }
 }
 

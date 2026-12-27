@@ -144,7 +144,7 @@ struct PlanPathPage: View {
                     .trim(from: 0, to: drawn || reduceMotion ? 1 : 0)
                     .stroke(Theme.accentShade, style: StrokeStyle(lineWidth: Theme.pathStroke, lineCap: .round, lineJoin: .round))
                 ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
-                    NavigationLink(value: WeekRoute(start: step.start)) { PathDot(step: step).zoomSource(step.start) }
+                    NavigationLink(value: WeekRoute(start: step.start)) { PathDot(step: step) }
                         .buttonStyle(.coachPressable)
                         .accessibilityLabel(step.spoken)
                         .accessibilityHint("Ouvre la semaine")
@@ -214,6 +214,7 @@ private struct PathDot: View {
             }
         }
         .frame(width: size, height: size)
+        .zoomSource(step.start, radius: size / 2)
         .scaleEffect(pulse ? 1.08 : 1)
         .frame(width: Theme.minTap, height: Theme.minTap)
         .contentShape(Circle())

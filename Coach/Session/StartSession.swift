@@ -21,7 +21,7 @@ struct StartSession: View {
             if !hasWatch, canGuide {
                 Button { desk?.guided = session } label: { StartLabel(title: "C'est parti", minutes: minutes) }
                     .buttonStyle(.coachPrimary())
-                    .zoomSource(session.id).environment(\.zoom, startZoom)
+                    .zoomSource(session.id, radius: Theme.primaryButtonHeight / 2).environment(\.zoom, startZoom)
                     .accessibilityHint("La séance démarre sur cet iPhone")
             } else {
                 // Rouvrir seulement une séance qui tourne encore sur la montre.

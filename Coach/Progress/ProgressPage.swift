@@ -113,7 +113,8 @@ struct ProgressPage: View {
         return layout {
             Text("Progrès").font(.screenTitle).foregroundStyle(Theme.text)
                 .fixedSize().accessibilityAddTraits(.isHeader)
-            SegmentedChoice("Vue", selection: $tab, options: [(.calendar, "Calendrier"), (.curves, "Courbes")])
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            SegmentedChoice("Vue", selection: $tab, options: [(.calendar, "Calendrier"), (.curves, "Courbes")], fitsText: true)
         }
     }
 
@@ -320,13 +321,26 @@ struct CurvesView: View {
     @State private var sport: Sport?
 
     var body: some View {
-        let summary = store.progress()
+        // Ce plan d'abord ; un meilleur chiffre d'avant est rappelé en petit.
+        let summary = store.progress(inPlan: true)
         let curves = store.sportCurves()
         let next = Achievements.next(summary.milestones)
         let reached = Array(summary.milestones.filter(\.reached).reversed())
         VStack(alignment: .leading, spacing: Theme.blockSpacing) {
             if let curve = curves.first(where: { $0.sport == sport }) ?? curves.first {
-                CurveCard(curves: curves, curve: curve) { sport = $0 }
+                let story = CurveStory.make(curve, quiet: store.coachStaysQuiet(now: .now))
+                VStack(alignment: .leading, spacing: Space.m) {
+                    if curves.count > 1 {
+                        ChipFlow(spacing: Space.s) { ForEach(curves) { chip($0, isOn: $0.sport == curve.sport) } }
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel("Sport")
+                    }
+                    CurveCard(curve: curve, story: story)
+                    if let word = story.coach { MessageBubble(text: word, fromCoach: true) }
+                }
+                if let since = story.since, !story.rows.isEmpty {
+                    section(since) { ForEach(story.rows, id: \.title) { CompareRow(row: $0) } }
+                }
             } else {
                 VStack(alignment: .leading, spacing: Space.s) {
                     Text("Tes courbes arrivent").font(.cardTitle).foregroundStyle(Theme.text)
@@ -339,7 +353,7 @@ struct CurvesView: View {
             }
             let records = records(summary)
             if !records.isEmpty {
-                section("Tes records") {
+                section("Records de ce plan") {
                     ForEach(Array(records.enumerated()), id: \.offset) { i, record in
                         ProgressRow(symbol: record.symbol, title: record.title, detail: record.detail, value: record.value,
                                     tint: Theme.onAccent, fill: Theme.accent, showsSeparator: i < records.count - 1)
@@ -355,7 +369,7 @@ struct CurvesView: View {
                 }
             }
             if !reached.isEmpty {
-                section("Atteints") {
+                section("Jalons atteints") {
                     ForEach(Array(reached.enumerated()), id: \.element.id) { i, m in
                         ProgressRow(symbol: .system(m.symbol), title: m.title, tint: Theme.onAccent, fill: Theme.accent,
                                     showsSeparator: i < reached.count - 1)
@@ -363,6 +377,20 @@ struct CurvesView: View {
                 }
             }
         }
+    }
+
+    private func chip(_ curve: SportCurve, isOn: Bool) -> some View {
+        Button { sport = curve.sport } label: {
+            Text(curve.sport.name).font(.strong)
+                .foregroundStyle(isOn ? Theme.onAccent : Theme.text)
+                .padding(.horizontal, Space.l)
+                .frame(minHeight: Theme.minTap)
+                .background(isOn ? Theme.text : Theme.card2, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.coachPressable)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier("courbe-\(curve.sport.name)")
     }
 
     private struct Record {
@@ -374,24 +402,32 @@ struct CurvesView: View {
 
     private func records(_ summary: ProgressSummary) -> [Record] {
         var out: [Record] = []
+        let always = store.progress()
         if let run = summary.longestRun {
-            out.append(Record(symbol: .sport(.run), title: "Plus longue course", detail: ProgressText.day(run.date),
+            let older = always.longestRun.flatMap { $0.km - run.km >= Achievements.minGainKm ? ProgressText.km($0.km) : nil }
+            out.append(Record(symbol: .sport(.run), title: "Plus longue course", detail: detail(run.date, older: older),
                               value: ProgressText.km(run.km)))
         }
-        if let test = store.runTests().filter({ $0.confirmed != false }).min(by: { $0.seconds < $1.seconds }) {
-            out.append(Record(symbol: .sport(.run), title: "3 km", detail: PlanDate.date(test.date).map(ProgressText.day),
+        let tests = store.runTests().filter { $0.confirmed != false }
+        if let start = store.planStart, let test = tests.filter({ $0.date >= start }).min(by: { $0.seconds < $1.seconds }) {
+            let older = tests.map(\.seconds).min().flatMap { $0 < test.seconds ? RunTest.timeLabel($0) : nil }
+            out.append(Record(symbol: .sport(.run), title: "3 km", detail: PlanDate.date(test.date).map { detail($0, older: older) },
                               value: RunTest.timeLabel(test.seconds)))
         }
-        if let wod = store.sportCurves().first(where: { $0.measure == .wodTime }),
-           let best = zip(wod.values, wod.dates).min(by: { $0.0 < $1.0 }) {
-            out.append(Record(symbol: .sport(.strength), title: "Défi", detail: ProgressText.day(best.1),
-                              value: Durations.clock(Int(best.0))))
+        if let best = store.bestChallenge() {
+            out.append(Record(symbol: .sport(.strength), title: "Défi", detail: ProgressText.day(best.date),
+                              value: Durations.clock(Int(best.value))))
         }
         if summary.streak.best > 1 {
             out.append(Record(symbol: .system("flame.fill"), title: "Semaines tenues de suite", detail: nil,
                               value: "\(summary.streak.best)"))
         }
         return out
+    }
+
+    /// « 6 déc. » ; avec un meilleur chiffre d'avant ce plan : « 6 déc. · ton record : 13,1 km ».
+    private func detail(_ date: Date, older: String?) -> String {
+        ProgressText.day(date) + (older.map { " · ton record : \($0)" } ?? "")
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -401,67 +437,6 @@ struct CurvesView: View {
                 .padding(.bottom, Space.xs)
             content()
         }
-    }
-}
-
-/// La courbe d'un sport, sur la mangue, avec un bouton par sport au-dessus.
-struct CurveCard: View {
-    let curves: [SportCurve]
-    let curve: SportCurve
-    let choose: (Sport) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            if curves.count > 1 {
-                HStack(spacing: Space.s) {
-                    ForEach(curves) { chip($0) }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Sport")
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(curve.sport.name).font(.number)
-                Text(curve.value).font(.hero).lineLimit(1).minimumScaleFactor(0.6)
-                Text(curve.caption).font(.strong).fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-            if curve.values.count > 1 {
-                TrendLine(heights: curve.heights, showsEnd: true)
-                    .id(curve.sport)
-                    .accessibilityElement()
-                    .accessibilityLabel(curve.spoken)
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-                layout {
-                    if let start = curve.start { Text(start) }
-                    if !typeSize.isAccessibilitySize { Spacer(minLength: Space.s) }
-                    if let last = curve.dates.last { Text(ProgressText.day(last)) }
-                }
-                .font(.detailStrong)
-                .accessibilityHidden(true)
-            } else {
-                Text("Encore une séance, et ta courbe démarre.").font(.detailStrong)
-            }
-        }
-        .foregroundStyle(Theme.onAccent)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(fill: Theme.accent)
-    }
-
-    private func chip(_ other: SportCurve) -> some View {
-        let on = other.sport == curve.sport
-        return Button { choose(other.sport) } label: {
-            SportSymbol(other.sport, size: Theme.sportChipSymbol, scales: false)
-                .foregroundStyle(on ? Theme.accent : Theme.onAccent)
-                .frame(maxWidth: .infinity, minHeight: Theme.quietButtonHeight)
-                .background(on ? Theme.onAccent : Color.clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.onAccent, lineWidth: Theme.selectionStroke))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.coachPressable)
-        .accessibilityLabel(other.sport.name)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

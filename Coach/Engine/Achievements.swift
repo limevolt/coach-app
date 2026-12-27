@@ -127,7 +127,7 @@ enum Achievements {
         /// « 10 jours de sport »
         var title: String {
             switch family {
-            case .days: return target == 1 ? "Premier jour de sport" : "\(target) jours de sport"
+            case .days: return target == 1 ? "Premier jour du plan" : "\(target) jours de sport"
             case .weeks: return "\(target) semaines tenues"
             case .halfway: return "Mi-parcours du plan"
             case .pushups: return "\(target.formatted(.number.locale(Locale(identifier: "fr_FR")))) pompes"

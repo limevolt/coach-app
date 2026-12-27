@@ -78,11 +78,14 @@ extension EnvironmentValues {
 
 private struct ZoomSource<ID: Hashable>: ViewModifier {
     let id: ID
+    let radius: CGFloat
     @Environment(\.zoom) private var zoom
 
     func body(content: Content) -> some View {
         if #available(iOS 18, *), let zoom {
-            content.matchedTransitionSource(id: id, in: zoom)
+            content.matchedTransitionSource(id: id, in: zoom) {
+                $0.background(.clear).clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            }
         } else {
             content
         }
@@ -93,7 +96,8 @@ extension View {
     func popIn(_ order: Int = 0) -> some View { modifier(PopIn(order: order)) }
 
     /// La page ouverte avec le même `id` grandit depuis cette vue (iOS 18 ; avant : le glissement habituel).
-    func zoomSource(_ id: some Hashable) -> some View { modifier(ZoomSource(id: id)) }
+    /// `radius` : arrondi de la vue, gardé quand la page s'y replie (sinon un carré noir apparaît un instant).
+    func zoomSource(_ id: some Hashable, radius: CGFloat = Radius.card) -> some View { modifier(ZoomSource(id: id, radius: radius)) }
 
     /// Page qui grandit depuis la vue marquée `zoomSource` du même `id`, et s'y replie.
     @ViewBuilder func zoomed(from id: some Hashable, in space: Namespace.ID) -> some View {

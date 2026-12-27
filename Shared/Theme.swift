@@ -94,8 +94,8 @@ enum Theme {
     /// Marge intérieure d'un champ de saisie ou d'une pastille de choix.
     static let fieldPadding: CGFloat = Space.l
     static let chipPadding: CGFloat = Space.m
-    /// Choix en onglets (SegmentedChoice) : rayon d'une option et espace autour.
-    static let segmentRadius: CGFloat = Radius.m - Space.xs  // concentrique : cadre − espace
+    /// Choix en onglets (SegmentedChoice) : une pilule de 36 dans un cadre de 44, 4 tout autour.
+    static let segmentHeight: CGFloat = 36
     static let segmentSpacing: CGFloat = Space.xs
     /// Case à cocher (choix multiple) et interrupteur Coach (#45).
     static let checkboxSize: CGFloat = 26
@@ -218,8 +218,9 @@ enum Theme {
     static let curveHeight: CGFloat = 118
     static let curveDot: CGFloat = 24
     static let curveDotStroke: CGFloat = 5
-    /// Bouton de choix d'un sport au-dessus de sa courbe.
-    static let sportChipSymbol: CGFloat = 24
+    static let curvePoint: CGFloat = 14
+    /// Trait d'une séance comptée avant la première courbe.
+    static let countBar: CGFloat = 12
 
     // Accueil et conversation (#286)
     /// Bulle flottante du coach, son écart aux bords, et la pastille des nouveaux messages.
@@ -242,6 +243,8 @@ enum Theme {
     static let blockTimeWidth: CGFloat = 66
     static let blockTimeHeight: ClosedRange<CGFloat> = 34...48
     static let breathCircle: CGFloat = 150
+    /// Vide de la police au-dessus des lettres du grand titre de l'accueil.
+    static let dayTitleTop: CGFloat = 12
     /// Liseré noir autour de la bulle du coach.
     static let bubbleHalo: CGFloat = 5
     // Séance guidée (#288)

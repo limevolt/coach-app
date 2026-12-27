@@ -53,7 +53,7 @@ extension PlanStore {
         case .effort(let id, _):
             return isDone(id) ? ChatPreview(done: "Noté.") : nil
         case .skip: return ChatPreview(done: "Ok, on la saute. Le reste ne bouge pas.")
-        case .undo: return canUndo ? ChatPreview(done: "C'est remis comme avant.") : nil
+        case .undo(let id): return canUndo(id, now: now) ? ChatPreview(done: "C'est remis comme avant.") : nil
         case .showProgress: return ChatPreview(done: "")
         case .add(let s): return ChatPreview(done: s.date == Day.key(now) ? "C'est prêt. Ta séance t'attend sur l'accueil." : "C'est ajouté \(chat.onDay(s.date)).")
         }
@@ -99,13 +99,39 @@ extension PlanStore {
             guard let session = plan?.sessions.first(where: { $0.id == id })?.effective else { return nil }
             await rateDone(session, effort: effort)
             return debrief(for: session).map { "\($0.word) \($0.plan)" }
-        case .undo: await undoLastChange()
+        case .undo(let id): return await undoAndTell(id)
         case .skip(let id):
             if let s = plan?.sessions.first(where: { $0.id == id }) { editThread { $0.settle(CoachNews.missedEvent(s)) } }
         case .add(let session): await addGenerated(session)
         case .showProgress: break
         }
         return nil
+    }
+
+    /// Fait ce qui a été touché, puis le dit dans le fil avec de quoi revenir en arrière.
+    func performAndSay(_ action: ChatAction, done: String, pause: Duration? = nil) async {
+        let last = undos.last?.id
+        let better = await perform(action)
+        if let pause { try? await Task.sleep(for: pause) }
+        let fresh = undos.last.flatMap { $0.id == last ? nil : $0.id }
+        var undo = fresh, redo: ChatStep?
+        switch action {
+        case .effort(let id, _): redo = .howWasIt(id)
+        case .skip(let id): redo = .missed(id)
+        // Un changement retiré n'en laisse pas un autre à annuler.
+        case .undo, .showProgress: undo = nil
+        default: break
+        }
+        editThread { $0.say(better ?? done, undo: undo, redo: redo, at: .now) }
+    }
+
+    /// « Changer ma réponse » a-t-il encore un sens ?
+    func canRedo(_ step: ChatStep, now: Date = .now) -> Bool {
+        switch step {
+        case .howWasIt(let id): isDone(id)
+        case .missed: isOpen(step, now: now)
+        default: false
+        }
     }
 
     // MARK: Le coach parle le premier
@@ -125,6 +151,8 @@ extension PlanStore {
         case .missed(let id): return !isDone(id) && plan?.sessions.contains { $0.id == id && $0.date < Day.key(now) } ?? false
         // Une proposition vaut sur le moment : la conversation rouverte repart de zéro.
         case .extra, .extraLength, .extraProposal: return false
+        // Le menu de départ n'attend pas de réponse.
+        case .start: return false
         default: return true
         }
     }
@@ -162,7 +190,9 @@ extension PlanStore {
             }
         }
         let news = CoachNews.make(facts, chat: chat(now: now), now: now)
-        editThread { $0.deliver(news, at: now) }
+        // « Plus tard » : la question revient, mais pas tout de suite.
+        let wait = questionsWaitUntil.map { now < $0 } ?? false
+        editThread { $0.deliver(wait ? news.filter { $0.step == nil } : news, at: now) }
     }
 
     // MARK: La question du coach sur la montre (#290)
@@ -196,8 +226,7 @@ extension PlanStore {
             return postCoachNews(now: now)
         }
         editThread { $0.answer(reply.label, at: now) }
-        let better = await perform(action)
-        editThread { $0.say(better ?? done, at: .now) }
+        await performAndSay(action, done: done)
         postCoachNews()
     }
 }

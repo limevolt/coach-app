@@ -119,12 +119,15 @@ private struct HomeCard<Content: View, Buttons: View>: View {
             content().frame(maxWidth: .infinity, maxHeight: .infinity)
             buttons()
         }
+        // La police laisse un vide au-dessus des lettres : le haut du titre s'aligne sur les autres marges de la carte.
+        .padding(.top, -Theme.dayTitleTop)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .card(fill: filled ? Theme.accent : Theme.card)
+        // Avant la marge négative : l'agrandissement ne coupe pas les bords de la carte.
+        .modifier(OpensDetail(id: detail?.id))
         // Un peu plus large que le reste de la page.
         .padding(.horizontal, -Space.s)
         .environment(\.onEffort, filled)
-        .modifier(OpensDetail(id: detail?.id))
     }
 }
 
@@ -421,15 +424,14 @@ private struct RestCard: View {
 
     var body: some View {
         HomeCard(title: HomeDay.title(day.date, "on souffle.", now: now), filled: false) {
-            VStack(spacing: Space.l) {
-                if day.isToday { BreathingCircle() }
-                if let next {
-                    NavigationLink(value: next) { row(next.effective) }.buttonStyle(.coachPressable)
-                }
-                if day.isToday { RestDayMiniTile(open: openMini) }
-            }
-            .frame(maxWidth: .infinity)
+            // Un autre jour : la place reste, le bouton est en bas.
+            if day.isToday { BreathingCircle() } else { Color.clear }
         } buttons: {
+            // Posées en bas de la carte : le cercle respire au milieu de la place qui reste.
+            if day.isToday { RestDayMiniTile(open: openMini) }
+            if let next {
+                NavigationLink(value: next) { row(next.effective) }.buttonStyle(.coachPressable)
+            }
             if !day.isPast, !day.isToday {
                 Button("Ajouter une séance", action: generate).buttonStyle(.coachQuiet())
                     .accessibilityIdentifier("ajouter-seance")
@@ -440,12 +442,27 @@ private struct RestCard: View {
     /// « Demain  » Course  40 min »
     private func row(_ session: PlannedSession) -> some View {
         let when = session.upcomingLabel()
-        let minutes = SessionOutline.make(session).minutes
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: Space.m) { rowParts(session, when: when); Spacer(minLength: 0); if let minutes { time(minutes) } }
+        return RestRow(when: when.prefix(1).uppercased() + when.dropFirst(), symbol: .sport(session.sport), name: session.sport.name,
+                       value: SessionOutline.make(session).minutes.map { "\($0) min" })
+            .accessibilityHint("Ouvre la séance")
+            .accessibilityIdentifier("prochaine-seance")
+    }
+}
+
+/// Une ligne du jour de repos : la prochaine séance, la mini-séance. Même forme, mêmes marges.
+struct RestRow: View {
+    var when: String?
+    let symbol: DoneItem.Symbol
+    let name: String
+    let value: String?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.m) { day; sport; Spacer(minLength: 0); end }
             VStack(alignment: .leading, spacing: Space.xs) {
-                HStack(spacing: Space.m) { rowParts(session, when: when) }
-                if let minutes { time(minutes) }
+                day
+                HStack(spacing: Space.m) { sport }
+                end
             }
         }
         .padding(.horizontal, Space.l).padding(.vertical, Space.m)
@@ -453,18 +470,22 @@ private struct RestCard: View {
         .background(Theme.card2, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Ouvre la séance")
-        .accessibilityIdentifier("prochaine-seance")
     }
 
-    @ViewBuilder private func rowParts(_ session: PlannedSession, when: String) -> some View {
-        Text(when.prefix(1).uppercased() + when.dropFirst()).font(.strong).foregroundStyle(Theme.muted)
-        SportSymbol(session.sport).foregroundStyle(Theme.accent)
-        Text(session.sport.name).font(.strong).foregroundStyle(Theme.text)
+    @ViewBuilder private var day: some View {
+        if let when { Text(when).font(.strong).foregroundStyle(Theme.muted) }
     }
 
-    private func time(_ minutes: Int) -> some View {
-        Text("\(minutes) min").font(.number).foregroundStyle(Theme.text)
+    @ViewBuilder private var sport: some View {
+        switch symbol {
+        case .sport(let sport): SportSymbol(sport).foregroundStyle(Theme.accent)
+        case .system(let name): Image(systemName: name).font(Theme.iconFont).foregroundStyle(Theme.accent)
+        }
+        Text(name).font(.strong).foregroundStyle(Theme.text)
+    }
+
+    @ViewBuilder private var end: some View {
+        if let value { Text(value).font(.number).foregroundStyle(Theme.text) }
     }
 }
 

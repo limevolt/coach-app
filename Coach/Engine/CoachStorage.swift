@@ -26,7 +26,7 @@ enum CoachStorage {
     }
 
     static func loadSettings() -> PlanSettings? {
-        guard !DemoMode.isOn else { return demoSettings }
+        guard !DemoMode.isOn else { return demoSettings ?? DemoCoach.settings }
         return load(PlanSettings.self, from: settingsURL)
     }
 
