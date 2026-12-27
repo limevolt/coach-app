@@ -39,10 +39,7 @@ final class PlanPathTests: XCTestCase {
     }
 
     func testPastWeekIsNeverAReproach() {
-        for word in [WeekWord.past(done: 0, planned: 4, extras: 0), WeekWord.past(done: 1, planned: 4, extras: 2)] {
-            XCTAssertFalse(word.lowercased().contains("manqu"))
-            XCTAssertFalse(word.contains("0"))
-        }
+        XCTAssertEqual(WeekWord.title(done: 0, planned: 4), "Semaine\ncalme.")
         XCTAssertEqual(WeekWord.title(done: 4, planned: 4), "Semaine\nparfaite.")
     }
 

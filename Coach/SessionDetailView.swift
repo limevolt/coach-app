@@ -49,42 +49,39 @@ struct SessionDetailView: View {
         let toDo = !done && inPlan
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
+                hero(filled: toDo)
                 if done { feedbackSection(log) }
-                if store.isMissed(stored) { missedCard }
-                VStack(alignment: .leading, spacing: Space.l) {
-                    hero(filled: toDo)
-                    ForEach(SessionBlock.make(session, challenge: challenge(log, done: done))) { block in
-                        SessionBlockCard(block: block, open: { guide = $0 })
-                    }
-                }
-                .card(fill: toDo ? Theme.accent : Theme.card)
-                .environment(\.onEffort, toDo)
+                if store.isMissed(stored) { missedCard.environment(\.onEffort, false) }
+                let notes = SessionBlock.usefulNotes(session).dropFirst()
+                ForEach(SessionBlock.make(session, challenge: challenge(log, done: done))) { SessionBlockCard(block: $0, onAccent: toDo, open: { guide = $0 }) }
+                if !notes.isEmpty { SessionNotesCard(lines: Array(notes), onAccent: toDo) }
                 if toDo, !store.isMissed(stored), !runningOnWatch {
                     Button { showFeedback = true } label: { Label("Je l'ai faite", systemImage: "checkmark") }
-                        .buttonStyle(.coachQuiet())
+                        .buttonStyle(.coachQuiet(color: Theme.onAccent))
                 }
                 if store.canRemoveGenerated(sessionId) {
                     // Séance ajoutée à la main (#159) : on peut la retirer. « Annuler » suit.
                     Button(role: .destructive) {
                         Task { await store.removeGenerated(sessionId); dismiss() }
                     } label: { Label("Retirer du plan", systemImage: "minus.circle") }
-                        .buttonStyle(.coachQuiet())
+                        .buttonStyle(.coachQuiet(color: Theme.ink(toDo)))
                         .disabled(store.isSyncing)
                 }
             }
             .padding(.horizontal, Theme.screenMargin)
-            .padding(.vertical, Space.s)
+            .padding(.vertical, Space.l)
+            .environment(\.onEffort, toDo)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if toDo {
-                BottomBar(fill: Theme.bg) {
+                BottomBar(fill: Theme.accent) {
                     HStack(alignment: .top, spacing: Space.s) {
-                        StartSession(session: session, offersPhone: true)
+                        StartSession(session: session)
                         if !runningOnWatch {
                             Button { showAdapt = true } label: {
-                                Image(systemName: "pencil").font(Theme.iconFont).foregroundStyle(Theme.text)
+                                Image(systemName: "pencil").font(Theme.iconFont).foregroundStyle(Theme.onAccent)
                                     .frame(width: Theme.primaryButtonHeight, height: Theme.primaryButtonHeight)
-                                    .overlay(Circle().strokeBorder(Theme.controlStroke, lineWidth: Theme.selectionStroke))
+                                    .overlay(Circle().strokeBorder(Theme.onAccent, lineWidth: Theme.selectionStroke))
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.coachPressable)
@@ -94,10 +91,14 @@ struct SessionDetailView: View {
                         }
                     }
                 }
+                .environment(\.onEffort, true)
             }
         }
-        .background(Theme.bg.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
+        // À faire : toute la page est mangue, comme la carte d'où elle vient.
+        .background((toDo ? Theme.accent : Theme.bg).ignoresSafeArea())
+        .statusBarHidden(toDo)
+        .toolbar(.hidden, for: .navigationBar)
+        .accessibilityAction(.escape) { dismiss() }
         .sheet(isPresented: $showWhy) { CoachWhySheet(sessionId: sessionId) }
         .task(id: renfoRecordsKey) { loadRenfoRecords() }
         .sheet(isPresented: $showFeedback) { FeedbackSheet(session: session) }
@@ -134,14 +135,24 @@ struct SessionDetailView: View {
 
     private func hero(filled: Bool) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            Text(session.title).font(.screenTitle).foregroundStyle(Theme.ink(filled)).accessibilityAddTraits(.isHeader)
-            HStack(spacing: Space.s) {
-                SportSymbol(session.sport)
-                Text([session.dateLabel, session.plannedMinutes.map { "\($0) min" }].compactMap { $0 }.joined(separator: " · "))
-                    .font(.strong)
+            HStack(alignment: .top, spacing: Space.m) {
+                VStack(alignment: .leading, spacing: Space.hairline) {
+                    Text(session.title).font(.screenTitle).foregroundStyle(Theme.ink(filled)).accessibilityAddTraits(.isHeader)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: Space.s) {
+                        SportSymbol(session.sport)
+                        Text([session.dateLabel, SessionOutline.make(session).minutes.map { "\($0) min" }, SessionBlock.place(session)].compactMap { $0 }.joined(separator: " · "))
+                            .font(.strong)
+                    }
+                    .foregroundStyle(Theme.mutedInk(filled))
+                    .accessibilityElement(children: .combine)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                CloseButton(label: "Fermer la séance", fill: filled ? Theme.onAccent : Theme.card2) { dismiss() }
             }
-            .foregroundStyle(Theme.mutedInk(filled))
-            .accessibilityElement(children: .combine)
+            if let first = SessionBlock.usefulNotes(session).first {
+                Text(first).font(.text).foregroundStyle(Theme.ink(filled)).fixedSize(horizontal: false, vertical: true)
+            }
             if stored.withoutEquipment {
                 badge("Version sans matériel", icon: "house.fill")
             }
@@ -173,18 +184,6 @@ struct SessionDetailView: View {
             }
             if let original = store.original(for: sessionId) {
                 revertDialogAnchor(original)
-            }
-            if let notes = session.notes, !notes.isEmpty {
-                CollapsibleCard(title: "L'essentiel") {
-                    Text(notes.firstSentence)
-                        .font(.detail)
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(2)
-                } content: {
-                    FormattedNotes(text: notes)
-                }
-                .environment(\.onEffort, false)
-                .padding(.top, Space.xs)
             }
         }
     }

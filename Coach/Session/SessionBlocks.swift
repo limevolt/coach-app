@@ -34,8 +34,12 @@ struct SessionBlock: Equatable, Identifiable {
         if let run = s.run {
             var out: [SessionBlock] = []
             func add(_ title: String, _ seconds: Double?, effort: Int, rows: [Row]) {
-                out.append(SessionBlock(id: out.count, title: title, minutes: seconds.map { max(1, Int(($0 / 60).rounded())) },
-                                        effort: effort, rows: rows))
+                let minutes = seconds.map { max(1, Int(($0 / 60).rounded())) }
+                // Une seule étape : une ligne sous le titre suffit, la durée est déjà à côté.
+                let only = rows.count == 1 ? rows[0] : nil
+                let how = only.map { minutes == nil ? "\($0.name), \($0.value)" : $0.name } ?? ""
+                out.append(SessionBlock(id: out.count, title: title, minutes: minutes, effort: effort,
+                                        how: (how.hasPrefix(title) ? String(how.dropFirst(title.count + 2)) : how).capitalizedFirst, rows: only == nil ? rows : []))
             }
             let outline = SessionOutline.make(s).blocks.map(\.effort)
             func effort() -> Int { outline.indices.contains(out.count) ? outline[out.count] : 2 }
@@ -79,9 +83,55 @@ struct SessionBlock: Equatable, Identifiable {
     }
 }
 
+extension SessionBlock {
+    /// « À la salle », dit à côté de la durée.
+    static func place(_ s: PlannedSession) -> String? {
+        noteLines(s).compactMap { places[$0] }.first
+    }
+
+    private static let places = ["À la salle.": "À la salle", "À la maison, avec ton matériel.": "À la maison"]
+    /// Déjà dit sur la page : la durée adaptée, et les lignes que l'app écrit pour un bloc affiché. Une consigne
+    /// d'échauffement écrite par quelqu'un, ou sans bloc pour la porter, reste.
+    private static func isKnown(_ line: String, titles: Set<String>) -> Bool {
+        let adapted = SessionDuration.adaptedPrefix.replacingOccurrences(of: "**", with: "")
+        if line.hasPrefix(adapted) || line == "Séance proposée par l'app." { return true }
+        return [("Échauffement", "min : mobilité articulaire puis cardio léger."), ("Retour au calme", "min : marche et étirements.")]
+            .contains { titles.contains($0.0) && line.hasPrefix($0.0 + " ") && line.hasSuffix($0.1) }
+    }
+
+    private static func noteLines(_ s: PlannedSession) -> [String] {
+        (s.notes ?? "").components(separatedBy: .newlines).map {
+            $0.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: CharacterSet(charactersIn: "-–•*# ").union(.whitespaces))
+        }.filter { !$0.isEmpty }
+    }
+
+    /// Ce que la page ne dit pas déjà : la première ligne sous le titre, le reste en bas. Rien n'est répété, rien n'est caché.
+    static func usefulNotes(_ s: PlannedSession) -> [String] {
+        let titles = Set(make(s).map(\.title))
+        return noteLines(s).filter { places[$0] == nil && !isKnown($0, titles: titles) }
+    }
+}
+
+/// Ce qu'il reste à savoir : du texte simple, toujours visible.
+struct SessionNotesCard: View {
+    let lines: [String]
+    var onAccent = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            ForEach(lines, id: \.self) { Text($0).font(.text).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Space.l)
+        .background(onAccent ? Theme.onAccent : Theme.card, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
+    }
+}
+
 /// Un panneau noir : « Force ▂▄▆ 10 min », la consigne, les exercices.
 struct SessionBlockCard: View {
     let block: SessionBlock
+    /// Posé sur la page mangue ; sinon, un panneau gris sur fond noir.
+    var onAccent = true
     let open: (Exercise) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -104,7 +154,7 @@ struct SessionBlockCard: View {
                 if !block.cue.isEmpty { Text(block.cue).font(.detailStrong).foregroundStyle(Theme.text) }
             }
             .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 0) {
+            if !block.rows.isEmpty { VStack(spacing: 0) {
                 ForEach(block.rows) { row in
                     if let exercise = row.exercise {
                         Button { open(exercise) } label: { line(row, opens: true) }
@@ -114,11 +164,11 @@ struct SessionBlockCard: View {
                         line(row, opens: false)
                     }
                 }
-            }
+            } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Space.l)
-        .background(Theme.onAccent, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
+        .background(onAccent ? Theme.onAccent : Theme.card, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
         .environment(\.onEffort, false)
     }
 
@@ -129,7 +179,7 @@ struct SessionBlockCard: View {
             Text(row.value).font(.number).foregroundStyle(Theme.text).multilineTextAlignment(.trailing)
             if opens { RowChevron() }
         }
-        .frame(minHeight: Theme.minTap)
+        .frame(minHeight: opens ? Theme.minTap : Space.xxl)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

@@ -25,6 +25,17 @@ enum ChatAction: Hashable {
     case skip(String)
     case undo
     case showProgress
+    /// La séance en plus que le coach vient de proposer, telle qu'il l'a dite.
+    case add(PlannedSession)
+}
+
+/// Séance en plus demandée au coach : le jour, puis le sport, puis la durée.
+struct ExtraRequest: Codable, Hashable {
+    var date: String
+    var choice: ActivityChoice
+    /// nil : le coach choisit.
+    var minutes: Int?
+    var variant = 0
 }
 
 /// Où en est la conversation.
@@ -44,6 +55,8 @@ enum ChatStep: Codable, Hashable {
     case howWasIt(String), missed(String), postpone(String)
     /// « Modifier la semaine 6 » : lundi de la semaine (« AAAA-MM-JJ »).
     case week(String)
+    /// « Je veux bouger » : quel sport ce jour-là, combien de temps, puis la séance proposée.
+    case extra(String), extraLength(ExtraRequest), extraProposal(ExtraRequest)
 }
 
 struct ChatReply: Hashable {
@@ -87,6 +100,8 @@ struct CoachChat {
     var now: Date
     /// Séance faite ou en cours : elle ne change plus.
     var isLocked: (String) -> Bool = { _ in false }
+    /// Séances à la demande ; lu seulement quand on en demande une.
+    var generator: () -> SessionGenerator? = { nil }
     /// Aujourd'hui et les deux semaines suivantes, 7 réponses au plus à la fois.
     static let horizonDays = 15
     static let maxReplies = 7
@@ -169,8 +184,56 @@ struct CoachChat {
                 reply("Léger", doing: .dayOff(DayOff(date: date, reason: .easySport))),
                 reply("Dur", doing: .dayOff(DayOff(date: date, reason: .hardSport)))
             ])
+        case .extra(let date):
+            guard date >= Day.key(now), let day = StrictDate.date(date), let generator = generator() else { return noExtra }
+            // L'avis du coach d'abord : il informe, le choix reste libre.
+            let advice = generator.advice(on: day)
+            let reason = advice.reason.map { $0 + "." } ?? ""
+            let word = switch advice.level {
+            case .go: "Ok."
+            case .easyOnly: "\(reason) On reste facile."
+            case .rest: "\(reason) Je te conseille le repos. Sinon, très doux."
+            }
+            return ChatTurn(text: word.trimmingCharacters(in: .whitespaces) + " Tu veux faire quoi ?", replies: Self.extraChoices.map {
+                reply($0.label, .extraLength(ExtraRequest(date: date, choice: $0)))
+            })
+        case .extraLength(let asked):
+            return ChatTurn(text: "Tu as combien de temps ?", replies: SessionGenerator.durationChoices.map { minutes in
+                var next = asked
+                next.minutes = minutes
+                return reply(minutes.map { "\($0) min" } ?? "Choisis pour moi", .extraProposal(next))
+            })
+        case .extraProposal(let asked):
+            guard asked.date >= Day.key(now), let day = StrictDate.date(asked.date), let generator = generator() else { return noExtra }
+            let proposal = generator.propose(asked.choice, on: day, minutes: asked.minutes, variant: asked.variant)
+            var other = asked
+            other.variant += 1
+            return ChatTurn(text: say(proposal, known: generator.advice(on: day).reason), replies: [reply("Je la prends", doing: .add(proposal.session))]
+                + (generator.hasAlternatives(asked.choice, level: proposal.level) ? [reply("Autre proposition", .extraProposal(other))] : [])
+                + [reply("Changer de sport", .extra(asked.date)), reply("Non merci", .start)])
         }
     }
+
+    /// Ordre des réponses : course, escaliers, renfo, martial cross.
+    static let extraChoices: [ActivityChoice] = [.run, .stairs, .strength, .martial]
+
+    private var noExtra: ChatTurn { ChatTurn(text: "Je ne peux rien ajouter ce jour-là.", replies: startReplies) }
+
+    /// « Footing, 35 min, facile. » ; avec les premiers exercices d'un renfo ou d'un circuit.
+    func say(_ proposal: SessionProposal, known: String? = nil) -> String {
+        let session = proposal.session.effective
+        var parts = [([session.title] + [SessionOutline.make(session).minutes.map { "\($0) min" }, proposal.intensityLabel.lowercased()]
+            .compactMap { $0 }).joined(separator: ", ") + "."]
+        var names: [String] = []
+        for name in (session.strength?.exercises ?? session.circuit?.exercises ?? []).map(\.name) where !names.contains(name) { names.append(name) }
+        if !names.isEmpty {
+            let more = names.count - Self.namedExercises
+            parts.append(names.prefix(Self.namedExercises).joined(separator: ", ") + (more > 0 ? " et \(more) de plus." : "."))
+        }
+        if let reason = proposal.reason, reason != known { parts.append(reason + ".") }
+        return parts.joined(separator: " ")
+    }
+    private static let namedExercises = 3
 
     /// Une réponse vient d'être touchée. `shownAt` : quand la question a été posée ; `preview` : l'effet réel, calculé
     /// maintenant (nil : rien ne changerait). À appeler sur un `CoachChat` neuf, avec l'heure et le plan du moment.
@@ -219,6 +282,7 @@ struct CoachChat {
             return off.reason != .unavailable || sessions.contains { $0.date == off.date && canFree($0) }
         case .effort(let id, _), .skip(let id): return sessions.contains { $0.id == id }
         case .undo, .showProgress: return true
+        case .add(let s): return s.date >= Day.key(now) && !sessions.contains { $0.id == s.id }
         }
     }
 
@@ -285,8 +349,13 @@ struct CoachChat {
 
     // MARK: Réponses
 
+    static let wantsMore = "Je veux bouger"
+
     private var startReplies: [ChatReply] {
-        (upcoming.isEmpty ? [] : [reply("Changer une séance", .pickSession), reply("Je ne suis pas dispo", .unavailable)])
+        let today = Day.key(now)
+        let isFree = !freedDays.contains(today) && !sessions.contains { $0.date == today }
+        return (isFree ? [reply(Self.wantsMore, .extra(today))] : [])
+            + (upcoming.isEmpty ? [] : [reply("Changer une séance", .pickSession), reply("Je ne suis pas dispo", .unavailable)])
             + [reply("Autre sport", .otherSport), ChatReply(label: "Où j'en suis ?", effect: .action(.showProgress))]
     }
 
@@ -297,6 +366,7 @@ struct CoachChat {
             return ChatTurn(text: "Ce sport est déjà prévu ce jour-là.", replies: startReplies)
         case .undo: return ChatTurn(text: "Je ne peux plus revenir en arrière.", replies: startReplies)
         case .move(let id, _) where editable(id) != nil: return ChatTurn(text: "Ce jour n'est plus libre.", replies: startReplies)
+        case .add: return noExtra
         case .dayOff: return ChatTurn(text: "Il n'y a plus rien à changer ce jour-là.", replies: startReplies)
         default: return gone
         }

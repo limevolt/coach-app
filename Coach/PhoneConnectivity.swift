@@ -7,9 +7,11 @@ import WatchConnectivity
 /// Résultat de « Démarrer l'entraînement ».
 enum WatchStartResult: Equatable {
     case sent                 // Coach est ouvert sur la montre, la séance y démarre
-    case failed(String)       // raison affichée à l'utilisateur
+    case failed(String)       // la montre n'a rien reçu ; raison affichée à l'utilisateur
+    case unanswered(String)   // jointe, mais sans réponse : elle démarre peut-être
 
     var isSent: Bool { self == .sent }
+    var isImpossible: Bool { if case .failed = self { true } else { false } }
 }
 
 /// Reprend une attente une seule fois (réponse, erreur ou délai dépassé).
@@ -40,7 +42,7 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
     /// Une montre avec Coach est jumelée : « Démarrer » lance la séance sur la montre ; sinon l'iPhone la
     /// mène seul (séance guidée, #130). Mode démo (captures) : comme avec une montre.
     var hasWatch: Bool {
-        if DemoMode.isOn { return true }
+        if DemoMode.isOn { return DemoMode.hasWatch }
         guard WCSession.isSupported() else { return false }
         let session = WCSession.default
         return session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
@@ -137,7 +139,9 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         if lastSendFailed {
             return .failed("Le plan n'a pas pu être envoyé à la montre. Ouvre Coach sur la montre, puis réessaie.")
         }
-        return .failed("La montre ne répond pas. Vérifie qu'elle est au poignet, déverrouillée et près de l'iPhone, ou ouvre Coach dessus : la séance sera en haut.")
+        let silent = "La montre ne répond pas. Vérifie qu'elle est au poignet, déverrouillée et près de l'iPhone, ou ouvre Coach dessus : la séance sera en haut."
+        // Jointe sans réponse : elle a pu recevoir la demande.
+        return reachable ? .unanswered(silent) : .failed(silent)
     }
 
     /// « Continuer sur l'iPhone seul » : la demande de départ est retirée du contexte de la montre,

@@ -8,6 +8,7 @@ import SwiftUI
 struct StartOnWatchButton: View {
     /// Un seul libellé partout : « Démarrer » (#40).
     var title = "Démarrer"
+    var minutes: Int?
     /// « En cours sur ta montre » touché : rouvre l'écran de suivi (#146). nil : simple état.
     var reopen: (() -> Void)?
     /// La séance tourne déjà sur la montre (écran rouvert plus tard) : « En cours sur ta montre ».
@@ -15,6 +16,8 @@ struct StartOnWatchButton: View {
     /// Course en cours (#152) : quand elle se termine, « Démarrer » revient tout de suite.
     /// (Pas le renfo : la montre peut se taire une minute sans que la séance soit finie.)
     var runActive = false
+    /// Montre injoignable : l'iPhone mène la séance tout de suite, sans message ni question.
+    var phoneTakesOver = false
     let start: () async -> WatchStartResult
 
     @Environment(\.onEffort) private var onEffort
@@ -35,7 +38,7 @@ struct StartOnWatchButton: View {
                     }
                 }
                 .transition(.opacity)
-            case .failed(let reason):
+            case .failed(let reason), .unanswered(let reason):
                 VStack(alignment: .leading, spacing: Space.m) {
                     Label("Montre injoignable", systemImage: "exclamationmark.circle")
                         .font(.text)
@@ -72,11 +75,12 @@ struct StartOnWatchButton: View {
     private func sendButton(title: String, compact: Bool) -> some View {
         Button(action: send) {
             HStack(spacing: Space.m) {
-                ZStack {
-                    Image(systemName: "play.fill").opacity(sending ? 0 : 1)
-                    if sending { ProgressView().tint(onEffort ? Theme.text : Theme.onAccent) }
+                if sending {
+                    ProgressView().tint(onEffort ? Theme.text : Theme.onAccent)
+                    Text("Envoi à la montre…")
+                } else {
+                    StartLabel(title: title, minutes: compact ? nil : minutes)
                 }
-                Text(sending ? "Envoi à la montre…" : title)
             }
         }
         .buttonStyle(.coachPrimary(compact: compact))
@@ -100,7 +104,7 @@ struct StartOnWatchButton: View {
         Task {
             let outcome = await start()
             withAnimation(.snappy) {
-                result = outcome
+                result = phoneTakesOver && !outcome.isSent ? nil : outcome
                 sending = false
             }
         }

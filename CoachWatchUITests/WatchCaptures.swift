@@ -37,10 +37,9 @@ final class WatchCaptures: XCTestCase {
                 // La question d'arrêt : son bouton est le seul qu'on puisse toucher.
                 Thread.sleep(forTimeInterval: 1)
                 let ends = app.buttons.matching(NSPredicate(format: "label == 'Terminer'")).allElementsBoundByIndex
-                ends.first(where: \.isHittable)?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                ends.last(where: \.isHittable)?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 shot("12-fin", settle: 1)
-                _ = tap("Terminer", in: app)
-                shot("13-ressenti", settle: 1)
+                shot("13-ressenti", settle: 2)
             }
         }
 

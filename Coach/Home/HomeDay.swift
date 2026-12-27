@@ -88,78 +88,96 @@ struct HomeDay: View {
 private struct HomeCard<Content: View, Buttons: View>: View {
     let title: String
     var filled = true
-    /// Le chevron du détail ; nil : pas de détail.
-    var isOpen: Binding<Bool>?
+    /// Séance ouverte par le chevron ; nil : pas de détail.
+    var detail: PlannedSession?
+    /// Grande flamme à côté du titre.
+    var flame = false
     @ViewBuilder let content: () -> Content
     @ViewBuilder let buttons: () -> Buttons
-    @Environment(\.coachSpeaks) private var coachSpeaks
 
     var body: some View {
-        VStack(alignment: .leading, spacing: coachSpeaks ? Space.m : Space.l) {
+        VStack(alignment: .leading, spacing: Space.m) {
             HStack(alignment: .center, spacing: Space.m) {
-                Text(title).font(.screenTitle).foregroundStyle(Theme.ink(filled))
+                Text(title).font(.dayTitle).dynamicTypeSize(...DynamicTypeSize.xxLarge).foregroundStyle(Theme.ink(filled))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(title.replacingOccurrences(of: "\n", with: " "))
                     .accessibilityAddTraits(.isHeader)
-                if let isOpen {
-                    Button { withAnimation(.snappy) { isOpen.wrappedValue.toggle() } } label: {
+                if let detail {
+                    NavigationLink(value: detail) {
                         Image(systemName: "chevron.down").font(Theme.iconFont).foregroundStyle(Theme.ink(filled))
-                            .rotationEffect(.degrees(isOpen.wrappedValue ? 180 : 0))
                             .frame(width: Theme.minTap, height: Theme.minTap)
                             .overlay(Circle().strokeBorder(Theme.ink(filled), lineWidth: Theme.selectionStroke))
                     }
                     .buttonStyle(.coachPressable)
                     .accessibilityLabel("Détail de la séance")
-                    .accessibilityValue(isOpen.wrappedValue ? "ouvert" : "fermé")
                     .accessibilityIdentifier("detail-carte")
                 }
+                if flame { DancingFlame() }
             }
-            Spacer(minLength: 0)
-            content()
-            Spacer(minLength: 0)
+            // Le contenu s'étale sur la hauteur libre : la carte remplit l'écran, sans défiler.
+            content().frame(maxWidth: .infinity, maxHeight: .infinity)
             buttons()
         }
-        .frame(maxWidth: .infinity, minHeight: coachSpeaks ? Theme.dayCardTightHeight : Theme.dayCardMinHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .card(fill: filled ? Theme.accent : Theme.card)
+        // Un peu plus large que le reste de la page.
+        .padding(.horizontal, -Space.s)
         .environment(\.onEffort, filled)
-        // Détail ouvert : la bulle laisse la place aux boutons.
-        .background { if isOpen?.wrappedValue == true { Color.clear.coversCoachBubble() } }
+        .modifier(OpensDetail(id: detail?.id))
     }
 }
 
-/// Lignes de la carte : durée dans une tuile noire, nom du bloc, puis ce qu'on y fait.
+/// La page de la séance grandit depuis la carte.
+private struct OpensDetail: ViewModifier {
+    let id: String?
+    func body(content: Content) -> some View {
+        if let id { content.zoomSource(id) } else { content }
+    }
+}
+
+/// Lignes de la carte : durée dans une tuile noire, nom du bloc, puis ce qu'on y fait. Elles se partagent la hauteur.
 struct OutlineRows: View {
     let outline: SessionOutline
-    /// Beaucoup de blocs : une ligne chacun, pour que la carte tienne au-dessus de la bulle du coach.
-    var compact = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    private static let most = 6
+
+    private var shown: [SessionOutline.Block] {
+        outline.blocks.count > Self.most ? Array(outline.blocks.prefix(Self.most - 1)) : outline.blocks
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? Space.s : Space.m) {
-            ForEach(outline.blocks) { block in
-                HStack(spacing: Space.m) {
-                    if let minutes = block.minutes, !typeSize.isAccessibilitySize {
-                        Text("\(minutes) min").font(.number).foregroundStyle(Theme.text)
-                            .lineLimit(1).minimumScaleFactor(0.6)
-                            .padding(.horizontal, Space.xs)
-                            .frame(width: Theme.blockTimeSize.width, height: compact ? Theme.blockTimeCompact : Theme.blockTimeSize.height)
-                            .background(Theme.onAccent, in: RoundedRectangle(cornerRadius: Radius.s, style: .continuous))
-                    }
-                    VStack(alignment: .leading, spacing: Space.hairline) {
-                        Text(block.title).font(.strong)
-                        Text(typeSize.isAccessibilitySize ? [block.minutes.map { "\($0) min" }, block.detail].compactMap { $0 }.joined(separator: " · ")
-                             : block.detail)
-                            .font(.detail)
-                            .lineLimit(typeSize.isAccessibilitySize ? nil : compact ? 1 : 2)
-                    }
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel([block.title, block.minutes.map { "\($0) minutes" }, block.detail].compactMap { $0 }.joined(separator: ", "))
+        VStack(alignment: .leading, spacing: Space.xs) {
+            ForEach(shown) { row($0).frame(maxHeight: .infinity) }
+            if shown.count < outline.blocks.count {
+                Text("et \(outline.blocks.count - shown.count) autres").font(.strong).foregroundStyle(Theme.onAccent)
             }
         }
+    }
+
+    private func row(_ block: SessionOutline.Block) -> some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.hairline)) : AnyLayout(HStackLayout(spacing: Space.m))
+        let minutes = block.minutes.map { "\($0) min" }
+        return layout {
+            if let minutes { time(minutes, large: large) }
+            Text(block.title).font(.strong).layoutPriority(1)
+            Text(block.detail).font(.detailStrong)
+                .lineLimit(large ? nil : 1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: large ? .leading : .trailing)
+        }
+        .foregroundStyle(Theme.onAccent)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([block.title, minutes, block.detail].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private func time(_ minutes: String, large: Bool) -> some View {
+        Text(minutes).font(.number).foregroundStyle(Theme.text)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .padding(.horizontal, Space.xs)
+            .frame(width: large ? nil : Theme.blockTimeWidth)
+            .frame(minHeight: Theme.blockTimeHeight.lowerBound, maxHeight: large ? nil : Theme.blockTimeHeight.upperBound)
+            .background(Theme.onAccent, in: RoundedRectangle(cornerRadius: Radius.s, style: .continuous))
     }
 }
 
@@ -170,44 +188,23 @@ private struct ToDoCard: View {
     @Environment(CoachDesk.self) private var desk
     let stored: PlannedSession
     let day: WeekOverview.Day
-    @State private var isOpen = false
 
     private var session: PlannedSession { stored.effective }
 
     var body: some View {
         let outline = SessionOutline.make(session)
-        HomeCard(title: HomeDay.title(day.date, session.isRunTest ? "c'est le test." : session.sport.verb), isOpen: $isOpen) {
-            VStack(alignment: .leading, spacing: Space.l) {
-                if isOpen {
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(session.title).font(.cardTitle)
-                        if let change = stored.changeLabel { Text(change).font(.detailStrong) }
-                        if session.withoutEquipment { Text("Sans matériel").font(.detailStrong) }
-                    }
-                    .foregroundStyle(Theme.onAccent)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                if session.sport == .run && !isOpen {
-                    EffortDrawing(profile: outline.profile)
+        HomeCard(title: HomeDay.title(day.date, session.isRunTest ? "c'est le test." : session.sport.verb), detail: stored) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                if session.sport == .run {
+                    EffortDrawing(profile: outline.profile).frame(maxHeight: .infinity)
                 } else {
-                    OutlineRows(outline: outline, compact: !isOpen && outline.blocks.count > 3)
-                }
-                if isOpen {
-                    NavigationLink(value: stored) {
-                        HStack(spacing: Space.s) {
-                            Text("Toute la séance").font(.strong)
-                            Image(systemName: "chevron.right").font(Theme.smallIconFont)
-                        }
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(minHeight: Theme.minTap).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.coachPressable)
-                    .accessibilityIdentifier("seance-\(stored.id)")
+                    OutlineRows(outline: outline)
                 }
                 if session.isRunTest, day.isToday, let record = store.runTests().min(by: { $0.seconds < $1.seconds }) {
                     RunTestRecordTile(record: record).environment(\.onEffort, false)
                 }
-                figures(outline)
+                // Renfo du jour : la durée est dans « C'est parti ».
+                if session.sport == .run || !day.isToday { figures(outline) }
             }
         } buttons: {
             if day.isToday { today(outline) } else { otherDay }
@@ -226,8 +223,8 @@ private struct ToDoCard: View {
 
     private func today(_ outline: SessionOutline) -> some View {
         let state = WatchRunningState(session, store: store)
-        // Le crayon à gauche : la bulle du coach, en bas à droite, ne le couvre jamais.
         return HStack(alignment: .bottom, spacing: Space.s) {
+            StartSession(session: session, minutes: session.sport == .run ? nil : outline.minutes).id(stored.id)
             if !state.running {
                 Button { edit() } label: {
                     Image(systemName: "pencil").font(Theme.iconFont).foregroundStyle(Theme.onAccent)
@@ -238,7 +235,6 @@ private struct ToDoCard: View {
                 .accessibilityLabel("Modifier la séance")
                 .accessibilityIdentifier("modifier-seance")
             }
-            StartSession(session: session).id(stored.id)
         }
     }
 
@@ -291,7 +287,7 @@ private struct DoneCard: View {
         let waiting = session.waitsForWatch(activity: activity, log: log, healthOn: !store.healthActivities.isEmpty)
         let item = store.doneItems(on: day).first { $0.id == stored.id } ?? store.doneItems(on: day).first
         HomeCard(title: "C'est dans\nla poche.") {
-            VStack(alignment: .leading, spacing: Space.m) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 if waiting {
                     Label("En attente de la montre…", systemImage: "applewatch").font(.detailStrong)
                 } else if let item {
@@ -308,6 +304,7 @@ private struct DoneCard: View {
             }
             .foregroundStyle(Theme.onAccent)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         } buttons: {
             AdaptiveButtons {
                 if session.isRunTest, !waiting {
@@ -371,31 +368,39 @@ private struct DoneExtras: View {
 
 private struct PerfectWeekCard: View {
     @Environment(PlanStore.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.coachSpeaks) private var coachSpeaks
-    @State private var up = false
     let week: WeekOverview
 
     var body: some View {
-        let seconds = week.days.flatMap(\.sessions).reduce(0) { $0 + (store.doneActivity(for: $1.id)?.minutes ?? 0) }
-        HomeCard(title: "Semaine\nparfaite.") {
-            VStack(spacing: Space.l) {
-                Flame(height: coachSpeaks ? Theme.effortTightHeight : Theme.breathCircle).foregroundStyle(Theme.onAccent)
-                    .scaleEffect(x: 1, y: up ? 1.05 : 1, anchor: .bottom)
-                    .onAppear {
-                        guard !reduceMotion else { return }
-                        withAnimation(.easeInOut(duration: 0.9).repeatForever()) { up = true }
-                    }
-                Text("\(week.doneCount) sur \(week.plannedCount)" + (seconds > 0 ? " · \(Self.duration(seconds))" : ""))
-                    .font(.number).foregroundStyle(Theme.onAccent)
+        let minutes = week.days.flatMap(\.sessions).reduce(0) { $0 + (store.doneActivity(for: $1.id)?.minutes ?? 0) }
+        HomeCard(title: "Semaine\nparfaite.", flame: true) {
+            VStack(spacing: Space.s) {
+                Text("\(week.doneCount)/\(week.plannedCount)").font(.hero)
+                    .accessibilityLabel("\(week.doneCount) sur \(week.plannedCount)")
+                if minutes > 0 { Text(Self.duration(minutes)).font(.cardTitle) }
             }
-            .frame(maxWidth: .infinity)
+            .foregroundStyle(Theme.onAccent)
         } buttons: { EmptyView() }
     }
 
     /// « 2 h 25 », « 45 min »
     static func duration(_ minutes: Int) -> String {
         minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h" + (minutes % 60 == 0 ? "" : String(format: " %02d", minutes % 60))
+    }
+}
+
+/// La flamme de la semaine parfaite, qui danse.
+private struct DancingFlame: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var up = false
+
+    var body: some View {
+        Flame(height: Theme.bigFlame).foregroundStyle(Theme.onAccent)
+            .scaleEffect(x: 1, y: up ? 1.05 : 1, anchor: .bottom)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever()) { up = true }
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -467,10 +472,9 @@ private struct RestCard: View {
 private struct BreathingCircle: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.tabVisible) private var tabVisible
-    @Environment(\.coachSpeaks) private var coachSpeaks
     @State private var inhale = true
     private static let breath = 4.0
-    private var size: CGFloat { coachSpeaks ? Theme.breathTight : Theme.breathCircle }
+    private let size = Theme.breathCircle
 
     var body: some View {
         ZStack {

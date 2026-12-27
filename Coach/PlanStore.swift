@@ -1232,7 +1232,7 @@ final class PlanStore {
         pushToWatch(keeping: session.id)
         let request = StartRequest(id: session.id, isTimer: false, sentAt: .now, autoStart: true)
         let result = await PhoneConnectivity.shared.startOnWatch(request, configuration: session.workoutConfiguration)
-        if guided, !result.isSent { GuidedMirror.shared.markStartFailed() }
+        if guided, !result.isSent { GuidedMirror.shared.markStartFailed(certain: result.isImpossible) }
         if result.isSent {
             // Une autre séance part : la course d'avant (annulée dans l'app Exercice) n'est plus en cours.
             if isRun { RunInProgress.shared.start(session.id) } else { RunInProgress.shared.end() }

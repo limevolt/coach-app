@@ -139,4 +139,16 @@ final class GuidedMirrorTests: XCTestCase {
         XCTAssertEqual(status(2), "Tour 1 sur 2 · repos 0:20")
         XCTAssertEqual(status(99), "En cours")
     }
+
+    // L'iPhone ne prend la séance tout seul que si la montre n'a sûrement rien reçu.
+    @MainActor func testPhoneTakesOverOnlyWhenTheWatchGotNothing() {
+        let mirror = GuidedMirror()
+        mirror.expect("a")
+        mirror.markStartFailed(certain: false)
+        XCTAssertFalse(mirror.startImpossible)
+        mirror.markStartFailed(certain: true)
+        XCTAssertTrue(mirror.startImpossible)
+        mirror.expect("a")
+        XCTAssertFalse(mirror.startImpossible)
+    }
 }

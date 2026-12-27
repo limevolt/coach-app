@@ -27,8 +27,9 @@ struct SessionOutline: Equatable {
         if let run = s.run { return make(run, session: s) }
         if let circuit = s.circuit { return make(circuit, minutes: s.plannedMinutes) }
         if let strength = s.strength {
-            let names = strength.exercises.prefix(3).map(\.name).joined(separator: ", ")
-            return SessionOutline(blocks: [Block(id: 0, title: "Exercices", detail: names, minutes: nil, effort: 3, repeats: 4)],
+            return SessionOutline(blocks: strength.exercises.enumerated().map {
+                Block(id: $0.offset, title: $0.element.name, detail: $0.element.strengthDetail, minutes: nil, effort: 3, repeats: 2)
+            },
                                   minutes: Int(SessionDuration.baseMinutes(s).rounded()),
                                   highlight: count(strength.exercises.count, "exercice"))
         }
@@ -47,9 +48,8 @@ struct SessionOutline: Equatable {
             add("Échauffement", count(renfo.warmup.count, "exercice"), RenfoDuration.moves(renfo.warmup), effort: 1)
         }
         for b in renfo.blocks {
-            let names = b.exercises.prefix(2).map(\.name).joined(separator: ", ")
             let effort = switch b.kind { case .force: 3; case .wod: 5; case .finisher: 4 }
-            add(b.kind.title, names, RenfoDuration.block(b), effort: effort, repeats: b.format == .sets ? 3 : 1)
+            add(b.kind.title, count(b.exercises.count, "exercice"), RenfoDuration.block(b), effort: effort, repeats: b.format == .sets ? 3 : 1)
         }
         if !renfo.cooldown.isEmpty {
             add("Étirements", count(renfo.cooldown.count, "exercice"), RenfoDuration.moves(renfo.cooldown), effort: 1)
@@ -103,7 +103,7 @@ struct SessionOutline: Equatable {
         let rounds = max(1, circuit.rounds)
         let blocks = (1...rounds).map { r in
             let list = circuit.exercises(round: r)
-            return Block(id: r, title: rounds > 1 ? "Tour \(r)" : "Le tour", detail: list.prefix(3).map(\.name).joined(separator: ", "),
+            return Block(id: r, title: rounds > 1 ? "Tour \(r)" : "Le tour", detail: count(list.count, "exercice"),
                          minutes: minutes(circuit.roundSeconds(round: r)), effort: min(5, 3 + r * 2 / rounds), repeats: min(4, list.count))
         }
         return SessionOutline(blocks: blocks, minutes: total, highlight: count(rounds, "tour"))
@@ -140,7 +140,6 @@ extension StepGoal {
 
 /// Le dessin de la séance : un trait épais, plus sombre que la carte, avec un point blanc au départ.
 struct EffortDrawing: View {
-    @Environment(\.coachSpeaks) private var coachSpeaks
     let profile: [Double]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawn = false
@@ -157,7 +156,7 @@ struct EffortDrawing: View {
                 }
             }
         }
-        .frame(height: coachSpeaks ? Theme.effortTightHeight : Theme.effortHeight)
+        .frame(minHeight: Theme.effortTightHeight, maxHeight: Theme.effortHeight)
         .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.9)) { drawn = true } }
         .accessibilityHidden(true)
     }

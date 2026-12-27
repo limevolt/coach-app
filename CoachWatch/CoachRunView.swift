@@ -70,13 +70,7 @@ struct CoachRunView: View {
             gone = true
             if phase == .ready { workout.sessionInProgress = false; tracker.stop() }
         }
-        .confirmationDialog("Terminer la course ?", isPresented: $confirmStop) {
-            Button("Terminer") { finish() }
-            Button("Abandonner", role: .destructive) { abandon() }
-            Button("Continuer", role: .cancel) {}
-        } message: {
-            Text("Abandonner n'enregistre rien.")
-        }
+        .stopQuestion("Terminer la course ?", isPresented: $confirmStop, onFinish: { finish() }, onAbandon: { abandon() })
         .onAppear { gone = false; if DemoMode.isOn, phase == .ready { workout.distance = 0 } }
     }
 

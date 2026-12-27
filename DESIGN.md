@@ -27,7 +27,7 @@
      Corriger la maquette, puis la présenter au propriétaire avec les remarques non retenues.
      C'est ici que la relecture design rapporte le plus : corriger un dessin ne coûte rien.
 2. **Coder avec des composants partagés.** Réutiliser ce qui existe (catalogue de la section
-   « Design système » : jetons, `Eyebrow`, `.card()`, `CollapsibleCard`, styles de boutons). Un élément visuel utilisé à deux endroits
+   « Design système » : jetons, `Eyebrow`, `.card()`, styles de boutons). Un élément visuel utilisé à deux endroits
    devient un composant dans `Shared/` ou un fichier commun, au lieu d'être recopié.
    Suivre les skills `ios-design-guidelines`, `watchos-design-guidelines` et `swiftui-pro`.
 3. **Captures réelles.** Mettre `[captures]` dans le message du dernier commit : le build
@@ -91,7 +91,7 @@ Un seul élément très gros : le **héros** (96, `Font.hero`), mangue pour la p
 ### Formes et espaces
 Les mesures sont des jetons (`Shared/DesignTokens.swift`) : voir « Design système » plus bas.
 - Marges latérales 20 (`Theme.screenMargin`), 24 entre les blocs (`Theme.blockSpacing`, choix du propriétaire, #76).
-- Bouton principal : pilule mangue, 56 de haut, texte noir (`.coachPrimary()`).
+- Bouton principal : pilule mangue, 48 de haut comme tous les boutons, texte noir (`.coachPrimary()`).
 - Bouton discret : pilule au contour gris, texte blanc, 48 de haut (`.coachQuiet()`).
 - Deux boutons côte à côte : `SideBySide`, qui les empile en très grand texte.
 - Lignes de liste : 54 de haut (`Theme.rowHeight`).
@@ -166,6 +166,7 @@ propriétaire le signale.
 - **Lancer depuis l'iPhone** : « C'est parti » (un seul gros bouton, sans texte autour ; même libellé sur l'accueil et sur la séance)
   ouvre Coach sur la montre et la séance y démarre aussitôt, sans second « Commencer » (choix du
   propriétaire, 18/11/2026). Exception : une course s'ouvre prête, l'app Exercice demande son départ.
+  L'app choisit seule : montre joignable, la séance part dessus et l'iPhone la suit ; sinon l'iPhone la mène. Jamais de question.
 - Doit rester utilisable en courant, en sueur, avec des doigts mouillés.
 - **Séance guidée : la montre et l'iPhone ensemble** (choix du propriétaire, maquette « détail de séance et
   séance guidée ») : une seule séance, deux écrans. La montre reste le « cerveau » (chrono, vibrations,
@@ -205,15 +206,9 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
 - **Visuels des exercices** : nos personnages animés (`Shared/ExerciseAnimation.swift`), un seul style
   pour toute l'app. Pas de photos ni de vidéos (droits, poids de l'app, vie privée du dépôt public).
 
-- **Générer une séance (#159, même maquette)** : tout jour sans séance, aujourd'hui ou à venir, propose
-  « Générer ». Feuille « Nouvelle séance » : en haut, l'avis du
-  coach dans une `CoachTile` (« Mieux vaut te reposer », « Plutôt une séance facile » ou « C'est bon, tu peux
-  t'entraîner » + pourquoi),
-  qui n'est jamais bloquant (retour du 12/12/2026) ; puis 4 tuiles d'activité
-  (`ActivityTile`), durée Auto / 30 / 45 (`SegmentedChoice`), puis la séance proposée avec « Ajouter au
-  <jour> » et « Autre proposition ». Une séance générée se retire par appui long › « Retirer du plan »
-  (pas pendant qu'elle est en cours). Sous l'accueil, « Semaines passées » repliée garde l'accès aux semaines
-  finies (marquer non faite, reprogrammer).
+- **Une séance en plus (#159, #286)** : elle se demande au coach, dans la conversation (« Je veux bouger » un jour
+  de repos, « Ajouter une séance » un autre jour libre). Son avis d'abord, jamais bloquant, puis le sport, la durée et
+  la séance proposée : « Je la prends », « Autre proposition », « Changer de sport » ou « Non merci ». Pas de page à part.
 - **Choix en onglets : composant `SegmentedChoice`**, jamais le `Picker` segmenté natif (style par défaut
   d'Apple, pas celui de Coach) : cadre `Theme.card2`, option choisie blanche avec texte noir,
   les autres en gris (#284). La mangue reste à l'action principale. Un choix qui dépend d'un autre
@@ -288,10 +283,19 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
 - **Accordéon** : les options d'une ligne cochée (pastilles de variantes, jour et heure du cours) se déplient
   sous la ligne (fondu + glissement vers le bas) et se replient quand on décoche ; simple fondu si
   « Réduire les animations » est activé.
+- **Mouvements** (#237, `Coach/Motion.swift`) : ce qui s'ouvre part de ce qu'on a touché et y retourne. La conversation
+  s'ouvre en cercle depuis la bulle du coach (0,5 s) et s'y replie (0,32 s) ; la carte du jour, une semaine du chemin
+  et une séance faite s'agrandissent en page (`zoomSource` / `zoomed`, iOS 18 ; avant : le glissement habituel). Messages
+  et réponses arrivent avec un petit rebond, l'une après l'autre (`popIn`). « Réduire les animations » : simple fondu.
+- **Le coach ne parle que là où on peut lui répondre** : pas de bulle décorative sur une page (page d'une semaine : seul
+  le bouton « Modifier avec le coach » ou « Tout revoir dans Progrès »).
 - Action principale en bas de l'écran ou dans la carte, à portée de pouce.
 - Le contenu principal se voit sans zoom ni défilement horizontal.
 - Espacements en multiples de 8 pt, réguliers d'un écran à l'autre ; marges latérales 16 à 20 pt.
-- Notes repliées par défaut (`Collapsible`) : la première ligne sert d'aperçu.
+- **L'accueil tient sur un écran** : la carte du jour prend la place qui reste entre la semaine et la bulle, son contenu s'étale.
+  Le coach n'y parle pas : une pastille sur la bulle dit qu'il attend une réponse, et la conversation s'ouvre sur son mot du jour.
+- **Pas d'accordéon dans une séance** : la première consigne va sous le titre, le reste (s'il y en a) dans un panneau simple en bas.
+- **Pages ouvertes (séance, semaine, activité)** : tout l'écran, sans barre d'onglets ni bulle, une croix ronde pour fermer.
 - Prévoir les états : vide (aucun plan), chargement, erreur (import JSON invalide), terminé.
 - Dynamic Type testé à la plus grande taille, pas seulement par défaut.
 - **Barre d'onglets maison `CoachTabBar`** (#64, maquette « Coach — barre d'onglets et boutons du haut »,
@@ -328,7 +332,7 @@ Le code reste la référence.
 | Rôles d'espace | marge d'écran 20, entre blocs 24 | `Theme.screenMargin`, `Theme.blockSpacing` |
 | Rayons | 8 · 14 · 18 · 26 | `Radius.xs` (étiquette, case) · `s` (tuile, option d'onglets) · `m` (champ, choix, bloc compact) · `card` (toutes les cartes, carte du jour comprise) |
 | Marges de carte | 20 (carte), 12 (tuile, bloc compact) | `Theme.cardPadding`, `Theme.tilePadding` |
-| Hauteurs | 44 · 48 · 54 · 56 | `Theme.minTap`, `quietButtonHeight`, `rowHeight`, `primaryButtonHeight` |
+| Hauteurs | 44 · 48 · 54 | `Theme.minTap`, `quietButtonHeight`, `rowHeight`, `primaryButtonHeight` |
 | Texte | voir « Typographie » | `Font.hero`, `.screenTitle`, `.cardTitle`, `.number`, `.text`, `.strong`, `.detail`, `.detailStrong`, `.label`, `.small` |
 | Couleurs | voir « Couleurs » | `Theme.…` |
 
@@ -361,7 +365,7 @@ Le code reste la référence.
 | Conteneurs | `.card()` | une carte : marge 20, rayon 26 (la carte du jour, un bandeau, une section) |
 | | `.block()` | bloc compact d'une liste sur le fond de l'écran : étape du déroulé, exercice, statistique, consigne (marge 12, rayon 18) |
 | | `.card(padding: Theme.tilePadding, radius: Radius.s, fill: Theme.card2)` | tuile dans une carte |
-| | `CollapsibleCard`, `BottomBar` | contenu replié, barre d'action fixée en bas |
+| | `BottomBar` | barre d'action fixée en bas |
 | | `.selectableStyle(isOn:)`, `.fieldStyle()` | fond d'un choix, champ de saisie |
 | Coach | `CoachMark`, `BubbleShape`, `CoachBarLine`, `ReplyChips` | sa bulle, ses messages, sa question dans une barre du bas, les réponses à toucher |
 | Lignes | `PlanLine`, `SessionRow`, `ExtraActivityLine` | une ligne de liste de 54, séparateur et chevron |

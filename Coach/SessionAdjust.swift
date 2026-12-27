@@ -4,7 +4,7 @@ import Foundation
 
 // MARK: - Activité choisie
 
-enum ActivityChoice: String, CaseIterable, Identifiable {
+enum ActivityChoice: String, Codable, CaseIterable, Identifiable {
     /// Course classique (tout sauf les escaliers).
     case run
     case strength

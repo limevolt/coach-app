@@ -14,6 +14,7 @@ struct ActivityDetailView: View {
     /// Très grand texte : les phrases du bas défilent avec le reste, seul le bouton reste fixe (#236).
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var correctingKind = false
+    @Environment(\.dismiss) private var dismiss
 
     /// Séance principale (marquée à la main, ou lancée depuis Coach), une ou plusieurs par séance (#236).
     private var link: HealthLinks.Link? { store.healthLinks.link(for: activity.id) }
@@ -27,20 +28,9 @@ struct ActivityDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.blockSpacing) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 header
-                HStack(alignment: .top, spacing: Space.s) {
-                    StatValue(value: "\(activity.minutes)", unit: "min", label: "Durée")
-                    StatValue(value: activity.avgHR.map { "\(Int($0.rounded()))" } ?? "—",
-                              unit: activity.avgHR == nil ? nil : "bpm", label: "FC moy.")
-                    StatValue(value: distance ?? "—", unit: distance == nil ? nil : "km", label: "Distance")
-                }
-                if let pace = activity.pace {
-                    // Course : allure en plus (#54).
-                    HStack(alignment: .top, spacing: Space.s) {
-                        StatValue(value: pace, unit: "/km", label: "Allure")
-                    }
-                }
+                figures
                 VStack(alignment: .leading, spacing: Space.m) {
                     Eyebrow(text: "Ton ressenti").accessibilityAddTraits(.isHeader)
                     EffortPicker(value: Binding(
@@ -57,16 +47,17 @@ struct ActivityDetailView: View {
                     .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
                     .accessibilityHint("Corriger le sport enregistré")
                 }
+                source
                 if typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: Space.s) { barNotes }
                 }
             }
             .padding(.horizontal, Theme.screenMargin)
-            .padding(.top, Space.s)
-            .padding(.bottom, Space.xl)
+            .padding(.vertical, Space.l)
         }
         .background(Theme.bg.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
+        .accessibilityAction(.escape) { dismiss() }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .sensoryFeedback(.success, trigger: isMain) { _, now in now }
         .sheet(isPresented: $correctingKind) { ActivityKindSheet(activity: activity) }
@@ -106,20 +97,44 @@ struct ActivityDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            HStack(spacing: Space.m) {
-                IconBadge(symbol: activity.info.symbol, tint: counts ? Theme.accent : Theme.card2,
-                          foreground: counts ? Theme.onAccent : Theme.muted)
-                Text(activity.info.label).font(.screenTitle).foregroundStyle(Theme.text)
-                    .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top, spacing: Space.m) {
+                VStack(alignment: .leading, spacing: Space.hairline) {
+                    Text(activity.info.label).font(.screenTitle).foregroundStyle(Theme.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(dayLabel.capitalizedFirst).font(.strong).foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                CloseButton(label: "Fermer l'activité") { dismiss() }
             }
+        }
+    }
+
+    /// La mesure principale en très grand, le reste sur une ligne : mangue si elle compte pour le plan, sombre sinon.
+    private var figures: some View {
+        let facts = [distance == nil ? nil : "\(activity.minutes) min", activity.pace.map { "\($0) /km" },
+                     activity.avgHR.map { "\(Int($0.rounded())) bpm" }].compactMap { $0 }
+        return VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                Text(distance ?? "\(activity.minutes)").font(.hero).lineLimit(1).minimumScaleFactor(0.5)
+                Text(distance == nil ? "min" : "km").font(.cardTitle)
+            }
+            .accessibilityElement(children: .combine)
+            if !facts.isEmpty { Text(facts.joined(separator: "   ")).font(.number).fixedSize(horizontal: false, vertical: true) }
+        }
+        .foregroundStyle(Theme.ink(counts))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(fill: counts ? Theme.accent : Theme.card)
+    }
+
+    /// D'où viennent ces chiffres.
+    private var source: some View {
             Label {
-                Text("Enregistrée avec \(activity.sourceName) (Santé) · \(dayLabel)")
+                Text("Enregistrée avec \(activity.sourceName) (Santé)")
             } icon: {
                 Image(systemName: "heart.text.square")
             }
             .font(.detail)
             .foregroundStyle(Theme.muted)
-        }
     }
 
     private var dayLabel: String {

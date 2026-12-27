@@ -343,7 +343,8 @@ La ligne **Recalculer** reste là pour le faire toi-même. Dans les deux cas :
 
 ## 10. Un jour sans séance : en ajouter une (#159)
 
-Sur un jour de repos ou un jour libre, « Générer une séance » propose une séance de l'activité choisie
+Un jour de repos (« Je veux bouger ») ou un jour libre (« Ajouter une séance »), le coach te propose, dans la
+conversation, une séance de l'activité choisie
 (course, escaliers, renfo, martial cross), adaptée à la phase du plan. Avant de choisir, le coach donne son
 avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
 
@@ -741,3 +742,4 @@ Le coach pose ses questions une par une ; chaque réponse règle le plan. Rien n
 | 12/2026 | #290, #244 | Course menée par Coach (essai) ; ressenti donné sur la montre |
 | 12/2026 | #286, #290 | Rincé vaut 10 (9 après un défi) et Costaud 7 ; une question à la fois ; grosse séance manquée remise dans sa semaine seulement ; conseils « deuxième sortie longue » et « plus de jour de repos » |
 | 12/2026 | #244 | Course menée par Coach : zones avec le pouls au repos, « Accélère » réservé aux efforts durs |
+| 12/2026 | #286 | Une séance en plus se demande dans la conversation : mêmes règles, mêmes avis |

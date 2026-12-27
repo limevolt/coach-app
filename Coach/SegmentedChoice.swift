@@ -40,18 +40,18 @@ struct SegmentedChoice<Value: Hashable>: View {
                     stack {
                         Text(option.label)
                             .font(on ? .detailStrong : .detail)
-                            .foregroundStyle(on ? Theme.bg : Theme.muted)
+                            .foregroundStyle(on ? Theme.onAccent : Theme.muted)
                         if let detail = details[option.value] {
                             Text(detail)
                                 .font(.label)
-                                .foregroundStyle(on ? Theme.bg : Theme.muted)
+                                .foregroundStyle(on ? Theme.onAccent : Theme.muted)
                         }
                     }
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.8)
                         .padding(.vertical, details.isEmpty || typeSize.isAccessibilitySize ? 0 : Space.xs)
                         .frame(maxWidth: .infinity, minHeight: Theme.minTap)
-                        .background(on ? Theme.text : Color.clear,
+                        .background(on ? Theme.accent : Color.clear,
                                     in: RoundedRectangle(cornerRadius: Theme.segmentRadius, style: .continuous))
                         .contentShape(Rectangle())
                 }

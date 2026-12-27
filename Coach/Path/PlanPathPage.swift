@@ -23,6 +23,7 @@ struct PlanPathPage: View {
     @State private var editsGoal = false
     @State private var showNotes = false
     @State private var drawn = false
+    @Namespace private var zoom
 
     /// Une semaine ouverte depuis le chemin.
     struct WeekRoute: Hashable { let start: Date }
@@ -41,13 +42,17 @@ struct PlanPathPage: View {
                 .onChange(of: reselect) { path = NavigationPath(); withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Self.current, anchor: .center) } }
             }
             .tabBarSpace()
+            .environment(\.zoom, zoom)
             .background(Theme.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationTitle("Plan")
             .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(Theme.bg) }
-            .navigationDestination(for: WeekRoute.self) { WeekPage(start: $0.start, light: planner?.lightWeeks ?? []).tabBarSpace() }
-            .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0).tabBarSpace().coversCoachBubble() }
-            .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).tabBarSpace().coversCoachBubble() }
+            .navigationDestination(for: WeekRoute.self) { WeekPage(start: $0.start, light: planner?.lightWeeks ?? []).fullPage()
+                .environment(\.zoom, zoom).zoomed(from: $0.start, in: zoom) }
+            .navigationDestination(for: PlannedSession.self) {
+                SessionDetailView(session: $0).fullPage().zoomed(from: $0.id, in: zoom)
+            }
+            .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).fullPage() }
         }
         .onChange(of: tabVisible, initial: true) { _, visible in if visible { now = .now } }
         .task(id: store.plan?.key) {
@@ -139,7 +144,7 @@ struct PlanPathPage: View {
                     .trim(from: 0, to: drawn || reduceMotion ? 1 : 0)
                     .stroke(Theme.accentShade, style: StrokeStyle(lineWidth: Theme.pathStroke, lineCap: .round, lineJoin: .round))
                 ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
-                    NavigationLink(value: WeekRoute(start: step.start)) { PathDot(step: step) }
+                    NavigationLink(value: WeekRoute(start: step.start)) { PathDot(step: step).zoomSource(step.start) }
                         .buttonStyle(.coachPressable)
                         .accessibilityLabel(step.spoken)
                         .accessibilityHint("Ouvre la semaine")

@@ -34,6 +34,8 @@ enum DemoMode {
     static let restDayMini: Bool = ProcessInfo.processInfo.arguments.contains("-restDayMini")
     /// Le coach poste ses messages (« C'était comment ? », mot du lundi) comme dans la vraie app (#286).
     static let coachTalks: Bool = ProcessInfo.processInfo.arguments.contains("-coachTalks")
+    /// Sans montre jumelée : l'iPhone mène la séance.
+    static let hasWatch: Bool = !ProcessInfo.processInfo.arguments.contains("-coachNoWatch")
     /// Montre : la course menée par Coach (#244), et une question du coach (#290).
     static var watchExtras: WatchExtras {
         let arguments = ProcessInfo.processInfo.arguments
@@ -45,6 +47,7 @@ enum DemoMode {
     #else
     static let watchExtras = WatchExtras()
     static let coachTalks = false
+    static let hasWatch = true
     static let restDayMini = false
     static let planJSON: String? = nil
     static let isOn = false

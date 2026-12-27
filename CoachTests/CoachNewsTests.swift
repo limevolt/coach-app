@@ -142,4 +142,37 @@ final class CoachNewsTests: XCTestCase {
         XCTAssertTrue(o.profile.allSatisfy { (0...1).contains($0) })
         XCTAssertTrue(SessionOutline.make(PlannedSession(id: "x", date: key(6), type: .strength, title: "Vide")).blocks.isEmpty)
     }
+
+    // MARK: Page de la séance : rien de répété, rien de perdu
+
+    func testNotesKeepOnlyWhatThePageDoesNotSay() {
+        var s = run("a", 6, zone: 4, times: 6)
+        s.notes = "- Footing en **zone 2** : tu dois pouvoir parler.\n- Reste sur du plat.\n- Séance proposée par l'app."
+        XCTAssertEqual(SessionBlock.usefulNotes(s), ["Footing en zone 2 : tu dois pouvoir parler.", "Reste sur du plat."])
+    }
+
+    func testWithoutBlocksTheNotesStay() {
+        let s = PlannedSession(id: "x", date: key(6), type: .strength, title: "Cours", notes: "À la salle.\nProtège tes poignets.")
+        XCTAssertTrue(SessionBlock.make(s).isEmpty)
+        XCTAssertEqual(SessionBlock.usefulNotes(s), ["Protège tes poignets."])
+        XCTAssertEqual(SessionBlock.place(s), "À la salle")
+    }
+
+    // Une consigne d'échauffement écrite par quelqu'un, ou sans bloc pour la dire, n'est jamais cachée.
+    func testWarmupAdviceIsNeverLost() {
+        let written = "Échauffement obligatoire : arrête si douleur."
+        let generated = "- **Échauffement 5 min** : mobilité articulaire puis cardio léger."
+        var plain = run("a", 6)
+        plain.notes = written + "\n" + generated
+        XCTAssertEqual(SessionBlock.usefulNotes(plain).count, 2, "pas de bloc d'échauffement : tout reste")
+        plain.run?.warmup = RunStep(purpose: "work", goal: StepGoal(type: "time", value: 5, unit: "min"), alert: nil)
+        XCTAssertEqual(SessionBlock.usefulNotes(plain), [written])
+    }
+
+    // Une seule étape : la durée n'est dite qu'une fois.
+    func testSingleStepBlockHasNoRow() {
+        XCTAssertTrue(SessionBlock.usefulNotes(run("a", 6)).isEmpty)
+        XCTAssertEqual(SessionBlock.make(run("a", 6)).map(\.rows.count), [0])
+        XCTAssertEqual(SessionBlock.make(run("a", 6, times: 6)).map(\.rows.count), [2])
+    }
 }

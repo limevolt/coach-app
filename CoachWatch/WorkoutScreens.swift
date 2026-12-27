@@ -357,3 +357,42 @@ struct WorkoutPager<Main: View, Controls: View>: View {
         .onChange(of: step) { _, _ in withAnimation { page = 1 } }
     }
 }
+
+// MARK: Question d'arrêt
+
+extension View {
+    /// « Terminer la séance ? » : terminer, abandonner sans rien enregistrer (#118) ou continuer.
+    func stopQuestion(_ title: String, isPresented: Binding<Bool>,
+                      onFinish: @escaping () -> Void, onAbandon: @escaping () -> Void) -> some View {
+        modifier(StopQuestion(title: title, isPresented: isPresented, onFinish: onFinish, onAbandon: onAbandon))
+    }
+}
+
+/// La question se ferme d'abord, puis la séance s'arrête : si l'écran change pendant qu'elle se ferme,
+/// watchOS la laisse affichée par-dessus.
+private struct StopQuestion: ViewModifier {
+    let title: String
+    @Binding var isPresented: Bool
+    let onFinish: () -> Void
+    let onAbandon: () -> Void
+
+    private static let closing = Duration.milliseconds(450)
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(title, isPresented: $isPresented) {
+            Button("Terminer") { close(then: onFinish) }
+            Button("Abandonner", role: .destructive) { close(then: onAbandon) }
+            Button("Continuer", role: .cancel) {}
+        } message: {
+            Text("Abandonner n'enregistre rien.")
+        }
+    }
+
+    private func close(then action: @escaping () -> Void) {
+        isPresented = false
+        Task { @MainActor in
+            try? await Task.sleep(for: Self.closing)
+            action()
+        }
+    }
+}

@@ -223,6 +223,11 @@ struct GuidedRunView: View {
             }
         }
         .id(alone)   // l'écran repart de zéro en mode « iPhone seul »
+        // Départ impossible sur la montre : l'iPhone prend la séance, sans rien demander. (Montre jointe mais
+        // muette : on demande, sinon la même séance pourrait tourner deux fois.)
+        .onChange(of: GuidedMirror.shared.startImpossible, initial: true) { _, impossible in
+            if impossible, mode == .mirror, !alone { continueAlone() }
+        }
     }
 
     /// La montre ne répond pas : l'iPhone mène seul, et la demande de départ est retirée

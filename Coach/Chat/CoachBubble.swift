@@ -10,7 +10,8 @@ struct CoachBubble: View {
     @State private var hop = false
 
     var body: some View {
-        let unread = store.news.count
+        let word = store.wordOfDay()
+        let unread = max(store.news.count, word.map { store.wordCalls($0) } == true ? 1 : 0)
         Button { desk.open(store) } label: {
             CoachMark(size: Theme.coachBubble)
                 // Une carte mangue peut passer dessous : la bulle s'en détache par un liseré noir (invisible sur le fond).
@@ -27,6 +28,7 @@ struct CoachBubble: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.coachPressable)
+        .onGeometryChange(for: CGPoint.self) { CGPoint(x: $0.frame(in: .global).midX, y: $0.frame(in: .global).midY) } action: { desk.bubble = $0 }
         .offset(y: hop ? -Space.s : 0)
         .accessibilityLabel("Coach")
         .accessibilityValue(unread > 0 ? "\(unread) nouveau\(unread > 1 ? "x" : "") message\(unread > 1 ? "s" : "")" : "")
@@ -34,12 +36,16 @@ struct CoachBubble: View {
         .accessibilityIdentifier("bulle-coach")
         .task(id: unread) {
             guard unread > 0, !reduceMotion else { return }
-            try? await Task.sleep(for: .milliseconds(500))
-            for up in [true, false, true, false] {
-                withAnimation(.bouncy(duration: 0.25)) { hop = up }
-                try? await Task.sleep(for: .milliseconds(200))
+            // Elle appelle tant qu'un message attend : deux petits sauts, puis une pause.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(900))
+                for up in [true, false, true, false] {
+                    withAnimation(.bouncy(duration: 0.25)) { hop = up }
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+                hop = false
+                try? await Task.sleep(for: .seconds(2))
             }
-            hop = false
         }
     }
 }

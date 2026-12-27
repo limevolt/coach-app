@@ -178,6 +178,6 @@ struct SessionFinish: Equatable {
         guard sec < old else { return plain }
         let gain = old - sec
         return SessionFinish(title: "Nouveau record", value: Durations.clock(sec),
-                             detail: "au défi, \(gain) seconde\(gain > 1 ? "s" : "") de mieux", isRecord: true)
+                             detail: "au défi, " + (gain < 60 ? "\(gain) seconde\(gain > 1 ? "s" : "")" : Durations.clock(gain)) + " de mieux", isRecord: true)
     }
 }

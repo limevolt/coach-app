@@ -42,6 +42,7 @@ enum ProgressText {
 
 struct ProgressPage: View {
     enum Tab: Hashable { case calendar, curves }
+    @Namespace private var zoom
 
     @Environment(PlanStore.self) private var store
     @Environment(\.tabReselect) private var reselect
@@ -93,11 +94,11 @@ struct ProgressPage: View {
             .navigationTitle("Progrès")
             // Barre masquée : un fond sous l'heure, pour que la page ne défile pas sous le texte.
             .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(Theme.bg) }
-            .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0).tabBarSpace() }
-            .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).tabBarSpace() }
+            .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0).fullPage().zoomed(from: $0.id, in: zoom) }
+            .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).fullPage() }
         }
         .fullScreenCover(item: $opened, onDismiss: openPending) { item in
-            DoneItemView(item: item) { pending = item.destination; opened = nil }
+            DoneItemView(item: item) { pending = item.destination; opened = nil }.zoomed(from: item.id, in: zoom)
         }
         .onAppear { if selected == nil { showCurrentMonth() } }
         .onChange(of: tabVisible) { _, visible in if visible { refreshDay() } }
@@ -173,7 +174,7 @@ struct ProgressPage: View {
             let items = store.doneItems(on: day)
             VStack(spacing: Space.m) {
                 ForEach(items) { item in
-                    Button { opened = item } label: { DoneItemCard(item: item) }
+                    Button { opened = item } label: { DoneItemCard(item: item).zoomSource(item.id).environment(\.zoom, zoom) }
                         .buttonStyle(.coachPressable)
                         .accessibilityHint("Ouvre la séance")
                         .accessibilityIdentifier("seance-faite")

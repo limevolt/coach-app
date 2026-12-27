@@ -33,7 +33,6 @@ struct ExerciseGuideView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.l) {
                     header
-                    chips
                     if let animation {
                         TimelineView(.animation(minimumInterval: 1 / 60, paused: !playing)) { context in
                             let t = time(at: context.date)
@@ -43,6 +42,7 @@ struct ExerciseGuideView: View {
                     } else {
                         noAnimation
                     }
+                    chips
                     if isStretch && !muscles.isEmpty { stretchedSection }
                     if let notes = exercise.notes, !notes.isEmpty {
                         Label(notes, systemImage: "info.circle")
@@ -63,13 +63,7 @@ struct ExerciseGuideView: View {
                 .padding(Space.l)
             }
             .background(Theme.bg.ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark.circle.fill").font(Theme.playIcon).foregroundStyle(Theme.muted)
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
@@ -78,10 +72,13 @@ struct ExerciseGuideView: View {
     // MARK: En-tête
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
+        HStack(alignment: .top, spacing: Space.m) {
             Text(exercise.name).font(.screenTitle).foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            CloseButton(label: "Fermer") { dismiss() }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var chips: some View {
@@ -187,25 +184,18 @@ struct ExerciseGuideView: View {
     // MARK: Consignes
 
     private var stepsSection: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            sectionTitle("Les étapes")
-            // Étapes fixes : plus de surlignage qui suit l'animation (retour du propriétaire, #207 :
-            // ça changeait trop vite et brouillait la lecture).
-            VStack(spacing: Space.s) {
-                ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
-                    HStack(alignment: .top, spacing: Space.m) {
-                        Text("\(i + 1)")
-                            .font(.label)
-                            .foregroundStyle(Theme.text)
-                            .frame(width: Space.xl, height: Space.xl)
-                            .background(Theme.card2, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
-                        Text(step)
-                            .font(.detail)
-                            .foregroundStyle(Theme.text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .block()
+        VStack(alignment: .leading, spacing: 0) {
+            // Étapes fixes : pas de surlignage qui suit l'animation (#207), il brouillait la lecture.
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                HStack(alignment: .firstTextBaseline, spacing: Space.l) {
+                    Text("\(i + 1)").font(.cardTitle).foregroundStyle(Theme.accent).frame(minWidth: Space.l, alignment: .leading)
+                    Text(step).font(.strong).foregroundStyle(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .padding(.vertical, Space.s)
+                .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
+                .accessibilityElement(children: .combine)
             }
         }
     }
@@ -229,9 +219,8 @@ struct ExerciseGuideView: View {
                 Label { Text(m).foregroundStyle(Theme.text) } icon: {
                     Image(systemName: "xmark").foregroundStyle(Theme.muted)
                 }
-                .font(.detail)
+                .font(.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .block()
             }
         }
     }

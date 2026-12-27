@@ -96,14 +96,8 @@ struct IntervalRunView: View {
             await workout.requestAuthorization()
             if autoStart, phase == .ready { beginStart() }
         }
-        .confirmationDialog("Terminer la séance ?", isPresented: $confirmStop) {
-            Button("Terminer") { if !abandoning { finishEarly() } }
-            // #118 : laisser tomber la séance sans rien enregistrer.
-            Button("Abandonner", role: .destructive) { abandon() }
-            Button("Continuer", role: .cancel) {}
-        } message: {
-            Text("Abandonner n'enregistre rien.")
-        }
+        .stopQuestion("Terminer la séance ?", isPresented: $confirmStop,
+                      onFinish: { if !abandoning { finishEarly() } }, onAbandon: { abandon() })
         // Montre + iPhone (#130, étape 3) : l'iPhone ouvert affiche la même séance, en grand.
         .onChange(of: SyncKey(index: index, end: segmentEnd, paused: pausedRemaining, phase: phase,
                               abandoning: abandoning, startedAt: workout.startedAt)) { _, _ in syncToPhone() }

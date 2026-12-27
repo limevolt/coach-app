@@ -22,17 +22,14 @@ struct WeekPage: View {
                 VStack(alignment: .leading, spacing: Space.l) {
                     header(week, isPast: isPast)
                     if isPast { past(week) } else { coming(week) }
-                    // Très grand texte : le mot du coach défile, seul le bouton reste fixe.
-                    if typeSize.isAccessibilitySize { coachWord(week, plan, isPast: isPast) }
                 }
                 .padding(.horizontal, Theme.screenMargin)
                 .padding(.vertical, Space.l)
             }
             .background((isPast ? Theme.bg : Theme.accent).ignoresSafeArea())
-            .safeAreaInset(edge: .bottom, spacing: 0) { bottom(week, plan, isPast: isPast) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottom(week, isPast: isPast) }
             .toolbar(.hidden, for: .navigationBar)
             .environment(\.onEffort, !isPast)
-            .coversCoachBubble()
             .statusBarHidden(!isPast)
             .accessibilityAction(.escape) { dismiss() }
         }
@@ -43,16 +40,10 @@ struct WeekPage: View {
             VStack(alignment: .leading, spacing: Space.hairline) {
                 Text(week.weekNumber.map { "Semaine \($0)" } ?? "Semaine").font(.screenTitle).foregroundStyle(Theme.ink(!isPast))
                     .accessibilityAddTraits(.isHeader)
-                Text(WeekText.dateRange(week)).font(.strong).foregroundStyle(Theme.mutedInk(!isPast))
+                Text(WeekText.dateRange(week) + (light.contains(Day.key(week.start)) ? " · allégée" : "")).font(.strong).foregroundStyle(Theme.mutedInk(!isPast))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(Theme.iconFont).foregroundStyle(Theme.text)
-                    .frame(width: Theme.quietButtonHeight, height: Theme.quietButtonHeight)
-                    .background(isPast ? Theme.card2 : Theme.onAccent, in: Circle())
-            }
-            .buttonStyle(.coachPressable)
-            .accessibilityLabel("Revenir au chemin")
+            CloseButton(label: "Revenir au chemin", fill: isPast ? Theme.card2 : Theme.onAccent) { dismiss() }
         }
     }
 
@@ -62,7 +53,7 @@ struct WeekPage: View {
         VStack(spacing: Space.s) {
             ForEach(week.days) { day in
                 ForEach(day.sessions) { session in
-                    NavigationLink(value: session) { tile(session, day: day) }
+                    NavigationLink(value: session) { tile(session, day: day).zoomSource(session.id) }
                         .buttonStyle(.coachPressable)
                         .accessibilityIdentifier("seance-\(session.id)")
                 }
@@ -79,7 +70,7 @@ struct WeekPage: View {
             }
             if week.plannedCount == 0 {
                 Text("Semaine\nlibre.").font(.hero).foregroundStyle(Theme.onAccent).multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, minHeight: Theme.dayCardMinHeight)
+                    .frame(maxWidth: .infinity, minHeight: Theme.freeWeekHeight)
             }
         }
     }
@@ -123,7 +114,9 @@ struct WeekPage: View {
                 if week.plannedCount > 0, week.doneCount >= week.plannedCount { Flame(height: Theme.breathCircle / 2) }
             }
             .foregroundStyle(Theme.onAccent)
-            .card(fill: Theme.accent)
+            .frame(minHeight: Theme.weekScoreHeight)
+            .padding(.horizontal, Space.l)
+            .background(Theme.accent, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .accessibilityElement(children: .combine)
             VStack(spacing: 0) {
                 ForEach(week.days) { day in
@@ -160,7 +153,7 @@ struct WeekPage: View {
                 }
             }
             .foregroundStyle(done ? Theme.onAccent : Theme.muted)
-            .frame(width: Theme.dayDot, height: Theme.dayDot)
+            .frame(width: Theme.calendarDot, height: Theme.calendarDot)
             .background(done ? Theme.accent : Theme.extraFill, in: Circle())
             Text(title).font(.strong).foregroundStyle(done ? Theme.text : Theme.muted)
                 .multilineTextAlignment(.leading)
@@ -174,30 +167,11 @@ struct WeekPage: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: Le coach
+    // MARK: Bas de page
 
-    private func coachWord(_ week: WeekOverview, _ plan: TrainingPlan, isPast: Bool) -> some View {
-        let sessions = week.days.flatMap(\.sessions)
-        let goal = plan.goals?.compactMap(\.deadline).min()
-        let isGoal = goal.map { $0 >= week.start && $0 < (Calendar.current.date(byAdding: .day, value: 7, to: week.start) ?? $0) } ?? false
-        let big = sessions.filter { $0.isKey || $0.countsAsHard }.min { DayOffPlanner.rank($0) < DayOffPlanner.rank($1) }
-        let word = isPast ? WeekWord.past(done: week.doneCount, planned: week.plannedCount, extras: week.extras.count)
-            : WeekWord.coming(isLight: light.contains(Day.key(week.start)), isGoal: isGoal, count: sessions.count, biggest: big)
-        return HStack(alignment: .bottom, spacing: Space.s) {
-            Text(word).font(.strong).foregroundStyle(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Space.l).padding(.vertical, Space.m)
-                .background(isPast ? Theme.card2 : Theme.onAccent, in: BubbleShape(trailingTip: true))
-                .accessibilityLabel("Coach. \(word)")
-            CoachMark(onAccent: !isPast)
-        }
-    }
-
-    private func bottom(_ week: WeekOverview, _ plan: TrainingPlan, isPast: Bool) -> some View {
+    private func bottom(_ week: WeekOverview, isPast: Bool) -> some View {
         let editable = week.days.flatMap(\.sessions).contains { !store.isLocked($0.id) }
         return VStack(spacing: Space.m) {
-            if !typeSize.isAccessibilitySize { coachWord(week, plan, isPast: isPast) }
             if isPast {
                 Button("Tout revoir dans Progrès") { desk.showProgress() }.buttonStyle(.coachPrimary())
             } else if editable {
@@ -208,7 +182,8 @@ struct WeekPage: View {
             }
         }
         .padding(.horizontal, Theme.screenMargin)
-        .padding(.vertical, Space.m)
+        .padding(.top, Space.m)
+        .padding(.bottom, Theme.barBottom)
         .background(isPast ? Theme.bg : Theme.accent)
     }
 }

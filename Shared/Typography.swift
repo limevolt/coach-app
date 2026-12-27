@@ -21,6 +21,8 @@ extension Font {
 
     /// Héros : le seul gros chiffre de l'écran (taille fixe).
     static let hero = figure(96)
+    /// Titre de la carte du jour, lu d'un coup d'œil.
+    static let dayTitle = title(48, .largeTitle)
     /// Titre d'écran.
     static let screenTitle = title(34, .largeTitle)
     /// Titre de la carte du jour, d'un bloc, d'une feuille.

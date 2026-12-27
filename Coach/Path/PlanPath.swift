@@ -98,26 +98,10 @@ struct PathShape: Shape {
     }
 }
 
-/// Ce que le coach dit d'une semaine : une phrase, jamais un reproche.
+/// Le titre d'une semaine passée, jamais un reproche.
 enum WeekWord {
-    static func past(done: Int, planned: Int, extras: Int) -> String {
-        if planned > 0, done >= planned { return "Tout y est. Ton corps a pris de l'avance." }
-        if done * 2 >= max(planned, 1) { return "L'essentiel est fait, et ça compte." }
-        return extras > 0 ? "Tu as bougé autrement, ça compte aussi." : "Une semaine creuse, ça arrive. Le plan s'est adapté."
-    }
-
     static func title(done: Int, planned: Int) -> String {
         if planned > 0, done >= planned { return "Semaine\nparfaite." }
         return done * 2 >= max(planned, 1) ? "Belle\nsemaine." : "Semaine\ncalme."
-    }
-
-    /// `biggest` : la séance la plus importante de la semaine.
-    static func coming(isLight: Bool, isGoal: Bool, count: Int, biggest: PlannedSession?) -> String {
-        if isGoal { return "C'est la semaine de ton objectif. On arrive frais." }
-        if isLight { return "Semaine allégée : tu récupères, et tu progresses en dormant." }
-        guard count > 0 else { return "Rien de prévu. Profite." }
-        guard let biggest, let day = biggest.dayStart else { return "\(count) séance\(count > 1 ? "s" : ""), rien d'impossible." }
-        let name = day.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).weekday(.wide))
-        return "La grosse séance, c'est \(name). Le reste sert à y arriver frais."
     }
 }

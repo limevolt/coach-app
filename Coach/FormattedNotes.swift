@@ -1,63 +1,6 @@
-// Collapsible.swift — carte repliable et textes du coach mis en forme
+// FormattedNotes.swift — textes du plan mis en forme, et lignes qui se déplient
 
 import SwiftUI
-
-/// Carte repliée par défaut : un titre, un court aperçu, et le contenu complet au tap.
-/// Flèche vers la droite comme les autres lignes, qui pivote vers le bas à l'ouverture (#109).
-struct CollapsibleCard<Summary: View, Content: View>: View {
-    let title: String
-    /// Petit titre gris par défaut (#40).
-    var color: Color = Theme.muted
-    /// `true` : ligne repliable sans fond, avec un séparateur (accueil, une seule carte pleine par écran).
-    var plain = false
-    /// `false` : rien de plus à montrer que l'aperçu, la ligne reste simple, sans flèche ni dépliage (#109).
-    var expandable = true
-    @ViewBuilder let summary: () -> Summary
-    @ViewBuilder let content: () -> Content
-    @State private var expanded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            if expandable {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
-                } label: {
-                    header
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(expanded ? "Déplié" : "Replié")
-
-                if expanded {
-                    content()
-                        .transition(.opacity)
-                }
-            } else {
-                header
-                    .accessibilityElement(children: .combine)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(CollapsibleBackground(plain: plain))
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            HStack {
-                Eyebrow(text: title, color: color)
-                Spacer()
-                if expandable {
-                    RowChevron(expanded: expanded)
-                }
-            }
-            // Une ligne devenue non dépliable alors qu'elle était ouverte (nouveau plan importé)
-            // garde son aperçu.
-            if !(expandable && expanded) {
-                summary().transition(.opacity)
-            }
-        }
-    }
-}
 
 /// Chevron de fin de ligne, le même partout (#109, #113) : vers la droite,
 /// vers le bas quand la ligne est dépliée. Décoratif, masqué pour VoiceOver.
@@ -96,21 +39,6 @@ struct RowDisclosureStyle: DisclosureGroupStyle {
                 configuration.content
                     .transition(.opacity)
             }
-        }
-    }
-}
-
-/// Fond d'une carte repliable : carte pleine, ou ligne simple avec un séparateur dessous.
-private struct CollapsibleBackground: ViewModifier {
-    let plain: Bool
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if plain {
-            content
-                .padding(.vertical, Space.l)
-                .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: 1) }
-        } else {
-            content.card()
         }
     }
 }
@@ -182,20 +110,5 @@ struct FormattedNotes: View {
     private func markdown(_ s: String) -> AttributedString {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(s)
-    }
-}
-
-extension String {
-    /// Première phrase (ou première ligne) d'un texte, pour un aperçu replié.
-    var firstSentence: String {
-        let firstLine = components(separatedBy: .newlines).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? self
-        var first: String?
-        firstLine.enumerateSubstrings(in: firstLine.startIndex..., options: .bySentences) { sub, _, _, stop in
-            first = sub?.trimmingCharacters(in: .whitespaces)
-            stop = true
-        }
-        return (first ?? firstLine)
-            .replacingOccurrences(of: "**", with: "")
-            .trimmingCharacters(in: CharacterSet(charactersIn: "-•* #").union(.whitespaces))
     }
 }

@@ -7,7 +7,8 @@ import Foundation
 extension PlanStore {
     func chat(now: Date = .now) -> CoachChat {
         CoachChat(sessions: (plan?.sessions ?? []).map { shownInChat($0) }, trainingDays: TrainingDays.current,
-                  freedDays: Set(activityChoices.daysOff.map(\.dayOff.date)), now: now, isLocked: { self.isLocked($0) })
+                  freedDays: Set(activityChoices.daysOff.map(\.dayOff.date)), now: now, isLocked: { self.isLocked($0) },
+                  generator: { self.sessionGenerator() })
     }
 
     /// Le titre affiché partout (version sans matériel comprise), sans toucher au contenu.
@@ -54,6 +55,7 @@ extension PlanStore {
         case .skip: return ChatPreview(done: "Ok, on la saute. Le reste ne bouge pas.")
         case .undo: return canUndo ? ChatPreview(done: "C'est remis comme avant.") : nil
         case .showProgress: return ChatPreview(done: "")
+        case .add(let s): return ChatPreview(done: s.date == Day.key(now) ? "C'est prêt. Ta séance t'attend sur l'accueil." : "C'est ajouté \(chat.onDay(s.date)).")
         }
     }
 
@@ -100,6 +102,7 @@ extension PlanStore {
         case .undo: await undoLastChange()
         case .skip(let id):
             if let s = plan?.sessions.first(where: { $0.id == id }) { editThread { $0.settle(CoachNews.missedEvent(s)) } }
+        case .add(let session): await addGenerated(session)
         case .showProgress: break
         }
         return nil
@@ -120,6 +123,8 @@ extension PlanStore {
         switch step {
         case .howWasIt(let id): return isDone(id) && doneEffort(for: id) == nil
         case .missed(let id): return !isDone(id) && plan?.sessions.contains { $0.id == id && $0.date < Day.key(now) } ?? false
+        // Une proposition vaut sur le moment : la conversation rouverte repart de zéro.
+        case .extra, .extraLength, .extraProposal: return false
         default: return true
         }
     }

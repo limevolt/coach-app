@@ -78,9 +78,8 @@ enum Theme {
     static let watchDoneCircle: CGFloat = 34
 
     // Boutons et cartes de l'iPhone
-    /// Hauteur du bouton principal d'un écran ; `minTap` = cible tactile minimale (44 pt).
-    static let primaryButtonHeight: CGFloat = 56
-    /// Bouton discret.
+    /// Une seule hauteur pour tous les boutons ; `minTap` = cible tactile minimale (44 pt).
+    static let primaryButtonHeight: CGFloat = 48
     static let quietButtonHeight: CGFloat = 48
     static let minTap: CGFloat = 44
     /// Hauteur d'une ligne de liste simple (titre + valeur + chevron).
@@ -160,13 +159,7 @@ enum Theme {
     /// Indicateur de page sous la semaine (#164) : point, et trait de la semaine affichée.
     static let pageDot: CGFloat = 6
     static let pageDotCurrent: CGFloat = 18
-    /// Tuile d'activité de « Générer une séance » (#159).
-    static let activityTileHeight: CGFloat = 88
     static let tileSymbol: CGFloat = 24
-    /// Tuile d'activité sur un petit écran (feuille « Nouvelle séance », #159) : icône et nom sur une ligne.
-    static let activityTileCompactHeight: CGFloat = 56
-    /// En dessous de cette hauteur de feuille, les tuiles d'activité passent en version compacte.
-    static let compactSheetHeight: CGFloat = 680
     /// Tuile d'un jour libre dans « Adapter » (#73) et point « jour d'entraînement » dessous.
     static let dayTileWidth: CGFloat = 54
     static let dayTileHeight: CGFloat = 68
@@ -230,23 +223,24 @@ enum Theme {
 
     // Accueil et conversation (#286)
     /// Bulle flottante du coach, son écart aux bords, et la pastille des nouveaux messages.
-    static let coachBubble: CGFloat = 60
+    static let coachBubble: CGFloat = 44
     static let coachBadge: CGFloat = 22
     static let coachBubbleGap: CGFloat = 12
     /// Largeur d'un message : le fil se lit de gauche à droite.
     static let messageMaxWidth: CGFloat = 290
-    static let speechTip = CGSize(width: 24, height: 10)
-    /// Carte du jour : hauteur minimale, dessin de la séance, durée d'un bloc.
-    static let dayCardMinHeight: CGFloat = 360
-    /// Quand le coach parle dessous : la carte se resserre, « C'est parti » reste visible.
-    static let dayCardTightHeight: CGFloat = 220
+    /// Sous la carte du jour : la place de la bulle, avec la marge au-dessus des onglets.
+    static let homeBottom: CGFloat = coachBubble + coachBubbleGap + Space.m - bottomFadeHeight
+    /// Dessin de la séance : il prend la place libre, entre ces deux hauteurs.
     static let effortTightHeight: CGFloat = 72
-    static let breathTight: CGFloat = 104
-    static let effortHeight: CGFloat = 150
+    static let effortHeight: CGFloat = 220
+    static let freeWeekHeight: CGFloat = 360
+    static let bigFlame: CGFloat = 96
+    static let weekScoreHeight: CGFloat = 138
     static let effortStroke: CGFloat = 14
     static let effortEnd: CGFloat = 26
-    static let blockTimeSize = CGSize(width: 66, height: 48)
-    static let blockTimeCompact: CGFloat = 34
+    /// Durée d'un bloc : elle s'étire avec la carte.
+    static let blockTimeWidth: CGFloat = 66
+    static let blockTimeHeight: ClosedRange<CGFloat> = 34...48
     static let breathCircle: CGFloat = 150
     /// Liseré noir autour de la bulle du coach.
     static let bubbleHalo: CGFloat = 5
@@ -343,7 +337,7 @@ extension View {
             .padding(.horizontal, Space.s)
             .frame(maxWidth: .infinity, minHeight: Theme.quietButtonHeight)
             .overlay(RoundedRectangle(cornerRadius: Theme.quietButtonHeight / 2, style: .continuous)
-                .strokeBorder(Theme.controlStroke, lineWidth: Theme.controlStrokeWidth))
+                .strokeBorder(color == Theme.onAccent ? color : Theme.controlStroke, lineWidth: Theme.controlStrokeWidth))
             .contentShape(Rectangle())
     }
 }
@@ -418,28 +412,6 @@ struct StatValue: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Barre fixée en bas de l'écran (bouton principal, phrase d'explication), avec un fondu au-dessus
-/// pour le contenu qui défile dessous. `fill` : fond de l'écran ou de la feuille.
-struct BottomBar<Content: View>: View {
-    var fill: Color = Theme.bg
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.m) { content() }
-            .padding(.horizontal, Theme.screenMargin)
-            .padding(.top, Space.m)
-            .padding(.bottom, Space.s)
-            .background(fill)
-            .background(alignment: .top) {
-                LinearGradient(colors: [fill.opacity(0), fill], startPoint: .top, endPoint: .bottom)
-                    .frame(height: Theme.bottomFadeHeight)
-                    .offset(y: -Theme.bottomFadeHeight)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
     }
 }
 

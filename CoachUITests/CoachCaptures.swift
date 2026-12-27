@@ -40,11 +40,14 @@ final class CoachCaptures: XCTestCase {
         shot("160-aujourdhui-course", settle: 2)
         audit("Aujourd'hui, à faire", app)
         _ = tap("Détail de la séance", in: app)
-        shot("161-aujourdhui-detail")
-        _ = tap("Détail de la séance", in: app)
+        shot("161-aujourdhui-detail", settle: 1)
+        back(app)
+        Thread.sleep(forTimeInterval: 1)
         app.buttons["bulle-coach"].tap()
         shot("162-conversation")
         audit("Conversation", app)
+        _ = tap("Autre chose", in: app)
+        _ = app.buttons["reponse-Changer une séance"].waitForExistence(timeout: 5)
         _ = tap("Changer une séance", in: app)
         shot("163-conversation-seances", settle: 1.5)
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'reponse-' AND label CONTAINS ' : '")).element(boundBy: 1).tap()
@@ -59,15 +62,17 @@ final class CoachCaptures: XCTestCase {
         if tap("Réglages", in: app) { shot("167-reglages", settle: 1.5); _ = tap("Fermer les réglages", in: app) }
 
         // Repos, hier un renfo ; puis fait, avec la question du coach ; puis en grand texte.
-        app = launchDemo(plan: DemoPlan.json(firstOffset: -1), done: ["demo-s1"])
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -2), done: ["demo-s1", "demo-s2"])
         shot("168-repos", settle: 3)
         audit("Aujourd'hui, repos", app)
+        app.buttons["bulle-coach"].tap()
         if app.buttons["reponse-Pourquoi ?"].waitForExistence(timeout: 5) { app.buttons["reponse-Pourquoi ?"].tap(); shot("169-repos-pourquoi") }
         app = launchDemo(plan: DemoPlan.json(), done: ["demo-s1"], activities: ["0:running:43:139:km7.2:demo-s1"],
                          arguments: ["-coachTalks"])
         shot("170-faite", settle: 3)
         audit("Aujourd'hui, faite", app)
-        if app.buttons["reponse-Facile"].exists { app.buttons["reponse-Facile"].tap(); shot("171-ressenti", settle: 2) }
+        app.buttons["bulle-coach"].tap()
+        if app.buttons["reponse-Facile"].waitForExistence(timeout: 5) { app.buttons["reponse-Facile"].tap(); shot("171-ressenti", settle: 2) }
         else { note("Question « C'était comment ? » absente (#286)") }
         app = launchDemo(plan: nil)
         shot("172-sans-plan", settle: 2)
@@ -128,10 +133,9 @@ final class CoachCaptures: XCTestCase {
     /// La séance (#288) : le détail, la fiche d'un exercice, les écrans bloc par bloc, la pause, l'arrêt et la fin.
     @MainActor
     func testCapturesSeance() {
-        var app = launchDemo(plan: Self.renfoPlan(), renfoRecord: 522)
+        var app = launchDemo(plan: Self.renfoPlan(), renfoRecord: 522, arguments: ["-coachNoWatch"])
         shot("220-accueil-renfo", settle: 2)
         app.buttons["detail-carte"].tap()
-        _ = tap("Toute la séance", in: app)
         shot("221-detail", settle: 1.5)
         audit("Détail de séance", app)
         app.swipeUp()
@@ -139,7 +143,7 @@ final class CoachCaptures: XCTestCase {
         app.swipeDown()
         if tap("Fentes arrière", in: app) { shot("223-fiche", settle: 1.5); app.swipeUp(); shot("224-fiche-bas"); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast) }
         Thread.sleep(forTimeInterval: 1)
-        let start = app.buttons["Sans la montre"].exists ? app.buttons["Sans la montre"] : app.buttons["C'est parti"].firstMatch
+        let start = app.buttons["C'est parti"].firstMatch
         guard start.waitForExistence(timeout: 5) else { note("Départ sur l'iPhone introuvable (#288)"); return }
         start.tap()
         shot("225-entree-bloc", settle: 1.2)
@@ -170,11 +174,10 @@ final class CoachCaptures: XCTestCase {
             _ = tap("Continuer", in: app)
             shot("235-apres", settle: 2)
         } else { note("Pause introuvable (#288)") }
-        app = launchDemo(plan: Self.renfoPlan(), arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        app = launchDemo(plan: Self.renfoPlan(), arguments: ["-coachNoWatch", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         app.buttons["detail-carte"].tap()
-        _ = tap("Toute la séance", in: app)
         shot("236-xl-detail", settle: 1.5)
-        let xl = app.buttons["Sans la montre"].exists ? app.buttons["Sans la montre"] : app.buttons["C'est parti"].firstMatch
+        let xl = app.buttons["C'est parti"].firstMatch
         if xl.waitForExistence(timeout: 5) {
             xl.tap()
             shot("237-xl-entree-bloc", settle: 1.2)
@@ -320,9 +323,13 @@ final class CoachCaptures: XCTestCase {
         var app = launchDemo(plan: DemoPlan.json(firstOffset: -3), recovery: "low")
         shot("340-recuperation-allegee", settle: 3)
         audit("Accueil — récupération", app)
+        app.buttons["bulle-coach"].tap()
+        shot("341a-recuperation-conversation", settle: 1.5)
         if tap("Garder le plan prévu", in: app) { shot("341-plan-garde", settle: 1.5) }
         app = launchDemo(plan: DemoPlan.json(firstOffset: -3), recovery: "low", arguments: ["-recoveryAuto", "NO"])
         shot("342-recuperation-proposee", settle: 3)
+        app.buttons["bulle-coach"].tap()
+        shot("342a-recuperation-choix", settle: 1.5)
         app = launchDemo(plan: DemoPlan.json(firstOffset: -3), recovery: "low", arguments: Self.largeText)
         app.swipeUp()
         shot("343-xl-recuperation", settle: 2)
@@ -339,14 +346,13 @@ final class CoachCaptures: XCTestCase {
         guard add.exists else { return note("Aucun jour libre à venir cette semaine") }
         shot("344-jour-libre")
         add.tap()
-        shot("345-nouvelle-seance", settle: 1)
-        let renfo = app.descendants(matching: .any)["activite-strength"].firstMatch
-        if renfo.waitForExistence(timeout: 5) { renfo.tap() }
-        if tap("Proposer une séance", in: app) {
-            shot("346-proposition", settle: 1)
-            audit("Séance proposée", app)
-            if tap("Ajouter au", in: app) { shot("347-seance-ajoutee", settle: 1.5) }
-        }
+        shot("345-nouvelle-seance", settle: 1.5)
+        guard tap("Renfo", in: app) else { return }
+        shot("346-duree", settle: 1.5)
+        guard tap("Choisis pour moi", in: app) else { return }
+        shot("347-proposition", settle: 1.5)
+        audit("Séance proposée", app)
+        if tap("Je la prends", in: app) { shot("348-seance-ajoutee", settle: 2) }
     }
 
     /// Séance test (#168, lot 3) : la carte du jour, puis le résultat.
@@ -394,7 +400,7 @@ final class CoachCaptures: XCTestCase {
                 app.swipeDown()
                 shot("74-principale-accueil-faite")
                 // Retour sur l'activité (« Voir le détail » de la carte du jour), puis « Retirer ».
-                if tap("Voir le détail", in: app) {
+                if tap("Revoir la séance", in: app), tap("Voir le détail", in: app) {
                     if !button("Ce n'était pas ma séance", in: app).waitForExistence(timeout: 3) { _ = tap("Remplacée par", in: app) }
                     shot("76-principale-activite-avant-retrait")
                     if tap("Ce n'était pas ma séance", in: app) {
@@ -428,6 +434,8 @@ final class CoachCaptures: XCTestCase {
         // Doublon d'une séance faite dans Coach : « Compte comme « X » », sans « Retirer ».
         app = launchDemo(plan: DemoPlan.json(), done: [DemoPlan.sessionIds[0]], activities: ["0:running:52:141"])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        openProgress(app)
+        app.buttons["seance-faite"].firstMatch.tap()
         if tap("Voir le détail", in: app) {
             shot("85-doublon-seance")
             if tap("Faite avec", in: app) {
@@ -717,7 +725,7 @@ final class CoachCaptures: XCTestCase {
             settings.tap()
             app.swipeUp()
             shot("89-reglages-sauvegarde")
-            if tap("Enregistrer une sauvegarde", in: app) {
+            if tap("Sauvegarde chiffrée", in: app), tap("Enregistrer une sauvegarde", in: app) {
                 shot("90-sauvegarde-enregistrer")
                 audit("Sauvegarde — enregistrer", app)
                 let fields = app.secureTextFields
@@ -968,7 +976,9 @@ final class CoachCaptures: XCTestCase {
 
     @MainActor
     private func back(_ app: XCUIApplication) {
-        let button = app.navigationBars.buttons.firstMatch
+        // Une page ouverte depuis une carte a sa croix, les autres la barre du système.
+        let cross = app.buttons.matching(identifier: "fermer-page").allElementsBoundByIndex.last { $0.isHittable }
+        let button = cross ?? app.navigationBars.buttons.firstMatch
         if button.waitForExistence(timeout: 5) { button.tap() }
         Thread.sleep(forTimeInterval: 0.6)
     }
@@ -1012,8 +1022,7 @@ final class CoachCaptures: XCTestCase {
         }
     }
 
-    /// Ouvre une séance depuis l'accueil : sa pastille (`jour-…`), le détail de la carte, puis « Toute la séance »
-    /// (`seance-<id>`). Cherche aussi dans les deux semaines suivantes.
+    /// Ouvre une séance depuis l'accueil : sa pastille (`jour-…`), puis sa ligne ou le chevron de la carte. Cherche aussi dans les deux semaines suivantes.
     @MainActor
     func openSession(_ text: String, in app: XCUIApplication) -> Bool {
         _ = dots(in: app).firstMatch.waitForExistence(timeout: 30)
@@ -1024,8 +1033,8 @@ final class CoachCaptures: XCTestCase {
                 if dot.isHittable { dot.tap(); Thread.sleep(forTimeInterval: 0.6) }
                 if openRow(text, in: app, timeout: 1) { return true }
                 let detail = app.buttons["detail-carte"].firstMatch
-                if detail.exists { detail.tap(); Thread.sleep(forTimeInterval: 0.6) }
-                if openRow(text, in: app, timeout: 3) { return true }
+                // La carte s'agrandit en page.
+                if detail.exists { detail.tap(); Thread.sleep(forTimeInterval: 1); return true }
             }
             if page < 2, !swipeWeek(left: true, in: app) { break }
         }

@@ -36,8 +36,32 @@ final class CoachChatTests: XCTestCase {
 
     func testStartOffersTheTopics() {
         XCTAssertEqual(labels(chat([run("a", 5)]).turn(.start)),
-                       ["Changer une séance", "Je ne suis pas dispo", "Autre sport", "Où j'en suis ?"])
-        XCTAssertEqual(labels(chat([]).turn(.start)), ["Autre sport", "Où j'en suis ?"], "rien à changer sans séance à venir")
+                       ["Je veux bouger", "Changer une séance", "Je ne suis pas dispo", "Autre sport", "Où j'en suis ?"])
+        XCTAssertEqual(labels(chat([]).turn(.start)), ["Je veux bouger", "Autre sport", "Où j'en suis ?"], "rien à changer sans séance à venir")
+    }
+
+    /// « Je veux bouger » : le sport, la durée, la séance proposée, puis l'ajout ; jamais de page à part.
+    func testExtraSessionIsBuiltInTheConversation() throws {
+        var c = chat([run("a", 6)])
+        XCTAssertEqual(labels(c.turn(.start)).first, "Je veux bouger")
+        c.generator = { SessionGenerator(sessions: c.sessions) }
+        XCTAssertEqual(labels(c.turn(.extra("2030-03-04"))), ["Course", "Escaliers", "Renfo", "Martial cross"])
+        let asked = ExtraRequest(date: "2030-03-04", choice: .run)
+        XCTAssertEqual(labels(c.turn(.extraLength(asked))), ["Choisis pour moi", "30 min", "45 min"])
+        let turn = c.turn(.extraProposal(asked))
+        XCTAssertEqual(turn.replies.last?.label, "Non merci")
+        guard case .action(.add(let session))? = turn.replies.first?.effect else { return XCTFail("la séance dite est celle qu'on ajoute") }
+        XCTAssertEqual(session.date, "2030-03-04")
+        XCTAssertTrue(turn.text.contains(session.title))
+        XCTAssertTrue(c.isPossible(.add(session)))
+        c.sessions.append(session)
+        XCTAssertFalse(c.isPossible(.add(session)), "jamais deux fois")
+    }
+
+    func testExtraSessionIsNotOfferedOnATrainingOrFreedDay() {
+        XCTAssertFalse(labels(chat([run("a", 4)]).turn(.start)).contains("Je veux bouger"))
+        XCTAssertFalse(labels(chat([], freed: ["2030-03-04"]).turn(.start)).contains("Je veux bouger"))
+        XCTAssertEqual(chat([]).turn(.extra("2030-03-03")).text, "Je ne peux rien ajouter ce jour-là.", "jour passé")
     }
 
     func testPicksUpcomingSessionsInOrder() {

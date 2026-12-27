@@ -21,10 +21,13 @@ struct ChatView: View {
                                     .accessibilityAddTraits(.isHeader)
                             }
                             MessageBubble(text: message.text, fromCoach: message.fromCoach)
+                                .transition(reduceMotion ? .opacity : .pop(message.fromCoach ? .bottomLeading : .bottomTrailing))
                         }
-                        if desk.isTyping { TypingBubble() }
+                        if desk.isTyping { TypingBubble().transition(reduceMotion ? .opacity : .pop(.bottomLeading)) }
                         Color.clear.frame(height: 0).id(Self.bottom)
                     }
+                    .animation(Motion.bounce, value: store.thread.messages.count)
+                    .animation(Motion.bounce, value: desk.isTyping)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Theme.screenMargin)
                     .padding(.vertical, Space.m)
@@ -121,10 +124,11 @@ struct ReplyChips: View {
 
     var body: some View {
         ChipFlow(spacing: Space.s) {
-            ForEach(replies, id: \.self) { reply in
+            ForEach(Array(replies.enumerated()), id: \.element) { i, reply in
                 Button { choose(reply) } label: { ReplyLabel(text: reply.label) }
                 .buttonStyle(.coachPressable)
                 .accessibilityIdentifier("reponse-\(reply.label)")
+                .popIn(i)
             }
         }
     }

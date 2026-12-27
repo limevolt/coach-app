@@ -81,14 +81,8 @@ struct StrengthRunView: View {
                 await workout.requestAuthorization()
                 if autoStart, screen == .ready { beginStart() }
             }
-            .confirmationDialog("Terminer la séance ?", isPresented: $confirmStop) {
-                Button("Terminer") { if !abandoning { change { $0.finish() } } }
-                // #118 : laisser tomber la séance sans rien enregistrer.
-                Button("Abandonner", role: .destructive) { abandon() }
-                Button("Continuer", role: .cancel) {}
-            } message: {
-                Text("Abandonner n'enregistre rien.")
-            }
+            .stopQuestion("Terminer la séance ?", isPresented: $confirmStop,
+                          onFinish: { if !abandoning { change { $0.finish() } } }, onAbandon: { abandon() })
             // Montre + iPhone (#142) : l'iPhone ouvert affiche la même séance, en grand.
             // Couronne : un seul envoi par petit groupe de crans (pas un message par cran).
             .onChange(of: clock) { old, new in
