@@ -16,9 +16,9 @@ struct PlanPathPage: View {
     @State private var wantsNewPlan = false
     @State private var asksChange = false
     @State private var talks = false
+    @State private var talksAbout: PlanRace?
     @State private var showWizard = false
     @State private var showRestore = false
-    @State private var showSettings = false
     @State private var goalFor: PlanGoal?
     @State private var editsGoal = false
     @State private var showNotes = false
@@ -36,7 +36,7 @@ struct PlanPathPage: View {
                     if let plan = store.plan {
                         content(plan)
                     } else {
-                        NoPlanView(create: { showWizard = true }, restore: { showRestore = true }, settings: { showSettings = true })
+                        NoPlanView(create: { showWizard = true }, restore: { showRestore = true }, settings: { path.append(SettingsRoute()) })
                     }
                 }
                 .onChange(of: reselect) { path = NavigationPath(); withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Self.current, anchor: .center) } }
@@ -53,6 +53,7 @@ struct PlanPathPage: View {
                 SessionDetailView(session: $0).fullPage().zoomed(from: $0.id, in: zoom)
             }
             .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).fullPage() }
+            .navigationDestination(for: SettingsRoute.self) { _ in SettingsView(close: { path = NavigationPath() }) }
         }
         .onChange(of: tabVisible, initial: true) { _, visible in if visible { now = .now } }
         .task(id: store.plan?.key) {
@@ -62,10 +63,10 @@ struct PlanPathPage: View {
         }
         .fullScreenCover(isPresented: $talks, onDismiss: {
             // Une page plein écran s'ouvre quand l'autre est vraiment fermée.
+            talksAbout = nil
             if wantsNewPlan { wantsNewPlan = false; showWizard = true }
-        }) { if let planner { PlanTalkView(planner: planner, newPlan: { wantsNewPlan = true }) } }
+        }) { if let planner { PlanTalkView(planner: planner, raceId: talksAbout?.id, newPlan: { wantsNewPlan = true }) } }
         .fullScreenCover(isPresented: $showWizard) { PlanWizardView() }
-        .fullScreenCover(isPresented: $showSettings) { SettingsView(close: { showSettings = false }) }
         .sheet(isPresented: $showRestore) { BackupRestoreSheet() }
         .sheet(isPresented: $editsGoal) { if let planner { GoalSheet(planner: planner) } }
         .sheet(item: $goalFor) { goal in
@@ -85,6 +86,7 @@ struct PlanPathPage: View {
             card(steps)
             VStack(spacing: 0) {
                 ForEach(goals) { goal in goalRow(goal) }
+                ForEach(races(plan)) { race in raceRow(race) }
                 if let notes = plan.notes, !notes.isEmpty {
                     row(lead: nil, title: "Consignes du coach") { showNotes = true }
                 }
@@ -166,19 +168,38 @@ struct PlanPathPage: View {
 
     /// Objectif du coach : sa page de choix ; objectif d'un plan importé : ses chiffres.
     private func goalRow(_ goal: PlanGoal) -> some View {
-        row(lead: goal.daysLeft.map { "J-\($0)" }, title: goal.title) {
+        row(lead: goal.daysLeft.map { "J-\($0)" }, title: goal.title, detail: "Ton objectif · " + RaceTalk.day(goal.date)) {
             if planner?.settings.objective.eventDate != nil { editsGoal = true } else { goalFor = goal }
         }
         .accessibilityIdentifier("objectif-du-plan")
     }
 
-    private func row(lead: String?, title: String, action: @escaping () -> Void) -> some View {
+    private func races(_ plan: TrainingPlan) -> [PlanRace] {
+        (plan.races ?? []).filter { ($0.daysUntil(from: now) ?? -1) >= 0 }.sorted { $0.date < $1.date }
+    }
+
+    /// Une course officielle : en blanc, l'objectif garde la mangue.
+    private func raceRow(_ race: PlanRace) -> some View {
+        row(lead: "J-\(race.daysUntil(from: now) ?? 0)", leadColor: Theme.text, title: race.title,
+            detail: (race.isNextGoal ? "Prochain objectif · " : race.relaxed ? "Course tranquille · " : "Course officielle · ") + RaceTalk.day(race.date)) {
+            guard planner != nil, race.daysUntil(from: now) != 0 else { return }
+            talksAbout = race
+            talks = true
+        }
+        .accessibilityIdentifier("course-officielle")
+    }
+
+    private func row(lead: String?, leadColor: Color = Theme.accent, title: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Space.m) {
-                if let lead { Text(lead).font(.number).foregroundStyle(Theme.accent) }
-                Text(title).font(.strong).foregroundStyle(Theme.text)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Mêmes colonnes d'une ligne à l'autre.
+                if let lead { Text(lead).font(.number).monospacedDigit().foregroundStyle(leadColor).frame(minWidth: Theme.countdownWidth, alignment: .leading) }
+                VStack(alignment: .leading, spacing: Space.hairline) {
+                    Text(title).font(.strong).foregroundStyle(Theme.text)
+                    if let detail { Text(detail).font(.detail).foregroundStyle(Theme.muted) }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 RowChevron()
             }
             .padding(.vertical, Space.s)
@@ -215,6 +236,12 @@ private struct PathDot: View {
         }
         .frame(width: size, height: size)
         .zoomSource(step.start, radius: size / 2)
+        .overlay(alignment: .topTrailing) {
+            if step.hasRace, !step.isGoal {
+                Image(systemName: "flag.fill").font(Theme.badgeFont).foregroundStyle(Theme.onAccent)
+                    .offset(x: Theme.dotBadge / 2, y: -Theme.dotBadge / 2)
+            }
+        }
         .scaleEffect(pulse ? 1.08 : 1)
         .frame(width: Theme.minTap, height: Theme.minTap)
         .contentShape(Circle())

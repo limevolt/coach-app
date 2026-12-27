@@ -143,6 +143,42 @@ final class CoachNewsTests: XCTestCase {
         XCTAssertTrue(SessionOutline.make(PlannedSession(id: "x", date: key(6), type: .strength, title: "Vide")).blocks.isEmpty)
     }
 
+    private func climb(_ title: String, _ steps: [RunStep], notes: String? = nil) -> PlannedSession {
+        let ease = { (n: Double) in RunStep(purpose: nil, goal: StepGoal(type: "time", value: n, unit: "min"), alert: nil) }
+        return PlannedSession(id: "m", date: key(6), type: .run, title: title, notes: notes,
+                              run: RunWorkout(location: nil, warmup: ease(10), blocks: [RunBlock(iterations: 6, steps: steps)], cooldown: ease(5)))
+    }
+
+    /// « 6 fois, 90 s » ne dit rien : on dit ce qu'on répète, et comment on souffle.
+    func testRepeatsSaySomething() {
+        let up = RunStep(purpose: "work", goal: StepGoal(type: "time", value: 60, unit: "s"), alert: StepAlert(type: "hrZone", zone: 4, min: nil, max: nil))
+        let down = RunStep(purpose: "recovery", goal: StepGoal(type: "time", value: 90, unit: "s"), alert: nil)
+        let stairs = SessionOutline.make(climb("Escaliers", [up, down])).blocks
+        XCTAssertEqual(stairs.map(\.title), ["Échauffement", "6 montées de 1 min", "Retour au calme"])
+        XCTAssertEqual(stairs.map(\.amount), ["10 min", "15 min", "5 min"])
+        XCTAssertEqual(stairs.map(\.detail), ["tranquille", "fort", "tranquille"])
+        XCTAssertEqual(stairs[1].note, "1 min 30 pour redescendre")
+        XCTAssertEqual(SessionOutline.make(climb("Côtes 6 × 1 min", [up, down])).blocks[1].title, "6 côtes de 1 min")
+        let track = RunStep(purpose: "work", goal: StepGoal(type: "distance", value: 400, unit: "m"), alert: StepAlert(type: "pace", zone: nil, min: "4:30", max: "4:40"))
+        let laps = SessionOutline.make(climb("Fractionné", [track, down])).blocks[1]
+        XCTAssertEqual([laps.title, laps.note, laps.detail], ["6 fois 400 m", "1 min 30 de récup", "vite"])
+        XCTAssertNotNil(laps.minutes, "durée du bloc : ce qui reste de la séance")
+        // Montée complète, sans durée : jamais « 6 fois, libre ».
+        let open = RunStep(purpose: "work", goal: StepGoal(type: "open", value: nil, unit: nil), alert: nil)
+        XCTAssertEqual(SessionOutline.make(climb("Escaliers", [open, down])).blocks[1].title, "6 montées")
+        XCTAssertEqual(SessionOutline.make(climb("Escaliers", [open, down], notes: "Parc : 6 répétitions de 3 montées enchaînées.")).blocks[1].title, "6 fois 3 montées")
+    }
+
+    func testRepeatsPageShowsEffortThenRest() {
+        let up = RunStep(purpose: "work", goal: StepGoal(type: "time", value: 60, unit: "s"), alert: StepAlert(type: "hrZone", zone: 4, min: nil, max: nil))
+        let down = RunStep(purpose: "recovery", goal: StepGoal(type: "time", value: 90, unit: "s"), alert: nil)
+        let block = SessionBlock.make(climb("Escaliers", [up, down]))[1]
+        XCTAssertEqual(block.title, "6 montées")
+        XCTAssertEqual(block.how, "Zone cardio 4 : tu ne dis plus que quelques mots.")
+        XCTAssertEqual(block.rows.map(\.name), ["Monte fort", "Redescends en marchant"])
+        XCTAssertEqual(block.rows.map(\.value), ["1 min", "1 min 30"])
+    }
+
     // MARK: Page de la séance : rien de répété, rien de perdu
 
     func testNotesKeepOnlyWhatThePageDoesNotSay() {

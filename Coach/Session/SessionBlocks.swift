@@ -19,6 +19,10 @@ struct SessionBlock: Equatable, Identifiable {
     var how = ""
     var cue = ""
     var rows: [Row] = []
+    /// Répétitions à dessiner : une pastille par effort, un trait par récup.
+    var repeats = 1
+    /// Durée inconnue : « 3 km », « libre ».
+    var distance: String?
 
     static func make(_ s: PlannedSession, challenge: String? = nil) -> [SessionBlock] {
         if let renfo = s.renfo, !renfo.blocks.isEmpty {
@@ -31,34 +35,7 @@ struct SessionBlock: Equatable, Identifiable {
                              rows: zip(stage.items, exercises).map { Row(id: $0.id, name: $0.name, value: $0.value, exercise: $1) })
             }
         }
-        if let run = s.run {
-            var out: [SessionBlock] = []
-            func add(_ title: String, _ seconds: Double?, effort: Int, rows: [Row]) {
-                let minutes = seconds.map { max(1, Int(($0 / 60).rounded())) }
-                // Une seule étape : une ligne sous le titre suffit, la durée est déjà à côté.
-                let only = rows.count == 1 ? rows[0] : nil
-                let how = only.map { minutes == nil ? "\($0.name), \($0.value)" : $0.name } ?? ""
-                out.append(SessionBlock(id: out.count, title: title, minutes: minutes, effort: effort,
-                                        how: (how.hasPrefix(title) ? String(how.dropFirst(title.count + 2)) : how).capitalizedFirst, rows: only == nil ? rows : []))
-            }
-            let outline = SessionOutline.make(s).blocks.map(\.effort)
-            func effort() -> Int { outline.indices.contains(out.count) ? outline[out.count] : 2 }
-            func row(_ i: Int, _ step: RunStep, name: String) -> Row {
-                let detail = step.label.hasPrefix(step.goal.shortLabel) ? step.label.dropFirst(step.goal.shortLabel.count).drop { " ·,".contains($0) } : Substring(step.label)
-                return Row(id: i, name: detail.isEmpty ? name : "\(name), \(detail)", value: step.goal.shortLabel)
-            }
-            if let w = run.warmup { add("Échauffement", w.goal.seconds, effort: 1, rows: [row(0, w, name: "Tranquille")]) }
-            for b in run.blocks {
-                let times = b.steps.map(\.goal.seconds)
-                let total = times.contains { $0 == nil } ? nil : times.compactMap { $0 }.reduce(0, +) * Double(max(1, b.iterations))
-                let title = b.iterations > 1 ? "\(b.iterations) fois" : b.steps.first?.purpose == "recovery" ? "Récup" : "Course"
-                add(title, total, effort: effort(), rows: b.steps.enumerated().map { i, step in
-                    row(i, step, name: step.purpose == "recovery" ? "Récup" : b.iterations > 1 ? "Effort" : "Course")
-                })
-            }
-            if let c = run.cooldown { add("Retour au calme", c.goal.seconds, effort: 1, rows: [row(0, c, name: "Tranquille")]) }
-            return out
-        }
+        if s.run != nil { return SessionOutline.make(s).blocks.map { block($0, in: s) } }
         if let circuit = s.circuit {
             let rounds = max(1, circuit.rounds)
             func block(_ round: Int, title: String, seconds: Int, effort: Int) -> SessionBlock {
@@ -84,6 +61,29 @@ struct SessionBlock: Equatable, Identifiable {
 }
 
 extension SessionBlock {
+    /// Une partie de la course : ce qu'on ressent, et pour un bloc répété, l'effort puis la récup.
+    private static func block(_ b: SessionOutline.Block, in s: PlannedSession) -> SessionBlock {
+        var out = SessionBlock(id: b.id, title: b.title, minutes: b.minutes, effort: b.effort, repeats: b.repeats, distance: b.distance)
+        let work = b.steps.first { $0.purpose != "recovery" } ?? b.steps.first
+        let target = work.flatMap(RunWords.target)
+        switch b.title {
+        case "Échauffement": out.how = target ?? "Tranquille. Tu peux parler."
+        case "Retour au calme": out.how = target ?? "Tranquille, pour finir en douceur."
+        case "Récup": out.how = RunWords.climb(s) == nil ? "Reprends ton souffle." : "Redescends en marchant."
+        case "Montée chronométrée": out.how = "Vite, mais régulier. C'est ton repère."
+        default: out.how = target ?? ""
+        }
+        guard b.repeats > 1, let work else { return out }
+        let climbs = RunWords.climb(s) != nil
+        out.title = RunWords.repeats(b.repeats, of: work, in: s, short: true)
+        out.rows = b.steps.enumerated().map { i, step in
+            let name = step.purpose == "recovery" ? (climbs ? "Redescends en marchant" : "Récupère")
+                : climbs ? "Monte \(b.detail)" : "Cours \(b.detail)"
+            return Row(id: i, name: name, value: step.goal.isOpen ? (climbs && step.purpose != "recovery" ? "jusqu'en haut" : "libre") : step.goal.shortLabel)
+        }
+        return out
+    }
+
     /// « À la salle », dit à côté de la durée.
     static func place(_ s: PlannedSession) -> String? {
         noteLines(s).compactMap { places[$0] }.first
@@ -146,7 +146,7 @@ struct SessionBlockCard: View {
                         .accessibilityAddTraits(.isHeader)
                     HStack(spacing: Space.s) {
                         EffortGauge(level: block.effort)
-                        if let minutes = block.minutes { Text("\(minutes) min").font(.number).foregroundStyle(Theme.text) }
+                        if let amount = block.minutes.map({ "\($0) min" }) ?? block.distance { Text(amount).font(.number).foregroundStyle(Theme.text) }
                     }
                     .fixedSize()
                 }
@@ -154,6 +154,7 @@ struct SessionBlockCard: View {
                 if !block.cue.isEmpty { Text(block.cue).font(.detailStrong).foregroundStyle(Theme.text) }
             }
             .fixedSize(horizontal: false, vertical: true)
+            if block.repeats > 1 { RepeatStrip(count: block.repeats) }
             if !block.rows.isEmpty { VStack(spacing: 0) {
                 ForEach(block.rows) { row in
                     if let exercise = row.exercise {
@@ -182,6 +183,21 @@ struct SessionBlockCard: View {
         .frame(minHeight: opens ? Theme.minTap : Space.xxl)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Une pastille par effort, un trait par récup : on voit combien de fois on recommence.
+private struct RepeatStrip: View {
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            ForEach(0..<min(count, 12), id: \.self) { _ in
+                Capsule().fill(Theme.accent).frame(width: Theme.repeatDot.width, height: Theme.repeatDot.height)
+                Capsule().fill(Theme.controlStroke).frame(maxWidth: .infinity).frame(height: Theme.gaugeBar)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

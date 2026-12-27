@@ -8,6 +8,7 @@ import SwiftUI
 // MARK: - Cadre commun
 
 /// Feuille « Annuler / titre / Appliquer » : le contenu défile, « Appliquer » reste en bas à portée de pouce.
+/// Dans les Réglages, la même chose en page, avec la flèche de retour (`opensAsPage`).
 /// Pendant le calcul : chargement dans le bouton, fermeture bloquée.
 struct PlanChangeSheet<Content: View>: View {
     let title: String
@@ -22,56 +23,67 @@ struct PlanChangeSheet<Content: View>: View {
     var canCancel = true
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.opensAsPage) private var asPage
+
+    /// Feuille sur fond de carte (maquettes validées), page sur le fond de l'app.
+    private var fill: Color { asPage ? Theme.bg : Theme.card }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-                    content
-                    if let errorMessage {
-                        InfoLine(text: errorMessage, isAlert: true)
-                    }
-                }
-                .padding(.horizontal, Theme.screenMargin)
-                .padding(.top, Space.s)
-                .padding(.bottom, Theme.blockSpacing)
-            }
-            // Feuille sur fond de carte (maquettes validées).
-            .background(Theme.card.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom) {
-                BottomBar(fill: Theme.card) {
-                    Button(action: apply) {
-                        if working {
-                            HStack(spacing: Space.s) {
-                                ProgressView().tint(Theme.onAccent)
-                                if let workingTitle { Text(workingTitle) }
+        if asPage {
+            // Pendant le travail, ni flèche ni glissement : le calcul va au bout.
+            page.navigationBarBackButtonHidden(working || !canCancel)
+        } else {
+            NavigationStack {
+                page.toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        if canCancel {
+                            Button(action: { dismiss() }) {
+                                Text("Annuler").font(.text).foregroundStyle(Theme.text)
                             }
-                        } else {
-                            Text(actionTitle)
+                            .disabled(working)
                         }
                     }
-                    .buttonStyle(.coachPrimary(enabled: canApply && !working))
-                    .disabled(!canApply || working)
                 }
+                .interactiveDismissDisabled(working || !canCancel)
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if canCancel {
-                        Button(action: { dismiss() }) {
-                            Text("Annuler").font(.text).foregroundStyle(Theme.text)
-                        }
-                        .disabled(working)
-                    }
-                }
-            }
-            .interactiveDismissDisabled(working || !canCancel)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            // Toute la feuille sur le fond de carte, sans bande grise système sur les côtés (conformité #191).
+            .presentationBackground(Theme.card)
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        // Toute la feuille sur le fond de carte, sans bande grise système sur les côtés (conformité #191).
-        .presentationBackground(Theme.card)
+    }
+
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.blockSpacing) {
+                content
+                if let errorMessage {
+                    InfoLine(text: errorMessage, isAlert: true)
+                }
+            }
+            .padding(.horizontal, Theme.screenMargin)
+            .padding(.top, Space.s)
+            .padding(.bottom, Theme.blockSpacing)
+        }
+        .background(fill.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) {
+            BottomBar(fill: fill) {
+                Button(action: apply) {
+                    if working {
+                        HStack(spacing: Space.s) {
+                            ProgressView().tint(Theme.onAccent)
+                            if let workingTitle { Text(workingTitle) }
+                        }
+                    } else {
+                        Text(actionTitle)
+                    }
+                }
+                .buttonStyle(.coachPrimary(enabled: canApply && !working))
+                .disabled(!canApply || working)
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -349,9 +361,9 @@ enum PlanChangeSheetKind: String, Identifiable {
 }
 
 extension View {
-    /// Ouvre la feuille choisie sur la page « Modifier le plan » (#46).
+    /// Ouvre le réglage choisi : une page dans les Réglages, une feuille dans le chat du plan (#46).
     func planChangeSheet(_ kind: Binding<PlanChangeSheetKind?>, planner: PlanChangePlanner?, store: PlanStore) -> some View {
-        sheet(item: kind) { kind in
+        pageOrSheet(item: kind) { kind in
             if let planner {
                 switch kind {
                 case .days: TrainingDaysSheet(planner: planner).environment(store)

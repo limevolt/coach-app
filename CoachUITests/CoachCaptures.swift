@@ -64,7 +64,7 @@ final class CoachCaptures: XCTestCase {
         } else { note("« Annuler » absent sous le message (#286)") }
         _ = tap("Fermer la conversation", in: app)
         shot("166-annuler", settle: 1)
-        if tap("Réglages", in: app) { shot("167-reglages", settle: 1.5); _ = tap("Fermer les réglages", in: app) }
+        if tap("Réglages", in: app) { shot("167-reglages", settle: 1.5); app.navigationBars.buttons.firstMatch.tap() }
 
         // Repos, hier un renfo ; puis fait, avec la question du coach ; puis en grand texte.
         app = launchDemo(plan: DemoPlan.json(firstOffset: -2), done: ["demo-s1", "demo-s2"])
@@ -90,6 +90,51 @@ final class CoachCaptures: XCTestCase {
         shot("174-xl-aujourdhui-bas")
         app.buttons["bulle-coach"].tap()
         shot("175-xl-conversation")
+    }
+
+    /// Gestes et courses officielles (#177, #286, #289) : glisser d'une semaine à l'autre, revenir depuis le bord gauche,
+    /// jour de course et veille de course.
+    @MainActor
+    func testCapturesGestes() {
+        var app = launchDemo(plan: DemoPlan.json(firstOffset: -2, races: [(0, 10, false)]), done: ["demo-s1", "demo-s2"])
+        shot("180-jour-de-course", settle: 3)
+        audit("Jour de course", app)
+        app = launchDemo(plan: DemoPlan.json(firstOffset: -2, races: [(1, 10, true), (9, 21.1, false)]), done: ["demo-s1", "demo-s2"])
+        shot("181-veille-de-course", settle: 3)
+        // Les semaines glissent sous le titre, dans les deux sens.
+        let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Semaine '")).firstMatch
+        let before = title.label
+        func slide(from: CGFloat, to: CGFloat, y: CGFloat) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: y)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: y)))
+            Thread.sleep(forTimeInterval: 1)
+        }
+        slide(from: 0.85, to: 0.15, y: 0.17)
+        shot("182-semaine-suivante")
+        if title.label == before { note("Glisser vers la semaine suivante ne change rien : \(before)") }
+        slide(from: 0.15, to: 0.85, y: 0.17)
+        shot("183-semaine-revenue")
+        if title.label != before { note("Glisser vers la semaine d'avant ne revient pas : \(title.label)") }
+        // Réglages : une page, puis une page dans la page ; deux retours depuis le bord.
+        app.buttons["reglages"].firstMatch.tap()
+        shot("184-reglages", settle: 1)
+        // Deux pages l'une dans l'autre (sauvegarde), puis trois retours depuis le bord.
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sauvegarde'")).firstMatch
+        if row.waitForExistence(timeout: 3) {
+            row.tap()
+            shot("185-reglages-page", settle: 1)
+            app.buttons["enregistrer-sauvegarde"].firstMatch.tap()
+            shot("185b-reglages-page-page", settle: 1)
+            slide(from: 0.005, to: 0.8, y: 0.5)
+            if !app.buttons["enregistrer-sauvegarde"].firstMatch.exists { note("Retour depuis le bord impossible dans la page de sauvegarde") }
+            slide(from: 0.005, to: 0.8, y: 0.5)
+        }
+        if !row.waitForExistence(timeout: 3) { note("Retour depuis le bord impossible dans une page des Réglages") }
+        slide(from: 0.005, to: 0.8, y: 0.5)
+        if !app.buttons["bulle-coach"].waitForExistence(timeout: 3) || row.exists { note("Retour depuis le bord impossible dans les Réglages") }
+        shot("186-accueil-revenu")
+        app.buttons["onglet-Plan"].tap()
+        shot("187-plan-courses", settle: 1.5)
+        audit("Plan avec courses", app)
     }
 
     /// L'onglet Plan (#287) : le chemin, une semaine ouverte, une semaine passée, « Ton plan », l'objectif.
@@ -789,7 +834,6 @@ final class CoachCaptures: XCTestCase {
                 } else {
                     note("Champs de mot de passe introuvables")
                 }
-                _ = tap("Annuler", in: app)
             }
         }
 
@@ -830,7 +874,7 @@ final class CoachCaptures: XCTestCase {
                 }
             }
             let intensityRow = app.buttons["reglage-intensite"].firstMatch
-            // La feuille précédente peut encore être ouverte (calcul en cours) : on attend, puis on la ferme.
+            // La page précédente peut encore être ouverte (calcul en cours) : on attend, puis on la ferme.
             waitUntilHittable(intensityRow, app: app)
             if intensityRow.waitForExistence(timeout: 3) {
                 intensityRow.tap()
@@ -843,7 +887,7 @@ final class CoachCaptures: XCTestCase {
                     if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
                 }
             }
-            // Feuilles ouvertes puis fermées sans rien changer : Disciplines, Matériel, Durée, Jours de salle,
+            // Pages ouvertes puis fermées sans rien changer : Disciplines, Matériel, Durée, Jours de salle,
             // Recalculer (plan tout juste calculé : « Rien à changer » attendu).
             for (id, name) in [("reglage-disciplines", "29j-disciplines"), ("reglage-materiel", "29k-materiel"),
                                ("reglage-duree", "29l-duree"), ("reglage-salle", "29m-jours-de-salle"),
@@ -856,7 +900,7 @@ final class CoachCaptures: XCTestCase {
                 Thread.sleep(forTimeInterval: id == "reglage-recalculer" ? 2 : 0.8)
                 shot(name)
                 audit(name, app)
-                _ = tap("Annuler", in: app)
+                app.navigationBars.buttons.firstMatch.tap()
                 Thread.sleep(forTimeInterval: 0.6)
             }
             app.navigationBars.buttons.firstMatch.tap()
@@ -866,7 +910,9 @@ final class CoachCaptures: XCTestCase {
             app.buttons["reglages"].firstMatch.tap()
             Thread.sleep(forTimeInterval: 0.8)
             shot("29i-reglages-mon-plan")
-            if app.buttons["onglet-Plan"].exists { app.buttons["onglet-Plan"].tap() }
+            // Les Réglages sont une page (#289) : retour, puis les onglets.
+            app.navigationBars.buttons.firstMatch.tap()
+            if app.buttons["onglet-Plan"].waitForExistence(timeout: 3) { app.buttons["onglet-Plan"].tap() }
         }
     }
 
@@ -914,10 +960,28 @@ final class CoachCaptures: XCTestCase {
         answer("251-objectif", ["Préparer une course"], question: "Objectif")
         answer("252-distance", ["Semi"], question: "Distance")
         answer("253-relief", ["Des côtes"], question: "Relief")
-        let ahead = app.buttons["Next Month"].exists ? app.buttons["Next Month"] : app.buttons["Mois suivant"]
-        if ahead.waitForExistence(timeout: 3) { for _ in 0..<3 { ahead.tap(); Thread.sleep(forTimeInterval: 0.4) } }
+        // La flèche du calendrier n'a pas le même nom selon la version d'iOS : on la vise par sa place.
+        func nextMonth() {
+            app.datePickers.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0)).withOffset(CGVector(dx: 0, dy: 22)).tap()
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        _ = app.datePickers.firstMatch.waitForExistence(timeout: 5)
+        for _ in 0..<3 { nextMonth() }
         app.datePickers.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS ' 14 '")).firstMatch.tap()
         answer("254-date", [], question: "Date")
+        // Une course officielle en plus (#177) : dans un mois, bien avant l'objectif.
+        shot("254b-courses"); audit("Courses officielles")
+        let addRace = app.buttons["ajouter-course"].firstMatch
+        if addRace.waitForExistence(timeout: 3) {
+            addRace.tap()
+            Thread.sleep(forTimeInterval: 0.7)
+            answer("254c-course-distance", [], question: "Distance de la course")
+            answer("254d-course-relief", ["Plat"], question: "Relief de la course")
+            nextMonth()
+            app.datePickers.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS ' 14 '")).firstMatch.tap()
+            answer("254e-course-date", [], question: "Date de la course")
+        }
+        answer("254f-courses-liste", [], question: "Courses ajoutées")
         answer("255-sports", ["Martial cross", "Renfo"], question: "Sports")
         answer("256-martial", ["En cours"], question: "Martial cross")
         answer("257-cours", ["jeudi"], question: "Jour du cours")
@@ -994,15 +1058,15 @@ final class CoachCaptures: XCTestCase {
 
     // MARK: Outils
 
-    /// Attend qu'un réglage du plan soit touchable (feuille précédente fermée, 10 s au plus) ;
-    /// sinon ferme la feuille restée ouverte avec « Annuler ».
+    /// Attend qu'un réglage du plan soit touchable (page précédente fermée, 10 s au plus) ;
+    /// sinon ferme la page restée ouverte avec la flèche.
     @MainActor
     private func waitUntilHittable(_ element: XCUIElement, app: XCUIApplication) {
         let deadline = Date.now.addingTimeInterval(10)
         while !(element.exists && element.isHittable) && Date.now < deadline { Thread.sleep(forTimeInterval: 0.5) }
         if !(element.exists && element.isHittable) {
-            note("Feuille restée ouverte avant « \(element.identifier) » : fermée avec « Annuler »")
-            let cancel = app.buttons["Annuler"].firstMatch
+            note("Page restée ouverte : fermée avec la flèche")
+            let cancel = app.navigationBars.buttons.firstMatch
             if cancel.exists { cancel.tap(); Thread.sleep(forTimeInterval: 1) }
         }
     }

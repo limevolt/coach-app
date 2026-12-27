@@ -31,7 +31,8 @@ struct PlanWizardView: View {
             } else {
                 NavigationStack(path: $path) {
                     WizardStepView(step: .summary, draft: draft, path: $path, cancel: cancel, back: { withAnimation { talk.back() } },
-                                   sports: orderedSports, goals: max(1, talk.goals.count), finish: { dismiss() })
+                                   sports: orderedSports, goals: max(1, talk.goals.count), editRaces: { withAnimation { talk.reopenRaces() } },
+                                   finish: { dismiss() })
                         .navigationDestination(for: WizardStep.self) { step in
                             WizardStepView(step: step, draft: draft, path: $path, cancel: cancel)
                         }
@@ -66,6 +67,7 @@ private struct WizardStepView: View {
     var back: () -> Void = {}
     var sports: [Sport] = []
     var goals = 1
+    var editRaces: () -> Void = {}
     var finish: () -> Void = {}
 
     @Environment(PlanStore.self) private var store
@@ -190,7 +192,7 @@ private struct WizardStepView: View {
         case .equipment: EquipmentStep(draft: draft)
         case .level: LevelStep(draft: draft)
         case .intensity: IntensityStep(draft: draft)
-        case .summary: SummaryStep(draft: draft, path: $path)
+        case .summary: SummaryStep(draft: draft, path: $path, editRaces: editRaces)
         }
     }
 
@@ -659,7 +661,7 @@ struct StaircasesSection: View {
                 .buttonStyle(.plain)
             }
         }
-        .sheet(isPresented: $addingStairs) {
+        .pageOrSheet(isPresented: $addingStairs) {
             StaircaseEditor { draft.profile.staircases.append($0) }
         }
     }
@@ -667,50 +669,52 @@ struct StaircasesSection: View {
     static func describe(_ s: Staircase) -> String { EquipmentStep.describe(s) }
 }
 
-/// Feuille « Nouvel escalier » : Annuler / Ajouter en haut (le clavier ne cache rien).
+/// Feuille « Nouvel escalier » : Annuler / Ajouter en haut (le clavier ne cache rien). Une page dans les Réglages.
 private struct StaircaseEditor: View {
     let add: (Staircase) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.opensAsPage) private var asPage
     @State private var name = ""
     @State private var byTime = false
     @State private var value = ""
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Nom") {
-                    TextField("Escalier du parc", text: $name)
-                }
-                Section {
-                    SegmentedChoice("Je connais", selection: $byTime,
-                                    options: [(false, "Marches"), (true, "Temps de montée")])
-                    HStack {
-                        TextField(byTime ? "Secondes" : "Nombre de marches", text: $value)
-                            .keyboardType(.numberPad)
-                            .font(.number)
-                        Text(byTime ? "s" : "marches").font(.detail).foregroundStyle(Theme.muted)
-                    }
-                } footer: {
-                    Text(byTime ? "Le temps pour le monter tranquillement, sans t'arrêter." : "")
-                }
+        if asPage { page } else { NavigationStack { page }.presentationDetents([.medium]) }
+    }
+
+    private var page: some View {
+        Form {
+            Section("Nom") {
+                TextField("Escalier du parc", text: $name)
             }
-            .themedForm()
-            .navigationTitle("Nouvel escalier")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Ajouter") {
-                        let n = Int(value)
-                        add(Staircase(id: UUID().uuidString, name: name.trimmingCharacters(in: .whitespaces),
-                                      steps: byTime ? nil : n, climbSec: byTime ? n : nil))
-                        dismiss()
-                    }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || (Int(value) ?? 0) <= 0)
+            Section {
+                SegmentedChoice("Je connais", selection: $byTime,
+                                options: [(false, "Marches"), (true, "Temps de montée")])
+                HStack {
+                    TextField(byTime ? "Secondes" : "Nombre de marches", text: $value)
+                        .keyboardType(.numberPad)
+                        .font(.number)
+                    Text(byTime ? "s" : "marches").font(.detail).foregroundStyle(Theme.muted)
                 }
+            } footer: {
+                Text(byTime ? "Le temps pour le monter tranquillement, sans t'arrêter." : "")
             }
         }
-        .presentationDetents([.medium])
+        .themedForm()
+        .navigationTitle("Nouvel escalier")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !asPage { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Ajouter") {
+                    let n = Int(value)
+                    add(Staircase(id: UUID().uuidString, name: name.trimmingCharacters(in: .whitespaces),
+                                  steps: byTime ? nil : n, climbSec: byTime ? n : nil))
+                    dismiss()
+                }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || (Int(value) ?? 0) <= 0)
+            }
+        }
     }
 }
 
@@ -813,6 +817,7 @@ private struct IntensityStep: View {
 private struct SummaryStep: View {
     @Bindable var draft: PlanDraft
     @Binding var path: [WizardStep]
+    let editRaces: () -> Void
 
     var body: some View {
         let s = draft.settings()
@@ -825,12 +830,16 @@ private struct SummaryStep: View {
                 }
                 .accessibilityElement(children: .combine)
                 Text(phases(s)).font(.detail).foregroundStyle(Theme.muted)
+                if let conflict = RaceTalk.conflict(in: s, inPlan: false) {
+                    Label(conflict, systemImage: "info.circle").font(.detail).foregroundStyle(Theme.muted)
+                }
                 ForEach(s.warnings(), id: \.message) { w in
                     Label(w.message, systemImage: "info.circle").font(.detail).foregroundStyle(Theme.muted)
                 }
             }
             VStack(spacing: 0) {
                 row("Objectif", value: objectiveLabel(s), step: .objective)
+                if s.goalRace != nil { row("Courses officielles", value: racesLabel, action: editRaces) }
                 row("Disciplines", value: s.activeModules.map(\.label).joined(separator: ", "), step: .disciplines)
                 row("Jours", value: "\(s.effectiveTrainingDays.count) par semaine · \(AvailabilityStep.label(s.sessionMinutes))", step: .availability)
                 row("Matériel", value: equipmentLabel, step: .equipment)
@@ -901,10 +910,18 @@ private struct SummaryStep: View {
         return parts.isEmpty ? "Sans matériel" : parts.joined(separator: " · ").capitalizingFirst
     }
 
-    private func row(_ title: String, value: String, step: WizardStep) -> some View {
-        Button {
-            path = [step]
-        } label: {
+    private var racesLabel: String {
+        switch draft.races.count {
+        case 0: "Aucune"
+        case 1: draft.races[0].title
+        default: "\(draft.races.count) courses"
+        }
+    }
+
+    private func row(_ title: String, value: String, step: WizardStep) -> some View { row(title, value: value) { path = [step] } }
+
+    private func row(_ title: String, value: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: Space.m) {
                 Text(title).font(.text).foregroundStyle(Theme.text)
                 Spacer(minLength: Space.s)

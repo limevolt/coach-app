@@ -44,7 +44,7 @@ final class FirstTalkTests: XCTestCase {
         let t = talk()
         t.goals = [.race]; t.km = 21.1; t.terrain = .mountain; t.raceSteps = 300
         t.date = StrictDate.date("2030-04-14"); finish(t)
-        XCTAssertEqual(run(t), [.goals, .distance, .relief, .date, .sports, .days, .equipment, .zones, .effort])
+        XCTAssertEqual(run(t), [.goals, .distance, .relief, .date, .races, .sports, .days, .equipment, .zones, .effort])
         let s = t.draft.settings(today: today)
         XCTAssertEqual(t.draft.issues(today: today), [])
         XCTAssertEqual(s.objective, .event(name: "Semi", date: "2030-04-14"))

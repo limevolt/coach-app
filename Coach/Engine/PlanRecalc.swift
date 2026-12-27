@@ -20,6 +20,7 @@ import Foundation
 /// 12 = renfo en trois parties et records des WOD (#219).
 /// 13 = renfo à la maison avec le matériel coché (#225).
 /// 14 = affûtage du renfo et du circuit, séance clé 2 semaines sur 3, WOD du haut sans burpees (relecture d'ensemble).
+/// Courses officielles (#177) : pas de nouvelle version, un plan sans course se calcule exactement comme avant.
 enum CoachEngine {
     static let version = 14
 }

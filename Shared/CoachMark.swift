@@ -47,7 +47,8 @@ struct BubbleShape: InsettableShape {
 
 /// La bulle du coach : mangue sur le noir, contour noir sur la mangue. Décorative : le texte est à côté.
 struct CoachMark: View {
-    var size: CGFloat = Theme.coachMark
+    /// La même que la bulle qui ouvre la conversation, partout.
+    var size: CGFloat = Theme.coachBubble
     var onAccent = false
 
     var body: some View {

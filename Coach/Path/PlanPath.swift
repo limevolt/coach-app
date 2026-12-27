@@ -16,6 +16,8 @@ struct PlanPath: Equatable {
         var isLight = false
         /// La semaine de l'objectif.
         var isGoal = false
+        /// Une course officielle cette semaine-là.
+        var hasRace = false
 
         var isPerfect: Bool { state == .past && planned > 0 && done >= planned }
 
@@ -30,6 +32,7 @@ struct PlanPath: Equatable {
             }
             if isLight { parts.append("allégée") }
             if isGoal { parts.append("semaine de l'objectif") }
+            if hasRace { parts.append("course officielle") }
             return parts.joined(separator: ", ")
         }
     }
@@ -46,13 +49,15 @@ struct PlanPath: Equatable {
         let goalWeek = goal.map { PlanWeeks.start(of: $0, calendar: cal) }
         // L'épreuve tombe juste après la dernière séance : sa semaine finit quand même le chemin.
         if let goalWeek, goalWeek > last, cal.date(byAdding: .weekOfYear, value: 1, to: last) == goalWeek { last = goalWeek }
+        let raceWeeks = Set((plan.races ?? []).compactMap { PlanDate.date($0.date) }.map { PlanWeeks.start(of: $0, calendar: cal) })
         let count = (cal.dateComponents([.weekOfYear], from: first, to: last).weekOfYear ?? 0) + 1
         return PlanPath(steps: (0..<count).compactMap { i in
             guard let start = cal.date(byAdding: .weekOfYear, value: i, to: first) else { return nil }
             let sessions = byWeek[start] ?? []
             return Step(start: start, number: i + 1, state: start < today ? .past : (start == today ? .current : .coming),
                         done: sessions.filter { isDone($0.id) }.count, planned: sessions.count,
-                        isLight: light.contains(Day.key(start)), isGoal: start == goalWeek)
+                        isLight: light.contains(Day.key(start)), isGoal: start == goalWeek,
+                        hasRace: raceWeeks.contains(start))
         })
     }
 

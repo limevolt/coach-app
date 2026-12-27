@@ -20,7 +20,7 @@ extension Sport {
 @MainActor
 final class FirstTalk {
     enum Question: Hashable {
-        case goals, distance, relief, date, sports, martial, classDay, stairs, days, equipment, zones, effort
+        case goals, distance, relief, date, races, raceKm, raceRelief, raceDate, raceAnswer, sports, martial, classDay, stairs, days, equipment, zones, effort
 
         /// Étape montrée par la barre (1 à 6) : les précisions restent dans l'étape de leur question.
         var step: Double {
@@ -29,6 +29,8 @@ final class FirstTalk {
             case .distance: 1.25
             case .relief: 1.5
             case .date: 1.75
+            // Les courses en plus : le chemin attend.
+            case .races, .raceKm, .raceRelief, .raceDate, .raceAnswer: 1.85
             case .sports: 2
             case .martial: 2.4
             case .classDay: 2.6
@@ -48,6 +50,11 @@ final class FirstTalk {
             case .distance: "Ta course\nfait combien ?"
             case .relief: "Ça grimpe\ncomment ?"
             case .date: "Quel jour\nest ta course ?"
+            case .races: "D'autres courses\nofficielles ?"
+            case .raceKm: "Cette course\nfait combien ?"
+            case .raceRelief: "Ça grimpe\ncomment ?"
+            case .raceDate: "C'est\nquel jour ?"
+            case .raceAnswer: ""
             case .sports: "Tu aimes\nfaire quoi ?"
             case .martial: "Le martial cross,\nseul ou en cours ?"
             case .classDay: "Ton cours,\nc'est quel jour ?"
@@ -107,6 +114,15 @@ final class FirstTalk {
     var terrain: GoalTerrain?
     var raceSteps: Int?
     var date: Date?
+    /// Courses officielles en plus de l'objectif (#177).
+    var races: [PlanRace] = []
+    /// Celle qu'on est en train d'ajouter, et ce que le coach en dit.
+    var race = PlanRace(id: "", date: "", km: 10, relief: nil)
+    var raceDay: Date?
+    private(set) var raceAnswer = RaceTalk.Answer(text: "", choices: [])
+    var raceChoice: RaceTalk.Choice?
+    /// Rouvert depuis le résumé : « C'est bon » y retourne.
+    private var fromSummary = false
     var sports: Set<Sport> = []
     /// Martial cross seul, en cours, ou les deux.
     var martial: Set<ModuleVariant> = []
@@ -129,11 +145,12 @@ final class FirstTalk {
         equipment = draft.profile.homeEquipment.intersection(known)
         hiddenEquipment = draft.profile.homeEquipment.subtracting(known)
         zones = draft.profile.sparedZones
+        races = draft.races
     }
 
     /// Les réponses déjà appliquées : au retour du résumé, seules celles qui changent sont réécrites.
     private struct Answers: Equatable {
-        var isRace: Bool, km: Double, terrain: GoalTerrain?, raceSteps: Int?, date: Date?
+        var isRace: Bool, km: Double, terrain: GoalTerrain?, raceSteps: Int?, date: Date?, races: [PlanRace]
         var goals: Set<Goal>, sports: Set<Sport>, martial: Set<ModuleVariant>, classDay: Int?, staircase: Int?
         var days: Set<Int>, equipment: Set<Equipment>, hasGym: Bool, nothingAtHome: Bool, zones: Set<BodyZone>, effort: Effort?
     }
@@ -150,7 +167,7 @@ final class FirstTalk {
     var shownEquipment: [Equipment] { Self.equipmentChoices + (needsBag ? [.punchingBag] : []) }
     private var needsBag: Bool { sports.contains(.cross) && martial.contains(.solo) }
 
-    var canGoBack: Bool { !history.isEmpty }
+    var canGoBack: Bool { !history.isEmpty || fromSummary }
 
     /// La réponse suffit-elle pour continuer ?
     var canAnswer: Bool {
@@ -159,6 +176,11 @@ final class FirstTalk {
         case .distance: Self.kmRange.contains(km)
         case .relief: terrain != nil
         case .date: date != nil
+        case .races: true
+        case .raceKm: Self.kmRange.contains(race.km)
+        case .raceRelief: race.relief != nil
+        case .raceDate: raceDay != nil
+        case .raceAnswer: raceChoice != nil
         case .sports: !sports.isEmpty
         case .martial: !martial.isEmpty
         case .classDay: classDay != nil
@@ -177,13 +199,23 @@ final class FirstTalk {
         case .distance: return "\(Self.kmText(km)), c'est bon"
         case .date:
             guard let date else { return "Choisis un jour" }
-            let text = date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).weekday(.wide).day().month(.wide))
-            return text.prefix(1).uppercased() + text.dropFirst()
+            return Self.dayText(date)
+        case .raceDate: return raceDay.map(Self.dayText) ?? "Choisis un jour"
+        case .raceKm: return "\(Self.kmText(race.km)), c'est bon"
+        case .races where races.isEmpty: return "Non, juste celle-là"
         case .days: return "\(days.count) jour\(days.count > 1 ? "s" : "")\(martial.contains(.group) && sports.contains(.cross) ? " + ton cours" : ""), c'est bon"
         case .zones where zones.isEmpty: return "Rien à ménager"
         default: return "C'est bon"
         }
     }
+
+    private static func dayText(_ date: Date) -> String {
+        let text = date.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).weekday(.wide).day().month(.wide))
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    /// Le titre de la question : pour une course mal placée, le fait lui-même.
+    var title: String { question == .raceAnswer ? raceAnswer.fact : question.title }
 
     /// Distance tapée : jamais négative ni démesurée, 0 si ce n'est pas un nombre.
     static func typedKm(_ text: String) -> Double {
@@ -240,7 +272,22 @@ final class FirstTalk {
         case .date:
             // Même compte que le résumé et le plan.
             let weeks = max(1, date.map { PlanCalendar.weeks(firstDay: today, eventDate: $0).count } ?? 1)
-            go(.sports, "\(weeks) semaine\(weeks > 1 ? "s" : ""). " + (weeks < PlanSettings.shortPlanWeeks ? "Court, mais on tente." : "On a le temps."))
+            let kept = races.filter { fits($0, today: today) }
+            let dropped = kept.count < races.count
+            races = kept.map { $0.checkedNextGoal(goal: PlanCalendar.string(date ?? today)) }
+            go(.races, dropped ? "Avec cette date, j'ai retiré les courses qui ne rentrent plus." : "\(weeks) semaine\(weeks > 1 ? "s" : ""). " + (weeks < PlanSettings.shortPlanWeeks ? "Court, mais on tente." : "On a le temps."))
+        case .races:
+            if fromSummary { closeRaces(); return }
+            go(.sports, races.isEmpty ? "Un seul rendez-vous. On vise juste." : "J'adapte tes semaines autour.")
+        case .raceKm: go(.raceRelief, "\(Self.kmText(race.km)), noté.")
+        case .raceRelief: go(.raceDate, race.relief == GoalTerrain.flat.rawValue ? "Tout plat. Ça va filer." : "Ça grimpe. J'en tiens compte.")
+        case .raceDate:
+            guard let raceDay else { return }
+            race.date = PlanCalendar.string(raceDay)
+            race.relaxed = false
+            race.isNextGoal = false
+            place(today: today)
+        case .raceAnswer: choose(today: today)
         case .sports: afterSports(sports.count > 2 ? "Tu ne vas pas t'ennuyer." : "On va bien s'entendre.")
         case .martial:
             if martial.contains(.group) { go(.classDay, "Je bloque ton cours dans la semaine.") } else { afterMartial("Seul face au sac. J'aime.") }
@@ -262,6 +309,98 @@ final class FirstTalk {
         }
     }
 
+    // MARK: Courses officielles
+
+    /// Les réglages d'après les réponses données jusqu'ici, pour juger une course.
+    private var raceSettings: PlanSettings {
+        var s = draft.settings()
+        if let date { s.objective = .event(name: "", date: PlanCalendar.string(date)) }
+        let distance = GoalDistance.nearest(km)
+        s.goal = GoalProfile(distance: distance, otherKm: distance == .other ? km : nil, terrain: terrain)
+        s.races = races
+        return s
+    }
+
+    var goalLine: (title: String, detail: String) {
+        ((raceSettings.goalRace?.title ?? "").capitalizedFirst, "Ton objectif · " + (date.map { RaceTalk.day(PlanCalendar.string($0)) } ?? ""))
+    }
+
+    private func fits(_ race: PlanRace, today: Date) -> Bool {
+        var others = raceSettings
+        others.races.removeAll { $0.id == race.id }
+        switch RaceVerdict.check(race, in: others, today: today) {
+        case .stage, .afterGoal: return true
+        default: return false
+        }
+    }
+
+    func addRace() {
+        guard races.count < RaceVerdict.most else { return }
+        race = PlanRace(id: UUID().uuidString, date: "", km: 10, relief: nil)
+        raceDay = nil
+        go(.raceKm, "Une de plus. J'aime bien.")
+    }
+
+    func removeRace(_ id: String) {
+        races.removeAll { $0.id == id }
+        says = "Retirée."
+    }
+
+    /// Elle rentre : retour à la liste. Sinon, le coach dit pourquoi et propose.
+    private func place(today: Date) {
+        let answer = RaceTalk.answer(race, in: raceSettings, decided: race.isNextGoal, today: today)
+        guard answer.choices.first != .add else {
+            races = (races + [race]).sorted { $0.date < $1.date }
+            backToRaces(races.count == RaceVerdict.most ? "Trois, c'est le maximum." : "\(RaceTalk.goalName(raceSettings).capitalizedFirst) reste la priorité.")
+            return
+        }
+        raceAnswer = answer
+        raceChoice = nil
+        if question == .raceAnswer { says = answer.text } else { go(.raceAnswer, answer.text) }
+    }
+
+    private func choose(today: Date) {
+        switch raceChoice {
+        case .relax: race.relaxed = true; place(today: today)
+        case .nextGoal:
+            for i in races.indices { races[i].isNextGoal = false }
+            race.isNextGoal = true
+            place(today: today)
+        case .justRace:
+            races = (races + [race]).sorted { $0.date < $1.date }
+            backToRaces("Noté, juste pour le plaisir.")
+        case .otherDate: back()
+        case .drop, .add, nil: backToRaces("Ça marche. On la laisse.")
+        }
+    }
+
+    /// Les pages de la course ajoutée ne se rouvrent pas avec la flèche.
+    private func backToRaces(_ line: String) {
+        if let index = history.lastIndex(where: { $0.question == .races }) { history.removeSubrange(index...) }
+        question = .races
+        says = line
+    }
+
+    /// Ligne « Courses officielles » du résumé.
+    func reopenRaces() {
+        date = draft.eventDate
+        races = draft.races
+        history.append(Snapshot(question: question, says: says))
+        fromSummary = true
+        question = .races
+        says = "On regarde tes courses."
+        isFinished = false
+    }
+
+    private func closeRaces() {
+        if let last = history.popLast() { question = last.question; says = last.says }
+        fromSummary = false
+        draft.races = races
+        applied?.races = races
+        applied?.date = date
+        isFinished = true
+    }
+
     private func afterSports(_ line: String) {
         if sports.contains(.cross) { go(.martial, line) } else { afterMartial(line) }
     }
@@ -278,6 +417,7 @@ final class FirstTalk {
 
     func back() {
         if isFinished { isFinished = false; return }
+        if fromSummary, question == .races { closeRaces(); return }
         guard let last = history.popLast() else { return }
         question = last.question
         says = last.says
@@ -289,7 +429,7 @@ final class FirstTalk {
     /// Une réponse inchangée depuis la dernière fois ne réécrit rien : les corrections du résumé restent.
     func apply() {
         let isRace = goals.contains(.race)
-        let new = Answers(isRace: isRace, km: km, terrain: terrain, raceSteps: raceSteps, date: date, goals: goals, sports: sports,
+        let new = Answers(isRace: isRace, km: km, terrain: terrain, raceSteps: raceSteps, date: date, races: races, goals: goals, sports: sports,
                           martial: martial, classDay: classDay, staircase: staircase, days: days, equipment: equipment,
                           hasGym: hasGym, nothingAtHome: nothingAtHome, zones: zones, effort: effort)
         let old = applied
@@ -298,6 +438,7 @@ final class FirstTalk {
 
         if changed(\.isRace) || (isRace && (changed(\.km) || changed(\.terrain) || changed(\.raceSteps))) { applyGoal(isRace) }
         if isRace, let date, changed(\.isRace) || changed(\.date) { draft.eventDate = date }
+        if changed(\.isRace) || changed(\.races) { draft.races = isRace ? races : [] }
 
         if changed(\.isRace) || changed(\.sports) || changed(\.martial) || changed(\.classDay) || changed(\.hasGym)
             || (isRace && changed(\.terrain)) { applyModules(isRace) }
@@ -322,7 +463,7 @@ final class FirstTalk {
     private func applyGoal(_ isRace: Bool) {
         draft.hasEvent = isRace
         guard isRace else { draft.goal = nil; return }
-        let distance = Self.distance(km)
+        let distance = GoalDistance.nearest(km)
         draft.goal = GoalProfile(disciplines: [.run], distance: distance, otherKm: distance == .other ? km : nil,
                                  terrain: terrain, steps: raceSteps)
         if draft.eventName.isEmpty || draft.eventName == ownName {
@@ -365,15 +506,5 @@ final class FirstTalk {
     private func principal(_ modules: [CoachModuleID: ModuleChoice]) -> CoachModuleID? {
         let wanted: [CoachModuleID] = goals.contains(.race) ? [.run] : goals.contains(.muscle) ? [.strength] : [.run]
         return (wanted + CoachModuleID.allCases).first { modules[$0] != nil }
-    }
-
-    static func distance(_ km: Double) -> GoalDistance {
-        switch km {
-        case 5: .k5
-        case 10: .k10
-        case 21.1: .half
-        case 42.2: .marathon
-        default: .other
-        }
     }
 }

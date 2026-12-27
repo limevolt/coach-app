@@ -233,6 +233,11 @@ struct SessionGenerator {
            (0...PlanGenerator.easyDaysBeforeEvent).contains(left) {
             return DayAdvice(level: .easyOnly, reason: left == 0 ? "Jour de l'épreuve" : "Épreuve dans \(left) j")
         }
+        // Course officielle (#177) : comme dans le plan, rien de dur juste avant ni pendant la récupération.
+        if let race = settings?.stages.first(where: { $0.surrounds(date) }), let left = race.daysUntil(from: date) {
+            return DayAdvice(level: left == 0 ? .rest : .easyOnly,
+                             reason: left == 0 ? "Jour de ta course" : left > 0 ? "Ta course est dans \(left) j" : "Tu récupères de ta course")
+        }
         if settings != nil {
             let w = week(of: date)
             if w.phase == .taper { return DayAdvice(level: .easyOnly, reason: "Affûtage : garde des forces") }

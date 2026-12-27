@@ -279,18 +279,31 @@ struct PlanGenerator {
         var settledIn = false
         let classDay = settings.choice(for: .martialCross).flatMap { $0.hasClass ? $0.classDay : nil }
 
+        let races = settings.stages
+        func raceLoad(_ iso: Int, _ monday: Date) -> DayLoad? {
+            races.first { $0.daysUntil(from: PlanCalendar.day(iso, of: monday)) == 0 }?.load
+        }
+
         for (i, week) in weeks.enumerated() {
             if let boundary, PlanCalendar.string(week.monday) == boundary.monday {
                 previousSaturday = boundary.saturday
                 previousSunday = boundary.sunday
             }
+            previousSaturday = previousSaturday.merged(raceLoad(-1, week.monday))
+            previousSunday = previousSunday.merged(raceLoad(0, week.monday))
+            // Course officielle autour de cette semaine, ou reprise après une grosse course : ni hausse, ni repère.
+            let nearby = races.filter { race in (1...7).contains { race.surrounds(PlanCalendar.day($0, of: week.monday)) } }
+            // Les paliers comptent à partir de la première semaine complète.
+            let resumeStep = max(0, i - ((weeks.first?.monday ?? firstDayStart) < firstDayStart ? 1 : 0))
+            let resumes = settings.resumesAfterRace && Self.resumeFactors.indices.contains(resumeStep)
+            let eased = !nearby.isEmpty || resumes
             let isEventWeek = eventDate != nil && i == weeks.count - 1
             // Sans historique, la montée s'arrête à « Soutenu » tant que les retours de séance ne sont pas lus (#44).
             let weekChosen = chosenByWeek[i]
             let target = PlanIntensity.target(chosen: weekChosen, history: history)
             // Semaine allégée et affûtage : au plus les règles de « Modéré » (aucune paire de jours durs).
             var intensity = PlanIntensity.effective(chosen: target, ceiling: ceiling, weekIndex: i)
-            if week.isDeload || week.phase == .taper { intensity = min(intensity, .moderate) }
+            if week.isDeload || week.phase == .taper || resumes { intensity = min(intensity, .moderate) }
             let current = currentWeek.flatMap { $0.monday == PlanCalendar.string(week.monday) ? $0 : nil }
             if let ramp, PlanCalendar.string(week.monday) >= ramp.monday { rampWeek += 1 }
             // B : durée des séances atteinte par paliers (le premier à la première semaine complète) ;
@@ -322,7 +335,8 @@ struct PlanGenerator {
                     runVolume = min(runVolume, Double(lastBuildRun) * PlanCalendar.deloadFactor)
                 }
             }
-            let weekDays = days.filter { iso in
+            if resumes { runVolume = min(runVolume, volumes[0]) * Self.resumeFactors[resumeStep] }
+            let planDays = days.filter { iso in
                 let date = PlanCalendar.day(iso, of: week.monday)
                 if date < firstDayStart { return false }
                 if let current, !current.openDays.contains(iso) { return false }
@@ -330,7 +344,9 @@ struct PlanGenerator {
                 if let eventDate, date > PlanCalendar.lastTrainingDay(before: eventDate) { return false }
                 return true
             }
-            let isPartial = weekDays.count < days.count
+            // Le jour d'une course officielle est pris.
+            let weekDays = planDays.filter { raceLoad($0, week.monday) == nil }
+            let isPartial = planDays.count < days.count
             func weekNote(_ message: String) {
                 note(isPartial ? message.prefix(1).uppercased() + message.dropFirst() : "Semaine \(week.index + 1) : \(message)")
             }
@@ -351,13 +367,14 @@ struct PlanGenerator {
             // sont choisies (sortie longue facile, pas progressive…) et construites comme en phase de base.
             let settling = !settledIn && rampWeek >= 0 && !(ramp?.newModules.isEmpty ?? true)
             let settlingModules = settling ? (ramp?.newModules ?? []) : []
-            var composed = gen.compose(week: week, counts: counts, runVolume: runVolume, withTest: testPending,
+            var composed = gen.compose(week: week, counts: counts, runVolume: runVolume, withTest: testPending && !eased,
                                    isEventWeek: isEventWeek, maxLong: maxLong, intensity: intensity,
                                    settlingModules: settlingModules)
             // Cours collectif dont le jour n'existe pas cette semaine (début ou fin du plan) : retiré.
             composed.removeAll { $0.fixedDay.map { !weekDays.contains($0) } ?? false }
             composed = capIntensity(composed, intensity: intensity)
             if let current { composed = gen.rest(of: composed, current: current, intensity: intensity, runVolume: runVolume) }
+            if !nearby.isEmpty { composed = gen.soften(composed, monday: week.monday, days: weekDays, races: nearby, note: weekNote) }
             composed = trim(composed, toDays: weekDays.count)
             // Hausse réelle : comparée à la dernière semaine complète de progression, ou au point de départ.
             if !week.isDeload && week.phase != .taper && !isPartial {
@@ -371,6 +388,16 @@ struct PlanGenerator {
                                           wanted: wantedRun ?? 0)
             }
 
+            // Reprise : les paliers de la progression ne repassent pas au-dessus du volume réduit.
+            if resumes { composed = capRunIncrease(composed, last: Int(runVolume), noIncrease: true) }
+            if !nearby.isEmpty {
+                let volume = Int(raceVolume(runVolume, monday: week.monday, races: nearby, isDeload: week.isDeload))
+                composed = capRunIncrease(composed, last: volume, noIncrease: true)
+                if nearby.contains(where: { race in (1...7).contains { race.daysUntil(from: PlanCalendar.day($0, of: week.monday)) == 0 } }) {
+                    composed = makeRoom(composed, volume: volume, note: weekNote)
+                }
+            }
+
             let nextMonday: DayLoad = (classDay == 1 && i + 1 < weeks.count) ? DayLoad([.martialCrossClass]) : .rest
             let monday = week.monday
             let placer = DayPlacer(usableDays: weekDays, gymDays: settings.gymDays.intersection(Set(weekDays)),
@@ -378,8 +405,12 @@ struct PlanGenerator {
                                    hardPairs: min(intensity.hardPairsPerWeek, profile.maxHardPairs(week: PlanCalendar.string(week.monday))),
                                    legsPairAllowed: intensity.legsPairAllowed,
                                    previousSunday: previousSunday, previousSaturday: previousSaturday,
-                                   nextMonday: nextMonday, fixedLoads: current?.keptLoads ?? [:],
+                                   nextMonday: nextMonday,
+                                   fixedLoads: (1...7).reduce(into: current?.keptLoads ?? [:]) { loads, iso in
+                                       if let race = raceLoad(iso, monday) { loads[iso] = race.merged(loads[iso]) }
+                                   },
                                    allowed: { kind, iso in
+                                       guard !nearby.contains(where: { $0.blocks(kind, on: PlanCalendar.day(iso, of: monday)) }) else { return false }
                                        guard let eventDate else { return true }
                                        let date = PlanCalendar.day(iso, of: monday)
                                        let left = cal.dateComponents([.day], from: date, to: eventDate).day ?? 99
@@ -428,6 +459,7 @@ struct PlanGenerator {
                         renfoIndex += 1
                     }
                     let date = PlanCalendar.day(iso, of: week.monday)
+                    if s.kind.module == .run, let short = Self.shortRun(on: date, races: nearby) { s.minutes = min(s.minutes, short) }
                     let b = settlingModules.contains(s.kind.module) ? starter : builder
                     var planned = b.build(s, id: String(format: "w%02d-%d", week.index + 1, n),
                                                 date: PlanCalendar.string(date))
@@ -447,7 +479,7 @@ struct PlanGenerator {
             generated.append(GeneratedWeek(week: week, runMinutes: weekRun, sessions: weekSessions, isPartial: isPartial))
             // La semaine d'un changement fait en milieu de semaine compte comme entamée, même refaite en entier
             // par « Recalculer » : la semaine suivante garde sa reprise douce et sa mise en route (#196).
-            let rampPartial = isPartial || (rampWeek == 0 && ramp?.firstStepMonday != nil)
+            let rampPartial = isPartial || eased || (rampWeek == 0 && ramp?.firstStepMonday != nil)
                 // Course reprise sans course possible cette semaine : la reprise commence la semaine suivante.
                 || (rampWeek == 0 && ramp?.runResumes == true && weekRun == 0)
             if week.phase != .taper && week.phase != .maintenance {
@@ -459,11 +491,13 @@ struct PlanGenerator {
                         lastBuildLong = weekSessions.filter { $0.kind == .longRunEasy || $0.kind == .longRunProgressive }
                             .map(\.minutes).max() ?? lastBuildLong
                     }
-                    afterDeload = false
+                    // Après une course ou une reprise : la semaine complète suivante est au volume d'avant, pas au-dessus.
+                    // Une course courte ne retarde pas la montée : elle reprend dès la semaine complète suivante.
+                    afterDeload = resumes || nearby.contains { $0.minutes >= PlanRace.short }
                 }
             }
             // Semaine changée en cours de route : la suivante progresse depuis ce qui était vraiment prévu.
-            if let current, !week.isDeload, week.phase != .taper, week.phase != .maintenance, !(ramp?.runResumes ?? false) {
+            if let current, !eased, !week.isDeload, week.phase != .taper, week.phase != .maintenance, !(ramp?.runResumes ?? false) {
                 lastBuildRun = min(lastBuildRun ?? current.plannedRunMinutes, max(weekRun, current.plannedRunMinutes))
             }
             // Changement fait pendant une semaine allégée (#196) : la suivante repart du dernier volume vraiment
@@ -489,7 +523,7 @@ struct PlanGenerator {
             goals = [PlanGoal(id: "objectif", title: name, date: date, baseline: nil, current: nil, target: nil, progress: nil)]
         }
         let plan = TrainingPlan(schemaVersion: 1, planId: settings.id, version: 1, title: settings.name,
-                                notes: settings.description, goals: goals, sessions: sessions)
+                                notes: settings.description, goals: goals, races: settings.races.isEmpty ? nil : settings.races, sessions: sessions)
         return GeneratedPlan(plan: plan, weeks: generated,
                              report: GenerationReport(phases: phases, adjustments: adjustments,
                                                       warnings: settings.warnings(today: today)))

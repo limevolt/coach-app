@@ -182,7 +182,7 @@ propriétaire le signale.
 
 Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis le haut d'Aujourd'hui.
 
-- **Aujourd'hui (#286)** : semaine et jours en haut (glisser pour changer), puis la carte du jour en mangue : un titre parlé
+- **Aujourd'hui (#286)** : semaine et jours en haut (glisser d'une semaine à l'autre ; les flèches font la même chose), puis la carte du jour en mangue : un titre parlé
   (« Aujourd'hui, on pousse. »), les blocs en lignes (durée dans une pastille noire), « C'est parti » en noir et le crayon à
   gauche. Repos : le cercle qui respire au milieu, la prochaine séance posée en bas de la carte. **Marges égales** : le haut
   des lettres du titre, les côtés et le bas du dernier élément sont à la même distance du bord (`dayTitleTop`). La flamme et le compte à rebours sont dans l'en-tête.
@@ -199,6 +199,10 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
 - **Premier lancement (#289)** : une question par écran, une réponse par pilule, noir et mangue en alternance. Le coach
   commente la réponse d'avant en une phrase courte.
 - **Réglages (#289)** : « Ton coach », « Ton entraînement », « En savoir plus », chaque ligne ouvre une page.
+  Tout s'y ouvre en page, jamais en feuille (`pageOrSheet`), et se ferme en glissant depuis le bord gauche. Ailleurs
+  (conversation, création du plan), les mêmes réglages s'ouvrent en feuille.
+- **Course officielle (#177)** : un drapeau. Pastille blanche dans la semaine, carte mangue sans bouton le jour J, tuile
+  blanche dans la page de la semaine, ligne sous l'objectif en haut de Plan. Ce n'est pas une séance : elle ne s'ouvre pas.
 - **Corriger une activité (#288)** : la barre du bas est une question du coach (`CoachBarLine`) et ses réponses.
 - **Ton du coach** : court, parlé, tutoiement. Jamais d'humour sur une douleur, une fatigue ou une séance manquée.
 
@@ -304,7 +308,7 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
 - **Barre d'onglets maison `CoachTabBar`** (#64, maquette « Coach — barre d'onglets et boutons du haut »,
   validée par le propriétaire le 23/11/2026) : fond `Theme.bg`, trait `Theme.line` en haut, sans verre ni
   capsule, toujours visible. Onglet choisi = petit trait mangue collé en haut + icône et libellé mangue,
-  libellé gras ; les autres en `Theme.muted`. Appuyé : pastille `Theme.card2`. Libellés de taille
+  libellé gras ; les autres en `Theme.muted`. Le trait glisse vers l'onglet touché. Appuyé : un peu plus pâle, sans fond (27/12/2026). Libellés de taille
   fixe, visionneuse de grand contenu à l'appui long. Fondu au-dessus de la barre. Retoucher « Plan » ramène
   à l'accueil, puis en haut de la page, sans rien effacer (`tabReselect`).
   La `TabView` native reste dessous (état des onglets), seule sa barre est masquée (`.coachTabBar(_:)`).
@@ -382,7 +386,7 @@ Le code reste la référence.
 | | `TrendLine` | courbe épaisse noire sur la mangue, un point par séance, dessinée d'un trait (immobile si « Réduire les animations ») |
 | | `CompareRow` | un chiffre avant → après |
 | | `DoneItemCard`, `OpenDayCard` | séance faite en mangue ; repos, prévu ou pas fait en simple contour |
-| | `Flame`, `CoachMark`, `BubbleShape` | semaine tenue ; la bulle du coach (la même que l'icône) ; la forme de ses messages |
+| | `Flame`, `CoachMark`, `BubbleShape` | semaine tenue ; la bulle du coach (la même que l'icône, toujours `Theme.coachBubble`) ; la forme de ses messages |
 | | `IntensityBars`, `DayDot`, `WizardProgress` | niveau, jour de la semaine, héros de l'accueil, avancement |
 
 **À unifier (lots suivants, avec maquette, car le rendu change)** : les trois barres de progression (→ `ProgressBar`), les bandeaux

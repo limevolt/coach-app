@@ -12,7 +12,67 @@ struct TrainingPlan: Codable, Equatable {
     var title: String
     var notes: String?
     var goals: [PlanGoal]?
+    /// Courses officielles en plus de l'objectif (#177).
+    var races: [PlanRace]? = nil
     var sessions: [PlannedSession]
+}
+
+/// Une course officielle en plus de l'objectif (#177) : elle a une date, mais le plan ne la vise pas.
+struct PlanRace: Codable, Hashable, Identifiable {
+    var id: String
+    var date: String          // "AAAA-MM-JJ"
+    var km: Double
+    /// « flat », « hilly », « mountain ».
+    var relief: String?
+    /// Courue pour le plaisir, sans forcer.
+    var relaxed = false
+    /// Après l'objectif : le prochain à préparer.
+    var isNextGoal = false
+
+    static let halfKm = 21.0, marathonKm = 42.0
+
+    /// « 10 km », « Semi », « Marathon »
+    var title: String {
+        if (21...21.2).contains(km) { return "Semi" }
+        if (42...42.3).contains(km) { return "Marathon" }
+        return km.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "fr_FR"))) + " km"
+    }
+}
+
+extension PlanRace {
+    /// Lecture tolérante : un plan importé peut ne donner que l'essentiel ; une distance impossible est refusée.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        km = try c.decode(Double.self, forKey: .km)
+        guard km > 0, km <= 300 else {
+            throw DecodingError.dataCorruptedError(forKey: .km, in: c, debugDescription: "Distance impossible")
+        }
+        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? "course-\(date)"
+        relief = try? c.decodeIfPresent(String.self, forKey: .relief)
+        relaxed = (try? c.decodeIfPresent(Bool.self, forKey: .relaxed)) ?? false
+        isNextGoal = (try? c.decodeIfPresent(Bool.self, forKey: .isNextGoal)) ?? false
+    }
+
+    /// Une course illisible est laissée de côté, pas les autres ni le plan.
+    struct Lossy: Decodable {
+        let race: PlanRace?
+        init(from decoder: Decoder) throws { race = try? PlanRace(from: decoder) }
+    }
+}
+
+extension TrainingPlan {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        planId = try c.decode(String.self, forKey: .planId)
+        version = try c.decode(Int.self, forKey: .version)
+        title = try c.decode(String.self, forKey: .title)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes)
+        goals = try c.decodeIfPresent([PlanGoal].self, forKey: .goals)
+        races = (try? c.decodeIfPresent([PlanRace.Lossy].self, forKey: .races))?.compactMap(\.race)
+        sessions = try c.decode([PlannedSession].self, forKey: .sessions)
+    }
 }
 
 struct PlanGoal: Codable, Hashable, Identifiable {

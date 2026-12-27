@@ -115,6 +115,7 @@ struct GoalSheet: View {
         var s = base
         s.goal = goal
         if case .event(let name, _) = s.objective { s.objective = .event(name: name, date: PlanCalendar.string(date)) }
+        s.races = s.races.map { $0.checkedNextGoal(goal: PlanCalendar.string(date)) }
         return s
     }
 
@@ -136,6 +137,8 @@ struct GoalSheet: View {
                     InfoLine(text: errorMessage, isAlert: true)
                 } else if let issue {
                     InfoLine(text: issue.message, isAlert: true)
+                } else if changed, let conflict = RaceTalk.conflict(in: settings) {
+                    InfoLine(text: conflict)
                 }
             }
         }

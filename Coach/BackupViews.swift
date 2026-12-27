@@ -92,7 +92,7 @@ struct BackupSection: View {
             }
             .accessibilityIdentifier("restaurer-sauvegarde")
             // Feuille posée sur une ligne : posée sur la Section d'un Form, elle ne s'ouvre pas.
-            .sheet(item: $sheet, onDismiss: { lastSaved = Backup.lastSaved }) { sheet in
+            .pageOrSheet(item: $sheet, onClose: { lastSaved = Backup.lastSaved }) { sheet in
                 switch sheet {
                 case .save: BackupSaveSheet()
                 case .restore: BackupRestoreSheet()

@@ -19,7 +19,6 @@ struct HomeView: View {
     @State private var showWizard = false
     @AppStorage("firstHelloSeen") private var helloSeen = false
     @State private var showRestore = false
-    @State private var showSettings = false
     @State private var mini: MiniTarget?
     @Namespace private var zoom
 
@@ -35,7 +34,7 @@ struct HomeView: View {
                             content(plan, height: geometry.size.height).id(Self.topAnchor)
                         } else {
                             NoPlanView(create: { showWizard = true }, restore: { showRestore = true },
-                                       settings: { showSettings = true })
+                                       settings: { path.append(SettingsRoute()) })
                         }
                     }
                 }
@@ -54,6 +53,7 @@ struct HomeView: View {
                 SessionDetailView(session: $0).fullPage().zoomed(from: $0.id, in: zoom)
             }
             .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).fullPage() }
+            .navigationDestination(for: SettingsRoute.self) { _ in SettingsView(close: { path = NavigationPath() }) }
             .toolbar(.hidden, for: .navigationBar)
             .navigationTitle("Aujourd'hui")
             .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(Theme.bg) }
@@ -84,7 +84,6 @@ struct HomeView: View {
         // Tout premier lancement : le coach se présente sans attendre.
         .onAppear { if store.plan == nil, !helloSeen { showWizard = true } }
         .sheet(isPresented: $showRestore) { BackupRestoreSheet() }
-        .fullScreenCover(isPresented: $showSettings) { SettingsView(close: { showSettings = false }) }
     }
 
     private func refresh() async {
@@ -116,7 +115,7 @@ struct HomeView: View {
         let day = shown.days.first { Calendar.current.isDate($0.date, inSameDayAs: selectedDay ?? (week == 0 ? now : shown.start)) }
         return VStack(alignment: .leading, spacing: Space.l) {
             header(plan, shown)
-            WeekDots(days: shown.days, selected: Binding(get: { day?.date ?? now }, set: { selectedDay = $0 })) { (_: PlannedSession) in EmptyView() }
+            weeks(plan, selected: day?.date ?? now)
             // Une douleur passe avant la séance.
             PainAdviceCard()
             if let day {
@@ -135,6 +134,34 @@ struct HomeView: View {
         .padding(.bottom, Theme.homeBottom)
         // Tout tient sur l'écran : la carte du jour prend la place qui reste. Très grand texte : la page défile.
         .frame(minHeight: typeSize.isAccessibilitySize ? nil : height, alignment: .top)
+    }
+
+    /// Les semaines à glisser du doigt, une par page ; les flèches du titre font la même chose.
+    private func weeks(_ plan: TrainingPlan, selected: Date) -> some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: Theme.screenMargin * 2) {
+                ForEach(0...weekCount(plan), id: \.self) { index in
+                    WeekDots(days: overview(plan, index).days, selected: Binding(get: { selected }, set: { selectedDay = $0 })) { (_: PlannedSession) in EmptyView() }
+                        .containerRelativeFrame(.horizontal)
+                        .accessibilityHidden(index != week)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.viewAligned)
+        .scrollIndicators(.hidden)
+        .scrollPosition(id: Binding(get: { week }, set: { if let index = $0, index != week { show(index, plan) } }))
+        .contentMargins(.horizontal, Theme.screenMargin, for: .scrollContent)
+        .scrollDisabled(weekCount(plan) == 0)
+        // La semaine sort par le bord de l'écran, pas par la marge.
+        .padding(.horizontal, -Theme.screenMargin)
+    }
+
+    private func show(_ index: Int, _ plan: TrainingPlan) {
+        week = index
+        let next = overview(plan, index)
+        selectedDay = index == 0 ? nil : (next.days.first { !$0.sessions.isEmpty } ?? next.days.first)?.date
+        AccessibilityNotification.Announcement(WeekText.pageAnnouncement(next, index: index)).post()
     }
 
     /// « Semaine 5 › · flamme 1/5 · J-52 · réglages »
@@ -167,7 +194,7 @@ struct HomeView: View {
                     Text("J-\(goal)").foregroundStyle(Theme.accent)
                         .accessibilityLabel("Ton objectif dans \(goal) jour\(goal > 1 ? "s" : "")")
                 }
-                Button { showSettings = true } label: { BarIcon(systemName: "slider.horizontal.3") }
+                Button { path.append(SettingsRoute()) } label: { BarIcon(systemName: "slider.horizontal.3") }
                     .accessibilityLabel("Réglages")
                     .accessibilityIdentifier("reglages")
             }
@@ -179,11 +206,8 @@ struct HomeView: View {
 
     private func arrow(_ symbol: String, _ label: String, to index: Int) -> some View {
         Button {
-            withAnimation(reduceMotion ? nil : .snappy) { week = index }
             guard let plan = store.plan else { return }
-            let next = overview(plan, index)
-            selectedDay = index == 0 ? nil : (next.days.first { !$0.sessions.isEmpty } ?? next.days.first)?.date
-            AccessibilityNotification.Announcement(WeekText.pageAnnouncement(next, index: index)).post()
+            withAnimation(reduceMotion ? nil : .snappy) { show(index, plan) }
         } label: {
             Image(systemName: symbol).font(Theme.iconFont).foregroundStyle(Theme.text)
                 .frame(width: Theme.minTap, height: Theme.minTap).contentShape(Rectangle())

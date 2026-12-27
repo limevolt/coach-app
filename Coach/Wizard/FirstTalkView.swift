@@ -9,17 +9,18 @@ struct FirstTalkView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @AccessibilityFocusState private var titleFocused: Bool
-    @FocusState private var editsDistance: Bool
-    @State private var distanceText = ""
     @State private var wave = true
     @State private var before = true
+    /// Couleur de la question affichée, avant qu'elle change.
+    @State private var shownDark = true
 
     private var question: FirstTalk.Question { talk.question }
-    private var isDark: Bool { Self.isDark(question) }
+    private var isDark: Bool { Self.isDark(question, hasRaces: !talk.races.isEmpty) }
 
-    static func isDark(_ q: FirstTalk.Question) -> Bool {
+    static func isDark(_ q: FirstTalk.Question, hasRaces: Bool = false) -> Bool {
         switch q {
-        case .distance, .sports, .classDay, .equipment, .effort: false
+        case .races: hasRaces
+        case .raceRelief, .distance, .sports, .classDay, .equipment, .effort: false
         default: true
         }
     }
@@ -29,9 +30,9 @@ struct FirstTalkView: View {
             top
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
-                    Text(question.title).font(.screenTitle).foregroundStyle(Theme.ink(!isDark))
+                    Text(talk.title).font(.screenTitle).foregroundStyle(Theme.ink(!isDark))
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(question.title.replacingOccurrences(of: "\n", with: " "))
+                        .accessibilityLabel(talk.title.replacingOccurrences(of: "\n", with: " "))
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($titleFocused)
                     choices
@@ -71,15 +72,18 @@ struct FirstTalkView: View {
         .environment(\.onEffort, !isDark)
         .sensoryFeedback(.selection, trigger: question)
         .onChange(of: question) { old, _ in
-            before = Self.isDark(old)
+            before = shownDark
+            shownDark = isDark
             wave = reduceMotion
             withAnimation(.easeInOut(duration: 0.55)) { wave = true }
             titleFocused = true
         }
+        // Couleur changée sans changer de question (dernière course retirée), ou page rouverte.
+        .onChange(of: isDark) { _, dark in shownDark = dark }
+        .onAppear { shownDark = isDark }
     }
 
     private func move(_ change: () -> Void) {
-        editsDistance = false
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.45)) { change() }
     }
 
@@ -137,7 +141,7 @@ struct FirstTalkView: View {
         switch question {
         case .goals:
             list(FirstTalk.Goal.allCases, title: \.title, isOn: { talk.goals.contains($0) }) { talk.toggle($0) }
-        case .distance: distance
+        case .distance: DistancePicker(km: $talk.km, onAccent: true)
         case .relief: relief
         case .date:
             DatePicker("Jour de la course", selection: Binding(get: { talk.date ?? talk.draft.earliestEventDate }, set: { talk.date = $0 }),
@@ -146,6 +150,19 @@ struct FirstTalkView: View {
                 .environment(\.locale, Locale(identifier: "fr_FR"))
                 // Le jour montré choisi l'est vraiment : le bouton l'écrit en toutes lettres.
                 .onAppear { if talk.date == nil { talk.date = talk.draft.earliestEventDate } }
+        case .races: races
+        case .raceKm: DistancePicker(km: $talk.race.km, onAccent: false)
+        case .raceRelief:
+            list(ReliefQuestion.choices.map(\.terrain), title: { t in ReliefQuestion.choices.first { $0.terrain == t }?.title ?? "" },
+                 isOn: { talk.race.relief == $0.rawValue }) { talk.race.relief = $0.rawValue }
+        case .raceDate:
+            let first = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
+            DatePicker("Jour de la course", selection: Binding(get: { talk.raceDay ?? first }, set: { talk.raceDay = $0 }), in: first..., displayedComponents: .date)
+                .datePickerStyle(.graphical).labelsHidden().tint(Theme.accent)
+                .environment(\.locale, Locale(identifier: "fr_FR"))
+                .onAppear { if talk.raceDay == nil { talk.raceDay = first } }
+        case .raceAnswer:
+            list(talk.raceAnswer.choices, title: { $0.title(isNew: true) }, isOn: { talk.raceChoice == $0 }) { talk.raceChoice = $0 }
         case .sports: sports
         case .martial:
             list([ModuleVariant.solo, .group], title: { $0 == .solo ? "Seul, au sac" : "En cours" }, isOn: { talk.martial.contains($0) }) {
@@ -184,6 +201,46 @@ struct FirstTalkView: View {
         case .effort:
             list(FirstTalk.Effort.allCases, title: \.title, isOn: { talk.effort == $0 }) { talk.effort = $0 }
         }
+    }
+
+    /// L'objectif en premier, les courses en plus dessous, avec leur croix.
+    private var races: some View {
+        VStack(spacing: Space.s) {
+            raceRow(talk.goalLine.title, talk.goalLine.detail).choiceStyle(isOn: true, dark: isDark)
+            ForEach(talk.races) { race in
+                HStack(spacing: Space.s) {
+                    raceRow(race.title, (race.isNextGoal ? "Prochain objectif · " : race.relaxed ? "Course tranquille · " : "Course officielle · ") + RaceTalk.day(race.date))
+                    Button { move { talk.removeRace(race.id) } } label: {
+                        Image(systemName: "xmark").font(Theme.iconFont).frame(width: Theme.minTap, height: Theme.minTap).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.coachPressable)
+                    .accessibilityLabel("Retirer \(race.title)")
+                    .padding(.trailing, -Space.s)
+                }
+                .choiceStyle(isOn: false, dark: isDark)
+            }
+            if talk.races.count < RaceVerdict.most {
+                Button { move { talk.addRace() } } label: {
+                    HStack(spacing: Space.m) {
+                        Text("Ajouter une course officielle").font(.cardTitle).multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "plus").font(Theme.playIcon)
+                    }
+                    .choiceStyle(isOn: false, dark: isDark)
+                }
+                .buttonStyle(.coachPressable)
+                .accessibilityIdentifier("ajouter-course")
+            }
+        }
+    }
+
+    private func raceRow(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: Space.hairline) {
+            Text(title).font(.cardTitle)
+            Text(detail).font(.detailStrong)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func list<T: Hashable>(_ items: [T], title: @escaping (T) -> String, isOn: @escaping (T) -> Bool,
@@ -253,69 +310,6 @@ struct FirstTalkView: View {
 
     // MARK: Course
 
-    private var distance: some View {
-        VStack(spacing: Space.xl) {
-            VStack(spacing: Space.xs) {
-                TextField("10", text: $distanceText)
-                    .font(.guidedCountdown).minimumScaleFactor(0.4).multilineTextAlignment(.center).monospacedDigit()
-                    .keyboardType(.decimalPad).focused($editsDistance)
-                    .accessibilityLabel("Distance en kilomètres")
-                    .onAppear { distanceText = Self.number(talk.km) }
-                    .onChange(of: distanceText) { _, text in
-                        guard editsDistance else { return }
-                        talk.km = FirstTalk.typedKm(text)
-                    }
-                    .onChange(of: editsDistance) { _, edits in if !edits { distanceText = Self.number(talk.km) } }
-                    .onChange(of: talk.km) { _, km in if !editsDistance { distanceText = Self.number(km) } }
-                Text("kilomètres").font(.cardTitle).accessibilityHidden(true)
-            }
-            HStack(spacing: Space.m) {
-                step("minus", "Un kilomètre de moins", by: -1)
-                KmRuler(km: Binding(get: { talk.km }, set: { set($0) }))
-                step("plus", "Un kilomètre de plus", by: 1)
-            }
-            ChipFlow {
-                ForEach([("5", 5.0), ("10", 10), ("20", 20), ("Semi", 21.1), ("Marathon", 42.2)], id: \.0) { title, km in
-                    Button { set(km) } label: {
-                        Text(title).font(.strong).foregroundStyle(ChoiceStyle.ink(isOn: talk.km == km, dark: false))
-                            .padding(.horizontal, Space.l).frame(minHeight: Theme.quietButtonHeight)
-                            .background(ChoiceStyle.fill(isOn: talk.km == km, dark: false), in: Capsule())
-                    }
-                    .buttonStyle(.coachPressable)
-                    .accessibilityAddTraits(talk.km == km ? .isSelected : [])
-                }
-            }
-        }
-        .foregroundStyle(Theme.onAccent)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("OK") { editsDistance = false }
-            }
-        }
-    }
-
-    private static func number(_ km: Double) -> String {
-        km.formatted(.number.precision(.fractionLength(0...1)).grouping(.never).locale(Locale(identifier: "fr_FR")))
-    }
-
-    private func set(_ km: Double) {
-        editsDistance = false
-        talk.km = min(max((km * 10).rounded() / 10, FirstTalk.kmRange.lowerBound), FirstTalk.kmRange.upperBound)
-        distanceText = Self.number(talk.km)
-    }
-
-    private func step(_ symbol: String, _ label: String, by delta: Double) -> some View {
-        Button { set(talk.km + delta) } label: {
-            Image(systemName: symbol).font(Theme.guidedControlIcon)
-                .frame(width: Theme.primaryButtonHeight, height: Theme.primaryButtonHeight)
-                .overlay(Circle().strokeBorder(Theme.onAccent, lineWidth: Theme.selectionStroke))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.coachPressable)
-        .accessibilityLabel(label)
-    }
-
     private var relief: some View {
         VStack(spacing: Space.s) {
             ForEach(ReliefQuestion.choices, id: \.terrain) { choice in
@@ -338,12 +332,12 @@ struct FirstTalkView: View {
 // MARK: - Morceaux
 
 /// Couleurs d'un grand choix, sur fond noir ou mangue.
-private enum ChoiceStyle {
+enum ChoiceStyle {
     static func fill(isOn: Bool, dark: Bool) -> Color { isOn ? (dark ? Theme.accent : Theme.onAccent) : (dark ? Theme.card : Theme.accentShade) }
     static func ink(isOn: Bool, dark: Bool) -> Color { isOn ? (dark ? Theme.onAccent : Theme.text) : (dark ? Theme.text : Theme.onAccent) }
 }
 
-private extension View {
+extension View {
     func choiceStyle(isOn: Bool, dark: Bool) -> some View {
         self.foregroundStyle(ChoiceStyle.ink(isOn: isOn, dark: dark))
             .padding(.horizontal, Space.l).padding(.vertical, Space.s)
@@ -394,34 +388,5 @@ private struct WavePath: Shape {
                 if i == 0 { p.move(to: point) } else { p.addLine(to: point) }
             }
         }
-    }
-}
-
-/// Règle à glisser : un trait par kilomètre.
-private struct KmRuler: View {
-    @Binding var km: Double
-    @State private var start: Double?
-    private static let gap: CGFloat = Space.l
-
-    var body: some View {
-        Canvas { context, size in
-            let middle = size.width / 2
-            for k in max(0, Int(km) - 20)...(Int(km) + 20) {
-                let x = middle + (Double(k) - km) * Self.gap
-                let height = size.height * (k % 5 == 0 ? 0.7 : 0.4)
-                context.fill(Path(roundedRect: CGRect(x: x - 1.5, y: 0, width: 3, height: height), cornerSize: CGSize(width: 1.5, height: 1.5)), with: .color(Theme.onAccent))
-            }
-            context.fill(Path(roundedRect: CGRect(x: middle - 3, y: 0, width: 6, height: size.height), cornerSize: CGSize(width: 3, height: 3)), with: .color(Theme.text))
-        }
-        .frame(height: Theme.primaryButtonHeight)
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: Space.xs)
-            .onChanged { value in
-                let from = start ?? km
-                start = from
-                km = ((from - value.translation.width / Self.gap) * 2).rounded() / 2
-            }
-            .onEnded { _ in start = nil })
-        .accessibilityHidden(true)
     }
 }

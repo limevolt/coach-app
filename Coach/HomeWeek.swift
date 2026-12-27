@@ -70,6 +70,10 @@ struct DayDot: View {
 
     @ViewBuilder private var dot: some View {
         switch day.status {
+        case .rest where day.race != nil && day.extras.isEmpty:
+            // Jour de course : un drapeau, comme dans le calendrier.
+            ring(around: Circle().fill(Theme.text)
+                .overlay(Image(systemName: "flag.fill").font(Theme.iconFont).foregroundStyle(Theme.onAccent)))
         case .rest where !day.extras.isEmpty, .missed where !day.extras.isEmpty:
             // Repos ou séance prévue pas faite, mais un autre sport fait (#54, #221) : pastille grise, jamais mangue.
             // Une journée avec du sport n'a jamais l'air vide.
@@ -149,6 +153,8 @@ struct DayDot: View {
             activities.isEmpty ? "" : ". \(title) : " + activities.map { $0.info.label.localizedLowercase }.joined(separator: ", ")
         }
         let extras = list("Aussi séance du jour", day.moreMains.map(\.activity)) + list("En plus", day.extras)
+        if let race = day.race { text += ", \(race.isGoal ? "ton objectif" : "course officielle") : \(race.title)" }
+        if day.race != nil, day.sessions.isEmpty { return text + extras }
         guard !day.sessions.isEmpty else { return text + " : \(day.dayOff?.dayOff.reason.dayLabel ?? "repos")" + extras }
         if let replacement = day.replacement {
             return text + " : \(replacement.info.label.localizedLowercase), séance du jour à la place de « \(day.main?.title ?? "") »" + extras

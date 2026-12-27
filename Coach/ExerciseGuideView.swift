@@ -5,6 +5,7 @@ import SwiftUI
 struct ExerciseGuideView: View {
     let exercise: Exercise
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.opensAsPage) private var asPage
 
     @State private var playing = true
     /// Lent par défaut (retour du propriétaire : l'animation allait trop vite).
@@ -29,42 +30,43 @@ struct ExerciseGuideView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.l) {
-                    header
-                    if let animation {
-                        TimelineView(.animation(minimumInterval: 1 / 60, paused: !playing)) { context in
-                            let t = time(at: context.date)
-                            stage(animation, t)
-                        }
-                        controls
-                    } else {
-                        noAnimation
+        if asPage { page.navigationBarTitleDisplayMode(.inline) } else { NavigationStack { page.toolbar(.hidden, for: .navigationBar) } }
+    }
+
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.l) {
+                header
+                if let animation {
+                    TimelineView(.animation(minimumInterval: 1 / 60, paused: !playing)) { context in
+                        let t = time(at: context.date)
+                        stage(animation, t)
                     }
-                    chips
-                    if isStretch && !muscles.isEmpty { stretchedSection }
-                    if let notes = exercise.notes, !notes.isEmpty {
-                        Label(notes, systemImage: "info.circle")
-                            .font(.text)
-                            .foregroundStyle(Theme.text)
-                    }
-                    if !steps.isEmpty { stepsSection }
-                    if !mistakes.isEmpty { mistakesSection }
-                    if let video = exercise.video {
-                        Link(destination: video) {
-                            Label("Voir la vidéo de démo", systemImage: "play.rectangle.fill")
-                                .font(.strong)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .card(fill: Theme.card2)
-                    }
+                    controls
+                } else {
+                    noAnimation
                 }
-                .padding(Space.l)
+                chips
+                if isStretch && !muscles.isEmpty { stretchedSection }
+                if let notes = exercise.notes, !notes.isEmpty {
+                    Label(notes, systemImage: "info.circle")
+                        .font(.text)
+                        .foregroundStyle(Theme.text)
+                }
+                if !steps.isEmpty { stepsSection }
+                if !mistakes.isEmpty { mistakesSection }
+                if let video = exercise.video {
+                    Link(destination: video) {
+                        Label("Voir la vidéo de démo", systemImage: "play.rectangle.fill")
+                            .font(.strong)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .card(fill: Theme.card2)
+                }
             }
-            .background(Theme.bg.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
+            .padding(Space.l)
         }
+        .background(Theme.bg.ignoresSafeArea())
     }
 
     static let slow = 0.5
@@ -77,7 +79,7 @@ struct ExerciseGuideView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
-            CloseButton(label: "Fermer") { dismiss() }
+            if !asPage { CloseButton(label: "Fermer") { dismiss() } }
         }
     }
 
@@ -286,7 +288,7 @@ struct ExerciseLibraryView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle("Exercices")
-        .sheet(item: $selected) { ExerciseGuideView(exercise: $0) }
+        .pageOrSheet(item: $selected) { ExerciseGuideView(exercise: $0) }
     }
 }
 

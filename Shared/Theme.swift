@@ -175,8 +175,8 @@ enum Theme {
     static let tabIndicatorWidth: CGFloat = 44
     static let tabIndicatorHeight: CGFloat = 4
     /// Pastille d'un onglet appuyé.
-    static let tabPressRadius: CGFloat = Radius.s
     static let tabPressInset: CGFloat = 4
+    static let tabPressOpacity = 0.6
     /// Espace entre l'icône et le libellé d'un onglet ; hauteur réservée à l'icône.
     static let tabItemSpacing: CGFloat = 3
     /// Air entre le trait du haut de la barre et les icônes (retour du propriétaire, #64).
@@ -198,7 +198,6 @@ enum Theme {
 
     // Coach et progrès (#285)
     /// Bulle du coach à côté de son mot.
-    static let coachMark: CGFloat = 48
     /// Calendrier : pastille d'un jour, symbole dedans, colonne de la semaine.
     static let calendarDot: CGFloat = 38
     static let calendarSymbol: CGFloat = 18
@@ -261,6 +260,8 @@ enum Theme {
     static let creationRing: CGFloat = 250
     static let creationSymbol: CGFloat = 130
     static let gaugeBar: CGFloat = 4
+    /// Détail d'une course : une répétition.
+    static let repeatDot = CGSize(width: 16, height: 12)
     static let gaugeStep: CGFloat = 3
     static let raceTrack: CGFloat = 6
     static let breathRing: CGFloat = 14
@@ -277,6 +278,8 @@ enum Theme {
     static let pathFlame: CGFloat = 20
     static let pathDotFont = Font.custom(CoachFont.title, fixedSize: 22)
     static let dayLabelWidth: CGFloat = 24
+    /// « J-67 », devant l'objectif et les courses du plan.
+    static let countdownWidth: CGFloat = 52
     static let restDot: CGFloat = 6
 
     // Icônes SF Symbols (taille fixe, graisse commune)

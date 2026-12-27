@@ -14,6 +14,15 @@ struct SessionOutline: Equatable {
         var effort: Int
         /// Allers-retours effort / repos à dessiner.
         var repeats = 1
+        /// Sous le titre : « 1 min 30 pour redescendre ».
+        var note: String?
+        /// Course dont la durée n'est pas connue : « 3 km », « libre ».
+        var distance: String?
+        /// Étapes de course du bloc, pour la page de la séance.
+        var steps: [RunStep] = []
+
+        /// Ce que dit la tuile : la durée, sinon la distance.
+        var amount: String? { minutes.map { "\($0) min" } ?? distance }
     }
 
     var blocks: [Block]
@@ -59,31 +68,50 @@ struct SessionOutline: Equatable {
 
     private static func make(_ run: RunWorkout, session: PlannedSession) -> SessionOutline {
         var blocks: [Block] = []
-        func add(_ title: String, _ detail: String, _ seconds: Double?, effort: Int, repeats: Int = 1) {
-            blocks.append(Block(id: blocks.count, title: title, detail: detail, minutes: seconds.map { minutes(Int($0)) },
-                                effort: effort, repeats: repeats))
+        func add(_ title: String, _ steps: [RunStep], effort: Int, word: String? = nil, repeats: Int = 1, note: String? = nil) {
+            let times = steps.map(\.goal.seconds)
+            let total = times.contains { $0 == nil } ? nil : times.compactMap { $0 }.reduce(0, +) * Double(repeats)
+            blocks.append(Block(id: blocks.count, title: title, detail: word ?? RunWords.effort(effort), minutes: total.map { minutes(Int($0)) },
+                                effort: effort, repeats: repeats, note: note,
+                                distance: total == nil ? (repeats == 1 ? steps[0].goal.shortLabel : "libre") : nil, steps: steps))
         }
-        if let w = run.warmup { add("Échauffement", w.label, w.goal.seconds, effort: 1) }
+        let climb = RunWords.climb(session)
+        if let w = run.warmup { add("Échauffement", [w], effort: 1) }
         var highlight: String?
         for b in run.blocks {
-            let work = b.steps.first { $0.purpose != "recovery" } ?? b.steps.first
-            let times = b.steps.map(\.goal.seconds)
-            let total = times.contains { $0 == nil } ? nil : times.compactMap { $0 }.reduce(0, +) * Double(max(1, b.iterations))
-            if b.iterations > 1, let work {
-                let rest = b.steps.first { $0.purpose == "recovery" }
-                add("\(b.iterations) fois", [work.label, rest.map { "récup \($0.label)" }].compactMap { $0 }.joined(separator: ", "),
-                    total, effort: effort(work, repeated: true), repeats: b.iterations)
-                if highlight == nil { highlight = "\(b.iterations) × \(work.goal.shortLabel)" }
+            if b.iterations > 1, let work = b.steps.first(where: { $0.purpose != "recovery" }) ?? b.steps.first {
+                let level = effort(work, repeated: true)
+                add(RunWords.repeats(b.iterations, of: work, in: session), b.steps, effort: level,
+                    word: RunWords.repeatedEffort(level, of: work, climbs: climb != nil), repeats: b.iterations,
+                    note: b.steps.first { $0.purpose == "recovery" }.flatMap { RunWords.rest($0, climbs: climb != nil) })
+                if highlight == nil {
+                    highlight = work.goal.isOpen ? RunWords.repeats(b.iterations, of: work, in: session) : "\(b.iterations) × \(work.goal.shortLabel)"
+                }
             } else {
                 for step in b.steps {
-                    add(step.purpose == "recovery" ? "Récup" : "Course", step.label, step.goal.seconds, effort: effort(step, repeated: false))
+                    let rests = step.purpose == "recovery"
+                    // Une montée complète au chrono, avant les autres.
+                    let timed = climb != nil && step.goal.isOpen && !rests
+                    add(timed ? "Montée chronométrée" : rests ? "Récup" : session.hasRunTestContent ? "Le test" : "Course", [step],
+                        effort: timed ? 4 : session.hasRunTestContent && !rests ? 5 : effort(step, repeated: false))
                 }
             }
         }
-        if let c = run.cooldown { add("Retour au calme", c.label, c.goal.seconds, effort: 1) }
+        if let c = run.cooldown { add("Retour au calme", [c], effort: 1) }
+        // Un seul bloc répété sans durée connue : ce qui reste de la séance.
+        let unknown = blocks.indices.filter { blocks[$0].minutes == nil }
+        if unknown.count == 1, let i = unknown.first, blocks[i].repeats > 1 {
+            let left = Int(SessionDuration.baseMinutes(session).rounded()) - blocks.compactMap(\.minutes).reduce(0, +)
+            if left > 0 { blocks[i].minutes = left }
+        }
         if highlight == nil, let km = distance(run) { highlight = km }
         return SessionOutline(blocks: blocks, minutes: session.plannedMinutes ?? Int(SessionDuration.baseMinutes(session).rounded()),
                               highlight: highlight)
+    }
+
+    /// Une course en plusieurs morceaux se lit en lignes ; un footing d'une traite, en courbe.
+    var hasParts: Bool {
+        blocks.contains { $0.repeats > 1 } || blocks.filter { !["Échauffement", "Retour au calme"].contains($0.title) }.count > 1
     }
 
     /// Distance d'une course continue donnée en kilomètres.
@@ -129,12 +157,80 @@ struct SessionOutline: Equatable {
     }
 }
 
+/// Une course dite avec des mots simples (#286) : « 6 montées de 1 min », « 1 min 30 pour redescendre ».
+enum RunWords {
+    /// « tranquille » … « à fond »
+    static func effort(_ level: Int) -> String {
+        switch level {
+        case ...1: "tranquille"
+        case 2: "facile"
+        case 3: "soutenu"
+        case 4: "fort"
+        default: "à fond"
+        }
+    }
+
+    /// Répété et court : on court vite. Une montée se fait « fort ».
+    static func repeatedEffort(_ level: Int, of work: RunStep, climbs: Bool) -> String {
+        guard !climbs else { return level >= 5 ? "très fort" : effort(level) }
+        let short = work.goal.seconds.map { $0 < 120 } ?? (work.goal.meters.map { $0 <= 600 } ?? false)
+        return level >= 5 || (level >= 4 && short) ? "vite" : effort(level)
+    }
+
+    /// « montée » ou « côte » ; nil : on court à plat.
+    static func climb(_ s: PlannedSession) -> String? {
+        if s.isStairs || s.isHillsOrStairs { return "montée" }
+        return s.isHills ? "côte" : nil
+    }
+
+    /// « 6 montées de 1 min », « 6 fois 400 m », « 6 montées »
+    static func repeats(_ n: Int, of work: RunStep, in session: PlannedSession, short: Bool = false) -> String {
+        let goal = work.goal.isOpen ? nil : work.goal.shortLabel
+        // Escalier très court : chaque répétition enchaîne trois montées (SessionBuilder).
+        if goal == nil, session.notes?.contains("répétitions de 3 montées") == true { return "\(n) fois 3 montées" }
+        if let word = climb(session) { return "\(n) \(word)s" + (short ? "" : goal.map { " de \($0)" } ?? "") }
+        return "\(n) fois" + (goal.map { " \($0)" } ?? "")
+    }
+
+    /// « 1 min 30 pour redescendre », « 1 min 30 de récup » ; nil : on repart quand on veut.
+    static func rest(_ step: RunStep, climbs: Bool) -> String? {
+        step.goal.isOpen ? nil : "\(step.goal.shortLabel) \(climbs ? "pour redescendre" : "de récup")"
+    }
+
+    /// « Zone cardio 4 : tu ne dis plus que quelques mots. », « Allure 4:50 à 5:10 au kilomètre. »
+    static func target(_ step: RunStep) -> String? {
+        guard let alert = step.alert else { return nil }
+        if alert.type == "pace" {
+            let limits = [alert.min, alert.max].compactMap { $0 }
+            return limits.isEmpty ? nil : "Allure \(limits.joined(separator: " à ")) au kilomètre."
+        }
+        guard let zone = alert.zone else { return nil }
+        let feel = switch zone {
+        case ...1: "tu parles sans effort"
+        case 2: "tu peux parler"
+        case 3: "tu parles par phrases courtes"
+        case 4: "tu ne dis plus que quelques mots"
+        default: "tu ne peux plus parler"
+        }
+        return "Zone cardio \(zone) : \(feel)."
+    }
+}
+
 extension StepGoal {
+    var isOpen: Bool { value == nil || type == "open" }
+
+    /// Distance en mètres, si l'étape en donne une.
+    var meters: Double? {
+        guard type == "distance", let value else { return nil }
+        return unit == "m" ? value : value * 1000
+    }
+
     /// « 400 m », « 3 min », « 8 km » : la valeur seule, sans l'allure.
     var shortLabel: String {
-        guard let value, type != "open" else { return "libre" }
+        guard let value, !isOpen else { return "libre" }
+        if let seconds { return Durations.label(Int(seconds.rounded())) }
         let number = value.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "fr_FR")))
-        return "\(number) \(unit ?? (type == "time" ? "min" : "km"))"
+        return "\(number) \(unit == "m" ? "m" : "km")"
     }
 }
 

@@ -65,6 +65,8 @@ struct DayOffPlanner {
     var others: [DayOff] = []
     /// Dates des objectifs (course, événement).
     var goals: [Date] = []
+    /// Courses officielles à venir (#177).
+    var races: [PlanRace] = []
     /// Jours où un autre sport dur a vraiment été fait (« 2030-01-08 »).
     var hardSportDone: Set<String> = []
     /// Séances déjà placées aujourd'hui : elles y restent après midi, quand la semaine est recalculée.
@@ -93,7 +95,8 @@ struct DayOffPlanner {
 
     /// Ce jour est-il permis si près d'une course ?
     func allowedBeforeGoal(_ s: PlannedSession, on day: Date) -> Bool {
-        if s.type == .run && s.isAnyTest && RunTest.nearGoal(day, goals: goals, cal: cal) { return false }
+        if s.type == .run && s.isAnyTest && RunTest.nearGoal(day, goals: goals + races.compactMap(\.day), cal: cal) { return false }
+        if nearRace(s, on: day) { return false }
         return goals.map { cal.startOfDay(for: $0) }.filter { $0 >= day }.allSatisfy { goal in
             guard day <= PlanCalendar.lastTrainingDay(before: goal) else { return false }
             let left = cal.dateComponents([.day], from: day, to: goal).day ?? 99
@@ -101,12 +104,14 @@ struct DayOffPlanner {
         }
     }
 
+    private func nearRace(_ s: PlannedSession, on day: Date) -> Bool { races.contains { $0.blocks(s, on: day) } }
+
     /// Pourquoi une séance serait mal placée un jour (règles de #44) : les mêmes pour « Pas dispo » et pour un
     /// déplacement choisi dans la conversation (#233).
     enum Conflict: Equatable {
         /// Un autre sport dur déjà fait ce jour-là.
         case hardSport
-        case hardBefore, hardAfter, threeHardDays, beforeCircuit, legsNearKey, nearGoal
+        case hardBefore, hardAfter, threeHardDays, beforeCircuit, legsNearKey, nearGoal, nearRace
         /// Seulement un conseil avant un déplacement choisi à la main.
         case secondLongRun, noRestDay
 
@@ -119,6 +124,7 @@ struct DayOffPlanner {
             case .beforeCircuit: return "Le lendemain, tu as déjà un circuit."
             case .legsNearKey: return "Tes jambes travaillent déjà dur juste à côté."
             case .nearGoal: return "C'est trop près de ton objectif."
+            case .nearRace: return "C'est trop près de ta course officielle."
             case .secondLongRun: return "Tu as déjà une sortie longue cette semaine-là."
             case .noRestDay: return "Il ne te resterait plus de jour de repos cette semaine-là."
             }
@@ -153,6 +159,7 @@ struct DayOffPlanner {
     /// Conseil avant de mettre une séance un jour choisi à la main : jamais un refus. nil : rien à dire.
     func advice(moving s: PlannedSession, to date: String, in sessions: [PlannedSession]) -> String? {
         guard let day = PlanDate.date(date).map({ cal.startOfDay(for: $0) }) else { return nil }
+        if nearRace(s, on: day) { return Conflict.nearRace.advice }
         if !allowedBeforeGoal(s, on: day) { return Conflict.nearGoal.advice }
         let hard = hardSportDone.union(others.filter { $0.reason == .hardSport }.map(\.date))
         return (conflict(s, on: day, in: sessions, hardSportDays: hard) ?? weekConflict(s, on: day, in: sessions))?.advice

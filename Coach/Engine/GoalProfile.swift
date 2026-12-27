@@ -93,6 +93,19 @@ enum GoalAmbition: String, Codable, CaseIterable, Hashable {
     }
 }
 
+extension GoalDistance {
+    /// La distance connue, sinon « Autre ».
+    static func nearest(_ km: Double) -> GoalDistance {
+        switch km {
+        case 5: .k5
+        case 10: .k10
+        case PlanRace.halfKm...21.2: .half
+        case PlanRace.marathonKm...42.3: .marathon
+        default: .other
+        }
+    }
+}
+
 struct GoalProfile: Codable, Hashable {
     var disciplines: Set<GoalDiscipline> = [.run]
     var distance: GoalDistance? = nil

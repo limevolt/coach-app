@@ -383,6 +383,7 @@ final class PlanStore {
             return .none(.hardNeighbour)
         }
         let goals = (plan?.goals ?? []).compactMap { PlanDate.date($0.date) }.filter { $0 >= today }
+            + (plan?.races ?? []).compactMap(\.day).filter { $0 >= today }
         // Une séance passée jamais faite n'a fatigué personne.
         let sessions = (plan?.sessions ?? []).filter { ($0.dayStart ?? today) >= today || isDone($0.id) }.map(\.effective)
         return RestDayMini.propose(on: now, enabled: true, sessions: sessions, profile: profile,
@@ -437,6 +438,7 @@ final class PlanStore {
                              classDay: settings?.choice(for: .martialCross).flatMap { $0.hasClass ? $0.classDay : nil },
                              isDone: lockedCheck,
                              goals: (plan?.goals ?? []).compactMap { PlanDate.date($0.date) },
+                             races: plan?.races ?? [],
                              hardSportDone: Set(otherSports.filter { sportIntensity($0) == .hard }.map { Day.key($0.start) }),
                              alreadyToday: Set(((plan?.sessions ?? []) + activityChoices.daysOff.flatMap(\.after))
                                  .filter { $0.date == Day.key(now) }.map(\.id)),
@@ -701,7 +703,7 @@ final class PlanStore {
             context.nearGoal = goals.contains { goal in
                 (0...PlanGenerator.easyDaysBeforeEvent)
                     .contains(Calendar.current.dateComponents([.day], from: day, to: goal).day ?? -1)
-            }
+            } || (plan?.races ?? []).contains { $0.surrounds(day) }
         }
         if let plan {
             // Une séance passée jamais faite n'a fatigué personne.
@@ -1985,6 +1987,9 @@ final class PlanStore {
     /// Semaine voulue plus légère par le plan pour ce type de séance (récupération, affûtage) : pas de hausse.
     private func lighterWeek(for type: SessionType, now: Date) -> Bool {
         let monday = PlanWeeks.start(of: now)
+        // Semaine d'une course officielle ou de sa récupération (#177) : rien ne monte.
+        if (0..<7).compactMap({ Calendar.current.date(byAdding: .day, value: $0, to: monday) })
+            .contains(where: { day in plan?.races?.contains { $0.surrounds(day) } ?? false }) { return true }
         guard let planned = plan?.sessions, let previous = Calendar.current.date(byAdding: .day, value: -7, to: monday)
         else { return false }
         let sessions = CircuitPlanner.counting(droppedDaysOff, in: planned)
@@ -2561,7 +2566,7 @@ final class PlanStore {
         guard let sunday = Calendar.current.date(byAdding: .day, value: 7, to: monday) else { return changes }
         let week = DateInterval(start: monday, end: sunday)
         let after = sessions.map { changes[$0.id] ?? $0 }
-        let goals = (plan?.goals ?? []).compactMap { PlanDate.date($0.date) }
+        let goals = (plan?.goals ?? []).compactMap { PlanDate.date($0.date) } + (plan?.races ?? []).compactMap(\.day)
         // Un effort à fond n'a pas sa place après une douleur récente ou avec une fatigue au plafond.
         let blocked = risk == .high || brake || currentRecovery(now: now) == .veryLow || lighterWeek(for: .run, now: now)
             || recentPain(now: now) || fatigueAboveCeiling(now: now)
@@ -2952,7 +2957,7 @@ final class PlanStore {
         let d = ReplacementPlanner.decide(activity: activity, effort: activityChoices.efforts[activity.id],
                                           replaced: session, sessions: plan?.sessions ?? [], isDone: isDone,
                                           trainingDays: TrainingDays.current,
-                                          daysOff: activityChoices.daysOff.map(\.dayOff))
+                                          daysOff: activityChoices.daysOff.map(\.dayOff), races: plan?.races ?? [])
         return ReplacementPlanner.sentence(d, replaced: session, sessions: plan?.sessions ?? [])
     }
 
@@ -2979,7 +2984,7 @@ final class PlanStore {
             var d = ReplacementPlanner.decide(activity: activity, effort: activityChoices.efforts[activity.id],
                                               replaced: replaced, sessions: current.sessions, isDone: isDone,
                                               trainingDays: TrainingDays.current,
-                                              daysOff: activityChoices.daysOff.map(\.dayOff))
+                                              daysOff: activityChoices.daysOff.map(\.dayOff), races: plan?.races ?? [])
             if keptCopy != nil {
                 // Déjà refaite : son jour ne change plus, seuls les allègements suivent le ressenti.
                 d = ReplacementDecision(sessionId: d.sessionId, fate: .countedDone, lightened: d.lightened,
@@ -3473,6 +3478,40 @@ extension PlanStore {
                                         memory: CoachStorage.loadMemory(), start: start)
         planner.profileUnreadable = profile == nil
         return planner
+    }
+
+    // MARK: Prochain objectif (#177)
+
+    /// L'objectif est passé et une course a été choisie comme suivante.
+    func nextGoal(now: Date = .now) -> PlanRace? {
+        guard let settings = CoachStorage.loadSettings(), settings.id == plan?.planId else { return nil }
+        return settings.nextGoal(after: now)
+    }
+
+    /// Crée le plan du prochain objectif, d'après celui qui se termine. Renvoie le message d'erreur.
+    func startNextGoal(_ race: PlanRace, now: Date = .now) async -> String? {
+        guard let old = plan, let settings = CoachStorage.loadSettings(), settings.id == old.planId,
+              let profile = CoachStorage.loadProfileForPlanChange() else { return "Je n'ai pas pu lire tes réglages. Réessaie." }
+        // Plus d'un mois après la course : ces habitudes sont trop vieilles, on repart comme un nouveau.
+        let event = settings.objective.eventDate ?? now
+        let old4Weeks = now.timeIntervalSince(event) > 28 * 86_400
+        let habits = old4Weeks ? PlanHabits() : PlanHabits.make(old, before: event, isDone: { isDone($0) })
+        let next = settings.following(race, runMinutesPerWeek: habits.runMinutes, sessionsPerWeek: habits.sessions, today: now)
+        let memory = CoachStorage.loadMemory()
+        do {
+            let made = try await Task.detached(priority: .userInitiated) {
+                try PlanGenerator(settings: next, profile: profile, memory: memory, start: next.startingPoint ?? .unknown).generate(today: now)
+            }.value
+            guard plan == old else { return "Le plan vient d'être mis à jour. Réessaie." }
+            try CoachStorage.save(settings: next, profile: profile)
+            try await apply(made.plan)
+            markEngineVersion(planId: made.plan.planId)
+            return nil
+        } catch PlanGeneratorError.invalidSettings(let issues) {
+            return issues.first?.message ?? "Il manque un réglage. Crée plutôt un autre plan."
+        } catch {
+            return "Je n'ai pas réussi à créer le plan. Réessaie."
+        }
     }
 
     // MARK: Générer une séance (#159)

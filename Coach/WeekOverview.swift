@@ -40,6 +40,8 @@ struct WeekOverview {
         var isPast = false
         /// « Pas dispo » ou « autre sport » ce jour-là (#232).
         var dayOff: DayOffChange? = nil
+        /// Une course officielle, ou l'objectif, tombe ce jour-là (#177).
+        var race: RaceDay? = nil
 
         var id: Date { date }
 
@@ -55,6 +57,32 @@ struct WeekOverview {
     struct MoreMain: Hashable {
         let activity: HealthActivity
         let type: SessionType
+    }
+
+    /// Dernière séance faite, objectif dans moins de quatre jours : le plan n'est pas fini, il reste le principal.
+    static func goalIsNear(_ plan: TrainingPlan, today: Date) -> Bool {
+        (plan.goals ?? []).contains { goal in
+            guard let day = StrictDate.date(goal.date) else { return false }
+            return (0...3).contains(PlanCalendar.calendar.dateComponents([.day], from: PlanCalendar.calendar.startOfDay(for: today), to: day).day ?? -1)
+        }
+    }
+
+    struct RaceDay: Hashable {
+        let title: String
+        var isGoal = false
+        var relaxed = false
+        /// Une course à pied : les conseils de départ ont un sens.
+        var isRun = true
+
+        private static func isRun(_ title: String) -> Bool {
+            [" km", "semi", "marathon", "trail"].contains { title.localizedCaseInsensitiveContains($0) }
+        }
+
+        /// `key` : « AAAA-MM-JJ ».
+        static func on(_ key: String, in plan: TrainingPlan) -> RaceDay? {
+            plan.goals?.first { $0.date == key }.map { RaceDay(title: $0.title, isGoal: true, isRun: plan.races != nil || isRun($0.title)) }
+                ?? plan.races?.first { $0.date == key }.map { RaceDay(title: $0.title, relaxed: $0.relaxed) }
+        }
     }
 
     enum Status: Equatable {
@@ -167,7 +195,7 @@ struct WeekOverview {
                 status = date < today ? .missed : .planned
             }
             return Day(date: date, sessions: sessions, isToday: date == today, main: main, status: status,
-                       isPast: date < today)
+                       isPast: date < today, race: RaceDay.on(Coach.Day.key(date), in: plan))
         }
 
         let weekSessions = days.flatMap(\.sessions)
@@ -206,7 +234,8 @@ struct WeekOverview {
                             totalWeeks: totalWeeks,
                             today: todayState,
                             upcoming: Array(later.prefix(upcomingLimit)),
-                            planEnded: !sorted.isEmpty && sorted.allSatisfy { (day(of: $0) ?? .distantPast) < today })
+                            planEnded: !sorted.isEmpty && sorted.allSatisfy { (day(of: $0) ?? .distantPast) < today }
+                                && !Self.goalIsNear(plan, today: today))
     }
 }
 

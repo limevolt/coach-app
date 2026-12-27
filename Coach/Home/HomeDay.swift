@@ -13,13 +13,15 @@ struct HomeDay: View {
     let newPlan: () -> Void
 
     enum Kind: Equatable {
-        case planEnded, dayOff(DayOffChange), toDo(PlannedSession), missed(PlannedSession), done(PlannedSession), perfect, rest
+        case planEnded, dayOff(DayOffChange), toDo(PlannedSession), missed(PlannedSession), done(PlannedSession), perfect, race(WeekOverview.RaceDay), rest
     }
 
     /// Une séance encore à faire passe avant tout ; la semaine parfaite attend que le ressenti du jour soit noté.
     static func kind(_ day: WeekOverview.Day, week: WeekOverview, isDone: (String) -> Bool, isRated: (String) -> Bool) -> Kind {
         if let off = day.dayOff, day.status != .done { return .dayOff(off) }
         if let session = day.sessions.first(where: { !isDone($0.id) }) { return day.isPast ? .missed(session) : .toDo(session) }
+        // Le jour de la course passe avant la fête et la fin du plan ; une séance faite ce jour-là garde sa carte.
+        if let race = day.race, day.sessions.isEmpty { return .race(race) }
         if day.isToday, week.plannedCount > 0, week.doneCount >= week.plannedCount, day.sessions.allSatisfy({ isRated($0.id) }) {
             return .perfect
         }
@@ -40,11 +42,13 @@ struct HomeDay: View {
             case .missed(let session): MissedCard(session: session, day: day)
             case .done(let session): DoneCard(stored: session, day: day).id(session.id)
             case .perfect:
-                PerfectWeekCard(week: week)
+                PerfectWeekCard(week: week, raceTomorrow: RaceTomorrow.race(day, store.plan))
                 if let session = day.sessions.last { DoneExtras(stored: session, day: day) }
+            case .race(let race): RaceCard(race: race, day: day)
             case .rest: RestCard(day: day, week: week, now: now, generate: generate, openMini: openMini)
             }
-            others(kind)
+            // Un jour de repos montre ses activités dans sa carte.
+            if kind != .rest { others(kind) }
         }
     }
 
@@ -161,17 +165,21 @@ struct OutlineRows: View {
     private func row(_ block: SessionOutline.Block) -> some View {
         let large = typeSize.isAccessibilitySize
         let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.hairline)) : AnyLayout(HStackLayout(spacing: Space.m))
-        let minutes = block.minutes.map { "\($0) min" }
         return layout {
-            if let minutes { time(minutes, large: large) }
-            Text(block.title).font(.strong).layoutPriority(1)
+            if let amount = block.amount { time(amount, large: large) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(block.title).font(.strong)
+                if let note = block.note { Text(note).font(.detail) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
             Text(block.detail).font(.detailStrong)
                 .lineLimit(large ? nil : 1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: large ? .leading : .trailing)
         }
         .foregroundStyle(Theme.onAccent)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([block.title, minutes, block.detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([block.title, block.amount, block.note, block.detail].compactMap { $0 }.joined(separator: ", "))
     }
 
     private func time(_ minutes: String, large: Bool) -> some View {
@@ -196,9 +204,11 @@ private struct ToDoCard: View {
 
     var body: some View {
         let outline = SessionOutline.make(session)
+        // Un footing d'une traite : sa courbe. Tout le reste se lit en lignes.
+        let drawn = session.sport == .run && !outline.hasParts
         HomeCard(title: HomeDay.title(day.date, session.isRunTest ? "c'est le test." : session.sport.verb), detail: stored) {
             VStack(alignment: .leading, spacing: Space.m) {
-                if session.sport == .run {
+                if drawn {
                     EffortDrawing(profile: outline.profile).frame(maxHeight: .infinity)
                 } else {
                     OutlineRows(outline: outline)
@@ -206,11 +216,11 @@ private struct ToDoCard: View {
                 if session.isRunTest, day.isToday, let record = store.runTests().min(by: { $0.seconds < $1.seconds }) {
                     RunTestRecordTile(record: record).environment(\.onEffort, false)
                 }
-                // Renfo du jour : la durée est dans « C'est parti ».
-                if session.sport == .run || !day.isToday { figures(outline) }
+                // En lignes, la durée est dans « C'est parti ».
+                if drawn || !day.isToday { figures(outline) }
             }
         } buttons: {
-            if day.isToday { today(outline) } else { otherDay }
+            if day.isToday { today(minutes: drawn ? nil : outline.minutes) } else { otherDay }
         }
     }
 
@@ -224,10 +234,10 @@ private struct ToDoCard: View {
         }
     }
 
-    private func today(_ outline: SessionOutline) -> some View {
+    private func today(minutes: Int?) -> some View {
         let state = WatchRunningState(session, store: store)
         return HStack(alignment: .bottom, spacing: Space.s) {
-            StartSession(session: session, minutes: session.sport == .run ? nil : outline.minutes).id(stored.id)
+            StartSession(session: session, minutes: minutes).id(stored.id)
             if !state.running {
                 Button { edit() } label: {
                     Image(systemName: "pencil").font(Theme.iconFont).foregroundStyle(Theme.onAccent)
@@ -372,6 +382,7 @@ private struct DoneExtras: View {
 private struct PerfectWeekCard: View {
     @Environment(PlanStore.self) private var store
     let week: WeekOverview
+    let raceTomorrow: WeekOverview.RaceDay?
 
     var body: some View {
         let minutes = week.days.flatMap(\.sessions).reduce(0) { $0 + (store.doneActivity(for: $1.id)?.minutes ?? 0) }
@@ -382,7 +393,9 @@ private struct PerfectWeekCard: View {
                 if minutes > 0 { Text(Self.duration(minutes)).font(.cardTitle) }
             }
             .foregroundStyle(Theme.onAccent)
-        } buttons: { EmptyView() }
+        } buttons: {
+            if let raceTomorrow { RaceTomorrow(race: raceTomorrow) }
+        }
     }
 
     /// « 2 h 25 », « 45 min »
@@ -409,6 +422,20 @@ private struct DancingFlame: View {
 
 // MARK: - Repos, pas dispo, pas faite, plan terminé
 
+/// Veille de course : « Demain  ⚑ 10 km   Jour J ».
+private struct RaceTomorrow: View {
+    let race: WeekOverview.RaceDay
+
+    static func race(_ day: WeekOverview.Day, _ plan: TrainingPlan?) -> WeekOverview.RaceDay? {
+        guard day.isToday, let plan, let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: day.date) else { return nil }
+        return WeekOverview.RaceDay.on(Day.key(tomorrow), in: plan)
+    }
+
+    var body: some View {
+        RestRow(when: "Demain", symbol: .system("flag.fill"), name: race.title, value: race.relaxed ? "Tranquille" : "Jour J")
+    }
+}
+
 private struct RestCard: View {
     @Environment(PlanStore.self) private var store
     let day: WeekOverview.Day
@@ -422,14 +449,34 @@ private struct RestCard: View {
         return next
     }
 
+    /// Bouger un jour de repos : du bonus, jamais du travail en retard.
+    private var activities: [HealthActivity] { day.moreMains.map(\.activity) + day.extras }
+
     var body: some View {
+        let activities = activities
         HomeCard(title: HomeDay.title(day.date, "on souffle.", now: now), filled: false) {
-            // Un autre jour : la place reste, le bouton est en bas.
-            if day.isToday { BreathingCircle() } else { Color.clear }
+            // Aujourd'hui le cercle respire ; un autre jour il ne bouge pas, et porte ce qu'on a fait.
+            if day.isToday {
+                BreathingCircle()
+            } else if activities.count == 1, let one = activities.first {
+                NavigationLink(value: one) { RestCircle(activities: activities) }.buttonStyle(.coachPressable)
+            } else {
+                RestCircle(activities: activities)
+            }
         } buttons: {
+            if day.isToday || activities.count > 1 {
+                ForEach(activities) { activity in
+                    NavigationLink(value: activity) {
+                        RestRow(symbol: .system(activity.info.symbol), name: activity.info.label, value: PerfectWeekCard.duration(activity.minutes))
+                    }
+                    .buttonStyle(.coachPressable)
+                }
+            }
             // Posées en bas de la carte : le cercle respire au milieu de la place qui reste.
             if day.isToday { RestDayMiniTile(open: openMini) }
-            if let next {
+            if let race = RaceTomorrow.race(day, store.plan) {
+                RaceTomorrow(race: race)
+            } else if let next {
                 NavigationLink(value: next) { row(next.effective) }.buttonStyle(.coachPressable)
             }
             if !day.isPast, !day.isToday {
@@ -486,6 +533,37 @@ struct RestRow: View {
 
     @ViewBuilder private var end: some View {
         if let value { Text(value).font(.number).foregroundStyle(Theme.text) }
+    }
+}
+
+/// Le même cercle, immobile : « Repos », ou ce qu'on a fait ce jour-là.
+private struct RestCircle: View {
+    let activities: [HealthActivity]
+    private let size = Theme.breathCircle
+
+    var body: some View {
+        let minutes = activities.reduce(0) { $0 + $1.minutes }
+        VStack(spacing: Space.hairline) {
+            if let only = activities.first, activities.count == 1 {
+                Image(systemName: only.info.symbol).font(Theme.guidedDoneIcon).accessibilityHidden(true)
+                Text(PerfectWeekCard.duration(minutes)).font(.number)
+                Text(only.info.label).font(.detailStrong).lineLimit(2).multilineTextAlignment(.center)
+            } else if activities.isEmpty {
+                Text("Repos").font(.number)
+            } else {
+                Text(PerfectWeekCard.duration(minutes)).font(.number)
+                Text("de bonus").font(.detailStrong)
+            }
+        }
+        .foregroundStyle(Theme.onAccent)
+        .minimumScaleFactor(0.7)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(Space.m)
+        .frame(width: size, height: size)
+        .background(Theme.accent, in: Circle())
+        .padding(Theme.breathRing)
+        .background(Theme.accentShade.opacity(0.5), in: Circle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -564,14 +642,56 @@ private struct MissedCard: View {
     }
 }
 
+/// Jour de course (#177) : un drapeau, la distance, un mot. Rien à lancer : la montre ou la puce s'en charge.
+private struct RaceCard: View {
+    let race: WeekOverview.RaceDay
+    let day: WeekOverview.Day
+
+    var body: some View {
+        HomeCard(title: HomeDay.title(day.date, day.isPast ? "jour de course." : day.isToday ? "c'est à toi." : "jour J.")) {
+            VStack(spacing: Space.m) {
+                Image(systemName: "flag.fill").font(Theme.guidedDoneIcon).accessibilityHidden(true)
+                Text(race.title).font(.hero).multilineTextAlignment(.center).minimumScaleFactor(0.5)
+                Text(race.isGoal ? "Ton objectif" : race.relaxed ? "Course officielle, pour le plaisir" : "Course officielle").font(.strong)
+            }
+            .foregroundStyle(Theme.onAccent)
+            .accessibilityElement(children: .combine)
+        } buttons: {
+            if !day.isPast {
+                Text(!race.isRun ? "Tu as fait le travail. Profite." : race.relaxed ? "Pars doucement et profite." : "Pars un peu moins vite que prévu. Tu finiras plus fort.")
+                    .font(.strong).foregroundStyle(Theme.onAccent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 private struct PlanEndedCard: View {
+    @Environment(PlanStore.self) private var store
+    @State private var next: PlanRace?
+    @State private var working = false
+    @State private var errorMessage: String?
     let newPlan: () -> Void
     var body: some View {
         HomeCard(title: "Plan bouclé.\nBravo.") {
-            Text("On prépare la suite ?").font(.strong).foregroundStyle(Theme.onAccent)
+            VStack(alignment: .leading, spacing: Space.s) {
+                Text(next.map { "On prépare ton \($0.title.localizedLowercase) ? On reprend en douceur, puis on monte." } ?? "On prépare la suite ?")
+                if let errorMessage { Text(errorMessage) }
+            }
+            .font(.strong).foregroundStyle(Theme.onAccent)
         } buttons: {
-            Button("Créer un nouveau plan", action: newPlan).buttonStyle(.coachPrimary())
+            if let next {
+                Button("C'est parti") {
+                    working = true
+                    Task { errorMessage = await store.startNextGoal(next); working = false }
+                }
+                .buttonStyle(.coachPrimary()).disabled(working)
+                Button("Créer un autre plan", action: newPlan).buttonStyle(.coachQuiet()).disabled(working)
+            } else {
+                Button("Créer un nouveau plan", action: newPlan).buttonStyle(.coachPrimary())
+            }
         }
+        .task(id: store.plan?.key) { next = store.nextGoal() }
     }
 }
 

@@ -303,7 +303,7 @@ enum ReplacementPlanner {
     /// Ce que le coach fera si `activity` devient la séance du jour à la place de `replaced`.
     static func decide(activity: HealthActivity, effort: Int?, replaced: PlannedSession,
                        sessions: [PlannedSession], isDone: (String) -> Bool,
-                       trainingDays: Set<Int>, daysOff: [DayOff] = [], now: Date = .now) -> ReplacementDecision {
+                       trainingDays: Set<Int>, daysOff: [DayOff] = [], races: [PlanRace] = [], now: Date = .now) -> ReplacementDecision {
         let cal = PlanWeeks.calendar(timeZone: Calendar.current.timeZone)
         let level = intensity(of: activity, effort: effort)
         let sportHard = level == .hard
@@ -354,7 +354,7 @@ enum ReplacementPlanner {
             fate = .countedDone
         } else if let day = firstDay(after: sportDay, replaced: replaced, sportHard: sportHard,
                                      legsEndurance: legsEndurance, trainingDays: trainingDays,
-                                     daysOff: Set(daysOff.map(\.date)), now: now,
+                                     daysOff: Set(daysOff.map(\.date)), races: races, now: now,
                                      cal: cal, onDay: onDay, isHardDay: isHardDay, threeHardInARow: threeHardInARow) {
             fate = .redoneOn(Day.key(day))
         } else {
@@ -372,7 +372,7 @@ enum ReplacementPlanner {
 
     /// Premier jour qui convient pour refaire la séance, dans la même semaine (nil sinon).
     private static func firstDay(after sportDay: Date, replaced: PlannedSession, sportHard: Bool, legsEndurance: Bool,
-                                 trainingDays: Set<Int>, daysOff: Set<String>, now: Date, cal: Calendar,
+                                 trainingDays: Set<Int>, daysOff: Set<String>, races: [PlanRace], now: Date, cal: Calendar,
                                  onDay: (Date) -> [PlannedSession], isHardDay: (Date) -> Bool,
                                  threeHardInARow: (Date) -> Bool) -> Date? {
         guard let week = cal.dateInterval(of: .weekOfYear, for: sportDay) else { return nil }
@@ -389,6 +389,7 @@ enum ReplacementPlanner {
             if day < earliest || day < fromDay { continue }
             if !trainingDays.isEmpty && !trainingDays.contains(TrainingDays.isoWeekday(day)) { continue }
             if !onDay(day).isEmpty || daysOff.contains(Day.key(day)) { continue }
+            if races.contains(where: { $0.blocks(replaced, on: day) }) { continue }
             let before = cal.date(byAdding: .day, value: -1, to: day) ?? day
             let after = cal.date(byAdding: .day, value: 1, to: day) ?? day
             if isStrength {

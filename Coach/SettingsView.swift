@@ -1,11 +1,12 @@
 // SettingsView.swift — les Réglages (#289, maquette v6) : « Ton coach » (ses rappels), « Ton entraînement » (une ligne par
-// réglage, avec sa valeur), puis ce qui sert rarement. Ouverts depuis l'accueil.
+// réglage, avec sa valeur), puis ce qui sert rarement. Une page de l'accueil ou du plan ; tout ce qui s'ouvre d'ici est
+// une page aussi (`PageOrSheet`).
 
 import SwiftUI
 
 struct SettingsView: View {
-    /// Ouverts par-dessus l'accueil ou le plan : la flèche ferme.
-    var close: (() -> Void)?
+    /// Ferme toutes les pages ouvertes, jusqu'à l'accueil ou au plan.
+    let close: () -> Void
     @Environment(PlanStore.self) private var store
     @Environment(\.tabVisible) private var tabVisible
     @Environment(\.openPlanTab) private var openPlanTab
@@ -23,51 +24,36 @@ struct SettingsView: View {
     private enum Page: Hashable { case plan, days, recovery, health, backup, library, rules }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.xl) {
-                    header
-                    coach
-                    training
-                    more
-                    if store.plan != nil { reset }
-                    VStack(spacing: Space.xs) {
-                        Text("Toutes les données (plan, journaux, santé) restent sur ton iPhone et ta montre.")
-                            .font(.detail).foregroundStyle(Theme.muted)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        AppVersionLabel()
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xl) {
+                Text("Réglages").font(.screenTitle).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                coach
+                training
+                more
+                if store.plan != nil { reset }
+                VStack(spacing: Space.xs) {
+                    Text("Toutes les données (plan, journaux, santé) restent sur ton iPhone et ta montre.")
+                        .font(.detail).foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    AppVersionLabel()
                 }
-                .padding(.horizontal, Theme.screenMargin)
-                .padding(.top, Space.s)
-                .padding(.bottom, Space.xl)
             }
-            .background(Theme.bg.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Page.self) { page in
-                // La barre revient sur les pages : c'est elle qui porte le retour.
-                destination(page).toolbar(.visible, for: .navigationBar)
-            }
-            .planChangeSheet($sheet, planner: planner, store: store)
-            // « Voir mon plan » après une restauration : l'accueil est dessous.
-            .environment(\.openPlanTab) { close?(); openPlanTab?() }
-            // À chaque retour (#69) : l'assistant du plan a pu demander l'accès entre-temps.
-            .task(id: tabVisible) { if tabVisible { healthRequested = await HealthReader().wasAuthorizationRequested() } }
-            .task(id: store.plan?.key) { planner = await store.planChangePlanner() }
-            .task { await store.refreshRecovery() }
+            .padding(.horizontal, Theme.screenMargin)
+            .padding(.bottom, Space.xl)
         }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(for: Page.self) { destination($0).settingsPage(openPlanTab: showPlan) }
+        .planChangeSheet($sheet, planner: planner, store: store)
+        .settingsPage(openPlanTab: showPlan)
+        // À chaque retour (#69) : l'assistant du plan a pu demander l'accès entre-temps.
+        .task(id: tabVisible) { if tabVisible { healthRequested = await HealthReader().wasAuthorizationRequested() } }
+        .task(id: store.plan?.key) { planner = await store.planChangePlanner() }
+        .task { await store.refreshRecovery() }
     }
 
-    private var header: some View {
-        HStack(spacing: Space.s) {
-            if let close {
-                Button(action: close) { BarIcon(systemName: "chevron.left") }
-                    .accessibilityLabel("Fermer les réglages")
-                    .accessibilityIdentifier("fermer-reglages")
-            }
-            Text("Réglages").font(.screenTitle).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
-        }
-    }
+    /// « Voir mon plan » après une restauration : les Réglages se ferment aussi.
+    private func showPlan() { close(); openPlanTab?() }
 
     // MARK: Ton coach
 

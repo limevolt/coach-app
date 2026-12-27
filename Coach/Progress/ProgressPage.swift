@@ -187,10 +187,9 @@ struct ProgressPage: View {
                     }
                     .buttonStyle(.coachPressable)
                 }
-                ForEach(shown.goals.filter { $0.deadline.map { Calendar.current.isDate($0, inSameDayAs: day.date) } ?? false }) { goal in
-                    OpenDayCard(title: goal.title, detail: "Jour J · " + DoneItemCard.day(day.date))
-                }
-                if items.isEmpty, day.sessions.isEmpty, shown.goals.allSatisfy({ $0.date != Day.key(day.date) }) {
+                if let race = day.race {
+                    OpenDayCard(title: race.title, detail: (race.isGoal ? "Jour J · " : "Course officielle · ") + DoneItemCard.day(day.date))
+                } else if items.isEmpty, day.sessions.isEmpty {
                     OpenDayCard(title: "Repos", detail: DoneItemCard.day(day.date))
                 }
             }

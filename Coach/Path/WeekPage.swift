@@ -57,6 +57,7 @@ struct WeekPage: View {
                         .buttonStyle(.coachPressable)
                         .accessibilityIdentifier("seance-\(session.id)")
                 }
+                if let race = day.race { raceTile(race, day: day) }
                 if let off = day.dayOff, day.sessions.isEmpty {
                     HStack(spacing: Space.m) {
                         Text(DayDot.shortName(day.date)).frame(minWidth: Theme.dayLabelWidth, alignment: .leading)
@@ -68,11 +69,26 @@ struct WeekPage: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            if week.plannedCount == 0 {
+            if week.plannedCount == 0, week.days.allSatisfy({ $0.race == nil }) {
                 Text("Semaine\nlibre.").font(.hero).foregroundStyle(Theme.onAccent).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, minHeight: Theme.freeWeekHeight)
             }
         }
+    }
+
+    /// « Di  ⚑ 10 km   Jour J » : la course n'est pas une séance, elle ne s'ouvre pas.
+    private func raceTile(_ race: WeekOverview.RaceDay, day: WeekOverview.Day) -> some View {
+        HStack(spacing: Space.m) {
+            Text(DayDot.shortName(day.date)).font(.strong).frame(minWidth: Theme.dayLabelWidth, alignment: .leading)
+            Image(systemName: "flag.fill").font(Theme.iconFont)
+            Text(race.title).font(.strong).frame(maxWidth: .infinity, alignment: .leading)
+            Text(race.relaxed ? "Tranquille" : "Jour J").font(.number).fixedSize()
+        }
+        .foregroundStyle(Theme.onAccent)
+        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
+        .frame(minHeight: Theme.primaryButtonHeight)
+        .background(Theme.text, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     /// « Lu  » Course   40 min »

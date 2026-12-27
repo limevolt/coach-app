@@ -710,7 +710,43 @@ Le coach pose ses questions une par une ; chaque réponse règle le plan. Rien n
 - GPS perdu : la séance continue, sans consigne d'allure le temps qu'il revienne.
 - La course est enregistrée dans Santé avec son tracé, et compte comme une course faite avec Exercice.
 
-## 21. Ce qui vient ensuite
+## 21. Un objectif, et des courses officielles en plus (#177)
+
+**Un seul objectif à la fois** : c'est lui que ton plan prépare. Tu peux ajouter jusqu'à trois **courses officielles**
+(un 10 km avant ton semi, par exemple), à la création du plan ou plus tard dans « Modifier ». Ce ne sont pas des
+séances que le coach invente : ce sont de vraies courses, à une date que tu connais.
+
+**Autour d'une course**, le coach protège ta fraîcheur et ta récupération, selon le temps qu'elle devrait te prendre :
+
+| Durée estimée | Avant : court et facile | Après : rien de dur, ni long, ni lourd pour les jambes |
+|---|---|---|
+| Moins de 1 h 15 | 2 jours | 3 jours |
+| De 1 h 15 à 2 h 30 | 3 jours | 7 jours |
+| Plus de 2 h 30 | 7 jours | 14 jours |
+
+En montagne, deux jours de récupération en plus : les descentes abîment les cuisses. Courue « tranquille », une course
+demande moins : 1 ou 2 jours avant, et 2, 4 ou 7 jours après.
+
+**Dans la semaine de la course**, elle remplace la séance dure, la sortie longue est raccourcie d'un quart, et le reste
+s'allège pour que la course compte dans ta charge. Si ta semaine est petite, la course prend la place des footings.
+Après une course de moins de 1 h 15, la montée reprend dès la semaine complète suivante. Une séance ajoutée à la
+demande suit les mêmes règles.
+
+**Quand elle est trop près d'une autre**, le coach te le dit (« C'est 7 jours avant ton semi ») et propose de la courir
+tranquille, de changer la date, ou de la laisser. Il garde deux semaines avant ton objectif, trois si la course est un
+semi ou plus, davantage après une longue course en montagne. Si une course dure plus d'une fois et demie la plus longue
+sortie de ton plan, il te conseille de la courir tranquille. Un marathon sans préparation, il te propose d'en faire ton
+objectif.
+
+**Après ton objectif**, une course peut devenir **la suivante** : la récupération d'abord, puis assez de semaines pour
+la préparer (4 pour un 10 km, 6 pour un semi, 8 pour un marathon, 12 entre deux marathons). Le jour venu, le coach te
+propose le nouveau plan. Il repart de ce que tu as vraiment fait. Après un objectif de plus de 1 h 15, la première semaine
+complète est à 65 % de ton volume d'avant, la suivante à 85 %.
+
+**« Mes envies »** ne propose que ce qui change vraiment tes séances : prendre du muscle, gagner en force, ou juste
+aider ta course.
+
+## 22. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
@@ -771,3 +807,4 @@ Le coach pose ses questions une par une ; chaque réponse règle le plan. Rien n
 | 12/2026 | #286 | Une séance en plus se demande dans la conversation : mêmes règles, mêmes avis |
 | 12/2026 | #285 | Tes courbes : ce que ça veut dire d'abord (6 séances, 3 premières face aux 3 dernières) ; records et jalons de ce plan |
 | 12/2026 | #286 | La conversation garde tout ; chaque changement se retire depuis son message, même plus tard ; une séance remise suit la douleur ou la fatigue notée depuis |
+| 12/2026 | #177 | Courses officielles en plus de l'objectif : jours faciles avant, récupération après, la course remplace la séance dure ; prochain objectif, avec reprise à 65 puis 85 % |

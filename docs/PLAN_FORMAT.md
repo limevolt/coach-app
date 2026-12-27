@@ -22,6 +22,7 @@ Champs **obligatoires** du plan : `schemaVersion` (toujours 1), `planId`, `versi
   "title": "Titre court",
   "notes": "Consignes générales (facultatif)",
   "goals": [ ...objectifs (facultatif)... ],
+  "races": [ ...courses officielles en plus de l'objectif (facultatif)... ],
   "sessions": [ ...séances... ]
 }
 ```
@@ -33,6 +34,14 @@ Champs **obligatoires** du plan : `schemaVersion` (toujours 1), `planId`, `versi
   "baseline": "10 km en 66 min", "current": "estimé 63 min", "target": "< 60:00", "progress": 0.4 }
 ```
 Seuls `id`, `title` et `date` sont obligatoires. `progress` va de 0 à 1.
+
+### Course officielle
+
+```json
+{ "id": "c1", "date": "2027-02-14", "km": 10, "relief": "flat", "relaxed": false, "isNextGoal": false }
+```
+Seuls `date` et `km` (300 au plus) sont obligatoires. `relief` : `flat`, `hilly` ou `mountain`. `relaxed` : courue
+tranquille. `isNextGoal` : course d'après l'objectif, à préparer ensuite. Une course illisible est ignorée, pas le plan.
 
 ### Séance
 

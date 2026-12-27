@@ -44,13 +44,12 @@ struct MonthCalendar: View {
 
     private func button(_ day: WeekOverview.Day) -> some View {
         let isSelected = selected.map { Calendar.current.isDate($0, inSameDayAs: day.date) } ?? false
-        let goal = month.goals.first { $0.deadline.map { Calendar.current.isDate($0, inSameDayAs: day.date) } ?? false }
         return Button {
             selected = day.date
             taps += 1
         } label: {
             VStack(spacing: Space.hairline) {
-                CalendarDot(state: .init(day, isGoal: goal != nil), isSelected: isSelected)
+                CalendarDot(state: .init(day, isGoal: day.race != nil), isSelected: isSelected)
                 Text(day.date.formatted(.dateTime.day()))
                     .font(.label).monospacedDigit()
                     .foregroundStyle(isSelected ? Theme.text : Theme.muted)
@@ -59,7 +58,7 @@ struct MonthCalendar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.coachPressable)
-        .accessibilityLabel(Self.spoken(day, goal: goal))
+        .accessibilityLabel(Self.spoken(day))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityHint(isSelected ? "" : "Affiche ce jour")
         .accessibilityIdentifier("calendrier-\(Day.key(day.date))")
@@ -86,10 +85,10 @@ struct MonthCalendar: View {
     }
 
     /// « mardi 8, course faite »
-    static func spoken(_ day: WeekOverview.Day, goal: PlanGoal?) -> String {
+    static func spoken(_ day: WeekOverview.Day) -> String {
         var parts = [day.date.formatted(.dateTime.weekday(.wide).day().month(.wide))]
         if day.isToday { parts.append("aujourd'hui") }
-        if let goal { parts.append("échéance : \(goal.title)") }
+        if let race = day.race { parts.append("\(race.isGoal ? "échéance" : "course officielle") : \(race.title)") }
         let names = day.sessions.map { $0.sport.name.localizedLowercase }.joined(separator: " et ")
         switch day.status {
         case .done: parts.append((day.replacement?.info.label.localizedLowercase ?? names) + ", fait")
