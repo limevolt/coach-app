@@ -127,6 +127,8 @@ Deux endroits, chacun mis à jour sans effort manuel.
    « c'est bon » ou ce qui ne va pas. Les envois passent un par un dans une seule file (`testflight.yml`) : une version
    de test n'annule jamais l'envoi de `main` en attente. Une branche plus ancienne que ce réglage récupère d'abord `main`. Les corrections repartent sur la même branche, puis sur TestFlight. Une seule version
    est installée à la fois : si une version de test gêne avant une séance, TestFlight permet de réinstaller la précédente.
+   Si GitHub n'a aucune machine Mac libre, l'envoi se redemande tout seul (job « relance »). Claude suit chaque envoi
+   jusqu'au bout et prévient le propriétaire quand la version est installable, ou si elle est bloquée.
    Changement sans effet visible (doc, réglages, interne) : pas de version de test.
 9. **Fusion sur `main` par Claude** (il ne relit pas le code, choix du 25/11/2026), dès que la compilation est verte, que les remarques bloquantes des relectures (agents et CodeRabbit) sont corrigées, que chaque remarque CodeRabbit a une réponse et, s'il y a eu une version de test, que le propriétaire a validé la dernière (son « c'est bon » porte sur le numéro de version qui correspond au dernier commit de code de la branche). On attend aussi le propriétaire pour un écran dont la maquette n'a pas été validée, ou un doute sur la vie privée. Les issues passent en `à retester` (retirer `en cours`) ; celles déjà testées sur la version de test peuvent être fermées.
 10. **Prévenir le propriétaire** quand la version de `main` est sur TestFlight (workflow « TestFlight », #89) : c'est la version de séance.
