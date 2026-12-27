@@ -32,6 +32,8 @@ enum DemoMode {
     static let showsRunTestResult: Bool = ProcessInfo.processInfo.arguments.contains("-runTestResult")
     /// Mini-séances des jours de repos activées (#205).
     static let restDayMini: Bool = ProcessInfo.processInfo.arguments.contains("-restDayMini")
+    /// Fête d'un nouveau badge au lancement (#220).
+    static let badgeParty: Bool = ProcessInfo.processInfo.arguments.contains("-badgeParty")
     /// Le coach poste ses messages (« C'était comment ? », mot du lundi) comme dans la vraie app (#286).
     static let coachTalks: Bool = ProcessInfo.processInfo.arguments.contains("-coachTalks")
     /// Sans montre jumelée : l'iPhone mène la séance.
@@ -47,6 +49,7 @@ enum DemoMode {
     #else
     static let watchExtras = WatchExtras()
     static let coachTalks = false
+    static let badgeParty = false
     static let hasWatch = true
     static let restDayMini = false
     static let planJSON: String? = nil

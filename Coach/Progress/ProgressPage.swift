@@ -1,6 +1,6 @@
-// ProgressPage.swift — l'onglet Progrès (#285) : le calendrier de ce qui a été fait (#195), les semaines tenues,
-// les courbes par sport, les records et les jalons (#220).
-// Pas de message culpabilisant : on montre ce qui est fait et le prochain jalon, jamais ce qui a été raté.
+// ProgressPage.swift — l'onglet Progrès (#285) : le calendrier de ce qui a été fait (#195), les semaines actives,
+// les courbes par sport, les badges et les records (#220).
+// Pas de message culpabilisant : on montre ce qui est fait et le prochain badge, jamais ce qui a été raté.
 
 import SwiftUI
 
@@ -13,7 +13,7 @@ enum ProgressText {
     static func longest(_ km: Double) -> String { "\(Self.km(km)), ta plus longue course dans Coach" }
     /// Lu par VoiceOver à la suite du mot du coach.
     static func spoken(_ news: PlanStore.ProgressNews) -> String {
-        [news.longestRun.map { longest($0.km) }, news.milestone.map { $0.title }]
+        [news.longestRun.map { longest($0.km) }, news.badges.first.map { "Nouveau badge : \($0.name)" }]
             .compactMap { $0 }.joined(separator: ". ")
     }
     static func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).year()) }
@@ -28,15 +28,15 @@ enum ProgressText {
     static func streak(_ streak: Achievements.Streak, perfectWeek: Bool) -> String {
         if perfectWeek { return "Semaine parfaite." }
         guard streak.current > 0 else { return "Ta série commence ici" }
-        return "\(weeks(streak.current)) tenue\(streak.current > 1 ? "s" : "")"
+        return "\(weeks(streak.current)) active\(streak.current > 1 ? "s" : "")"
     }
 
     /// Ligne sous la série : le total depuis le début.
     static func total(_ history: PlanHistory, streak: Achievements.Streak, perfectWeek: Bool) -> String {
-        guard history.total > 0 else { return "Fais les séances prévues d'une semaine." }
+        guard history.total > 0 else { return "Un sport dans la semaine, et c'est parti." }
         let total = "\(sessions(history.total)) depuis le début"
         return perfectWeek && streak.current > 0
-            ? "\(weeks(streak.current)) tenue\(streak.current > 1 ? "s" : "") · \(total)" : total
+            ? "\(weeks(streak.current)) active\(streak.current > 1 ? "s" : "") · \(total)" : total
     }
 }
 
@@ -96,6 +96,7 @@ struct ProgressPage: View {
             .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(Theme.bg) }
             .navigationDestination(for: PlannedSession.self) { SessionDetailView(session: $0).fullPage().zoomed(from: $0.id, in: zoom) }
             .navigationDestination(for: HealthActivity.self) { ActivityDetailView(activity: $0).fullPage() }
+            .navigationDestination(for: BadgesRoute.self) { BadgesPage(group: $0.group).fullPage() }
         }
         .fullScreenCover(item: $opened, onDismiss: openPending) { item in
             DoneItemView(item: item) { pending = item.destination; opened = nil }.zoomed(from: item.id, in: zoom)
@@ -236,7 +237,7 @@ struct ProgressPage: View {
 
 // MARK: - Cartes
 
-/// Semaines tenues et total depuis le début.
+/// Semaines actives et total depuis le début.
 struct StreakCard: View {
     let streak: Achievements.Streak
     let history: PlanHistory
@@ -313,18 +314,17 @@ struct OpenDayCard: View {
     }
 }
 
-// MARK: - Courbes, records, jalons
+// MARK: - Courbes, badges, records
 
 struct CurvesView: View {
     @Environment(PlanStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var sport: Sport?
 
     var body: some View {
         // Ce plan d'abord ; un meilleur chiffre d'avant est rappelé en petit.
         let summary = store.progress(inPlan: true)
         let curves = store.sportCurves()
-        let next = Achievements.next(summary.milestones)
-        let reached = Array(summary.milestones.filter(\.reached).reversed())
         VStack(alignment: .leading, spacing: Theme.blockSpacing) {
             if let curve = curves.first(where: { $0.sport == sport }) ?? curves.first {
                 let story = CurveStory.make(curve, quiet: store.coachStaysQuiet(now: .now))
@@ -350,28 +350,14 @@ struct CurvesView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
             }
+            BadgesSection()
             let records = records(summary)
             if !records.isEmpty {
-                section("Records de ce plan") {
-                    ForEach(Array(records.enumerated()), id: \.offset) { i, record in
-                        ProgressRow(symbol: record.symbol, title: record.title, detail: record.detail, value: record.value,
-                                    tint: Theme.onAccent, fill: Theme.accent, showsSeparator: i < records.count - 1)
-                    }
-                }
-            }
-            if !next.isEmpty {
-                section("Prochains jalons") {
-                    ForEach(Array(next.enumerated()), id: \.element.id) { i, m in
-                        ProgressRow(symbol: .system(m.symbol), title: m.title, value: "\(m.value)/\(m.target)",
-                                    spokenValue: "\(m.value) sur \(m.target)", showsSeparator: i < next.count - 1)
-                    }
-                }
-            }
-            if !reached.isEmpty {
-                section("Jalons atteints") {
-                    ForEach(Array(reached.enumerated()), id: \.element.id) { i, m in
-                        ProgressRow(symbol: .system(m.symbol), title: m.title, tint: Theme.onAccent, fill: Theme.accent,
-                                    showsSeparator: i < reached.count - 1)
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Text("Records de ce plan").font(.cardTitle).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.m, alignment: .top),
+                                             count: typeSize.isAccessibilitySize ? 1 : 2), spacing: Space.m) {
+                        ForEach(records) { RecordTile(record: $0) }
                     }
                 }
             }
@@ -392,42 +378,33 @@ struct CurvesView: View {
         .accessibilityIdentifier("courbe-\(curve.sport.name)")
     }
 
-    private struct Record {
-        var symbol: DoneItem.Symbol
-        var title: String
-        var detail: String?
-        var value: String
-    }
-
-    private func records(_ summary: ProgressSummary) -> [Record] {
-        var out: [Record] = []
+    private func records(_ summary: ProgressSummary) -> [ProgressRecord] {
+        var out: [ProgressRecord] = []
         let always = store.progress()
         if let run = summary.longestRun {
             let older = always.longestRun.flatMap { $0.km - run.km >= Achievements.minGainKm ? ProgressText.km($0.km) : nil }
-            out.append(Record(symbol: .sport(.run), title: "Plus longue course", detail: detail(run.date, older: older),
-                              value: ProgressText.km(run.km)))
+            let gain = run.gainKm.flatMap { $0 >= Achievements.minGainKm ? "+\(ProgressText.km($0)) · " : nil } ?? ""
+            out.append(ProgressRecord(symbol: .sport(.run), title: "Plus longue course", detail: gain + day(run.date),
+                                      older: older, value: ProgressText.km(run.km)))
         }
         let tests = store.runTests().filter { $0.confirmed != false }
         if let start = store.planStart, let test = tests.filter({ $0.date >= start }).min(by: { $0.seconds < $1.seconds }) {
             let older = tests.map(\.seconds).min().flatMap { $0 < test.seconds ? RunTest.timeLabel($0) : nil }
-            out.append(Record(symbol: .sport(.run), title: "3 km", detail: PlanDate.date(test.date).map { detail($0, older: older) },
-                              value: RunTest.timeLabel(test.seconds)))
+            out.append(ProgressRecord(symbol: .system("stopwatch.fill"), title: "3 km", detail: PlanDate.date(test.date).map(day),
+                                      older: older, value: RunTest.timeLabel(test.seconds)))
         }
         if let best = store.bestChallenge() {
-            out.append(Record(symbol: .sport(.strength), title: "Défi", detail: ProgressText.day(best.date),
-                              value: Durations.clock(Int(best.value))))
+            out.append(ProgressRecord(symbol: .sport(.strength), title: "Défi renfo", detail: day(best.date),
+                                      value: Durations.clock(Int(best.value))))
         }
         if summary.streak.best > 1 {
-            out.append(Record(symbol: .system("flame.fill"), title: "Semaines tenues de suite", detail: nil,
-                              value: "\(summary.streak.best)"))
+            out.append(ProgressRecord(symbol: .system("flame.fill"), title: "Plus longue série", detail: "Semaines actives",
+                                      value: "\(summary.streak.best) sem.", spoken: ProgressText.weeks(summary.streak.best)))
         }
         return out
     }
 
-    /// « 6 déc. » ; avec un meilleur chiffre d'avant ce plan : « 6 déc. · ton record : 13,1 km ».
-    private func detail(_ date: Date, older: String?) -> String {
-        ProgressText.day(date) + (older.map { " · ton record : \($0)" } ?? "")
-    }
+    private func day(_ date: Date) -> String { BadgeText.day(Day.key(date)) }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -439,49 +416,108 @@ struct CurvesView: View {
     }
 }
 
-/// Ligne sans action : pastille, titre, valeur. En très grand texte, la valeur passe sous le titre.
-struct ProgressRow: View {
-    let symbol: DoneItem.Symbol
-    let title: String
+struct ProgressRecord: Identifiable {
+    var symbol: DoneItem.Symbol
+    var title: String
     var detail: String?
-    var value: String?
-    var spokenValue: String?
-    var tint: Color = Theme.text
-    var fill: Color = Theme.card2
-    var showsSeparator = true
-    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Meilleur chiffre d'avant ce plan.
+    var older: String?
+    /// « 13,1 km » : le nombre en grand, l'unité en petit.
+    var value: String
+    var spoken: String?
+    var id: String { title }
+}
+
+/// Un record : son chiffre, ce que c'est, et quand.
+private struct RecordTile: View {
+    let record: ProgressRecord
 
     var body: some View {
-        HStack(spacing: Space.m) {
-            ItemSymbol(symbol: symbol)
-                .foregroundStyle(tint)
-                .frame(width: Theme.recordDot, height: Theme.recordDot)
-                .background(fill, in: Circle())
-            VStack(alignment: .leading, spacing: Space.hairline) {
-                Text(title).font(.strong).foregroundStyle(Theme.text)
-                if let detail { Text(detail).font(.detail).foregroundStyle(Theme.muted) }
-                if typeSize.isAccessibilitySize { valueText }
+        let parts = record.value.split(separator: " ", maxSplits: 1).map(String.init)
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                Text(parts[0]).font(.cardTitle).monospacedDigit()
+                if parts.count > 1 { Text(parts[1]).font(.number) }
+                Spacer(minLength: 0)
+                ItemSymbol(symbol: record.symbol).foregroundStyle(Theme.muted)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if !typeSize.isAccessibilitySize { valueText }
+            .foregroundStyle(Theme.text)
+            Text(record.title).font(.detailStrong).foregroundStyle(Theme.text)
+            if let detail = record.detail { Text(detail).font(.detail).foregroundStyle(Theme.muted) }
+            if let older = record.older { Text("Ton record : \(older)").font(.detail).foregroundStyle(Theme.muted) }
         }
-        .padding(.vertical, Space.s)
-        .frame(minHeight: Theme.rowHeight)
-        .overlay(alignment: .bottom) {
-            if showsSeparator { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private var valueText: some View {
-        if let value {
-            Text(value).font(.number).monospacedDigit().foregroundStyle(Theme.text)
-                .accessibilityLabel(spokenValue ?? value)
-        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: Space.m, radius: Radius.m)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([record.title, record.spoken ?? record.value, record.detail, record.older.map { "ton record : \($0)" }]
+            .compactMap { $0 }.joined(separator: ", "))
     }
 }
 
-/// Jalon ou record du jour, sur la carte de la séance faite.
+/// Sous la courbe : le prochain badge, les trois derniers, et l'entrée de la page (#220).
+private struct BadgesSection: View {
+    @Environment(PlanStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var opened: Badge?
+
+    var body: some View {
+        let board = store.badges()
+        let next = board.next(calm: store.badgesStayCalm())
+        VStack(alignment: .leading, spacing: Space.m) {
+            NavigationLink(value: BadgesRoute(group: next?.family.map { BadgeCatalog.family($0).group } ?? .run)) {
+                HStack(spacing: Space.s) {
+                    Text("Badges").font(.cardTitle).foregroundStyle(Theme.text)
+                    Spacer(minLength: Space.s)
+                    Text(board.count == 0 ? "Voir" : BadgeText.count(board.count)).font(.detailStrong).foregroundStyle(Theme.text)
+                    RowChevron()
+                }
+                .frame(minHeight: Theme.minTap)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.coachPressable)
+            .accessibilityIdentifier("tous-les-badges")
+            if let next { nextCard(next, board) }
+            let last = Array(board.recent.prefix(typeSize.isAccessibilitySize ? 2 : 3))
+            if !last.isEmpty {
+                HStack(alignment: .top, spacing: Space.s) {
+                    ForEach(last) { BadgeCell(badge: $0, board: board) { opened = $0 } }
+                }
+            }
+        }
+        .fullScreenCover(item: $opened) { BadgeSheet(badge: $0) }
+    }
+
+    private func nextCard(_ badge: Badge, _ board: BadgeBoard) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.l)) : AnyLayout(HStackLayout(spacing: Space.l))
+        return Button { opened = badge } label: {
+            layout {
+                BoardBadge(badge: badge, board: board, width: Theme.badgeTop, showsUnit: true)
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Prochain badge").font(.detail).foregroundStyle(Theme.muted)
+                    Text(badge.name).font(.cardTitle).foregroundStyle(Theme.text)
+                    if let left = badge.family.flatMap({ BadgeText.left(badge, value: board.value($0)) }) {
+                        Text(left + ".").font(.detailStrong).foregroundStyle(Theme.text)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !typeSize.isAccessibilitySize { RowChevron() }
+            }
+            .card(padding: Space.l)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.coachPressable)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Prochain badge : \(BadgeText.spoken(badge, board))")
+        .accessibilityIdentifier("prochain-badge")
+    }
+}
+
+/// Badge ou record du jour, sur la carte de la séance faite.
 struct ProgressNewsTile: View {
     let news: PlanStore.ProgressNews
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -493,8 +529,17 @@ struct ProgressNewsTile: View {
                 line(symbol: "trophy", title: ProgressText.longest(run.km),
                      detail: "+\(ProgressText.km(gain))")
             }
-            if let milestone = news.milestone {
-                line(symbol: milestone.symbol, title: milestone.title, detail: "Jalon atteint")
+            if let badge = news.badges.first {
+                HStack(spacing: Space.m) {
+                    BadgeView(badge: badge, width: Theme.badgeMini, earned: true)
+                    VStack(alignment: .leading, spacing: Space.hairline) {
+                        Text(badge.name).font(.strong).foregroundStyle(Theme.text)
+                        Text(news.badges.count > 1 ? "\(news.badges.count) nouveaux badges" : "Nouveau badge")
+                            .font(.detail).foregroundStyle(Theme.muted)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -366,7 +366,7 @@ private struct DoneExtras: View {
 
     var body: some View {
         let log = store.log(for: stored.id)
-        // Jalon ou record du jour (#220).
+        // Badge ou record du jour (#220).
         if day.isToday, let news = store.progressNews(for: stored.effective) { ProgressNewsTile(news: news) }
         // Le coach a changé la suite après ce ressenti (#154). Une douleur ne se retire pas d'un geste.
         let changes = log.map { store.feedbackChanges(of: $0) } ?? []

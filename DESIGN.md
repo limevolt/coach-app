@@ -198,6 +198,8 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
 - **Fin de séance** : « Bien joué. », puis le ressenti dans la conversation.
 - **Premier lancement (#289)** : une question par écran, une réponse par pilule, noir et mangue en alternance. Le coach
   commente la réponse d'avant en une phrase courte.
+- **Badges (#220)** : sous la courbe, le prochain et les trois derniers ; la page a cinq parties (Course, Renfo, Rythme,
+  Repos, Secrets). Jamais de total « sur 200 » ni de reproche ; les parties qui ne concernent pas la personne sont cachées.
 - **Réglages (#289)** : « Ton coach », « Ton entraînement », « En savoir plus », chaque ligne ouvre une page.
   Tout s'y ouvre en page, jamais en feuille (`pageOrSheet`), et se ferme en glissant depuis le bord gauche. Ailleurs
   (conversation, création du plan), les mêmes réglages s'ouvrent en feuille.
@@ -380,13 +382,14 @@ Le code reste la référence.
 | Données | `Eyebrow` | petit titre gris (sans capitales) ; `SportEyebrow` avec le symbole du sport |
 | | `StatValue` | chiffre + unité + libellé |
 | | `Chip` | étiquette (muscles, niveau) ; muscles d'un étirement : `Chip` sous le titre « Muscles étirés » (#222) |
-| | `ProgressRow` | ligne sans action de « Progrès » : pastille, titre, valeur (#220) |
+| Badges (#220) | `BadgeView`, `BoardBadge` | le dossard et ses six finitions ; mangue = gagné (date sur le talon), gris = à venir (compteur et jauge). Toujours avec un libellé VoiceOver (`BadgeText.spoken`) |
+| | `BadgeCell`, `BadgeSheet`, `BadgeParty` | badge et son nom ; la fiche et sa famille ; l'arrivée d'un nouveau badge (une seule animation, après le ressenti) |
 | Progrès (#285) | `MonthCalendar`, `CalendarDot` | le mois en pastilles : mangue = compté, gris = activité calme, anneau mangue = aujourd'hui, pointillés = prévu, anneau gris = rien de fait (repos ou séance pas faite, sans reproche), anneau blanc = jour choisi |
 | | `CurveCard` | ce que la courbe raconte (`CurveStory`), puis la courbe ; un point touché montre sa séance |
 | | `TrendLine` | courbe épaisse noire sur la mangue, un point par séance, dessinée d'un trait (immobile si « Réduire les animations ») |
 | | `CompareRow` | un chiffre avant → après |
 | | `DoneItemCard`, `OpenDayCard` | séance faite en mangue ; repos, prévu ou pas fait en simple contour |
-| | `Flame`, `CoachMark`, `BubbleShape` | semaine tenue ; la bulle du coach (la même que l'icône, toujours `Theme.coachBubble`) ; la forme de ses messages |
+| | `Flame`, `CoachMark`, `BubbleShape` | semaine active ou parfaite ; la bulle du coach (la même que l'icône, toujours `Theme.coachBubble`) ; la forme de ses messages |
 | | `IntensityBars`, `DayDot`, `WizardProgress` | niveau, jour de la semaine, héros de l'accueil, avancement |
 
 **À unifier (lots suivants, avec maquette, car le rendu change)** : les trois barres de progression (→ `ProgressBar`), les bandeaux

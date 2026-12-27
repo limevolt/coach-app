@@ -204,10 +204,10 @@ final class SportCurvesTests: XCTestCase {
         let none = Achievements.Streak(), three = Achievements.Streak(current: 3, best: 5)
         let history = PlanHistory(plannedDone: 10, extras: 2, free: 0, activeDays: 11)
         XCTAssertEqual(ProgressText.streak(none, perfectWeek: false), "Ta série commence ici")
-        XCTAssertEqual(ProgressText.streak(three, perfectWeek: false), "3 semaines tenues")
+        XCTAssertEqual(ProgressText.streak(three, perfectWeek: false), "3 semaines actives")
         XCTAssertEqual(ProgressText.total(history, streak: three, perfectWeek: false), "12 séances depuis le début")
         XCTAssertEqual(ProgressText.streak(three, perfectWeek: true), "Semaine parfaite.")
-        XCTAssertEqual(ProgressText.total(history, streak: three, perfectWeek: true), "3 semaines tenues · 12 séances depuis le début")
+        XCTAssertEqual(ProgressText.total(history, streak: three, perfectWeek: true), "3 semaines actives · 12 séances depuis le début")
     }
 
     func testFigureOfADoneSession() {

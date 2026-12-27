@@ -113,6 +113,7 @@ struct ContentView: View {
                 }
             }
         }
+        .modifier(BadgePartyHost(isFree: !desk.isOpen && mirrorSession == nil && runPage == nil && desk.guided == nil && feedbackSession == nil))
         .animation(desk.isOpen ? Motion.open : Motion.close, value: desk.isOpen)
         .environment(desk)
         .task {

@@ -218,6 +218,7 @@ enum Backup {
             case "coach-profile.json": ok = (try? Coding.decoder.decode(AthleteProfile.self, from: data)) != nil
             case "mini-seances.json": ok = (try? Coding.decoder.decode(MiniMemory.self, from: data)) != nil
             case "progress.json": ok = (try? Coding.decoder.decode(Achievements.Kept.self, from: data)) != nil
+            case "badges.json": ok = (try? Coding.decoder.decode(BadgeBook.self, from: data)) != nil
             case "chat.json": ok = (try? Coding.decoder.decode(ChatThread.self, from: data)) != nil
             case "coach-memory.json": ok = (try? Coding.decoder.decode(CoachMemory.self, from: data)) != nil
             default:

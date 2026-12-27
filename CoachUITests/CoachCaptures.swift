@@ -673,7 +673,7 @@ final class CoachCaptures: XCTestCase {
         }
     }
 
-    /// « Mes progrès » (#220) : jalon et record du jour sur la carte, puis la page ; plan neuf ; très grand texte.
+    /// « Mes progrès » (#220) : badge et record du jour sur la carte, puis la page ; plan neuf ; très grand texte.
     @MainActor
     func testCapturesProgres() {
         // 3 semaines finies (2 séances chacune), puis la séance d'aujourd'hui faite.
@@ -696,8 +696,8 @@ final class CoachCaptures: XCTestCase {
         var app = launchDemo(plan: plan, done: past, activities: activities, runTests: [845, 822])
         _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
         app.swipeUp()
-        shot("140-progres-jalon", settle: 1.5)
-        audit("Accueil — jalon", app)
+        shot("140-progres-badge", settle: 1.5)
+        audit("Accueil — badge", app)
         openProgress(app)
         shot("141-progres-calendrier", settle: 1)
         audit("Progrès, calendrier", app)
@@ -763,6 +763,68 @@ final class CoachCaptures: XCTestCase {
         app.swipeDown(velocity: .fast)
         _ = tap("Courbes", in: app)
         shot("150-xl-progres-courbes", settle: 2)
+    }
+
+    /// Badges (#220) : sous la courbe, la page par parties, la fiche, la fête d'un nouveau badge ; très grand texte.
+    @MainActor
+    func testCapturesBadges() {
+        // Un an de sport fictif, trois fois par semaine.
+        let sports = ["running:46:142:km7.4", "running:62:139:km10.6", "squash:55:150"]
+        let year = (0..<52).flatMap { w in [1, 3, 5].enumerated().map { "-\(w * 7 + $1):\(sports[$0])" } }
+            + ["-40:hiking:150:118", "-33:yoga:40:80", "-20:cycling:75:125"]
+        let done = Array(DemoPlan.sessionIds.prefix(2))
+        let plan = DemoPlan.json(firstOffset: -4)
+        var app = launchDemo(plan: plan, done: done, activities: year, runTests: [905, 884, 862])
+        _ = app.buttons["onglet-Plan"].waitForExistence(timeout: 30)
+        openProgress(app)
+        _ = tap("Courbes", in: app)
+        app.swipeUp()
+        shot("400-badges-progres", settle: 1.5)
+        audit("Progrès, badges", app)
+        for _ in 0..<3 where !app.buttons["tous-les-badges"].isHittable { app.swipeUp() }
+        app.buttons["tous-les-badges"].tap()
+        for (i, group) in ["Course", "Renfo", "Rythme", "Repos", "Secrets"].enumerated() {
+            let chip = app.buttons["badges-\(group)"]
+            guard chip.waitForExistence(timeout: 5) else { note("Partie \(group) introuvable (#220)"); continue }
+            chip.tap()
+            shot("40\(i + 1)-badges-\(group.lowercased())", settle: 1)
+            if i == 0 { audit("Badges, course", app); app.swipeUp(); shot("401b-badges-course-bas", settle: 1); app.swipeDown() }
+        }
+        app.buttons["badges-Rythme"].tap()
+        let row = app.buttons["badge-serie-52"].firstMatch
+        if row.waitForExistence(timeout: 5) {
+            row.tap()
+            shot("406-badge-fiche", settle: 1.5)
+            audit("Fiche d'un badge", app)
+            let next = app.buttons["famille-serie-104"].firstMatch
+            if next.exists, next.isHittable { next.tap(); shot("407-badge-a-venir", settle: 1) }
+            _ = tap("Fermer", in: app)
+        } else { note("Badge de la série introuvable (#220)") }
+
+        // Sommet fictif atteint : l'Éclat, sa fête, puis très grand texte.
+        let summit = year + ["-300:running:60:140:km4300"]
+        for (suffix, size) in [("", nil), ("-xl", "UICTContentSizeCategoryAccessibilityL")] as [(String, String?)] {
+            app = launchDemo(plan: plan, done: done, activities: summit, runTests: [905, 884, 862],
+                             arguments: ["-badgeParty"] + (size.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? []))
+            guard app.buttons["badge-continuer"].waitForExistence(timeout: 20) else { note("Fête du badge introuvable (#220)"); continue }
+            shot("408-badge-nouveau\(suffix)", settle: 2)
+            app.buttons["badge-continuer"].tap()
+            openProgress(app)
+            _ = tap("Courbes", in: app)
+            for _ in 0..<5 where !app.buttons["tous-les-badges"].isHittable { app.swipeUp() }
+            if size != nil { app.swipeUp() }
+            shot("409-badges-progres\(suffix)", settle: 1)
+            if !app.buttons["tous-les-badges"].isHittable { app.swipeDown() }
+            app.buttons["tous-les-badges"].tap()
+            _ = app.buttons["badges-Course"].waitForExistence(timeout: 5)
+            app.buttons["badges-Secrets"].tap()
+            shot("410-badges-secrets\(suffix)", settle: 1)
+            app.buttons["badges-Course"].tap()
+            shot("411-badges-course\(suffix)", settle: 1)
+            let top = app.buttons["badge-km-5000"].firstMatch
+            for _ in 0..<4 where !top.isHittable { app.swipeUp() }
+            if top.exists, top.isHittable { top.tap(); shot("412-badge-eclat\(suffix)", settle: 1.5) } else { note("Éclat introuvable (#220)") }
+        }
     }
 
     @MainActor

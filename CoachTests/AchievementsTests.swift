@@ -1,4 +1,4 @@
-// AchievementsTests.swift — progrès (#220) : semaines tenues, jalons, records. Données fictives.
+// AchievementsTests.swift — progrès (#220) : semaines tenues, records. Données fictives.
 
 import XCTest
 @testable import Coach
@@ -75,19 +75,6 @@ final class AchievementsTests: XCTestCase {
         XCTAssertEqual(Achievements.streak(weeks, currentWeek: "2030-04-08"), .init(current: 0, best: 2))
     }
 
-    func testMilestones() {
-        var totals = Achievements.Totals(days: 9, bestWeeks: 3, planned: 9, done: 4, pushups: 0)
-        let next = Achievements.next(Achievements.milestones(totals))
-        XCTAssertEqual(next.map(\.id), ["weeks-4", "halfway-5", "days-10"], "pas de pompes tant qu'il n'y en a pas")
-        let before = totals
-        totals.days = 10
-        totals.done = 5
-        XCTAssertEqual(Achievements.gained(from: before, to: totals).map(\.id), ["halfway-5", "days-10"])
-        XCTAssertTrue(Achievements.gained(from: totals, to: totals).isEmpty)
-        // Plusieurs jalons de la même famille d'un coup : seulement le plus haut.
-        XCTAssertEqual(Achievements.gained(from: .init(), to: .init(pushups: 600)).map(\.id), ["pushups-500"])
-    }
-
     func testPushups() {
         var log = SessionLog(id: UUID(), sessionId: "a", completedAt: .now)
         log.sets = [SetLog(exercise: "Pompes", setNumber: 1, reps: 12), SetLog(exercise: "Pompes inclinées", setNumber: 1, reps: 8),
@@ -138,18 +125,17 @@ final class AchievementsTests: XCTestCase {
         // Plan créé avant ces semaines : la date de création ne doit pas les écarter dans ce test.
         isolated.defaults.removeObject(forKey: "lastReset")
         store.logs = past.enumerated().map { SessionLog(id: UUID(), sessionId: "s\($0.offset)", completedAt: $0.element.addingTimeInterval(3600 * 9)) }
-        XCTAssertEqual(store.progress().streak, .init(current: 2, best: 2))
-        XCTAssertEqual(store.progress().totals.days, 4)
+        XCTAssertEqual(held(store), .init(current: 2, best: 2))
+        XCTAssertEqual(store.badges().value(.seance), 4)
 
         try await store.apply(plan("b", [.now]))
-        XCTAssertEqual(store.progress().streak, .init(current: 2, best: 2), "la série continue avec le nouveau plan")
-        XCTAssertEqual(store.progress().totals.days, 4)
-        XCTAssertEqual(store.progress().totals.done, 0)
+        XCTAssertEqual(held(store), .init(current: 2, best: 2), "la série continue avec le nouveau plan")
+        XCTAssertEqual(store.badges().value(.seance), 4)
 
         await store.resetPlan()
-        XCTAssertEqual(store.progress().streak.current, 2)
+        XCTAssertEqual(held(store).current, 2)
         let reopened = PlanStore(directory: isolated.directory, defaults: isolated.defaults, connectsToWatch: false)
-        XCTAssertEqual(reopened.progress().streak.current, 2, "gardé après redémarrage")
+        XCTAssertEqual(held(reopened).current, 2, "gardé après redémarrage")
     }
 
     @MainActor
@@ -165,10 +151,10 @@ final class AchievementsTests: XCTestCase {
         let today = demo.sessions[0]
         XCTAssertNil(store.progressNews(for: today), "pas encore faite")
         store.logs = [SessionLog(id: UUID(), sessionId: "s0", completedAt: noon)]
-        XCTAssertEqual(store.progressNews(for: today, now: noon)?.milestone?.id, "days-1")
+        XCTAssertEqual(store.progressNews(for: today, now: noon)?.badges.contains { $0.id == "seance-1" }, true)
         store.logs[0].pain = SessionPain(zone: "knee", marked: false)
         XCTAssertNil(store.progressNews(for: today, now: noon), "rien n'est fêté avec une douleur")
-        XCTAssertEqual(store.progress(now: noon).totals.days, 1, "mais la séance compte")
+        XCTAssertTrue(store.badges(now: noon).has(BadgeCatalog.byId["seance-1"]!), "mais la séance compte")
     }
 
     @MainActor
@@ -183,9 +169,9 @@ final class AchievementsTests: XCTestCase {
         try await store.apply(plan("a", days))
         isolated.defaults.removeObject(forKey: "lastReset")
         store.logs = [SessionLog(id: UUID(), sessionId: "s0", completedAt: days[0].addingTimeInterval(9 * 3600))]
-        XCTAssertEqual(store.progress().streak.current, 0, "1 séance sur 2")
+        XCTAssertEqual(held(store).current, 0, "1 séance sur 2")
         store.rememberRestDay(days[1])
-        XCTAssertEqual(store.progress().streak.current, 1, "repos conseillé et suivi")
+        XCTAssertEqual(held(store).current, 1, "repos conseillé et suivi")
     }
 
     /// Semaine passée fictive : lundi, mercredi, vendredi.
@@ -217,16 +203,16 @@ final class AchievementsTests: XCTestCase {
         try await store.apply(first)
         isolated.defaults.removeObject(forKey: "lastReset")
         store.logs = days.enumerated().map { log("s\($0.offset)", $0.element) }
-        XCTAssertEqual(store.progress().streak.current, 1)
+        XCTAssertEqual(held(store).current, 1)
         // Même version réimportée : rien n'est compté deux fois.
         try await store.apply(first)
-        XCTAssertEqual(store.progress().streak, .init(current: 1, best: 1))
+        XCTAssertEqual(held(store), .init(current: 1, best: 1))
         // Mise à jour sans le passé, comme le format le demande.
         var next = first
         next.version = 2
         next.sessions = [PlannedSession(id: "n0", date: Day.key(.now), type: .run, title: "Footing démo")]
         try await store.apply(next)
-        XCTAssertEqual(store.progress().streak, .init(current: 1, best: 1))
+        XCTAssertEqual(held(store), .init(current: 1, best: 1))
     }
 
     @MainActor
@@ -239,7 +225,7 @@ final class AchievementsTests: XCTestCase {
         isolated.defaults.removeObject(forKey: "lastReset")
         store.logs = [log("s0", days[0])]
         try await store.apply(plan("b", [.now]))
-        XCTAssertEqual(store.progress().streak, .init(current: 0, best: 0))
+        XCTAssertEqual(held(store), .init(current: 0, best: 0))
     }
 
     @MainActor
@@ -256,9 +242,9 @@ final class AchievementsTests: XCTestCase {
                                   durationSec: 1800, distanceKm: nil, avgHR: nil, sourceName: "Démo", sourceBundleId: source)
         }
         store.setHealthActivitiesForTesting([activity((Bundle.main.bundleIdentifier ?? "") + ".watchkitapp", days[0])])
-        XCTAssertEqual(store.progress().streak.current, 0, "la séance de Coach elle-même n'est pas un autre sport")
+        XCTAssertEqual(held(store).current, 0, "la séance de Coach elle-même n'est pas un autre sport")
         store.setHealthActivitiesForTesting([activity("demo.autre", Calendar.current.date(byAdding: .day, value: 3, to: days[0])!)])
-        XCTAssertEqual(store.progress().streak.current, 1, "un vrai autre sport compense")
+        XCTAssertEqual(held(store).current, 1, "un vrai autre sport compense")
     }
 
     @MainActor
@@ -271,12 +257,12 @@ final class AchievementsTests: XCTestCase {
         isolated.defaults.removeObject(forKey: "lastReset")
         isolated.store.logs = days.enumerated().map { log("s\($0.offset)", $0.element) }
         try await isolated.store.apply(plan("b", [.now]))
-        XCTAssertEqual(isolated.store.progress().streak.current, 1)
+        XCTAssertEqual(held(isolated.store).current, 1)
         XCTAssertTrue(FileManager.default.fileExists(atPath: isolated.directory.appending(path: "progress-illisible.json").path))
         XCTAssertNoThrow(try Coding.decoder.decode(Achievements.Kept.self, from: Data("{}".utf8)))
     }
 
-    /// Records et jalons de l'onglet Progrès : ceux de ce plan ; l'ancien record reste connu à part.
+    /// Records de l'onglet Progrès : ceux de ce plan ; l'ancien record reste connu à part.
     @MainActor
     func testPlanProgressIgnoresWhatCameBefore() async throws {
         struct File: Codable { var choices: ActivityChoices, activities: [HealthActivity] }
@@ -295,6 +281,11 @@ final class AchievementsTests: XCTestCase {
         let store = PlanStore(directory: isolated.directory, defaults: isolated.defaults, connectsToWatch: false)
         XCTAssertEqual(store.progress(inPlan: true).longestRun?.km, 8)
         XCTAssertEqual(store.progress().longestRun?.km, 13)
-        XCTAssertEqual(store.progress(inPlan: true).totals.days, 1)
+    }
+
+    /// Série des semaines où toutes les séances prévues sont faites.
+    @MainActor
+    private func held(_ store: PlanStore) -> Achievements.Streak {
+        Achievements.streak(store.progress().weeks, currentWeek: Day.key(PlanWeeks.start(of: .now)))
     }
 }

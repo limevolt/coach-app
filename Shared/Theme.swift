@@ -205,7 +205,7 @@ enum Theme {
     static let calendarSymbolFont = Font.system(size: 17, weight: .bold)
     /// Jour prévu : pointillés.
     static let plannedDash: [CGFloat] = [2, 4]
-    /// Flammes : semaine parfaite dans le calendrier, carte des semaines tenues.
+    /// Flammes : semaine parfaite dans le calendrier, carte des semaines actives.
     static let weekFlame: CGFloat = 30
     static let cardFlame: CGFloat = 46
     /// Symbole d'une séance sur sa carte ; pastille d'un record.
@@ -220,6 +220,17 @@ enum Theme {
     static let curvePoint: CGFloat = 14
     /// Trait d'une séance comptée avant la première courbe.
     static let countBar: CGFloat = 12
+
+    // Badges (#220)
+    /// Contour et bandes d'un badge pas encore gagné.
+    static let badgeEdge = Color(hex: 0x77777F)
+    static let badgeStripe = Color(hex: 0x303036)
+    /// Largeur d'un badge : en grand, en tête d'une partie, à trois par ligne, dans une ligne.
+    static let badgeBig: CGFloat = 224
+    static let badgeTop: CGFloat = 104
+    static let badgeCell: CGFloat = 124
+    static let badgeRow: CGFloat = 88
+    static let badgeMini: CGFloat = 60
 
     // Accueil et conversation (#286)
     /// Bulle flottante du coach, son écart aux bords, et la pastille des nouveaux messages.

@@ -5,7 +5,7 @@
 // - Séance d'hier pas faite : « On la remet ? », sans reproche. Jamais après une douleur, une fatigue ou un matin où le
 //   coach conseillait le repos ; jamais pour un jour « pas dispo » ; une seule question, pour la séance la plus importante.
 // - Le lundi (ou le mardi, si l'app n'a pas été ouverte) : deux phrases, la semaine finie et celle qui commence.
-// - Record ou jalon : le mot de bravo, une fois le ressenti noté.
+// - Record ou badge : le mot de bravo, une fois le ressenti noté.
 // - De l'humour seulement quand tout va bien : jamais sur une douleur, la fatigue ou une séance manquée.
 
 import Foundation
@@ -75,7 +75,7 @@ struct CoachNews: Equatable {
                          "Semaine parfaite, je n'ai rien à redire. C'est rare.",
                          "\(score.done) sur \(score.planned). Tu me facilites le travail."], week)
         }
-        if score.held { return pick(["Semaine tenue, ta série continue.", "\(total) séances faites, semaine tenue."], week) }
+        if score.held { return pick(["Belle semaine, ta série continue.", "\(total) séances faites, ta série continue."], week) }
         // Peu ou rien de fait : ni chiffre, ni blague.
         return total > 1 ? "\(total) séances faites la semaine dernière." : "Nouvelle semaine, on repart."
     }

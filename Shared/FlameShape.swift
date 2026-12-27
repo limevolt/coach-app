@@ -1,4 +1,4 @@
-// FlameShape.swift — la flamme de Coach (#285) : semaines tenues et semaine parfaite.
+// FlameShape.swift — la flamme de Coach (#285) : semaines actives et semaine parfaite.
 // Dessinée dans un cadre de 38 × 46 ; le cœur est un trou (`eoFill`), il prend la couleur du fond.
 
 import SwiftUI

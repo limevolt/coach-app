@@ -603,29 +603,42 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 - **Renfo**, s'il est coché : sur un parcours qui monte, jambes et gainage d'abord.
 - **Sortie longue** (si tu n'en as pas choisi) : 5 km → 60 min, 10 km → 75 min, semi → 1 h 45, marathon → 2 h 30.
 
-## 17. Mes progrès : semaines tenues, jalons, records (#220)
+## 17. Mes progrès : semaines actives, badges, records (#220)
 
-- **Une semaine est tenue** quand ses séances sont faites. Une séance d'écart est acceptée dès 3 séances prévues, et une
-  de plus si tu as fait un autre sport cette semaine-là (la marche et le yoga ne comptent pas). Il faut toujours au moins
-  la moitié des séances. Une séance que tu as ajoutée toi-même n'est jamais comptée comme manquée.
-- **La série compte des semaines, pas des jours** : le repos ne la casse jamais. Une semaine manquée la met en pause ; il
-  en faut trois de suite pour repartir de zéro, donc deux semaines de vacances ne coûtent rien.
+- **Une semaine est active** dès que tu as fait un sport : une séance, une mini-séance ou un autre sport (la marche et les
+  activités calmes ne comptent pas). C'est elle que compte la flamme.
+- **La série compte des semaines, pas des jours** : le repos ne la casse jamais. Une ou deux semaines vides la mettent en
+  pause ; à la troisième de suite, elle repart de zéro.
 - **Se reposer ne coûte rien.** Après une douleur marquée, ou la même gêne deux fois en 14 jours, la semaine et les deux
   suivantes ne comptent jamais contre toi. De la fatigue signalée excuse la semaine (et la suivante si c'est le week-end).
-  Une séance sautée un matin où le coach conseillait le repos n'est pas comptée. Si tu fais quand même les séances
-  adaptées, la semaine compte.
-- **La série continue d'un plan à l'autre**, sauf après plus de 4 semaines sans plan.
-- **Jalons** : jours de sport (autres sports compris), semaines tenues, mi-parcours du plan, pompes faites en séance.
-  Ils se comptent **dans ce plan** : un nouveau plan repart de zéro. Seule la série de semaines du calendrier continue.
+  Une semaine où le coach t'a conseillé le repos non plus. Et après une vraie douleur, la série attend ton retour au sport,
+  jusqu'à douze semaines.
+- **Semaine parfaite** : toutes les séances prévues par ton plan. La semaine où tu notes une douleur marquée, la même
+  gêne deux fois en 14 jours ou de la fatigue n'est pas comptée comme parfaite : le coach ne pousse jamais à finir une
+  semaine quand ça fait mal. La suivante, avec le plan adapté, compte. Une semaine où tu changes de plan sans avoir tout fait
+  non plus.
+- **200 badges**, pour toujours : ils restent quand le plan change, et les séances déjà faites dans Coach comptent, à leur
+  vraie date. Six finitions, de la plus courante à la plus rare : Mat, Rayé, Double, Cranté, Nuit, Éclat.
+  - **On compte des cumuls ou de la régularité**, jamais ce que tu fais en un jour ou en une semaine.
+  - **La plus longue course** ne compte que si ton plan la prévoyait (10 % près), ou si c'est une course officielle.
+  - **Le repos a ses badges** : semaines avec un vrai jour sans sport, semaines allégées bien suivies, séances calmes.
+  - **Courses officielles, défis et tests** : le temps ne compte pas. Une course compte si au moins 90 % de la distance est
+    courue ce jour-là, et compte pour sa distance officielle.
+  - **Un plan est mené au bout** après son dernier jour, avec au moins la moitié des séances.
+  - **« Prochain badge »** montre le plus avancé, parmi ceux qui ne poussent pas à en faire trop. La plus longue course, le
+    gain au test, les courses et les semaines parfaites n'ont ni jauge ni « encore ».
+    Les tests et les défis ne sont jamais proposés : c'est le plan qui les place. Un jour ou une semaine de douleur ou de
+    fatigue, seuls les badges de repos sont mis en avant.
+  - **Secrets** : treize badges sans indice.
+  - Un badge gagné ne se retire pas, sauf si tu annules la séance le jour même.
 - **Records de ce plan** : ta plus longue course (parmi celles que Coach a lues) et ton meilleur 3 km depuis le début du
   plan. Si tu as déjà fait mieux avant, ton record de toujours est rappelé en petit.
-- **Le jour même**, la carte de la séance faite montre le jalon ou le record. Jamais quand une douleur ou de la fatigue est
+- **Le jour même**, la carte de la séance faite montre le badge ou le record, et un nouveau badge se fête une fois,
+  après ton ressenti. Jamais quand une douleur ou de la fatigue est
   signalée, ni un matin où le coach conseillait le repos. La plus longue course n'est fêtée que si c'était la course prévue,
   à 10 % près : jamais de bravo pour avoir largement dépassé le plan.
 - **Le calendrier** montre tout ce que tu as fait. Les séances du plan et les autres sports s'ajoutent au total ; la
   marche, le yoga et les étirements se voient, sans compter. Une séance pas faite est un rond vide, comme un repos.
-- **Semaine parfaite** : toutes les séances prévues sont faites. C'est un bonus, sans série à part : c'est la semaine
-  tenue qui compte.
 - **Tes courbes** : une par sport. En course, l'allure de tes footings (sans la sortie longue) ; en renfo, les
   répétitions de la même séance, ou le temps du même défi ; escaliers et Martial cross, la durée. Le coach dit d'abord ce
   que ça veut dire, la courbe vient après :
@@ -688,7 +701,7 @@ Le coach pose ses questions une par une ; chaque réponse règle le plan. Rien n
 - **Une question à la fois** : la deuxième attend ta réponse à la première. Si tu parles d'autre chose, elle se repose.
 - **« On la saute »** ne touche que cette séance : rien ne bouge autour, et le coach n'en reparle pas.
 - **Le lundi** : deux phrases, sur la semaine finie et celle qui commence. Peu de séances faites : ni chiffre, ni blague.
-- **Un record ou un jalon** : un mot de bravo, une fois.
+- **Un record ou un badge** : un mot de bravo, une fois.
 - **Tu choisis un jour pour une séance** : le coach prévient si elle y est mal placée (veille ou lendemain dur, trois
   jours durs de suite, objectif trop proche, deuxième sortie longue de la semaine, plus aucun jour de repos), avec les mêmes règles que « Pas dispo un jour ». Il conseille, tu décides.
 - **Tu raccourcis une séance** : si elle devient plus dure, il le dit avant.
@@ -808,3 +821,4 @@ aider ta course.
 | 12/2026 | #285 | Tes courbes : ce que ça veut dire d'abord (6 séances, 3 premières face aux 3 dernières) ; records et jalons de ce plan |
 | 12/2026 | #286 | La conversation garde tout ; chaque changement se retire depuis son message, même plus tard ; une séance remise suit la douleur ou la fatigue notée depuis |
 | 12/2026 | #177 | Courses officielles en plus de l'objectif : jours faciles avant, récupération après, la course remplace la séance dure ; prochain objectif, avec reprise à 65 puis 85 % |
+| 12/2026 | #220 | 200 badges gardés d'un plan à l'autre, à la place des jalons ; la flamme compte les semaines actives (au moins un sport) |
