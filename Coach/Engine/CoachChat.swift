@@ -19,11 +19,16 @@ enum ChatAction: Hashable {
     case activity(String, ActivityChoice)
     case move(String, to: String)
     case dayOff(DayOff)
+    /// Ressenti d'une séance faite, sur 10.
+    case effort(String, Int)
+    /// « On la saute » : la séance reste où elle est, le coach n'en reparle pas.
+    case skip(String)
+    case undo
     case showProgress
 }
 
 /// Où en est la conversation.
-enum ChatStep: Hashable {
+enum ChatStep: Codable, Hashable {
     case start
     /// « Changer une séance » : laquelle ?
     case pickSession
@@ -35,6 +40,10 @@ enum ChatStep: Hashable {
     case otherSport, sportEffort(String)
     /// Suite de la liste des séances.
     case later(Int)
+    /// Questions du coach : « C'était comment ? », « Pas de course hier. On la met quand ? », « On la met quel jour ? ».
+    case howWasIt(String), missed(String), postpone(String)
+    /// « Modifier la semaine 6 » : lundi de la semaine (« AAAA-MM-JJ »).
+    case week(String)
 }
 
 struct ChatReply: Hashable {
@@ -110,6 +119,34 @@ struct CoachChat {
             return ChatTurn(text: "Tu préfères quoi ?", replies: sports(for: s).map {
                 reply($0.label, doing: .activity(id, $0))
             })
+        case .week(let monday):
+            let end = StrictDate.date(monday).flatMap { cal.date(byAdding: .day, value: 7, to: $0) }.map { Day.key($0) } ?? monday
+            let list = sessions.filter { $0.date >= monday && $0.date < end && !isLocked($0.id) }
+                .sorted { ($0.date, $0.time ?? "") < ($1.date, $1.time ?? "") }.prefix(Self.maxReplies)
+            guard !list.isEmpty else { return ChatTurn(text: "Rien à changer cette semaine-là.", replies: startReplies) }
+            return ChatTurn(text: "Tu veux changer quoi ?", replies: list.map { reply("\(dayName($0.date)) : \($0.title)", .session($0.id)) })
+        case .howWasIt(let id):
+            guard let s = sessions.first(where: { $0.id == id }) else { return ChatTurn(text: "Qu'est-ce qu'on change ?", replies: startReplies) }
+            return ChatTurn(text: "\(s.sport.name) \(onDay(s.date)). C'était comment ?", replies: Feeling.allCases.map {
+                reply($0.rawValue, doing: .effort(id, $0.effort(challenge: s.hasChallenge)))
+            })
+        case .missed(let id):
+            guard let s = editable(id) else { return gone }
+            // Une grosse séance ne se rattrape que dans sa semaine : la suivante a déjà la sienne.
+            let big = s.isKey || s.countsAsHard || DayOffPlanner.isLongRun(s)
+            let free = freeDays(for: s).filter { !big || isSameWeek($0, s.date) }.prefix(3)
+            guard !free.isEmpty else {
+                return ChatTurn(text: "\(s.sport.name) \(onDay(s.date)) : pas faite. On la laisse, la suite compte plus.",
+                                replies: [reply("Ok", doing: .skip(id))])
+            }
+            // Jamais un reproche, jamais une blague : une question, et « On la saute » compte autant que le reste.
+            return ChatTurn(text: "\(s.sport.name) \(onDay(s.date)) : pas faite. On la remet ?",
+                            replies: free.map { reply(dayName($0), doing: .move(id, to: $0)) } + [reply("On la saute", doing: .skip(id))])
+        case .postpone(let id):
+            guard let s = editable(id) else { return gone }
+            return ChatTurn(text: "Ça marche. On la met quand ?",
+                            replies: freeDays(for: s).prefix(4).map { reply(dayName($0), doing: .move(id, to: $0)) }
+                                + [reply("On la saute", doing: .skip(id))])
         case .day(let id):
             guard let s = editable(id) else { return gone }
             let free = freeDays(for: s)
@@ -145,7 +182,14 @@ struct CoachChat {
         case .confirmed(let a, let announced): (action, accepted) = (a, announced)
         }
         // Rien ne change dans le plan : toujours possible.
-        if action == .showProgress { return .go(action, done: preview(action)?.done ?? "") }
+        switch action {
+        case .showProgress, .effort, .skip, .undo:
+            guard isPossible(action), let effect = preview(action) else {
+                return action == .showProgress ? .go(action, done: "") : .say(refused(action))
+            }
+            return .go(action, done: effect.done)
+        default: break
+        }
         // « Demain » touché après minuit : ce n'est plus le même jour.
         guard cal.isDate(shownAt, inSameDayAs: now) else {
             return .say(ChatTurn(text: "On a changé de jour, je repose la question.", replies: startReplies))
@@ -166,14 +210,15 @@ struct CoachChat {
     func isPossible(_ action: ChatAction) -> Bool {
         switch action {
         case .duration(let id, _): return editable(id).map(SessionDuration.canAdapt) ?? false
-        case .activity(let id, _): return editable(id) != nil
+        case .activity(let id, let choice): return editable(id).map { !isPlannedThatDay(choice, with: $0) } ?? false
         case .move(let id, let date):
             guard let s = editable(id) else { return false }
             return isFree(date, for: s) && date >= Day.key(now)
         case .dayOff(let off):
             guard off.date >= Day.key(now) else { return false }
             return off.reason != .unavailable || sessions.contains { $0.date == off.date && canFree($0) }
-        case .showProgress: return true
+        case .effort(let id, _), .skip(let id): return sessions.contains { $0.id == id }
+        case .undo, .showProgress: return true
         }
     }
 
@@ -182,17 +227,30 @@ struct CoachChat {
     func preview(_ a: DurationAdaptation, asked minutes: Int) -> ChatPreview {
         let real = "environ \(SessionDuration.label(a.estimatedMinutes))"
         let gap = abs(a.estimatedMinutes - minutes) > Int((Double(minutes) * SessionDuration.tolerance).rounded(.up))
-        let announce = a.guardNote.map { "\($0) Ça fera \(real)." } ?? (gap ? "Ça fera plutôt \(real)." : nil)
-        return ChatPreview(announce: announce, done: "C'est fait : \(real).")
+        // Raccourcir rend souvent la séance plus dure : le niveau se dit avant (relecture de #233).
+        let harder: String? = switch a.level {
+        case .explosive: "Plus court, donc à fond : niveau explosif."
+        case .intense: "Plus court, donc plus intense."
+        case .tonic: "Plus court, avec quelques accélérations."
+        case .normal, .volume, .calm: nil
+        }
+        let parts = [harder, a.guardNote, gap || a.guardNote != nil ? "Ça fera plutôt \(real)." : nil].compactMap { $0 }
+        return ChatPreview(announce: parts.isEmpty ? nil : parts.joined(separator: " "), done: "C'est fait : \(real).")
     }
 
-    /// `source` : la séance d'où vient le contenu ; `swap` : les deux séances échangent leur jour.
+    /// `source` : la séance d'où vient le contenu ; `swap` : les deux séances échangent leur jour ; `made` : le titre de la
+    /// séance type quand le plan n'en a aucune de ce sport ; `equipment` : ce qu'il faut sous la main.
     func preview(_ choice: ActivityChoice, for slot: PlannedSession, source: PlannedSession?, swap: Bool,
-                 advice: String? = nil) -> ChatPreview {
+                 made: String? = nil, equipment: String? = nil, advice: String? = nil) -> ChatPreview {
         var parts = advice.map { [$0] } ?? []
         if let source, swap {
             parts.append("Je mets « \(source.title) » \(onDay(slot.date)), et « \(slot.title) » passe \(onDay(source.date)).")
+        } else if let source {
+            parts.append("Je reprends « \(source.title) » \(onDay(slot.date)), à la place de « \(slot.title) ».")
+        } else if let made {
+            parts.append("Ton plan n'en a pas : je te propose une séance type, « \(made) ».")
         }
+        if let equipment { parts.append(equipment) }
         return ChatPreview(announce: parts.isEmpty ? nil : parts.joined(separator: " "), done: "C'est fait : \(choice.label).")
     }
 
@@ -223,7 +281,7 @@ struct CoachChat {
         ChatPreview(announce: advice, done: "C'est fait : \(onDay(date)).")
     }
 
-    private func onDay(_ key: String) -> String { dayName(key).lowercased() }
+    func onDay(_ key: String) -> String { dayName(key).lowercased() }
 
     // MARK: Réponses
 
@@ -235,6 +293,9 @@ struct CoachChat {
     private var gone: ChatTurn { ChatTurn(text: "Je ne peux plus changer cette séance.", replies: startReplies) }
     private func refused(_ action: ChatAction) -> ChatTurn {
         switch action {
+        case .activity(let id, let choice) where editable(id).map({ isPlannedThatDay(choice, with: $0) }) ?? false:
+            return ChatTurn(text: "Ce sport est déjà prévu ce jour-là.", replies: startReplies)
+        case .undo: return ChatTurn(text: "Je ne peux plus revenir en arrière.", replies: startReplies)
         case .move(let id, _) where editable(id) != nil: return ChatTurn(text: "Ce jour n'est plus libre.", replies: startReplies)
         case .dayOff: return ChatTurn(text: "Il n'y a plus rien à changer ce jour-là.", replies: startReplies)
         default: return gone
@@ -287,11 +348,21 @@ struct CoachChat {
 
     /// Autres activités que celle prévue, avec la règle d'« Adapter » : des côtes peuvent devenir une course classique.
     private func sports(for s: PlannedSession) -> [ActivityChoice] {
-        (ActivityChoice.tabs + [.stairs]).filter { $0.rank(s) == nil }
+        (ActivityChoice.tabs + [.stairs]).filter { $0.rank(s) == nil && !isPlannedThatDay($0, with: s) }
+    }
+
+    /// Une autre séance du même jour est déjà de ce sport : l'échanger ne changerait rien (relecture de #233).
+    private func isPlannedThatDay(_ choice: ActivityChoice, with s: PlannedSession) -> Bool {
+        sessions.contains { $0.id != s.id && $0.date == s.date && choice.rank($0) != nil }
     }
 
     private func isFree(_ date: String, for s: PlannedSession) -> Bool {
         date != s.date && !freedDays.contains(date) && !sessions.contains { $0.date == date }
+    }
+
+    private func isSameWeek(_ a: String, _ b: String) -> Bool {
+        guard let a = StrictDate.date(a), let b = StrictDate.date(b) else { return false }
+        return PlanWeeks.calendar(timeZone: cal.timeZone).isDate(a, equalTo: b, toGranularity: .weekOfYear)
     }
 
     /// Jours sans séance : les jours d'entraînement d'abord s'il y en a trop, puis dans l'ordre du calendrier.
@@ -324,6 +395,8 @@ struct ChatMessage: Codable, Hashable, Identifiable {
     var text: String
     /// Événement qui a déclenché le message (« effort-<séance> ») : jamais posté deux fois.
     var event: String?
+    /// Question posée : les réponses se recalculent à partir d'elle, avec le plan du moment.
+    var step: ChatStep?
 }
 
 /// Messages gardés sur l'iPhone. La pastille de la bulle compte ceux du coach arrivés depuis la dernière ouverture.
@@ -336,24 +409,91 @@ struct ChatThread: Codable, Hashable {
     static let keptMessages = 100
     static let keptEvents = 300
 
-    var unread: Int { messages.filter { $0.fromCoach && $0.event != nil && $0.date > (readUntil ?? .distantPast) }.count }
+    /// Messages automatiques pas encore lus, du plus ancien au plus récent.
+    var unreadNews: [ChatMessage] { messages.filter { $0.fromCoach && $0.event != nil && $0.date > (readUntil ?? .distantPast) } }
 
     /// Message automatique du coach ; faux s'il a déjà été posté.
     @discardableResult
-    mutating func post(_ text: String, event: String, at date: Date) -> Bool {
+    mutating func post(_ text: String, event: String, step: ChatStep? = nil, at date: Date) -> Bool {
         guard !events.contains(event) else { return false }
         events = Array((events + [event]).suffix(Self.keptEvents))
-        add(ChatMessage(date: date, fromCoach: true, text: text, event: event))
+        add(ChatMessage(date: date, fromCoach: true, text: text, event: event, step: step))
         return true
     }
 
-    /// Une réponse touchée, puis ce que le coach répond.
-    mutating func exchange(_ reply: String, answer: String, at date: Date) {
-        add(ChatMessage(date: date, fromCoach: false, text: reply))
-        add(ChatMessage(date: date, fromCoach: true, text: answer))
+    /// Le coach dit ce qu'il a de nouveau : les mots d'abord, puis UNE question, la dernière phrase du fil. Les autres
+    /// questions attendent leur tour : leur événement n'est pas consommé.
+    mutating func deliver(_ news: [CoachNews], at date: Date) {
+        let questions = news.filter { $0.step != nil }
+        let words = news.filter { $0.step == nil && !events.contains($0.event) }
+        if let pending, questions.contains(where: { $0.step == pending }) {
+            guard !words.isEmpty else { return }
+            setAside()
+        }
+        // Une seconde d'écart : chacun se lit et se marque lu à son tour.
+        for (i, n) in words.enumerated() { post(n.text, event: n.event, at: date.addingTimeInterval(Double(i))) }
+        for q in questions where post(q.text, event: q.event, step: q.step, at: date.addingTimeInterval(Double(words.count))) { break }
     }
 
-    mutating func markRead(at date: Date) { readUntil = max(readUntil ?? date, date) }
+    /// On parle d'autre chose avant d'avoir répondu : la question se reposera, au lieu d'être perdue.
+    mutating func setAside() {
+        guard let last = messages.last, last.fromCoach, last.step != nil, let event = last.event else { return }
+        messages.removeLast()
+        events.removeAll { $0 == event }
+    }
+
+    func knows(_ event: String) -> Bool { events.contains(event) }
+
+    /// Rien à demander plus tard sur ce sujet (« On la saute »).
+    mutating func settle(_ event: String) {
+        if !events.contains(event) { events = Array((events + [event]).suffix(Self.keptEvents)) }
+    }
+
+    mutating func answer(_ text: String, at date: Date) { add(ChatMessage(date: date, fromCoach: false, text: text)) }
+
+    /// Le coach parle sans rien demander (ouverture depuis « Modifier »).
+    mutating func say(_ text: String, step: ChatStep? = nil, at date: Date) {
+        add(ChatMessage(date: date, fromCoach: true, text: text, step: step))
+    }
+
+    /// La question en attente : la dernière phrase du coach, si rien n'a été répondu depuis.
+    var pending: ChatStep? { messages.last.flatMap { $0.fromCoach ? $0.step : nil } }
+
+    /// Tout est lu à cet instant, avec les messages postés ensemble à une seconde d'écart.
+    mutating func markRead(at date: Date) {
+        let together = messages.last.map(\.date).flatMap { $0 <= date.addingTimeInterval(10) ? $0 : nil }
+        readUntil = [readUntil, date, together].compactMap { $0 }.max()
+    }
+
+    /// Lu jusqu'à ce message : ceux d'après attendent.
+    mutating func markRead(_ message: ChatMessage) { readUntil = max(readUntil ?? message.date, message.date) }
 
     private mutating func add(_ message: ChatMessage) { messages = Array((messages + [message]).suffix(Self.keptMessages)) }
+}
+
+// Lecture tolérante : un message illisible (version plus récente) est laissé de côté, le reste du fil est gardé.
+extension ChatMessage {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        date = try c.decode(Date.self, forKey: .date)
+        fromCoach = try c.decode(Bool.self, forKey: .fromCoach)
+        text = try c.decode(String.self, forKey: .text)
+        event = try? c.decodeIfPresent(String.self, forKey: .event)
+        step = try? c.decodeIfPresent(ChatStep.self, forKey: .step)
+    }
+}
+
+extension ChatThread {
+    private struct Lossy: Decodable {
+        var message: ChatMessage?
+        init(from decoder: Decoder) throws { message = try? ChatMessage(from: decoder) }
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        messages = try c.decodeIfPresent([Lossy].self, forKey: .messages)?.compactMap(\.message) ?? []
+        readUntil = try? c.decodeIfPresent(Date.self, forKey: .readUntil)
+        events = (try? c.decodeIfPresent([String].self, forKey: .events)) ?? []
+    }
 }

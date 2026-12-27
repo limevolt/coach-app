@@ -455,4 +455,23 @@ final class DayOffStoreTests: XCTestCase {
         await store.revert("a")
         XCTAssertEqual(date("a", store), "2030-03-06")
     }
+
+    // MARK: Conseils sur la semaine d'arrivée (#290)
+
+    func testAdviceOnTheWeekOfArrival() {
+        func key(_ day: Int) -> String { String(format: "2030-03-%02d", day) }
+        let planner = DayOffPlanner(trainingDays: [1, 2, 3, 4, 5, 6, 7], isDone: { _ in false })
+        func easy(_ id: String, _ day: Int, _ title: String = "Footing") -> PlannedSession {
+            PlannedSession(id: id, date: key(day), type: .run, title: title,
+                           run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [
+                               RunStep(purpose: "work", goal: StepGoal(type: "time", value: 40, unit: "min"),
+                                       alert: StepAlert(type: "hrZone", zone: 2))])]))
+        }
+        // Lundi 4 mars 2030.
+        let long = easy("l1", 3, "Sortie longue"), other = easy("l2", 10, "Sortie longue")
+        XCTAssertEqual(planner.advice(moving: long, to: key(6), in: [long, other]), "Tu as déjà une sortie longue cette semaine-là.")
+        let six = (4...9).map { easy("e\($0)", $0) }, moved = easy("m", 12)
+        XCTAssertEqual(planner.advice(moving: moved, to: key(10), in: six + [moved]), "Il ne te resterait plus de jour de repos cette semaine-là.")
+        XCTAssertNil(planner.advice(moving: moved, to: key(10), in: Array(six.dropLast()) + [moved]))
+    }
 }

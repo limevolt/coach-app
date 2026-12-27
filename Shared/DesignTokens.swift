@@ -30,17 +30,17 @@ enum Space {
 enum Radius {
     /// 8 : étiquette, case à cocher.
     static let xs: CGFloat = 8
-    /// 12 : tuile dans une carte, option d'onglets (concentrique dans un cadre de 16).
-    static let s: CGFloat = 12
-    /// 16 : bouton, champ, choix, bloc compact d'une liste (`.block()`).
-    static let m: CGFloat = 16
-    /// 24 : toutes les cartes, carte du jour comprise (choix du propriétaire, 24/11/2026, #76).
-    static let card: CGFloat = 24
+    /// 14 : tuile dans une carte, option d'onglets (concentrique dans un cadre de 18).
+    static let s: CGFloat = 14
+    /// 18 : champ, choix, vignette, bloc compact d'une liste (`.block()`). Les boutons sont des pilules.
+    static let m: CGFloat = 18
+    /// 26 : toutes les cartes (refonte, #284).
+    static let card: CGFloat = 26
 }
 
 extension Theme {
     /// Marge intérieure d'une carte.
-    static let cardPadding: CGFloat = Space.l
+    static let cardPadding: CGFloat = 20
     /// Marge intérieure d'une tuile (fond `card2`, dans une carte) et d'un bloc compact (`.block()`).
     static let tilePadding: CGFloat = Space.m
     /// Bouton appuyé : il s'enfonce légèrement.
@@ -50,7 +50,7 @@ extension Theme {
 
 extension View {
     /// Bloc compact d'une liste (étape du déroulé, exercice, statistique, consigne) : posé sur le fond
-    /// de l'écran comme une carte, mais plus serré (marge 12, rayon 16). Une carte = `.card()`.
+    /// de l'écran comme une carte, mais plus serré (marge 12, rayon 18). Une carte = `.card()`.
     func block(fill: Color = Theme.card, stroke: Color = .clear) -> some View {
         card(padding: Theme.tilePadding, radius: Radius.m, fill: fill, stroke: stroke)
     }

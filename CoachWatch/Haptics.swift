@@ -23,6 +23,10 @@ enum Haptics {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { device.play(.notification) }
     }
 
+    /// Course hors de la cible (#244) : trop vite, trop lent.
+    static func slowDown() { device.play(.directionDown) }
+    static func speedUp() { device.play(.directionUp) }
+
     /// Simple confirmation d'un appui (« Série faite »).
     static func tap() { device.play(.click) }
 }

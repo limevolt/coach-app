@@ -54,6 +54,16 @@ final class WeekOverviewTests: XCTestCase {
         XCTAssertEqual(done.days[2].status, .done)
     }
 
+    /// #284 : un seul bouton mangue par écran. La carte du jour en a un seulement s'il reste quelque chose à lancer.
+    func testPrimaryActionOnlyWhenSomethingToStart() {
+        XCTAssertTrue(WeekOverview.make(plan: demoPlan(), isDone: { _ in false }, now: now).hasPrimaryAction, "à faire")
+        XCTAssertFalse(WeekOverview.make(plan: demoPlan(), isDone: { $0 == "mer" }, now: now).hasPrimaryAction, "faite")
+        XCTAssertFalse(WeekOverview.make(plan: demoPlan(skip: ["mer"]), isDone: { _ in false }, now: now).hasPrimaryAction,
+                       "repos")
+        let later = Calendar.current.date(byAdding: .day, value: 30, to: now)!
+        XCTAssertTrue(WeekOverview.make(plan: demoPlan(), isDone: { _ in true }, now: later).hasPrimaryAction, "plan terminé")
+    }
+
     /// #125 : un jour passé fait garde la carte qu'il avait ce jour-là (même séance que `Today.done`).
     func testPastDoneDayKeepsItsCard() {
         let week = WeekOverview.make(plan: demoPlan(), isDone: { $0 == "lun" }, now: now)
@@ -64,19 +74,6 @@ final class WeekOverviewTests: XCTestCase {
         // Aujourd'hui fait : c'est la carte du jour, pas celle d'un autre jour.
         let today = WeekOverview.make(plan: demoPlan(), isDone: { $0 == "mer" }, now: now)
         XCTAssertNil(today.days[2].doneCard)
-    }
-
-    func testDoneLabelNamesTheDay() {
-        let cal = Calendar(identifier: .gregorian)
-        let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
-        let monday = cal.date(byAdding: .day, value: -2, to: now)!
-        XCTAssertEqual(TodayCard.doneLabel(for: nil, now: now, calendar: cal), "Fait aujourd'hui")
-        XCTAssertEqual(TodayCard.doneLabel(for: now, now: now, calendar: cal), "Fait aujourd'hui")
-        XCTAssertEqual(TodayCard.doneLabel(for: yesterday, now: now, calendar: cal), "Fait hier")
-        XCTAssertEqual(TodayCard.doneLabel(for: monday, now: now, calendar: cal),
-                       "Fait " + monday.formatted(.dateTime.weekday(.wide)).localizedLowercase)
-        XCTAssertEqual(TodayCard.replacementLabel(for: nil, now: now, calendar: cal), "Séance du jour")
-        XCTAssertEqual(TodayCard.replacementLabel(for: yesterday, now: now, calendar: cal), "Séance du jour · hier")
     }
 
     /// Jour futur fait en avance : pas de carte « Fait jeudi », la liste du jour reste.
@@ -169,7 +166,7 @@ final class WeekOverviewTests: XCTestCase {
         // Lundi 30 décembre 2030 → dimanche 5 janvier 2031.
         let day = Calendar.current.date(from: DateComponents(year: 2031, month: 1, day: 2, hour: 12))!
         let week = WeekOverview.make(plan: demoPlan(), isDone: { _ in false }, now: day)
-        let line = PlanView.weekLine(week)
+        let line = WeekText.dateRange(week)
         XCTAssertTrue(line.contains("–"), line)
         XCTAssertEqual(line.components(separatedBy: "–").count, 2)
         XCTAssertNotEqual(line.components(separatedBy: "–")[0].trimmingCharacters(in: .whitespaces),
@@ -203,9 +200,7 @@ final class WeekOverviewTests: XCTestCase {
     func testUpcomingPageTitleAndLine() {
         let next = Calendar.current.date(byAdding: .day, value: 7, to: now)!
         let week = WeekOverview.make(plan: demoPlan(), isDone: { _ in false }, now: now, weekOf: next)
-        XCTAssertEqual(PlanView.pageTitle(week), "Semaine 2 sur 2")
-        XCTAssertTrue(PlanView.upcomingLine(week, index: 1).hasPrefix("Semaine prochaine · "))
-        XCTAssertTrue(PlanView.upcomingLine(week, index: 2).hasPrefix("Dans 2 semaines · "))
-        XCTAssertEqual(PlanView.pageAnnouncement(week, index: 1), "Semaine 2 sur 2, 1 séance prévue")
+        XCTAssertEqual(WeekText.pageTitle(week), "Semaine 2 sur 2")
+        XCTAssertEqual(WeekText.pageAnnouncement(week, index: 1), "Semaine 2 sur 2, 1 séance prévue")
     }
 }

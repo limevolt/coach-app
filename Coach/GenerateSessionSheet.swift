@@ -128,7 +128,7 @@ struct GenerateSessionSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.blockSpacing) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Eyebrow(text: "\(choice.label) · \(proposal.intensityLabel)", color: Theme.color(for: session.type))
+                        SportEyebrow(text: "\(choice.label) · \(proposal.intensityLabel)", sport: session.sport)
                         Text(session.title)
                             .font(.screenTitle)
                             .foregroundStyle(Theme.text)
@@ -137,7 +137,7 @@ struct GenerateSessionSheet: View {
                         if let minutes = session.plannedMinutes {
                             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                                 Text("\(minutes)").font(.number).foregroundStyle(Theme.text)
-                                Text("min").font(.unit).foregroundStyle(Theme.muted)
+                                Text("min").font(.detail).foregroundStyle(Theme.muted)
                             }
                             .accessibilityElement(children: .combine)
                         }
@@ -163,7 +163,7 @@ struct GenerateSessionSheet: View {
                         }
                     } label: {
                         if adding {
-                            ProgressView().tint(Theme.accentDark)
+                            ProgressView().tint(Theme.onAccent)
                         } else {
                             Text("Ajouter au \(dayLabel)")
                         }
@@ -189,14 +189,14 @@ struct GenerateSessionSheet: View {
         if let run = session.run {
             RunStepsList(run: run)
         } else if let strength = session.strength {
-            ExerciseGrid(exercises: strength.exercises, detail: \.strengthDetail, onOpen: { guide = $0 })
+            ExerciseGrid(exercises: strength.exercises, detail: \.strengthDetail, fill: Theme.card2, onOpen: { guide = $0 })
         } else if let circuit = session.circuit {
             VStack(alignment: .leading, spacing: Space.m) {
                 Text(circuit.rounds > 1 ? "\(circuit.rounds) tours" : "1 tour")
                     .font(.number)
                     .foregroundStyle(Theme.text)
                 if let grid = CircuitRounds.singleGrid(circuit) {
-                    ExerciseGrid(exercises: grid, detail: { $0.circuitDetail(workSec: circuit.workSec) },
+                    ExerciseGrid(exercises: grid, detail: { $0.circuitDetail(workSec: circuit.workSec) }, fill: Theme.card2,
                                  onOpen: { guide = $0 })
                 } else {
                     CircuitRounds(circuit: circuit, onOpen: { guide = $0 })
@@ -209,8 +209,8 @@ struct GenerateSessionSheet: View {
 
 // MARK: - Tuile d'activité
 
-/// Choix d'une activité : contour gris, ou fond `card2` + contour citron vert + coche quand elle est choisie.
-/// L'icône et la couleur du type, toujours avec le nom.
+/// Choix d'une activité : contour gris, ou fond `card2` + contour mangue + coche quand elle est choisie.
+/// Le symbole du sport, toujours avec le nom.
 struct ActivityTile: View {
     let choice: ActivityChoice
     let isOn: Bool
@@ -218,15 +218,14 @@ struct ActivityTile: View {
     var compact = false
     let action: () -> Void
 
-    private var type: SessionType {
+    private var sport: Sport {
         switch choice {
-        case .run, .stairs: return .run
+        case .run: return .run
+        case .stairs: return .stairs
         case .strength: return .strength
-        case .martial: return .circuit
+        case .martial: return .cross
         }
     }
-
-    private var symbol: String { choice == .stairs ? "figure.stairs" : Theme.icon(for: type) }
 
     var body: some View {
         Button(action: action) {
@@ -239,12 +238,11 @@ struct ActivityTile: View {
 
     private var compactLabel: some View {
         HStack(spacing: Space.s) {
-            Image(systemName: symbol)
-                .font(Theme.iconFont)
-                .foregroundStyle(Theme.color(for: type))
+            SportSymbol(sport, size: Theme.tileSymbol)
+                .foregroundStyle(Theme.text)
                 .accessibilityHidden(true)
             Text(choice.label)
-                .font(.text)
+                .font(.strong)
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -263,9 +261,8 @@ struct ActivityTile: View {
     private var label: some View {
             VStack(alignment: .leading, spacing: Space.s) {
                 HStack {
-                    Image(systemName: symbol)
-                        .font(Theme.iconFont)
-                        .foregroundStyle(Theme.color(for: type))
+                    SportSymbol(sport, size: Theme.tileSymbol)
+                        .foregroundStyle(Theme.text)
                     Spacer(minLength: 0)
                     if isOn {
                         Image(systemName: "checkmark")
@@ -276,7 +273,7 @@ struct ActivityTile: View {
                 .accessibilityHidden(true)
                 Spacer(minLength: 0)
                 Text(choice.label)
-                    .font(.text)
+                    .font(.strong)
                     .foregroundStyle(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }

@@ -15,7 +15,14 @@ struct RunInProgressView: View {
                 .padding(.horizontal, Theme.screenMargin)
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-                    hero
+                    // Menée par Coach (#244) : les chiffres de la montre ; sinon, la course est dans l'app Exercice.
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        if let live = RunInProgress.shared.liveRun(session.id, at: context.date) {
+                            RunLivePanel(live: live, now: context.date)
+                        } else {
+                            hero
+                        }
+                    }
                     if let run = session.run {
                         VStack(alignment: .leading, spacing: Space.s) {
                             Eyebrow(text: "Déroulé", color: Theme.muted)
@@ -44,6 +51,7 @@ struct RunInProgressView: View {
         .task {
             while !Task.isCancelled {
                 if store.runInProgress()?.id != session.id { dismiss(); return }
+                PhoneConnectivity.shared.sendRunWatching()
                 try? await Task.sleep(for: .seconds(5))
             }
         }
@@ -51,12 +59,10 @@ struct RunInProgressView: View {
 
     private var hero: some View {
         VStack(spacing: Space.m) {
-            Image(systemName: Theme.icon(for: .run))
-                .font(Theme.runningIcon)
-                .foregroundStyle(Theme.color(for: .run))
-                .symbolEffect(.pulse, options: .repeating)
+            SportSymbol(session.sport, size: Theme.runningSymbol, scales: false)
+                .foregroundStyle(Theme.onAccent)
                 .frame(width: Theme.runningIconCircle, height: Theme.runningIconCircle)
-                .background(Theme.effortBackground(for: .run), in: Circle())
+                .background(Theme.accent, in: Circle())
                 .accessibilityHidden(true)
             Text("Course en cours").font(.screenTitle).foregroundStyle(Theme.text)
             Text(session.title).font(.text).foregroundStyle(Theme.text)
@@ -65,6 +71,45 @@ struct RunInProgressView: View {
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Les chiffres de la montre, en grand : ce qui reste de l'étape, puis temps, distance, allure et pouls.
+private struct RunLivePanel: View {
+    let live: RunLive
+    let now: Date
+    private let columns = [GridItem(.flexible(), spacing: Space.m), GridItem(.flexible())]
+
+    var body: some View {
+        let ink = live.isEffort && live.pausedAt == nil ? Theme.onAccent : Theme.text
+        VStack(spacing: Space.m) {
+            VStack(spacing: Space.xs) {
+                Text(live.pausedAt == nil ? live.label : "En pause").font(.cardTitle)
+                Text(live.value).font(.guidedCountdown).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                Text(live.unit).font(.strong)
+                Text(live.upcoming.map { "Ensuite : " + $0 } ?? live.line).font(.number)
+            }
+            .foregroundStyle(ink)
+            .frame(maxWidth: .infinity)
+            .card(fill: live.isEffort && live.pausedAt == nil ? Theme.accent : Theme.card)
+            .accessibilityElement(children: .combine)
+            LazyVGrid(columns: columns, spacing: Space.m) {
+                tile(LiveRunDisplay.clock((live.pausedAt ?? now).timeIntervalSince(live.activeSince)), "temps")
+                tile((live.meters / 1000).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "fr_FR"))), "km")
+                tile(live.pace ?? "–:--", "au km")
+                tile(live.heartRate.map(String.init) ?? "–", "battements")
+            }
+        }
+    }
+
+    private func tile(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 0) {
+            Text(value).font(.screenTitle).monospacedDigit().foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.detail).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity)
+        .card(fill: Theme.card2)
         .accessibilityElement(children: .combine)
     }
 }

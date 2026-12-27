@@ -457,37 +457,37 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   - **Force** : 2 exercices, 3 séries, 75 s de récupération, en gardant 2 répétitions en réserve. 8, 10 puis
     12 répétitions sur les semaines du cycle. Sans charge, des exercices sur une jambe dès le début (sur deux
     jambes au poids du corps, c'est trop facile pour progresser) ; plus dur quand le plan avance.
-  - **WOD**, le bloc où tu bats ton record : pyramide chrono de 5 tours 10-8-6-8-10, ou le plus de tours
-    possible en 12 min. Au plus un exercice qui saute par WOD ; le socle coureur reste sans saut.
+  - **Défi**, le bloc où tu bats ton record : pyramide chrono de 5 tours 10-8-6-8-10, ou le plus de tours
+    possible en 12 min. Au plus un exercice qui saute par défi ; le socle coureur reste sans saut.
   - **Finisher** : le plus de tours possible en 4 min (6 min en séance longue), avec des exercices qui ne
-    sont pas dans le WOD.
+    sont pas dans le défi.
 - **La séance ne dure pas toujours pareil** : courte (~20–25 min), normale (~30–35) ou longue (~40–45), avec
-  toujours le même WOD. Avec 2 séances renfo dans la semaine : une normale et une longue ; avec 3 : une de
+  toujours le même défi. Avec 2 séances renfo dans la semaine : une normale et une longue ; avec 3 : une de
   chaque. Semaine plus légère : jamais de longue. Autre séance dure le même jour : courte.
 - **Ta forme du jour** (réglage « Adapter à ma récupération ») : frais → un cran plus long ; en baisse → un
-  cran plus court ; nettement en baisse → version calme, sans WOD. Les limites de la semaine restent.
-- **Deux WOD par zone, en alternance** d'une semaine et d'une séance à l'autre. Ceux du haut n'ont pas de burpees : ce
+  cran plus court ; nettement en baisse → version calme, sans défi. Les limites de la semaine restent.
+- **Deux défis par zone, en alternance** d'une semaine et d'une séance à l'autre. Ceux du haut n'ont pas de burpees : ce
   renfo peut tomber la veille d'une séance clé.
 - **Les répétitions montent quand tu réussis** : record battu → +1 répétition par tour la fois suivante. La
   fois d'après, avec plus de répétitions, finir à moins de 5 % de ton ancien record (ou faire autant de
   répétitions au total) compte comme réussi. Pas réussi, séance très dure, douleur ou forme en baisse : même
   cible. Après 3 montées, un exercice passe à sa version plus dure et un nouveau record commence. Le record ne
-  compare que des WOD identiques.
+  compare que des défis identiques.
 - **Quand le record compte** : à la fin d'une séance guidée (iPhone ou montre), une seule fois par séance. Le
-  coach attend ton effort ressenti (2 h au plus) : 10, 9 deux séances de WOD de suite, « fatigué » ou douleur
-  marquée = séance très dure, pas de montée. Un WOD se fait à fond : un 9 isolé ne bloque pas la montée.
+  coach attend ton effort ressenti (2 h au plus) : 10, 9 deux séances de défi de suite, « fatigué » ou douleur
+  marquée = séance très dure, pas de montée. Un défi se fait à fond : un 9 isolé ne bloque pas la montée.
   « Deux de suite » : deux séances guidées avec chrono notées 9 ou plus (un 10 puis un 9 aussi) ; un effort
-  non noté ne casse pas la série. Le WOD ne monte pas non plus après une douleur des 14 derniers jours, avec une fatigue
+  non noté ne casse pas la série. Le défi ne monte pas non plus après une douleur des 14 derniers jours, avec une fatigue
   ou une charge élevée, ou en semaine allégée : comme les intervalles et le martial cross. Le record, lui, est gardé.
-  Pour « deux séances trop dures », un renfo avec WOD compte à partir de 9, deux fois de suite. Après une montée, les séances de renfo à venir avec ce WOD sont refaites au nouveau niveau,
+  Pour « deux séances trop dures », un renfo avec défi compte à partir de 9, deux fois de suite. Après une montée, les séances de renfo à venir avec ce défi sont refaites au nouveau niveau,
   sauf une séance que tu as créée toi-même ou que le coach a déjà changée (douleur, forme du jour).
-- **L'écran dit où tu en es** : ton record du WOD, ou l'objectif quand il vient de monter. Record battu sans montée :
+- **L'écran dit où tu en es** : ton record du défi, ou l'objectif quand il vient de monter. Record battu sans montée :
   la raison est écrite dessous (« Mêmes répétitions : effort 9 ou plus deux fois de suite. », fatigue, douleur, récupération).
 - **Plus de variante plus dure possible** (toutes faites, ou interdites par une zone à ménager) : les répétitions
   continuent de monter, jusqu'à +5 par tour, au lieu de retomber.
-- **Un record par version du WOD** : le WOD du haut avec tractions, haltères, élastique ou rowing sous une table a
-  chacun son record, comme le WOD du bas avec kettlebell et le WOD complet avec wall ball ou corde à sauter
-  (maison et salle ne se mélangent pas). Cocher ou décocher du matériel qui change le contenu d'un WOD le fait
+- **Un record par version du défi** : le défi du haut avec tractions, haltères, élastique ou rowing sous une table a
+  chacun son record, comme le défi du bas avec kettlebell et le défi complet avec wall ball ou corde à sauter
+  (maison et salle ne se mélangent pas). Cocher ou décocher du matériel qui change le contenu d'un défi le fait
   donc repartir d'un nouveau record (première fois : le record est posé, sans montée).
 - **Ton matériel à la maison** (#225) : le coach se sert de ce que tu as coché, en plus du poids du corps.
   - Élastiques : rowing (s'il n'y a ni barre ni haltères), tirage vers le visage, pont fessier (sans charge),
@@ -496,11 +496,11 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   - Socle coureur : soulevé de terre, pont fessier, mollets et Nordic curl gardent leur place dans la Force ; le
     gainage avec matériel ne vient qu'après. Un Finisher n'a qu'un exercice qui lève la cuisse (relevés de genoux
     ou mountain climbers).
-  - Kettlebell : le swing remplace les burpees dans un WOD du bas.
-  - Médecine-ball : le wall ball remplace le squat sauté dans un WOD complet ; sinon la corde à sauter.
-  - Corde à sauter : à la place des jumping jacks à l'échauffement, et dans le Finisher du bas quand le WOD n'a
-    pas déjà un exercice explosif. 50 sauts par tour dans un WOD, +10 sauts à chaque montée (au lieu de +1).
-    Elle compte comme un saut : au plus un exercice explosif par WOD, et rien pour un mollet, une cheville, un
+  - Kettlebell : le swing remplace les burpees dans un défi du bas.
+  - Médecine-ball : le wall ball remplace le squat sauté dans un défi complet ; sinon la corde à sauter.
+  - Corde à sauter : à la place des jumping jacks à l'échauffement, et dans le Finisher du bas quand le défi n'a
+    pas déjà un exercice explosif. 50 sauts par tour dans un défi, +10 sauts à chaque montée (au lieu de +1).
+    Elle compte comme un saut : au plus un exercice explosif par défi, et rien pour un mollet, une cheville, un
     tibia ou un pied à ménager.
   - Dos à ménager : pas de swing ni de wall ball ; épaule à ménager : ni wall ball ni exercice suspendu ; hanche
     à ménager : pas de relevés de genoux.
@@ -509,10 +509,10 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 - **Zones à ménager** : genou = ni sauts ni fentes ; mollet, cheville, tibia, pied = aucun saut ; hanche = ni
   montées de genoux, ni mountain climbers, ni relevés de genoux ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ;
   épaule = ni poussée au-dessus de la tête ni dips ; poignet = aucun appui sur les mains. Un exercice retiré du
-  WOD est remplacé par un exercice sûr.
+  défi est remplacé par un exercice sûr.
 - **Durée affichée** : effort + récupérations + 10 s de passage par exercice + 3 s par répétition (5 s pour
   un exercice explosif, deux fois pour un exercice « par jambe » ou « par côté »), en fourchette ± 10 %. Trop long : le
-  Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le WOD.
+  Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le défi.
 
 ## 14. Pas dispo un jour, ou un autre sport (#232)
 
@@ -595,7 +595,7 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
   Un parcours choisi remplace la règle des escaliers cochés (#230) : avec un objectif « Plat », par exemple, pas
   d'escaliers obligatoires chaque semaine même si Escaliers est coché. Sans parcours, cette règle reste la même.
   L'affûtage et l'entretien ne changent pas de séances clés.
-- **L'affûtage allège tout, pas seulement la course** : renfo court, puis version calme sans WOD la semaine de
+- **L'affûtage allège tout, pas seulement la course** : renfo court, puis version calme sans défi la semaine de
   l'épreuve ; martial cross seul réduit d'environ 40 %. L'intensité des courses reste.
 - **Finir à l'aise** : c'est l'ambition par défaut. Une séance de qualité de moins dans les semaines qui en ont deux
   ou plus.
@@ -619,9 +619,71 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 - **Le jour même**, la carte de la séance faite montre le jalon ou le record. Jamais quand une douleur ou de la fatigue est
   signalée, ni un matin où le coach conseillait le repos. La plus longue course n'est fêtée que si c'était la course prévue,
   à 10 % près : jamais de bravo pour avoir largement dépassé le plan.
+- **Le calendrier** montre tout ce que tu as fait. Les séances du plan et les autres sports s'ajoutent au total ; la
+  marche, le yoga et les étirements se voient, sans compter. Une séance pas faite est un rond vide, comme un repos.
+- **Semaine parfaite** : toutes les séances prévues sont faites. C'est un bonus, sans série à part : c'est la semaine
+  tenue qui compte.
+- **Tes courbes** : une par sport (allure de tes footings, temps ou répétitions en renfo, minutes d'escaliers et de
+  Martial cross). Quand c'est mieux, le coach le dit ; quand c'est moins bien, il ne dit rien.
 - Rien de tout ça ne change ton plan, et tout reste sur ton iPhone.
 
-## 18. Ce qui vient ensuite
+## 18. Le premier lancement : six questions, un plan (#289)
+
+Le coach pose ses questions une par une ; chaque réponse règle le plan. Rien n'est définitif : tout se change après.
+
+- **Ton objectif** (un ou plusieurs). Préparer une course : les séances de course passent d'abord, jusqu'au jour J.
+  Prendre du muscle : le renfo passe d'abord. Perdre du poids, garder la forme ou reprendre : la course d'abord si tu
+  l'as choisie, sinon ton premier sport.
+- **Ta course** : distance, relief et date, puis tes sports. Une course à préparer demande de courir : le coach le dit.
+- **Le relief de ta course (#287)**. Tout plat, vallonné ou montagne. Tu peux aussi donner le nombre de **marches** du
+  parcours : à partir de **300 marches**, les escaliers deviennent la clé du plan, surtout à la fin, si tu as choisi ce
+  sport et si ton escalier est assez long. Sinon, ce sont des côtes. En dessous de 300, c'est le relief qui décide.
+- **Tes jours** : au moins deux. Les jours donnés sont des jours possibles, le coach y garde du repos.
+- **Ton matériel** : maison, salle ou rien. Le martial cross seul demande un sac ou une salle.
+- **Tes zones à ménager** : prises en compte dans tous les exercices, comme avant (#47).
+- **Comment je te pousse** : Tranquille, Comme il faut ou À fond. Le garde-fou reste : si tu bouges peu en ce moment,
+  « À fond » démarre plus bas (#57). Sans historique dans Santé, il démarre à « Modéré », passe à « Soutenu » en semaine 4,
+  et ne monte pas plus haut.
+- **Un nouveau plan** connaît déjà ton matériel et tes zones à ménager. Une correction faite dans le résumé reste, même si
+  tu reviens aux questions.
+- **Ton niveau** vient de Santé si tu l'autorises, sinon d'un niveau prudent ; il se corrige sur la dernière page.
+
+## 19. Quand le coach parle le premier (#286)
+
+- **Séance faite sans ressenti**, aujourd'hui ou hier : « C'était comment ? » Facile compte 2 sur 10, Costaud 7, Rincé 10
+  (9 pour un renfo avec défi, fait pour être à fond : il en faut deux de suite pour alléger). « Costaud » ne rend jamais la
+  suite plus dure, « Rincé » l'allège.
+  La question part aussi sur la montre ; une seule réponse compte, la première.
+- **Séance d'hier pas faite** : « On la remet ? », avec les jours libres et « On la saute », sans reproche. Une seule
+  question, pour la séance la plus importante. **Jamais** après une douleur, une fatigue ou un matin où le repos était
+  conseillé, ni pour un jour « pas dispo ». Une grosse séance (longue, fractionné…) ne se remet que dans sa semaine : la
+  suivante a déjà la sienne.
+- **Une question à la fois** : la deuxième attend ta réponse à la première. Si tu parles d'autre chose, elle se repose.
+- **« On la saute »** ne touche que cette séance : rien ne bouge autour, et le coach n'en reparle pas.
+- **Le lundi** : deux phrases, sur la semaine finie et celle qui commence. Peu de séances faites : ni chiffre, ni blague.
+- **Un record ou un jalon** : un mot de bravo, une fois.
+- **Tu choisis un jour pour une séance** : le coach prévient si elle y est mal placée (veille ou lendemain dur, trois
+  jours durs de suite, objectif trop proche, deuxième sortie longue de la semaine, plus aucun jour de repos), avec les mêmes règles que « Pas dispo un jour ». Il conseille, tu décides.
+- **Tu raccourcis une séance** : si elle devient plus dure, il le dit avant.
+- **Rappels** : éteints au départ, un par jour au plus (celui d'après-séance compris), aucun après une douleur ou une fatigue.
+- **De l'humour seulement quand tout va bien.**
+
+## 20. La course menée par Coach (essai, #244, #290)
+
+Éteint au départ ; sinon l'app Exercice d'Apple mène les courses, comme avant.
+
+- Chaque étape avance seule, à la distance ou au temps prévu.
+- La montre vibre si l'allure ou le pouls sort de la cible ; elle attend que la valeur soit fiable, et ne répète pas sans
+  cesse.
+- Les zones de pouls se calculent entre ton pouls au repos (lu dans Santé, 60 sinon) et ta fréquence maximale : 60, 70, 80
+  et 90 % de cet écart. Sans fréquence maximale connue, pas de consigne de pouls.
+- « Ralentis » dès que le pouls dépasse la zone. « Accélère » seulement dans un effort dur (zones 4 et 5), et pas avant deux
+  minutes : le pouls met ce temps à monter. En zone facile, un pouls bas n'est pas un défaut. En récupération, aucune
+  consigne de pouls.
+- GPS perdu : la séance continue, sans consigne d'allure le temps qu'il revienne.
+- La course est enregistrée dans Santé avec son tracé, et compte comme une course faite avec Exercice.
+
+## 21. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
@@ -672,3 +734,10 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #225 | Renfo : exercices avec le matériel de la maison (élastiques, barre, kettlebell, médecine-ball, corde) |
 | 12/2026 | #219, #169 | Séance de renfo : record du WOD ou objectif affiché, et la raison quand il ne monte pas |
 | 12/2026 | Relecture d'ensemble | Gêne après une mini-séance lue par tout le plan ; régler le cardio du martial cross n'annule plus la progression des courses ; affûtage du renfo et du circuit ; mêmes freins pour le WOD ; WOD du haut sans burpees ; séance clé variée une semaine sur trois ; gêne à l'épaule ou au poignet prise en compte dans le circuit ; douleur marquée prioritaire sur un allègement ; deuxième alerte limitée aux séances qui font travailler la zone ; jour « pas dispo » qui ne cache plus une semaine légère |
+| 12/2026 | #286, #233 | Le coach parle le premier (ressenti, séance pas faite, lundi, bravo) ; avertit quand un jour choisi est mal placé |
+| 12/2026 | #287, #177 | Marches du parcours : dès 300, les escaliers deviennent la clé |
+| 12/2026 | #288 | Le bloc « WOD » s'appelle « Défi » : mêmes règles, mêmes records |
+| 12/2026 | #289 | Premier lancement : les réponses et ce qu'elles règlent |
+| 12/2026 | #290, #244 | Course menée par Coach (essai) ; ressenti donné sur la montre |
+| 12/2026 | #286, #290 | Rincé vaut 10 (9 après un défi) et Costaud 7 ; une question à la fois ; grosse séance manquée remise dans sa semaine seulement ; conseils « deuxième sortie longue » et « plus de jour de repos » |
+| 12/2026 | #244 | Course menée par Coach : zones avec le pouls au repos, « Accélère » réservé aux efforts durs |

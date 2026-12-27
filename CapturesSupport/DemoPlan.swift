@@ -68,7 +68,7 @@ enum DemoPlan {
 private final class BundleToken {}
 
 extension XCTestCase {
-    /// Lance l'app en mode démo. `plan == nil` : aucun plan (écran vide).
+    /// Lance l'app en mode démo ; `plan == nil` : aucun plan (écran vide).
     @MainActor
     func launchDemo(plan: String?, done: [String] = [], activities: [String] = [], pain: String? = nil,
                     watchSession: String? = nil, recovery: String? = nil, runTests: [Double] = [],

@@ -48,7 +48,7 @@ struct ActivityDetailView: View {
                         set: { if let v = $0 { Task { await store.rateActivity(v, for: activity) } } }))
                 }
                 coachSection
-                if store.canCorrectKind(of: activity) {
+                if store.canCorrectKind(of: activity), link == nil || linkedSession == nil {
                     // La montre s'est trompée de sport (#221) : le coach suit le type choisi ici.
                     Button { correctingKind = true } label: {
                         PlanLine(title: "Type d'activité", trailing: activity.info.label)
@@ -93,7 +93,7 @@ struct ActivityDetailView: View {
     /// Séance du jour (marquée, ou lancée depuis Coach, #236).
     private var isMain: Bool { link != nil }
 
-    /// Compte pour une séance du plan (séance du jour, ou doublon d'une séance faite dans Coach) : icône en couleur.
+    /// Compte pour une séance du plan (séance du jour, ou doublon d'une séance faite dans Coach) : icône sur fond mangue.
     private var counts: Bool { isMain || absorbedSession != nil }
 
     /// La première séance du jour de cette séance : elle seule la remplace (#236).
@@ -107,9 +107,9 @@ struct ActivityDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.m) {
-                IconBadge(symbol: activity.info.symbol, tint: counts ? tint : Theme.card2,
-                          foreground: counts ? Theme.onTint : Theme.muted)
-                Text(activity.info.label).font(.display(30)).foregroundStyle(Theme.text)
+                IconBadge(symbol: activity.info.symbol, tint: counts ? Theme.accent : Theme.card2,
+                          foreground: counts ? Theme.onAccent : Theme.muted)
+                Text(activity.info.label).font(.screenTitle).foregroundStyle(Theme.text)
                     .accessibilityAddTraits(.isHeader)
             }
             Label {
@@ -121,8 +121,6 @@ struct ActivityDetailView: View {
             .foregroundStyle(Theme.muted)
         }
     }
-
-    private var tint: Color { (linkedSession ?? absorbedSession).map { Theme.color(for: $0.type) } ?? Theme.muted }
 
     private var dayLabel: String {
         let cal = Calendar.current
@@ -139,7 +137,7 @@ struct ActivityDetailView: View {
             if let link, let session = linkedSession {
                 // Toutes les séances du jour s'affichent pareil (#236).
                 Label { Text("Séance du jour") } icon: { Image(systemName: "checkmark") }
-                    .font(.coach(.body, weight: .semibold))
+                    .font(.strong)
                     .foregroundStyle(Theme.text)
                     .labelStyle(TintedIconLabelStyle(color: Theme.accent))
                 Text(!isFirst ? "Compte aussi pour « \(session.title) »."
@@ -187,7 +185,7 @@ struct ActivityDetailView: View {
             Label {
                 Text("\(plannedLabel(session)) : \(session.title)")
             } icon: {
-                Image(systemName: Theme.icon(for: session.type)).foregroundStyle(Theme.color(for: session.type))
+                SportSymbol(session.sport).foregroundStyle(Theme.text)
             }
             .font(.detail).foregroundStyle(Theme.muted)
             .fixedSize(horizontal: false, vertical: true)
@@ -203,17 +201,19 @@ struct ActivityDetailView: View {
         if link != nil, linkedSession != nil {
             bar {
                 if !typeSize.isAccessibilitySize { barNotes }
+                CoachBarLine(text: "Il y a une erreur ? Dis-moi.")
                 if let stairs = weekStairs { otherButton(stairs) }
-                Button {
-                    Task { await store.unlink(activity) }
-                } label: {
-                    Text("Retirer")
+                Button("Ce n'était pas ma séance") { Task { await store.unlink(activity) } }
+                    .buttonStyle(.coachQuiet())
+                    .accessibilityHint("Ne compte plus comme séance du jour")
+                    .accessibilityIdentifier("retirer-activite")
+                if store.canCorrectKind(of: activity) {
+                    Button("C'était un autre sport") { correctingKind = true }.buttonStyle(.coachQuiet())
                 }
-                .buttonStyle(.coachQuiet())
-                .accessibilityHint("Ne compte plus comme séance du jour")
             }
         } else if let session = markable {
             bar {
+                CoachBarLine(text: "J'en fais quoi ?")
                 if !typeSize.isAccessibilitySize { barNotes }
                 // Séance déjà faite : bouton discret, ce n'est plus l'action du moment (#236).
                 if store.isDone(session.id) {
@@ -249,12 +249,28 @@ struct ActivityDetailView: View {
         Button {
             Task { await store.markMain(activity, replacing: session.id) }
         } label: {
-            Text("Compter comme séance du jour")
+            Text("C'était ma séance")
         }
     }
 
     private func bar<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
         BottomBar(content: content)
+    }
+}
+
+/// Le coach parle au-dessus des réponses d'une barre du bas : sa bulle, sa phrase.
+struct CoachBarLine: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            CoachMark(size: Theme.minTap).accessibilityHidden(true)
+            Text(text).font(.strong).foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Coach. \(text)")
     }
 }
 
@@ -278,8 +294,8 @@ struct ExtraActivityLine: View {
     var showsSeparator = true
     /// Dans la carte d'un jour, le jour est déjà dit : durée et distance seulement.
     var showsDay = true
-    /// Séance principale de plus (#236) : icône de la couleur de la séance, nom en blanc.
-    var mainTint: Color? = nil
+    /// Séance principale de plus (#236) : icône et nom en blanc.
+    var isMain = false
     /// Très grand texte : jour et durée passent sous le nom, comme `PlanLine`.
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -287,18 +303,18 @@ struct ExtraActivityLine: View {
         HStack(spacing: Space.m) {
             Image(systemName: activity.info.symbol)
                 .font(Theme.smallIconFont)
-                .foregroundStyle(mainTint ?? Theme.muted)
+                .foregroundStyle(isMain ? Theme.text : Theme.muted)
                 .frame(width: Theme.minTap / 2)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.hairline) {
                 Text(activity.info.label)
                     .font(.text)
-                    .foregroundStyle(mainTint == nil ? Theme.muted : Theme.text)
+                    .foregroundStyle(isMain ? Theme.text : Theme.muted)
                 if typeSize.isAccessibilitySize { Text(meta).font(.detail).foregroundStyle(Theme.muted) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !typeSize.isAccessibilitySize { Text(meta).font(.detail).foregroundStyle(Theme.muted) }
-            if mainTint != nil {
+            if isMain {
                 // Repère en plus de la couleur : la coche de « ✓ Séance du jour » (#236).
                 Image(systemName: "checkmark")
                     .font(Theme.smallIconFont)
@@ -315,7 +331,7 @@ struct ExtraActivityLine: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         // La couleur ne porte pas seule l'information (DESIGN.md).
-        .accessibilityValue(mainTint == nil ? "" : "Séance du jour")
+        .accessibilityValue(isMain ? "Séance du jour" : "")
     }
 
     /// « aujourd'hui · 55 min », « mar. · 1 h 40 »
@@ -344,7 +360,7 @@ struct ActivityKindSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.blockSpacing) {
                 VStack(alignment: .leading, spacing: Space.s) {
-                    Text("C'était quoi ?").font(.coach(.title3, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text("C'était quoi ?").font(.number).foregroundStyle(Theme.text)
                         .accessibilityAddTraits(.isHeader)
                     Text("Rien ne change dans Santé.")
                         .font(.detail).foregroundStyle(Theme.muted)
@@ -388,40 +404,11 @@ struct ActivityKindSheet: View {
                 }
             }
             .frame(minHeight: Theme.rowHeight)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: 1) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-// MARK: - Ressenti
-
-/// Feuille « Noter mon effort » d'une séance faite avec une autre app : un appui enregistre (#54).
-struct EffortSheet: View {
-    let activity: HealthActivity
-    @Environment(PlanStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        ScrollView {
-        VStack(alignment: .leading, spacing: Space.l) {
-            Text("Ton ressenti").font(.coach(.title3, weight: .semibold)).foregroundStyle(Theme.text)
-                .accessibilityAddTraits(.isHeader)
-            Text("\(activity.info.label) · \(activity.minutes) min").font(.detail).foregroundStyle(Theme.muted)
-            EffortPicker(value: Binding(
-                get: { store.activityChoices.efforts[activity.id] },
-                set: { if let v = $0 { Task { await store.rateActivity(v, for: activity) }; dismiss() } }))
-        }
-        .padding(Theme.screenMargin)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        // Très grand texte : les 5 boutons passent en colonne, la feuille s'ouvre en grand.
-        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(Theme.effortSheetHeight), .medium])
-        .presentationBackground(Theme.card)
     }
 }
 
@@ -450,9 +437,10 @@ struct EffortPicker: View {
                 } label: {
                     VStack(spacing: Space.hairline) {
                         // Chiffre toujours blanc, mot gris sauf choisi (maquette #44).
-                        Text("\(level.value)").font(.coach(.title3, weight: .semibold)).monospacedDigit()
+                        Text("\(level.value)").font(.number).monospacedDigit()
                             .foregroundStyle(Theme.text)
-                        Text(level.word).font(.coach(.caption, weight: on ? .bold : .medium))
+                        Text(level.word).font(on ? .label : .small)
+                            .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, Space.hairline)
                             .foregroundStyle(on ? Theme.text : Theme.muted)
                     }
                     .frame(maxWidth: .infinity, minHeight: Theme.effortButtonHeight)

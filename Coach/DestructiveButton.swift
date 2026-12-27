@@ -1,5 +1,5 @@
 // DestructiveButton.swift — action destructive (menus, appui long) : texte ET icône en rouge (#22).
-// Dans un menu, iOS colore l'icône avec la teinte de l'app (citron vert) ; on la dessine donc
+// Dans un menu, iOS colore l'icône avec la teinte de l'app (mangue) ; on la dessine donc
 // déjà en rouge, en couleur d'origine, pour qu'elle suive son texte.
 
 import SwiftUI
@@ -30,7 +30,7 @@ struct DestructiveButton: View {
     static func icon(_ name: String) -> Image { MenuIcon.image(name, color: .systemRed) }
 }
 
-/// Action ordinaire d'un menu : icône de la même couleur que son texte (blanc), pas citron vert.
+/// Action ordinaire d'un menu : icône de la même couleur que son texte (blanc), pas mangue.
 struct MenuItemButton: View {
     let title: String
     let systemImage: String

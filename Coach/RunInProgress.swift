@@ -61,6 +61,33 @@ final class RunInProgress {
         start(run.sessionId, at: run.startedAt)
     }
 
+    /// Course menée par Coach (#244) : ses chiffres, tant que la montre les envoie.
+    private(set) var live: RunLive?
+    private(set) var liveAt: Date?
+    /// Sans nouvelle depuis ce délai, les chiffres ne sont plus montrés : ils seraient faux.
+    static let liveLifetime: TimeInterval = 20
+
+    func receiveLive(_ data: Data, now: Date = .now) {
+        guard let run = try? JSONDecoder().decode(RunLive.self, from: data) else { return }
+        if run.ended {
+            // La fin d'un premier essai, arrivée après un nouveau départ : elle ne le concerne pas.
+            guard state.map({ run.activeSince >= $0.startedAt.addingTimeInterval(-60) }) ?? true else { return }
+            live = nil
+            liveAt = nil
+            if state?.sessionId == run.sessionId { end(at: now) }
+            return
+        }
+        live = run
+        liveAt = now
+        // iPhone ouvert en cours de route : la page se rattrape.
+        if sessionId(at: now) != run.sessionId, endedAt.map({ run.activeSince > $0 }) ?? true { start(run.sessionId, at: run.activeSince) }
+    }
+
+    func liveRun(_ sessionId: String, at now: Date = .now) -> RunLive? {
+        guard let live, live.sessionId == sessionId, let liveAt, now.timeIntervalSince(liveAt) < Self.liveLifetime else { return nil }
+        return live
+    }
+
     /// Rouvre la page d'une course en cours.
     func open() {
         guard state != nil else { return }

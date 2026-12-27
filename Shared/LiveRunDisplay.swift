@@ -16,7 +16,7 @@ struct LiveRunDisplay: Equatable {
         case gpsLost
     }
 
-    /// « Effort 3/6 », « Échauffement »…
+    /// « Fraction 3 sur 6 », « Échauffement »…
     var label: String
     /// Chiffre géant, et son unité en petit (« m », « km ») ; vide pour un temps.
     var value: String
@@ -75,14 +75,23 @@ struct LiveRunDisplay: Equatable {
     // MARK: Textes
 
     static func label(_ step: LiveRunStep) -> String {
-        let count = step.repetitions > 1 ? " \(step.repetition)/\(step.repetitions)" : ""
-        let isOpen = step.goal == .open
+        let count = step.repetitions > 1 ? " \(step.repetition) sur \(step.repetitions)" : ""
         switch step.kind {
-        case .warmup: return isOpen ? "Échauff. · écoulé" : "Échauffement"
-        case .cooldown: return isOpen ? "Retour · écoulé" : "Retour au calme"
-        case .recovery: return "Récup" + count + (isOpen ? " · écoulé" : "")
-        // Une seule fois : « Course », jamais « Effort 1/1 ».
-        case .work: return isOpen ? "Libre" + count + " · écoulé" : count.isEmpty ? "Course" : "Effort" + count
+        case .warmup: return "Échauffement"
+        case .cooldown: return "Retour au calme"
+        case .recovery: return "Récup" + count
+        // Une seule fois : « Course », jamais « Fraction 1 sur 1 ».
+        case .work: return step.goal == .open ? "Libre" + count : count.isEmpty ? "Course" : "Fraction" + count
+        }
+    }
+
+    /// Sous le chiffre géant : « mètres restants », « restant », « écoulé ».
+    var caption: String {
+        if isElapsed { return "écoulé" }
+        switch unit {
+        case "m": return "mètres restants"
+        case "km": return "km restants"
+        default: return "restant"
         }
     }
 

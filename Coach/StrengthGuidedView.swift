@@ -27,7 +27,11 @@ struct StrengthGuidedView: View {
     @State private var pausedTotal: TimeInterval = 0
     /// Anti double appui (un 2e appui sauterait aussi la série suivante).
     @State private var lastTap = Date.distantPast
-    @State private var confirmQuit = false
+    /// « Tu t'arrêtes là ? »
+    @State private var stopping = false
+    @State private var stages = SessionStages(stages: [])
+    /// Records lus au départ, avant que cette séance ne les change.
+    @State private var records: [String: RenfoRecord]?
     @State private var guide: Exercise?
     /// Miroir : la montre n'a pas le même plan, l'iPhone ne suit pas.
     @State private var mismatch = false
@@ -52,6 +56,8 @@ struct StrengthGuidedView: View {
             guard !didStart else { return }
             didStart = true
             startedAt = .now
+            stages = SessionStages.make(session)
+            records = session.renfo?.wod.map { DemoMode.isOn ? RenfoRecords.demo(for: $0) : CoachStorage.loadMemory().renfoRecords }
             if mirrored {
                 if let sync = mirror.live, sync.sessionId == session.id { follow(sync) }
             } else {
@@ -66,13 +72,6 @@ struct StrengthGuidedView: View {
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         // Appel, mémo vocal, autre app : la séance continue (#189). Seul l'utilisateur la met en pause.
-        .confirmationDialog("Quitter la séance ?", isPresented: $confirmQuit, titleVisibility: .visible) {
-            Button("Terminer") { finish() }
-            Button("Abandonner", role: .destructive) { dismiss() }
-            Button("Continuer", role: .cancel) {}
-        } message: {
-            Text("Terminer garde ce qui est fait. Abandonner n'enregistre rien.")
-        }
         .sheet(item: $guide) { ExerciseGuideView(exercise: $0) }
         .statusBarHidden()
     }
@@ -177,55 +176,57 @@ struct StrengthGuidedView: View {
 
     // MARK: Écrans
 
+    private var stage: SessionStages.Stage? { stages.stage(at: clock.exerciseIndex) }
+    private var minutes: Int { Int((clock.elapsed(at: .now) ?? 0) / 60) }
+    private var progressLine: String { StopChoice.progress(minutes: minutes, planned: session.plannedMinutes) }
+    private var fraction: Double { totalSets > 0 ? Double(clock.done.count) / Double(countedSets) : 0 }
+    /// Séries de la séance, sans les tours en trop d'un max de tours.
+    private var countedSets: Int {
+        let spare = (clock.chrono ?? []).filter { $0.format == .amrap }.reduce(0) { $0 + $1.upper - $1.lower - $1.perRound * 3 }
+        return max(1, totalSets - max(0, spare))
+    }
+
+    private func bars(now: Date) -> [StageBars.Bar] {
+        var cap: Double?
+        if let seg = clock.currentChrono(), let total = seg.capSec, let elapsed = clock.chronoElapsed(at: now) { cap = elapsed / Double(max(1, total)) }
+        let fills = stages.fills(exercise: clock.exerciseIndex, set: clock.setNumber, sets: exercises.map(\.setCount), cap: cap)
+        return zip(stages.stages, fills).map { .init(weight: Double($0.minutes), effort: $0.effort, fill: $1) }
+    }
+
     @ViewBuilder private func screen(now: Date) -> some View {
         if clock.finished {
-            finishedScreen
+            FinishScreen(finish: finishLine) {
+                if !mirrored { onFeedback() }
+                dismiss()
+            }
         } else if mirrored && (!following || mismatch) {
             GuidedWaitingScreen(mismatch: mismatch, onClose: { dismiss() }, onAlone: onAlone)
+        } else if stopping {
+            StopScreen(line: progressLine, fraction: fraction, isMini: onCompleted != nil, choose: stop, resume: { stopping = false; if clock.isPaused { togglePause() } })
+        } else if clock.isPaused {
+            PauseScreen(line: progressLine, resume: { act(.pause) { togglePause() } },
+                        stop: mirrored ? nil : { stopping = true },
+                        previous: clock.exerciseIndex == 0 && clock.setNumber == 1 ? nil : { act(.previous) { back() } },
+                        skip: { act(.skip) { skipFromPause() } })
         } else {
-            VStack(alignment: .leading, spacing: Space.l) {
-                header(now: now)
-                progress
-                if clock.isPaused {
-                    pausedBody
-                } else {
-                    switch clock.step {
-                    case .prepare, .ready: prepareBody(now: now)
-                    case .rest: restBody(now: now)
-                    default: setBody(now: now)
-                    }
-                }
+            GuidedFrame(bars: bars(now: now), spoken: "\(stage?.title ?? ""), exercice \(min(clock.exerciseIndex + 1, exercises.count))",
+                        onEffort: onEffort, silent: mirrored && mirror.isSilent(at: .now),
+                        onReduce: mirrored ? { dismiss() } : nil, help: helpAction, main: mainButton,
+                        pause: { act(.pause) { togglePause() } }) {
+                body(now: now)
             }
-            .padding(.horizontal, Theme.screenMargin)
-            .padding(.vertical, Space.l)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(background.ignoresSafeArea())
+            // Balayer vers la gauche passe au suivant, comme le bouton (#219).
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: Space.xl).onEnded { value in
+                guard clock.step == .work, value.translation.width < -Space.xxl,
+                      abs(value.translation.width) > abs(value.translation.height) else { return }
+                act(.setDone) { clock.setDone(exercises, at: .now) }
+            })
         }
     }
 
-    /// Série : fond teinté de la couleur du renfo (sur le fond de l'app) ; repos et « Prêt ? » : fond carte ;
-    /// pause : fond (DESIGN.md).
-    private var background: some View {
-        ZStack {
-            Theme.bg
-            if !clock.isPaused {
-                switch clock.step {
-                case .work, .timed: Theme.effortBackground(for: session.type)
-                default: Theme.card
-                }
-            }
-        }
-    }
-
-    private func header(now: Date) -> some View {
-        GuidedHeader(position: "Exercice \(min(clock.exerciseIndex + 1, exercises.count)) sur \(exercises.count)",
-                     elapsed: clock.elapsed(at: now),
-                     silent: mirrored && mirror.isSilent(at: .now),
-                     onTint: !clock.isPaused && (clock.step == .work || clock.step == .timed),
-                     // Miroir : fermer l'écran de l'iPhone seulement, la séance continue sur la montre.
-                     onClose: { if mirrored { dismiss() } else { confirmQuit = true } },
-                     onHelp: helpAction)
-    }
+    /// Effort en cours : fond mangue. Entrée d'un bloc, souffle, étirements et pause : fond noir (DESIGN.md).
+    private var onEffort: Bool { !clock.isPaused && stage?.kind != .cooldown && (clock.step == .work || clock.step == .timed) }
 
     /// « Comment faire ? » pendant une série seulement.
     private var helpAction: (() -> Void)? {
@@ -237,166 +238,89 @@ struct StrengthGuidedView: View {
         }
     }
 
-    /// Un trait par exercice : rempli selon les séries faites.
-    private var progress: some View {
-        HStack(spacing: Space.xs) {
-            ForEach(Array(exercises.enumerated()), id: \.offset) { i, ex in
-                let filled: Double = i < clock.exerciseIndex ? 1
-                    : i == clock.exerciseIndex ? Double(clock.setNumber - 1) / Double(ex.setCount) : 0
-                Capsule().fill(Theme.line)
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(Theme.color(for: session.type))
-                            .scaleEffect(x: filled, anchor: .leading)
-                    }
-                    .frame(height: Theme.guidedProgressHeight)
+    private var mainButton: (title: String, action: () -> Void) {
+        let done: () -> Void = { act(.setDone) { clock.setDone(exercises, at: .now) } }
+        switch clock.step {
+        case .prepare, .ready: return ("C'est parti", { act(.skip) { clock.skip(exercises, at: .now) } })
+        case .rest: return ("Je suis prêt", { act(.skip) { clock.skip(exercises, at: .now) } })
+        default:
+            if let seg = clock.currentChrono() {
+                // Sur l'iPhone seul : un appui par tour. Avec la montre : un appui par exercice, comme sur elle.
+                if mirrored { return ("Suivant", done) }
+                return (seg.format == .amrap ? "+ 1 tour" : "Tour fini", { act(.setDone) { Self.finishRound(&clock, exercises, at: .now) } })
             }
-        }
-        .accessibilityHidden(true)   // l'en-tête dit déjà « Exercice x sur y »
-    }
-
-    private func prepareBody(now: Date) -> some View {
-        VStack(spacing: Space.l) {
-            VStack(spacing: 0) {
-                Text("Prêt ?").font(.screenTitle)
-                Text("\(Int(clock.remaining(at: now).rounded(.up)))")
-                    .font(.guidedCountdown).monospacedDigit()
-                    .contentTransition(.numericText())
-            }
-            .frame(maxWidth: .infinity)
-            .foregroundStyle(Theme.text)
-            if let ex = current { upcoming(ex) }
+            return (stage?.kind == .warmup || stage?.kind == .cooldown ? "Passer" : "Fait", done)
         }
     }
 
-    /// Série : visuel, nom, « Série x sur y », reps (ou décompte) et poids, puis précédent / Série faite / pause.
-    private func setBody(now: Date) -> some View {
-        let ex = current
-        return VStack(alignment: .leading, spacing: Space.l) {
-            GuidedExerciseVisual(exercise: ex, height: Theme.guidedStrengthVisualHeight, shrinks: true)
-                .layoutPriority(-1)   // petit iPhone, très grand texte : seul le visuel rétrécit
-            VStack(alignment: .leading, spacing: Space.hairline) {
-                Text(ex?.name ?? "").font(.screenTitle).lineLimit(1).minimumScaleFactor(0.7)
-                if let line = Self.chronoLine(clock, now: now) {
-                    Text(line).font(.text).monospacedDigit().foregroundStyle(Theme.mutedOnTint)
-                } else if let ex {
-                    Text("Série \(clock.setNumber) sur \(ex.setCount)").font(.text).foregroundStyle(Theme.mutedOnTint)
-                }
-            }
-            .foregroundStyle(Theme.text)
-            target(ex, now: now)
-            Spacer(minLength: 0)
-            // Très grand texte : « Série faite » sur toute la largeur, précédent et pause en dessous.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Space.l) {
-                    previousButton
-                    setDoneButton
-                    pauseButton
-                }
-                VStack(spacing: Space.m) {
-                    setDoneButton
-                    HStack {
-                        previousButton
-                        Spacer()
-                        pauseButton
-                    }
-                }
-            }
+    /// Tous les exercices qui restent dans le tour sont faits.
+    static func finishRound(_ clock: inout StrengthClock, _ exercises: [Exercise], at now: Date) {
+        guard let seg = clock.currentChrono(), let round = clock.chronoRound else { return }
+        var left = max(1, seg.perRound)
+        while left > 0, clock.currentChrono() == seg, clock.chronoRound == round, !clock.finished {
+            clock.setDone(exercises, at: now)
+            left -= 1
         }
-        // Exercice en répétitions : balayer vers la gauche passe au suivant, comme le bouton (#219).
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: Space.xl).onEnded { value in
-            guard clock.step == .work, value.translation.width < -Space.xxl,
-                  abs(value.translation.width) > abs(value.translation.height) else { return }
-            act(.setDone) { clock.setDone(exercises, at: .now) }
-        })
     }
 
-    /// Bloc chronométré (WOD, Finisher, #219) : « WOD · tour 3/5 · 5:12 » ou « WOD · 4 tours · reste 7:48 ».
-    static func chronoLine(_ clock: StrengthClock, now: Date) -> String? {
-        guard let seg = clock.currentChrono(), clock.chronoStart != nil else { return nil }
-        let title = seg.kind.title
-        if seg.format == .amrap {
-            let done = Int(clock.chronoRoundsDone ?? 0)
-            let left = Durations.clock(Int((clock.chronoRemaining(at: now) ?? 0).rounded(.up)))
-            return "\(title) · \(done) tour\(done > 1 ? "s" : "") · reste \(left)"
+    @ViewBuilder private func body(now: Date) -> some View {
+        let seconds = Int(clock.remaining(at: now).rounded(.up))
+        switch clock.step {
+        case .prepare, .ready:
+            StageIntro(title: stage?.title ?? "Prêt ?", cue: stage.map { SessionStages.cue($0.kind) } ?? "", seconds: seconds,
+                       how: stage?.how ?? "", items: stage?.items ?? [])
+        case .rest:
+            RestScreen(seconds: seconds, next: current.map { ($0.name, Self.setSummary($0, set: clock.setNumber, reps: clock.reps, weight: clock.weight)) },
+                       addTime: { act(.addRest) { clock.addRest() } }) {
+                if let last = clock.correctable, let reps = last.reps { correction(last, reps: reps) }
+            }
+        case .timed where stage?.kind == .cooldown:
+            StretchScreen(name: current?.name ?? "", seconds: seconds, next: nextName)
+        case .timed where clock.currentChrono() == nil:
+            TimedEffort(name: current?.name ?? "", exercise: current, seconds: seconds, next: nextName)
+        default:
+            if let seg = clock.currentChrono(), clock.chronoStart != nil { ChronoEffort(clock: clock, segment: seg, exercises: exercises, record: record, now: now, highlights: mirrored) }
+            else { setBody }
         }
-        let elapsed = Durations.clock(Int((clock.chronoElapsed(at: now) ?? 0).rounded(.down)))
-        return "\(title) · tour \(clock.chronoRound ?? 1)/\(seg.rounds) · \(elapsed)"
     }
 
-    private var previousButton: some View {
-        GuidedRoundButton(icon: "backward.end.fill", label: "Série précédente") {
-            act(.previous) { clock.previous(exercises, at: .now) }
-        }
-        .disabled(clock.exerciseIndex == 0 && clock.setNumber == 1)
+    private var nextName: String? {
+        let i = clock.exerciseIndex + 1
+        return exercises.indices.contains(i) ? exercises[i].name : nil
     }
 
-    private var setDoneButton: some View {
-        Button { act(.setDone) { clock.setDone(exercises, at: .now) } } label: {
-            // Dans un WOD ou un Finisher : « Suivant » (un appui par exercice, #219).
-            if clock.currentChrono() != nil {
-                Label("Suivant", systemImage: "arrow.right").lineLimit(1)
-            } else {
-                Label("Série faite", systemImage: "checkmark").lineLimit(1)
-            }
-        }
-        .buttonStyle(.coachPrimary())
-    }
-
-    private var pauseButton: some View {
-        GuidedRoundButton(icon: "pause.fill", label: "Pause") { act(.pause) { togglePause() } }
-    }
-
-    /// Objectif de la série : répétitions (réglées à la couronne sur la montre) ou décompte, et poids.
-    @ViewBuilder private func target(_ ex: Exercise?, now: Date) -> some View {
-        let tint = Theme.color(for: session.type)
-        let main = Group {
-            if clock.step == .timed {
-                Text(Durations.clock(Int(clock.remaining(at: now).rounded(.up))))
-                    .font(.hero).monospacedDigit().foregroundStyle(tint)
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                    Text("\(clock.reps)").font(.hero).monospacedDigit().foregroundStyle(tint)
-                        .contentTransition(.numericText())
-                    Text("reps").font(.number).foregroundStyle(Theme.text)
-                }
-            }
-        }
-        let weight = clock.weight > 0 ? Text("\(clock.weight.clean) kg").font(.number).monospacedDigit()
-            .foregroundStyle(Theme.text) : nil
-        // Très grand texte : le poids passe sous les répétitions.
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline) {
-                main
-                Spacer(minLength: Space.m)
-                weight
-            }
-            VStack(alignment: .leading, spacing: Space.xs) {
-                main
-                weight
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func restBody(now: Date) -> some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            VStack(spacing: 0) {
-                Text("Repos").font(.screenTitle)
-                Text(Durations.clock(Int(clock.remaining(at: now).rounded(.up))))
-                    .font(.hero).monospacedDigit()
-            }
-            .frame(maxWidth: .infinity)
-            .foregroundStyle(Theme.text)
-            if let last = clock.correctable, let reps = last.reps { correction(last, reps: reps) }
-            if let ex = current { upcoming(ex) }
-            Spacer(minLength: 0)
+    /// Une série : le nombre de répétitions en géant.
+    private var setBody: some View {
+        let count = current?.setCount ?? 1
+        return VStack(spacing: Space.m) {
             HStack(spacing: Space.m) {
-                Button("+30 s") { act(.addRest) { clock.addRest() } }.buttonStyle(.coachQuiet())
-                Button("Passer le repos") { act(.skip) { clock.skip(exercises, at: .now) } }
-                    .buttonStyle(.coachQuiet())
+                Text("Série \(clock.setNumber) sur \(count)").font(.number).frame(maxWidth: .infinity, alignment: .leading)
+                if count <= 6 {
+                    HStack(spacing: Space.xs) {
+                        ForEach(1...max(1, count), id: \.self) { i in
+                            Capsule().fill(i < clock.setNumber ? Theme.onAccent : i == clock.setNumber ? Theme.text : Theme.accentShade)
+                                .frame(width: Space.xl, height: Space.s)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                }
             }
+            Spacer(minLength: 0)
+            Text(current?.name ?? "").font(.screenTitle).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+            GiantNumber(value: "\(clock.reps)")
+                .accessibilityLabel("\(clock.reps) répétitions")
+            Text([clock.weight > 0 ? "\(clock.weight.clean) kg" : nil, current?.notes, SessionStages.cue(stage?.kind ?? .plain)]
+                .compactMap { $0 }.joined(separator: ". ").replacingOccurrences(of: "..", with: "."))
+                .font(.strong).multilineTextAlignment(.center)
+            Spacer(minLength: 0)
         }
+        .foregroundStyle(Theme.onAccent)
+    }
+
+    private func back() {
+        if let since = pausedSince { pausedTotal += Date.now.timeIntervalSince(since); pausedSince = nil }
+        clock.previous(exercises, at: .now)
+        recorder.resume()
     }
 
     /// − / + : les répétitions vraiment faites à la série qu'on vient de finir (noté dans le journal).
@@ -416,35 +340,18 @@ struct StrengthGuidedView: View {
         .padding(.leading, Space.l)
         .padding(.trailing, Space.m)
         .padding(.vertical, Space.s)
-        .background(Theme.card2, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
     }
 
     private func stepButton(_ icon: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(Theme.guidedControlIcon)
                 .foregroundStyle(Theme.text)
-                .frame(width: Theme.minTap, height: Theme.minTap)
-                .overlay(Circle().stroke(Theme.controlStroke, lineWidth: Theme.quietStroke))
+                .frame(width: Theme.primaryButtonHeight, height: Theme.primaryButtonHeight)
+                .overlay { if !disabled { Circle().strokeBorder(Theme.controlStroke, lineWidth: Theme.controlStrokeWidth) } }
         }
         .disabled(disabled)
-        .opacity(disabled ? 0.4 : 1)
         .accessibilityLabel(label)
-    }
-
-    /// « Ensuite » : aperçu de la série qui arrive.
-    private func upcoming(_ ex: Exercise) -> some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            Eyebrow(text: "Ensuite")
-            // Repos et « Prêt ? » sont sur fond carte : l'aperçu prend le gris plus clair pour rester visible.
-            GuidedExerciseVisual(exercise: ex, height: Theme.guidedStrengthNextVisualHeight, fill: Theme.card2,
-                                 shrinks: true)
-                .layoutPriority(-1)
-            VStack(alignment: .leading, spacing: Space.hairline) {
-                Text(ex.name).font(.number).foregroundStyle(Theme.text)
-                Text(Self.setSummary(ex, set: clock.setNumber, reps: clock.reps, weight: clock.weight))
-                    .font(.text).foregroundStyle(Theme.muted).monospacedDigit()
-            }
-        }
     }
 
     /// « Série 3 sur 3 · 10 reps · 8 kg » (ou la durée pour un exercice chronométré).
@@ -456,68 +363,26 @@ struct StrengthGuidedView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Pause : reprendre, passer cette étape, terminer (comme l'écran de pause du circuit).
-    private var pausedBody: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            GuidedExerciseVisual(exercise: current, height: Theme.guidedStrengthVisualHeight, animated: false,
-                                 shrinks: true)
-                .opacity(0.5)
-                .layoutPriority(-1)
-            Label("Pause", systemImage: "pause.fill").font(.screenTitle).foregroundStyle(Theme.text)
-            if let ex = current {
-                Text(Self.setSummary(ex, set: clock.setNumber, reps: clock.reps, weight: clock.weight))
-                    .font(.detail).foregroundStyle(Theme.muted)
-            }
-            Spacer(minLength: 0)
-            Button { act(.pause) { togglePause() } } label: { Label("Reprendre", systemImage: "play.fill") }
-                .buttonStyle(.coachPrimary())
-            Button(clock.step == .rest ? "Passer le repos" : "Passer cette série") {
-                act(.skip) { skipFromPause() }
-            }
-            .buttonStyle(.coachQuiet())
-            if !mirrored {
-                Button("Terminer la séance") { confirmQuit = true }.buttonStyle(.coachQuiet())
-            }
+    // MARK: Fin
+
+    /// « Tu t'arrêtes là ? » : la réponse.
+    private func stop(_ choice: StopChoice) {
+        switch choice {
+        case .counts: finish()
+        case .apart:
+            // Gardée dans Santé seulement : la séance du jour reste à faire.
+            recorder.save(session, start: clock.launchedAt ?? startedAt, end: pausedSince ?? .now)
+            dismiss()
+        case .erase: dismiss()
         }
     }
 
-    private var finishedScreen: some View {
-        let prepare = TimeInterval(StartCountdown.seconds)
-        let active = (endedAt ?? .now).timeIntervalSince(startedAt) - pausedTotal - prepare
-        let minutes = max(1, Int((active / 60).rounded()))
-        let exercisesDone = Set(clock.done.map(\.exercise)).count
-        return VStack(alignment: .leading, spacing: Space.l) {
-            Image(systemName: "checkmark").font(Theme.guidedDoneIcon)
-                .foregroundStyle(Theme.accentDark)
-                .frame(width: Theme.guidedControl, height: Theme.guidedControl)
-                .background(Theme.accent, in: Circle())
-                .accessibilityLabel("Terminé")
-            Text(session.title).font(.screenTitle).foregroundStyle(Theme.text)
-            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                Text("\(minutes)").font(.hero).monospacedDigit()
-                Text("min").font(.unit).foregroundStyle(Theme.muted)
-            }
-            .foregroundStyle(Theme.text)
-            HStack(spacing: Space.xl) {
-                StatValue(value: "\(clock.done.count)", unit: "sur \(totalSets)", label: "Séries")
-                StatValue(value: "\(exercisesDone)", label: "Exercices")
-            }
-            Spacer(minLength: 0)
-            if mirrored {
-                // La montre enregistre la séance et demande le ressenti.
-                Button("Fermer") { dismiss() }.buttonStyle(.coachPrimary())
-            } else {
-                Button("Donner mon ressenti") {
-                    onFeedback()
-                    dismiss()
-                }
-                .buttonStyle(.coachPrimary())
-                Button("Plus tard") { dismiss() }.buttonStyle(.coachQuiet())
-            }
-        }
-        .padding(.horizontal, Theme.screenMargin)
-        .padding(.vertical, Space.xxl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.bg.ignoresSafeArea())
+    private var finishLine: SessionFinish {
+        let active = (endedAt ?? .now).timeIntervalSince(startedAt) - pausedTotal - TimeInterval(StartCountdown.seconds)
+        return .make(session, minutes: max(1, Int((active / 60).rounded())), doneAll: fraction >= 0.9,
+                     results: clock.chronoResults ?? [], records: records ?? [:], recordsRead: records != nil)
     }
+
+    /// Record du défi, pour la course contre soi-même.
+    private var record: RenfoRecord? { session.renfo?.wod.flatMap { RenfoRecords.record(for: $0, in: records ?? [:]) } }
 }

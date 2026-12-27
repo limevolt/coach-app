@@ -15,7 +15,7 @@ struct CoachWatchApp: App {
                 .environment(appDelegate.store)
                 .environment(appDelegate.workout)
                 .tint(Theme.accent)
-                .font(.coach(.body))
+                .font(.text)
                 .dynamicTypeSize(...DynamicTypeSize.large)
         }
         // Montre à jour sans bouton (#107) : à chaque retour au premier plan, le plan est redemandé.
@@ -38,4 +38,6 @@ final class CoachWatchDelegate: NSObject, WKApplicationDelegate {
     func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
         workout.prepare(workoutConfiguration)
     }
+
+    func handleActiveWorkoutRecovery() { Task { await workout.recover() } }
 }

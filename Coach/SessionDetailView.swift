@@ -7,17 +7,13 @@ struct SessionDetailView: View {
     /// Séance affichée quand « Adapter » a mis une autre séance à ce jour (échange, #160) ; nil = `initial`.
     @State private var shownId: String?
     @Environment(PlanStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     @State private var showWhy = false
     @State private var showFeedback = false
     @State private var showAdapt = false
     @State private var confirmRevert = false
     @State private var confirmNotDone = false
     @State private var guide: Exercise?
-    /// Séance guidée sur l'iPhone (#130) : circuits seulement pour l'instant.
-    @State private var showGuided = false
-    @State private var feedbackAfterGuided = false
-    /// Montre jumelée avec Coach : relu quelques secondes à l'ouverture (la liaison peut encore démarrer).
-    @State private var hasWatch = PhoneConnectivity.shared.hasWatch
 
     /// Records des WOD (#219), relus quand la séance ou les séances faites changent.
     @State private var renfoRecords: [String: RenfoRecord]?
@@ -50,54 +46,63 @@ struct SessionDetailView: View {
     var body: some View {
         let log = store.log(for: session.id)
         let done = store.isDone(session.id)
+        let toDo = !done && inPlan
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
-                hero
-                if let renfo = session.renfo, !renfo.blocks.isEmpty {
-                    // Renfo en trois parties (#219) : « Démarrer » dans la carte du haut.
-                    RenfoSummaryCard(renfo: renfo, session: session, position: renfoPosition,
-                                     records: renfoRecords, done: done, log: log) {
-                        if !done && inPlan { startControls }
+                if done { feedbackSection(log) }
+                if store.isMissed(stored) { missedCard }
+                VStack(alignment: .leading, spacing: Space.l) {
+                    hero(filled: toDo)
+                    ForEach(SessionBlock.make(session, challenge: challenge(log, done: done))) { block in
+                        SessionBlockCard(block: block, open: { guide = $0 })
                     }
-                } else if !done && inPlan {
-                    startControls
                 }
-                if store.isMissed(stored) {
-                    missedCard
-                } else if !done && inPlan && !runningOnWatch {
-                    // « Adapter » et « Je l'ai faite » n'ont pas de sens pendant la séance.
-                    secondaryActions
+                .card(fill: toDo ? Theme.accent : Theme.card)
+                .environment(\.onEffort, toDo)
+                if toDo, !store.isMissed(stored), !runningOnWatch {
+                    Button { showFeedback = true } label: { Label("Je l'ai faite", systemImage: "checkmark") }
+                        .buttonStyle(.coachQuiet())
                 }
-                if let run = session.run { runSection(run) }
-                if let circuit = session.circuit { circuitSection(circuit) }
-                if let renfo = session.renfo, !renfo.blocks.isEmpty {
-                    RenfoParts(renfo: renfo, onOpen: { guide = $0 })
-                } else if let strength = session.strength {
-                    strengthSection(strength)
+                if store.canRemoveGenerated(sessionId) {
+                    // Séance ajoutée à la main (#159) : on peut la retirer. « Annuler » suit.
+                    Button(role: .destructive) {
+                        Task { await store.removeGenerated(sessionId); dismiss() }
+                    } label: { Label("Retirer du plan", systemImage: "minus.circle") }
+                        .buttonStyle(.coachQuiet())
+                        .disabled(store.isSyncing)
                 }
-                feedbackSection(log)
             }
-            .padding(Space.l)
+            .padding(.horizontal, Theme.screenMargin)
+            .padding(.vertical, Space.s)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if toDo {
+                BottomBar(fill: Theme.bg) {
+                    HStack(alignment: .top, spacing: Space.s) {
+                        StartSession(session: session, offersPhone: true)
+                        if !runningOnWatch {
+                            Button { showAdapt = true } label: {
+                                Image(systemName: "pencil").font(Theme.iconFont).foregroundStyle(Theme.text)
+                                    .frame(width: Theme.primaryButtonHeight, height: Theme.primaryButtonHeight)
+                                    .overlay(Circle().strokeBorder(Theme.controlStroke, lineWidth: Theme.selectionStroke))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.coachPressable)
+                            .accessibilityLabel("Modifier la séance")
+                            .accessibilityHint("Autre activité, sans matériel, autre durée ou autre jour")
+                            .accessibilityIdentifier("adapter")
+                        }
+                    }
+                }
+            }
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            for _ in 0..<10 where !hasWatch {
-                try? await Task.sleep(for: .milliseconds(500))
-                hasWatch = PhoneConnectivity.shared.hasWatch
-            }
-        }
         .sheet(isPresented: $showWhy) { CoachWhySheet(sessionId: sessionId) }
         .task(id: renfoRecordsKey) { loadRenfoRecords() }
         .sheet(isPresented: $showFeedback) { FeedbackSheet(session: session) }
         .sheet(isPresented: $showAdapt) { AdaptSessionView(sessionId: sessionId) { shownId = $0 } }
         .sheet(item: $guide) { ExerciseGuideView(exercise: $0) }
-        // Le retour s'ouvre une fois l'écran plein fermé (deux présentations à la fois ne s'affichent pas).
-        .fullScreenCover(isPresented: $showGuided, onDismiss: {
-            if feedbackAfterGuided { feedbackAfterGuided = false; showFeedback = true }
-        }) {
-            GuidedRunView(session: session) { feedbackAfterGuided = true }
-        }
         .confirmationDialog("Marquer comme non faite ?", isPresented: $confirmNotDone, titleVisibility: .visible) {
             Button("Marquer comme non faite", role: .destructive) { store.markNotDone(sessionId) }
             Button("Annuler", role: .cancel) {}
@@ -106,41 +111,15 @@ struct SessionDetailView: View {
         }
     }
 
-    /// Démarrer : sur la montre si elle est là (l'iPhone suit), sinon sur l'iPhone (#130, #142).
-    @ViewBuilder private var startControls: some View {
-        if !hasWatch, canGuide {
-            // Pas de montre : l'iPhone mène la séance (#130).
-            Button { showGuided = true } label: { Label("Démarrer", systemImage: "play.fill") }
-                .buttonStyle(.coachPrimary())
-        } else {
-            // Avec une montre : la séance part sur la montre et l'iPhone l'affiche en grand (#130, #142).
-            // Rouvrir seulement une séance qui tourne encore sur la montre.
-            let state = WatchRunningState(session, store: store)
-            StartOnWatchButton(reopen: state.reopen, running: state.running, runActive: state.run) {
-                await store.startOnWatch(session)
-            }  // taille normale (#101)
-            // Pendant la séance sur la montre : pas de 2e séance sur l'iPhone.
-            if canGuide, !runningOnWatch, GuidedMirror.shared.expectedId != session.id {
-                Button { showGuided = true } label: { Label("Sans la montre", systemImage: "iphone") }
-                    .buttonStyle(.coachQuiet())
-                    // Départ d'une autre séance en cours : pas de 2e écran par-dessus.
-                    .disabled(GuidedMirror.shared.expectedId != nil)
-            }
-        }
-    }
-
-    /// « Séance 6 sur 18 » : rang de cette séance parmi les renfo du plan (#219).
-    private var renfoPosition: (index: Int, count: Int)? {
-        let all = (store.plan?.sessions ?? []).filter { $0.renfo != nil }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
-        guard let i = all.firstIndex(where: { $0.id == session.id }) else { return nil }
-        return (i + 1, all.count)
+    /// Le défi : le record à battre, ou ce qui a été fait ce jour-là.
+    private func challenge(_ log: SessionLog?, done: Bool) -> String? {
+        guard let wod = session.renfo?.wod else { return nil }
+        let c = done ? RenfoRecords.doneResult(for: wod, log: log) : renfoRecords.map { RenfoRecords.challenge(for: wod, in: $0) }
+        return c.map { [$0.text, $0.note].compactMap { $0 }.joined(separator: ". ") }
     }
 
     /// La séance tourne en ce moment sur la montre (#146).
     private var runningOnWatch: Bool { GuidedMirror.shared.live?.sessionId == session.id }
-
-    /// Séance qu'on peut suivre sur l'iPhone : un circuit ou un renfo avec des exercices (#142).
-    private var canGuide: Bool { GuidedRunView.canGuide(session) }
 
     static let notDoneMessage = "Ton ressenti et tes séries sont retirés. La séance redevient à faire, sur l'iPhone et sur la montre. L'entraînement reste dans Santé."
 
@@ -153,24 +132,27 @@ struct SessionDetailView: View {
 
     // MARK: En-tête
 
-    private var hero: some View {
+    private func hero(filled: Bool) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            Eyebrow(text: session.typeLabel, color: Theme.color(for: session.type))
-            Text(session.title).font(.display(30)).foregroundStyle(Theme.text)
-            Label(session.dateLabel, systemImage: "calendar")
-                .font(.coach(size: 14))
-                .foregroundStyle(Theme.muted)
+            Text(session.title).font(.screenTitle).foregroundStyle(Theme.ink(filled)).accessibilityAddTraits(.isHeader)
+            HStack(spacing: Space.s) {
+                SportSymbol(session.sport)
+                Text([session.dateLabel, session.plannedMinutes.map { "\($0) min" }].compactMap { $0 }.joined(separator: " · "))
+                    .font(.strong)
+            }
+            .foregroundStyle(Theme.mutedInk(filled))
+            .accessibilityElement(children: .combine)
             if stored.withoutEquipment {
-                badge("Version sans matériel", icon: "house.fill", color: Theme.teal)
+                badge("Version sans matériel", icon: "house.fill")
             }
             if let change = stored.changeLabel {
-                badge(showsWhy ? CoachWhy.short(change, note: stored.coachNote) : change, icon: "arrow.left.arrow.right", color: Theme.warm)
+                badge(showsWhy ? CoachWhy.short(change, note: stored.coachNote) : change, icon: "arrow.left.arrow.right")
             }
             if showsWhy {
                 Button { showWhy = true } label: {
                     Label("Pourquoi ?", systemImage: "questionmark.circle")
-                        .font(.detail.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
+                        .font(.detailStrong)
+                        .foregroundStyle(Theme.ink(filled))
                         .frame(minHeight: Theme.minTap)
                         .contentShape(Rectangle())
                 }
@@ -181,8 +163,8 @@ struct SessionDetailView: View {
                 // Changée après un retour de séance (#44, B2) : revenir à la séance prévue.
                 Button { Task { await store.undoFeedbackChange(sessionId) } } label: {
                     Label("Annuler ce changement", systemImage: "arrow.uturn.backward")
-                        .font(.detail.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
+                        .font(.detailStrong)
+                        .foregroundStyle(Theme.ink(filled))
                         .frame(minHeight: Theme.minTap)
                         .contentShape(Rectangle())
                 }
@@ -193,14 +175,15 @@ struct SessionDetailView: View {
                 revertDialogAnchor(original)
             }
             if let notes = session.notes, !notes.isEmpty {
-                CollapsibleCard(title: "L'essentiel", color: Theme.accent) {
+                CollapsibleCard(title: "L'essentiel") {
                     Text(notes.firstSentence)
-                        .font(.coach(size: 14))
+                        .font(.detail)
                         .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 } content: {
                     FormattedNotes(text: notes)
                 }
+                .environment(\.onEffort, false)
                 .padding(.top, Space.xs)
             }
         }
@@ -210,12 +193,12 @@ struct SessionDetailView: View {
     private var missedCard: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             Label("Pas encore faite", systemImage: "exclamationmark.circle.fill")
-                .font(.coach(size: 16, weight: .bold))
-                .foregroundStyle(Theme.warm)
+                .font(.strong)
+                .foregroundStyle(Theme.text)
             Text("Elle était prévue \(stored.dateLabel.endingSentence) Reprogramme-la ou indique que tu l'as faite.")
-                .font(.coach(size: 14))
+                .font(.detail)
                 .foregroundStyle(Theme.muted)
-            HStack(spacing: Space.s) {
+            SideBySide {
                 missedButton("Aujourd'hui", icon: "calendar") {
                     await store.move(sessionId, to: Day.key(.now))
                 }
@@ -224,47 +207,45 @@ struct SessionDetailView: View {
                     await store.move(sessionId, to: Day.key(tomorrow))
                 }
             }
-            HStack(spacing: Space.s) {
+            SideBySide {
                 Button { showAdapt = true } label: {
                     // « Adapter » comme sur une séance à venir : autre activité, sans matériel, autre jour (#21).
                     Label("Adapter", systemImage: "slider.horizontal.3")
-                        .missedStyle(filled: false)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.coachQuiet())
                 Button { showFeedback = true } label: {
                     Label("Je l'ai faite", systemImage: "checkmark")
-                        .missedStyle(filled: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.coachQuiet())   // « Démarrer », juste au-dessus, est le seul bouton mangue
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(stroke: Theme.warm.opacity(0.5))
+        .card()
     }
 
     private func missedButton(_ title: String, icon: String, action: @escaping () async -> Void) -> some View {
         Button {
             Task { await action() }
         } label: {
-            Label(title, systemImage: icon).missedStyle(filled: false)
+            Label(title, systemImage: icon)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.coachQuiet())
         .disabled(store.isSyncing)
     }
 
     /// Pastille ; touchée, elle propose de revenir à la séance d'origine. Sans retour possible, une simple étiquette
     /// (un bouton désactivé serait atténué, donc illisible).
-    @ViewBuilder private func badge(_ text: String, icon: String, color: Color) -> some View {
+    @ViewBuilder private func badge(_ text: String, icon: String) -> some View {
         if store.original(for: sessionId) != nil {
-            Button { confirmRevert = true } label: { badgeLabel(text, icon: icon, color: color, canRevert: true) }
+            Button { confirmRevert = true } label: { badgeLabel(text, icon: icon, canRevert: true) }
                 .buttonStyle(.plain)
         } else {
-            badgeLabel(text, icon: icon, color: color, canRevert: false)
+            badgeLabel(text, icon: icon, canRevert: false)
                 .accessibilityElement(children: .combine)
         }
     }
 
-    private func badgeLabel(_ text: String, icon: String, color: Color, canRevert: Bool) -> some View {
+    private func badgeLabel(_ text: String, icon: String, canRevert: Bool) -> some View {
         HStack(spacing: Space.s) {
             Image(systemName: icon).accessibilityHidden(true)
             Text(text).multilineTextAlignment(.leading)
@@ -272,10 +253,10 @@ struct SessionDetailView: View {
                 Image(systemName: "arrow.uturn.backward.circle.fill")
             }
         }
-        .font(.coach(size: 12, weight: .bold))
-        .foregroundStyle(color)
-        .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
-        .background(color.opacity(0.14), in: Capsule())
+        .font(.label)
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, Space.m).padding(.vertical, Space.s)
+        .background(Theme.card2, in: Capsule())
     }
 
     /// Confirmation « Revenir à la séance d'origine ? ».
@@ -301,90 +282,6 @@ struct SessionDetailView: View {
             }
     }
 
-    /// Sous « Démarrer sur la montre » : adapter la séance, ou dire qu'elle est faite sans la montre.
-    private var secondaryActions: some View {
-        HStack(spacing: Space.s) {
-            Button { showAdapt = true } label: {
-                Label("Adapter", systemImage: "slider.horizontal.3").secondaryActionStyle()
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Autre activité, sans matériel ou autre jour")
-            Button { showFeedback = true } label: {
-                Label("Je l'ai faite", systemImage: "checkmark").secondaryActionStyle()
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    // MARK: Course
-
-    private func runSection(_ run: RunWorkout) -> some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            sectionTitle("Déroulé")
-            RunStepsList(run: run)
-        }
-    }
-
-    // MARK: Circuit
-
-    /// Maquette « détail de séance » : « 4 tours » + durée, « 1 tour = 6 exercices · 10 min », grandes vignettes
-    /// sans numéro, repos en une icône. Retour du propriétaire : on ne voyait ni les tours ni la répartition.
-    private func circuitSection(_ circuit: CircuitWorkout) -> some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(circuit.rounds > 1 ? "\(circuit.rounds) tours" : "1 tour")
-                        .font(.number)
-                        .foregroundStyle(Theme.text)
-                    Spacer(minLength: Space.s)
-                    Text(Durations.label(circuit.workoutSeconds))
-                        .font(.detail)
-                        .foregroundStyle(Theme.muted)
-                        .monospacedDigit()
-                }
-                if circuit.rounds > 1 {
-                    Text(Self.roundLine(circuit))
-                        .font(.detail)
-                        .foregroundStyle(Theme.muted)
-                }
-            }
-            if let grid = CircuitRounds.singleGrid(circuit) {
-                ExerciseGrid(exercises: grid,
-                             detail: { $0.circuitDetail(workSec: circuit.workSec) },
-                             onOpen: { guide = $0 })
-            } else {
-                // Contenu différent à chaque tour (#157) : une ligne dépliable par tour, toutes fermées à
-                // l'ouverture de chaque séance (`id` : une autre séance après un échange repart fermée).
-                CircuitRounds(circuit: circuit, onOpen: { guide = $0 })
-                    .id(session.id)
-            }
-            if circuit.restSec > 0 {
-                Label(circuit.hasOwnRests ? "Repos selon l'exercice" : Durations.label(circuit.restSec), systemImage: "timer")
-                    .font(.detail)
-                    .foregroundStyle(Theme.muted)
-                    .accessibilityLabel(circuit.hasOwnRests ? "Repos différent selon l'exercice" : "\(Durations.label(circuit.restSec)) de repos entre deux exercices")
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-    }
-
-    /// « 1 tour = 6 exercices · 10 min » ; sans la durée quand chaque tour a la sienne (lignes des tours, #157).
-    nonisolated static func roundLine(_ circuit: CircuitWorkout) -> String {
-        let n = circuit.exercises.count
-        let line = "1 tour = \(n) \(n > 1 ? "exercices" : "exercice")"
-        return CircuitRounds.roundDurationsDiffer(circuit) ? line : line + " · \(Durations.label(circuit.roundSeconds))"
-    }
-
-    // MARK: Renfo
-
-    private func strengthSection(_ strength: StrengthWorkout) -> some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            sectionTitle("Exercices")
-            ExerciseGrid(exercises: strength.exercises, detail: \.strengthDetail, onOpen: { guide = $0 })
-        }
-    }
-
     // MARK: Ressenti
 
     /// Séance faite : le ressenti, avec un menu « Modifier mon ressenti » / « Marquer comme non faite » (#13).
@@ -402,7 +299,7 @@ struct SessionDetailView: View {
                         VStack(alignment: .leading, spacing: Space.hairline) {
                             Text(store.replaces(link, session) ? "Remplacée par : \(link.activity.info.label)"
                                                     : "Faite avec \(link.activity.sourceName)")
-                                .font(.coach(.body, weight: .semibold)).foregroundStyle(Theme.text)
+                                .font(.strong).foregroundStyle(Theme.text)
                             Text("\(link.activity.minutes) min · voir l'activité et noter ton ressenti")
                                 .font(.detail).foregroundStyle(Theme.muted)
                         }
@@ -447,7 +344,7 @@ struct SessionDetailView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis")
-                                .font(.coach(.body, weight: .bold))
+                                .font(.strong)
                                 .foregroundStyle(Theme.text)
                                 .frame(width: 44, height: 44)
                                 .background(Theme.card2, in: Circle())
@@ -467,7 +364,7 @@ struct SessionDetailView: View {
                         Text(note).foregroundStyle(Theme.text)
                     }
                 }
-                .font(.coach(.body))
+                .font(.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
                 coachChanges(log)
@@ -488,7 +385,7 @@ struct SessionDetailView: View {
                             VStack(alignment: .leading, spacing: Space.xs) {
                                 // Séance d'origine, puis ce qui change (maquette « Après le retour »).
                                 Text("\(ReplacementPlanner.dayTitle(s.date)) · \(change.original.title)")
-                                    .font(.coach(.body, weight: .semibold)).foregroundStyle(Theme.text)
+                                    .font(.strong).foregroundStyle(Theme.text)
                                 let what = FeedbackPlanner.what(s)
                                 Text(what.prefix(1).uppercased() + what.dropFirst())
                                     .font(.detail).foregroundStyle(Theme.muted)
@@ -517,10 +414,8 @@ struct SessionDetailView: View {
     // MARK: Utilitaires
 
     private func sectionTitle(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(.coach(size: 13, weight: .semibold))
-            .tracking(1.4)
-            .foregroundStyle(Theme.muted)
+        Eyebrow(text: text)
+            .accessibilityAddTraits(.isHeader)
             .padding(.top, Space.s)
     }
 
@@ -573,7 +468,7 @@ struct FeedbackSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.l) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(session.title).font(.coach(.title2, weight: .semibold)).foregroundStyle(Theme.text)
+                        Text(session.title).font(.number).foregroundStyle(Theme.text)
                         Text(subtitle).font(.detail).foregroundStyle(Theme.muted)
                     }
                     group("Ton ressenti") { EffortPicker(value: $rpe) }
@@ -707,6 +602,13 @@ struct FeedbackSheet: View {
     }
 }
 
+/// Titre d'une section de formulaire : le même petit titre gris que sur les autres écrans.
+struct FormTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.label).foregroundStyle(Theme.muted).textCase(nil) }
+}
+
 extension View {
     /// Formulaires aux couleurs de l'app.
     func themedForm() -> some View {
@@ -714,21 +616,9 @@ extension View {
             .background(Theme.bg.ignoresSafeArea())
     }
 
-    /// Ligne de formulaire sur `Theme.card` au lieu du gris iOS : les contours `Theme.line`
+    /// Ligne de formulaire sur `Theme.card` au lieu du gris iOS : les contours
     /// (onglets, tuiles) restent visibles (#74).
     func coachRow() -> some View {
         self.listRowBackground(Theme.card)
-    }
-}
-
-private extension View {
-    func missedStyle(filled: Bool) -> some View {
-        self.font(.coach(size: 15, weight: .bold))
-            .foregroundStyle(filled ? Theme.accentDark : Theme.accent)
-            .frame(maxWidth: .infinity, minHeight: Theme.minTap)
-            .background(filled ? Theme.accent : Color.clear,
-                        in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.m, style: .continuous)
-                .stroke(Theme.accent.opacity(filled ? 0 : 0.6), lineWidth: 1))
     }
 }

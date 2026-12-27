@@ -29,8 +29,7 @@ struct PlanChangeSheet<Content: View>: View {
                 VStack(alignment: .leading, spacing: Theme.blockSpacing) {
                     content
                     if let errorMessage {
-                        Text(errorMessage).font(.detail).foregroundStyle(Theme.danger)
-                            .fixedSize(horizontal: false, vertical: true)
+                        InfoLine(text: errorMessage, isAlert: true)
                     }
                 }
                 .padding(.horizontal, Theme.screenMargin)
@@ -44,7 +43,7 @@ struct PlanChangeSheet<Content: View>: View {
                     Button(action: apply) {
                         if working {
                             HStack(spacing: Space.s) {
-                                ProgressView().tint(Theme.accentDark)
+                                ProgressView().tint(Theme.onAccent)
                                 if let workingTitle { Text(workingTitle) }
                             }
                         } else {
@@ -76,7 +75,7 @@ struct PlanChangeSheet<Content: View>: View {
     }
 }
 
-/// Une ligne d'information grise avec son icône (ou d'alerte, en orange).
+/// Une ligne d'information grise avec son icône (ou d'alerte : triangle rouge).
 struct InfoLine: View {
     let text: String
     var isAlert = false
@@ -86,7 +85,7 @@ struct InfoLine: View {
             Text(text).font(.detail).foregroundStyle(isAlert ? Theme.danger : Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: isAlert ? "exclamationmark.circle" : "info.circle").font(.detail)
+            Image(systemName: isAlert ? "exclamationmark.triangle" : "info.circle").font(.detail)
                 .foregroundStyle(isAlert ? Theme.danger : Theme.muted)
         }
     }
@@ -204,9 +203,8 @@ struct IntensitySheet: View {
     var body: some View {
         PlanChangeSheet(title: "Intensité du plan", canApply: choice != current, working: working,
                         errorMessage: errorMessage, apply: apply) {
-            VStack(spacing: 0) {
+            VStack(spacing: Space.m) {
                 ForEach(PlanIntensity.allCases, id: \.self) { level in
-                    if level != PlanIntensity.allCases.first { Divider().overlay(Theme.separator) }
                     let option = planner.option(for: level, today: today)
                     let available = option == .allowed || option == .current
                     RadioRow(title: level.label, detail: reason(option) ?? level.summary, isOn: choice == level,
@@ -559,15 +557,14 @@ struct SessionChangeList: View {
     }
 }
 
-/// Une séance qui change : icône et couleur du type, titre, date, et le changement en gris.
+/// Une séance qui change : symbole du sport, titre, date, et le changement en gris.
 struct SessionChangeRow: View {
     let change: SessionChange
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-            Image(systemName: Theme.icon(for: change.session.type))
-                .font(Theme.smallIconFont)
-                .foregroundStyle(Theme.color(for: change.session.type))
+            SportSymbol(change.session.sport)
+                .foregroundStyle(Theme.text)
                 .frame(width: Theme.rowIconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.hairline) {
@@ -588,7 +585,7 @@ struct SessionChangeRow: View {
     }
 
     private var title: some View {
-        Text(change.session.title).font(.text).foregroundStyle(Theme.text)
+        Text(change.session.title).font(.strong).foregroundStyle(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
     }
 

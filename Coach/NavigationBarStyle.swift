@@ -1,6 +1,6 @@
 // NavigationBarStyle.swift — boutons du haut au style de Coach (#64, maquette validée).
 // Plus de bulle de verre : texte ou icône posés sur le fond, en blanc ; la validation d'une
-// feuille (« Appliquer », « Enregistrer »…) en citron vert semi-gras ; grise quand elle est inactive.
+// feuille (« Appliquer », « Enregistrer »…) en mangue, gras ; grise quand elle est inactive.
 // En haut de page, la barre est transparente ; dès que la page défile, elle prend le fond de
 // l'app avec un trait fin dessous, pour que les boutons restent lisibles.
 // Sous iOS 26, Liquid Glass est désactivé pour l'app (UIDesignRequiresCompatibility, project.yml) :
@@ -30,12 +30,12 @@ enum NavigationBarStyle {
         } else {
             look.configureWithTransparentBackground()
         }
-        // Titres en Outfit, à une taille qui suit Dynamic Type.
+        // Grand titre en Barlow Condensed, le reste en Figtree, à une taille qui suit Dynamic Type.
         let text = UIColor(Theme.text)
-        look.largeTitleTextAttributes = [.font: font(.semibold, 34, .largeTitle), .foregroundColor: text]
-        look.titleTextAttributes = [.font: font(.semibold, 17, .headline), .foregroundColor: text]
+        look.largeTitleTextAttributes = [.font: font(CoachFont.title, 34, .largeTitle), .foregroundColor: text]
+        look.titleTextAttributes = [.font: font(CoachFont.bold, 17, .headline), .foregroundColor: text]
 
-        // Chevron du retour en blanc, quelle que soit la teinte de l'app (citron vert).
+        // Chevron du retour en blanc, quelle que soit la teinte de l'app (mangue).
         let chevronConfig = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
         if let chevron = UIImage(systemName: "chevron.backward", withConfiguration: chevronConfig)?
             .withTintColor(UIColor(Theme.text), renderingMode: .alwaysOriginal) {
@@ -43,26 +43,26 @@ enum NavigationBarStyle {
         }
 
         let plain = UIBarButtonItemAppearance(style: .plain)
-        style(plain, weight: .medium, color: Theme.text)
+        style(plain, font: CoachFont.semibold, color: Theme.text)
         look.buttonAppearance = plain
         look.backButtonAppearance = plain
 
         let done = UIBarButtonItemAppearance(style: .done)
-        style(done, weight: .semibold, color: Theme.accent)
+        style(done, font: CoachFont.bold, color: Theme.accent)
         look.doneButtonAppearance = done
         return look
     }
 
-    private static func style(_ item: UIBarButtonItemAppearance, weight: Font.Weight, color: Color) {
-        let uiFont = font(weight, 17, .body)
+    private static func style(_ item: UIBarButtonItemAppearance, font name: String, color: Color) {
+        let uiFont = font(name, 17, .body)
         item.normal.titleTextAttributes = [.font: uiFont, .foregroundColor: UIColor(color)]
         item.highlighted.titleTextAttributes = [.font: uiFont,
                                                 .foregroundColor: UIColor(color.opacity(Theme.pressedOpacity))]
         item.disabled.titleTextAttributes = [.font: uiFont, .foregroundColor: UIColor(Theme.muted)]
     }
 
-    private static func font(_ weight: Font.Weight, _ size: CGFloat, _ style: UIFont.TextStyle) -> UIFont {
-        guard let base = UIFont(name: Outfit.name(for: weight), size: size) else {
+    private static func font(_ name: String, _ size: CGFloat, _ style: UIFont.TextStyle) -> UIFont {
+        guard let base = UIFont(name: name, size: size) else {
             return .preferredFont(forTextStyle: style)
         }
         return UIFontMetrics(forTextStyle: style).scaledFont(for: base)

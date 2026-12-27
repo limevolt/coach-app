@@ -1,4 +1,4 @@
-// IntervalRunView.swift — moteur d'intervalles enchaînés (circuit, Tabata, minuteur libre)
+// IntervalRunView.swift — moteur d'intervalles enchaînés (circuit, Tabata)
 // Effort → repos → exercice suivant, sans toucher la montre. Vibrations à chaque changement
 // et 3 « clics » avant la fin de chaque étape.
 
@@ -12,12 +12,13 @@ struct IntervalRunView: View {
     let config: IntervalRunConfig
     /// Lancée depuis « Commencer » de l'accueil : la séance démarre tout de suite, sans écran « prête ».
     var autoStart = false
-    /// Couleur du type de séance (fond pendant l'effort).
-    var tint: Color = Theme.accent
 
     @Environment(WatchStore.self) private var store
     @Environment(WorkoutManager.self) private var workout
     @Environment(\.dismiss) private var dismiss
+    /// Le journal de la séance : noté à la fin, puis complété par le ressenti.
+    @State private var logId = UUID()
+    @State private var doneAt: Date?
 
     private enum Phase { case ready, running, feedback }
 
@@ -42,7 +43,6 @@ struct IntervalRunView: View {
     @State private var segmentEnd: Date?
     @State private var pausedRemaining: TimeInterval?
     @State private var workDone: [SetLog] = []
-    @State private var rpe = 7
     @State private var saving = false
     @State private var confirmStop = false
     /// « Abandonner » en cours (#118) : plus aucune action, plus de minuteur.
@@ -102,7 +102,7 @@ struct IntervalRunView: View {
             Button("Abandonner", role: .destructive) { abandon() }
             Button("Continuer", role: .cancel) {}
         } message: {
-            Text("Terminer garde ce qui est fait. Abandonner n'enregistre rien.")
+            Text("Abandonner n'enregistre rien.")
         }
         // Montre + iPhone (#130, étape 3) : l'iPhone ouvert affiche la même séance, en grand.
         .onChange(of: SyncKey(index: index, end: segmentEnd, paused: pausedRemaining, phase: phase,
@@ -135,9 +135,8 @@ struct IntervalRunView: View {
     /// Avant le départ : titre, résumé, un seul bouton « Commencer » (#16).
     private var readyView: some View {
         let efforts = config.segments.filter { $0.kind == .work }.count
-        return WorkoutReadyView(typeLabel: config.kind == "libre" ? "Libre" : "Circuit",
-                                icon: config.kind == "libre" ? "timer" : Theme.icon(for: .circuit),
-                                color: tint, title: config.title,
+        return WorkoutReadyView(typeLabel: "Circuit",
+                                sport: .cross, title: config.title,
                                 summary: "\(efforts) efforts · \(Durations.label(totalSeconds))") {
             StartButton(disabled: config.segments.isEmpty || starting) { beginStart() }
         }
@@ -148,30 +147,20 @@ struct IntervalRunView: View {
         if let seg = current {
             switch seg.kind {
             case .work:
-                WorkoutStage(title: seg.title, subtitle: seg.subtitle, background: Theme.effortBackground(tint)) {
-                    CountdownText(end: segmentEnd, remaining: pausedRemaining, color: tint)
+                WorkoutStage(title: seg.title, subtitle: seg.subtitle, effort: segmentEnd != nil) {
+                    CountdownText(end: segmentEnd, remaining: pausedRemaining, seconds: seg.seconds, effort: true)
                 } bottom: {
                     pausedLabel
                 }
             case .prepare:
                 StartCountdownStage(end: segmentEnd, remaining: pausedRemaining, upcoming: seg.subtitle ?? next?.title)
             case .rest:
-                WorkoutStage(label: seg.title, background: Theme.restBackground) {
-                    CountdownText(end: segmentEnd, remaining: pausedRemaining, font: Theme.watchRestCountdown)
+                WorkoutStage(label: "Souffle") {
+                    CountdownText(end: segmentEnd, remaining: pausedRemaining, seconds: seg.seconds)
                 } bottom: {
                     VStack(spacing: 0) {
                         pausedLabel
-                        if let upcoming = upcomingTitle(after: seg) {
-                            Text("ENSUITE")
-                                .font(Theme.watchLabel)
-                                .tracking(1)
-                                .foregroundStyle(Theme.text.opacity(0.8))
-                            Text(upcoming)
-                                .font(Theme.watchExercise)
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.7)
-                        }
+                        if let upcoming = upcomingTitle(after: seg) { UpcomingLabel(title: upcoming) }
                     }
                 }
             }
@@ -184,9 +173,7 @@ struct IntervalRunView: View {
     }
 
     @ViewBuilder private var pausedLabel: some View {
-        if segmentEnd == nil {
-            Text("En pause").font(.coach(.footnote, weight: .bold)).foregroundStyle(Theme.warm)
-        }
+        if segmentEnd == nil { PausedLabel() }
     }
 
     private var controlsPage: some View {
@@ -206,11 +193,9 @@ struct IntervalRunView: View {
     }
 
     private var feedbackView: some View {
-        var stats = [SessionStat(value: "\(workDone.count)", label: workDone.count > 1 ? "efforts" : "effort")]
-        if let minutes = workout.durationLabel { stats.append(SessionStat(value: minutes, label: "min")) }
-        if workout.activeCalories > 0 { stats.append(SessionStat(value: "\(Int(workout.activeCalories))", label: "kcal")) }
-        return SessionDoneView(stats: stats, rpe: $rpe, saving: saving) {
-            Task { await finish() }
+        SessionDoneView(result: workout.result(done: workDone.count, unit: "effort"), saving: saving,
+                        onDone: { await record(nil) }) { rpe in
+            Task { await finish(rpe) }
         }
     }
 
@@ -289,7 +274,7 @@ struct IntervalRunView: View {
         beginSegment()
     }
 
-    /// État envoyé à l'iPhone (séances du plan seulement : un minuteur libre n'est pas dans le plan de l'iPhone).
+    /// État envoyé à l'iPhone.
     private func syncToPhone() {
         guard run.kind == nil, phase != .ready || abandoning else { return }
         let clock = GuidedClock(index: index, segmentEnd: segmentEnd,
@@ -374,20 +359,27 @@ struct IntervalRunView: View {
         }
     }
 
-    private func finish() async {
+    private func finish(_ rpe: Int?) async {
+        guard !saving else { return }
         saving = true
+        await record(rpe)
+        workout.sessionInProgress = false
+        dismiss()
+    }
+
+    private func record(_ rpe: Int?) async {
+        let date = doneAt ?? .now
+        doneAt = date
         await workout.end()
         store.record(SessionLog(
-            id: UUID(),
+            id: logId,
             sessionId: run.sessionId,
-            completedAt: .now,
+            completedAt: date,
             rpe: rpe,
             note: nil,
             sets: workDone,
             title: run.title,
             kind: run.kind
         ))
-        workout.sessionInProgress = false
-        dismiss()
     }
 }

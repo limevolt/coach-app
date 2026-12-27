@@ -1,7 +1,5 @@
-// PlanCreationView.swift — écran d'attente « Le coach prépare ton plan » (maquette validée le 23/11/2026).
-// Un petit coureur, des phrases qui défilent dans l'ordre (une toutes les 1,6 s, sans boucle) et une barre
-// qui avance à leur rythme. L'écran reste au moins 10 s (choix du propriétaire : le coach « travaille », sans
-// clignotement) ; le calcul lui-même est local et rapide. Puis « Ton plan est prêt », ou une erreur.
+// PlanCreationView.swift — le coach prépare le plan (#289) : un anneau qui se ferme, les sports choisis, les séances qui
+// s'ajoutent ; puis « Ton chemin est prêt ». Le calcul est local et rapide : l'écran reste quelques secondes, sans plus.
 
 import SwiftUI
 
@@ -13,200 +11,147 @@ enum PlanCreationState: Equatable {
 
 struct PlanCreationView: View {
     let state: PlanCreationState
-    /// Objectif daté : les phrases parlent du compte à rebours et de l'affûtage.
-    let hasEvent: Bool
+    var sports: [Sport] = [.run]
+    /// Connus dès que le plan est calculé.
+    var sessions: Int?
+    var weeks: Int?
+    var goals = 1
     var retry: () -> Void = {}
     var edit: () -> Void = {}
+    var start: () -> Void = {}
 
-    @State private var phraseIndex = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var beat = 0
+    @State private var ring = 0.0
+    @State private var drawn = false
 
-    static let phraseInterval: Duration = .milliseconds(1600)
-    /// Ligne de sol sous le coureur : sol du dessin à 402 sur 440 (ExerciseAnimation), un peu moins large que lui.
-    private static let groundFromBottom: CGFloat = 34 / 440
-    private static let groundWidth: CGFloat = 0.8
-
-    /// Phrases liées aux vraies étapes du moteur (PlanGenerator), sans rien de propre à une personne.
-    private var phrases: [String] {
-        let first = hasEvent ? "Il compte les semaines jusqu'à ton objectif…" : "Il construit ta progression, semaine après semaine…"
-        let late = hasEvent ? "Il prévoit l'affûtage avant l'épreuve…" : "Il prévoit des semaines plus légères…"
-        return [first,
-                "Il répartit tes séances sur tes jours libres…",
-                "Il garde des jours de récupération…",
-                "Il dose la montée en charge, +10 % au plus…",
-                late,
-                "Presque prêt…"]
-    }
-
-    private var largeText: Bool { typeSize.isAccessibilitySize }
-    private var figureSize: CGFloat { largeText ? Theme.creationFigureCompact : Theme.creationFigure }
-
-    private var progress: Double {
-        switch state {
-        case .ready: return 1
-        case .working, .failed: return Double(phraseIndex + 1) / Double(max(phrases.count, 1))
-        }
-    }
+    static let duration = 4.2
+    private static let phrases = ["Je pose les bases.", "Je place tes repos.", "Je règle l'intensité.", "Je vérifie que tu vas tenir."]
 
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(spacing: Theme.blockSpacing) {
-                    Spacer(minLength: 0)
-                    hero
-                    VStack(spacing: Space.s) {
-                        Text(title)
-                            .font(.number)
-                            .foregroundStyle(Theme.text)
-                            .multilineTextAlignment(.center)
-                            .accessibilityAddTraits(.isHeader)
-                        message
-                    }
-                    bar
-                    Spacer(minLength: 0)
-                    if case .failed = state { actions }
-                }
-                .padding(.horizontal, Theme.screenMargin)
-                .padding(.vertical, Theme.blockSpacing)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .background(Theme.bg.ignoresSafeArea())
-        // VoiceOver ne lit plus l'étape cachée dessous.
-        .accessibilityAddTraits(.isModal)
-        .onAppear { announce(state) }
-        .task(id: state) { await runPhrases() }
-        .sensoryFeedback(.success, trigger: state) { _, new in new == .ready }
-        .sensoryFeedback(.error, trigger: state) { _, new in
-            if case .failed = new { return true } else { return false }
-        }
-        .onChange(of: state) { _, new in announce(new) }
-    }
-
-    // MARK: Morceaux
-
-    private var title: String {
-        switch state {
-        case .working: return "Le coach prépare ton plan"
-        case .ready: return "Ton plan est prêt"
-        case .failed: return "Le plan n'a pas pu être créé"
-        }
-    }
-
-    /// Coureur pendant le calcul (figé avec « Réduire les animations » ou en cas d'erreur), coche à la fin.
-    /// Hauteur fixe : rien ne saute quand l'état change.
-    @ViewBuilder private var hero: some View {
-        ZStack {
-            if state == .ready {
-                Image(systemName: "checkmark")
-                    .font(Theme.creationDoneIcon)
-                    .foregroundStyle(Theme.accentDark)
-                    .frame(width: Theme.creationDone, height: Theme.creationDone)
-                    .background(Theme.accent, in: Circle())
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
-            } else {
-                AnimatedExerciseFigure(animation: ExerciseLibrary.jog,
-                                       playing: state == .working && !reduceMotion,
-                                       shadow: false)
-                    .background(alignment: .bottom) {
-                        // Ligne de sol, au niveau des pieds (sol du dessin à 402 sur 440).
-                        Capsule()
-                            .fill(Theme.line)
-                            .frame(width: figureSize * Self.groundWidth, height: Theme.progressHeight)
-                            .padding(.bottom, figureSize * Self.groundFromBottom)
-                    }
-                    .transition(.opacity)
-            }
-        }
-        .frame(width: figureSize, height: figureSize)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: state)
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var message: some View {
         Group {
             switch state {
-            case .working:
-                Text(phrases[min(phraseIndex, phrases.count - 1)])
-                    .foregroundStyle(Theme.muted)
-                    // Place réservée : le changement de phrase ne fait rien bouger (l'erreur, elle, s'affiche en entier).
-                    .lineLimit(largeText ? 4 : 2, reservesSpace: true)
-                    .id(phraseIndex)
-                    .transition(.opacity)
-                    // VoiceOver : pas de phrase qui tourne, seulement l'état (la fin est annoncée).
-                    .accessibilityLabel("Création du plan en cours")
-            case .ready:
-                Text("Ouverture de ton plan…")
-                    .foregroundStyle(Theme.muted)
-                    .lineLimit(largeText ? 4 : 2, reservesSpace: true)
-            case .failed(let text):
-                Label(text, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(Theme.danger)
+            case .working: working
+            case .ready: ready
+            case .failed(let text): failed(text)
             }
         }
-        .font(.detail)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .accessibilityHidden(state == .ready)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityAddTraits(.isModal)
+        .sensoryFeedback(.success, trigger: state) { _, new in new == .ready }
+        .onAppear { AccessibilityNotification.Announcement("Le coach prépare ton plan").post() }
+        .onChange(of: state) { _, new in
+            switch new {
+            case .ready: AccessibilityNotification.Announcement("Ton chemin est prêt").post()
+            case .failed(let text): AccessibilityNotification.Announcement(text).post()
+            case .working: break
+            }
+        }
     }
 
-    /// Barre au rythme des phrases (pas de faux pourcentage) ; cachée en cas d'erreur, sans changer la mise en page.
-    private var bar: some View {
-        Capsule()
-            .fill(Theme.card2)
-            .overlay(alignment: .leading) {
-                GeometryReader { geo in
-                    Capsule()
-                        .fill(Theme.accent)
-                        .frame(width: geo.size.width * progress)
-                }
+    private var working: some View {
+        VStack(spacing: Space.xl) {
+            Spacer(minLength: 0)
+            ZStack {
+                Circle().stroke(Theme.card2, lineWidth: Theme.pathStroke)
+                Circle().trim(from: 0, to: ring).stroke(Theme.accent, style: .init(lineWidth: Theme.pathStroke, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                SportSymbol(sports.isEmpty ? .run : sports[beat % sports.count], size: Theme.creationSymbol, scales: false)
+                    .foregroundStyle(Theme.accent)
+                    .id(beat)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
             }
-            .frame(width: Theme.creationBarWidth, height: Theme.progressHeight)
-            .animation(reduceMotion ? nil : .linear(duration: 1.6), value: progress)
-            .opacity(state.isFailure ? 0 : 1)
+            .frame(width: Theme.creationRing, height: Theme.creationRing)
             .accessibilityHidden(true)
-    }
-
-    private var actions: some View {
-        VStack(spacing: Space.m) {
-            Button(action: retry) {
-                Text("Réessayer")
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                Text("\(shownSessions)").font(.hero).monospacedDigit().contentTransition(.numericText())
+                Text("séances").font(.cardTitle)
             }
-            .buttonStyle(.coachPrimary())
-            Button(action: edit) {
-                Text("Modifier mes choix")
+            .foregroundStyle(Theme.text)
+            .accessibilityHidden(true)
+            Text(Self.phrases[min(beat, Self.phrases.count - 1)]).font(.strong).foregroundStyle(Theme.text)
+                .accessibilityLabel("Création du plan en cours")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.screenMargin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.bg.ignoresSafeArea())
+        .task {
+            withAnimation(.easeInOut(duration: Self.duration)) { ring = 1 }
+            beat = 0
+            for _ in 1..<Self.phrases.count {
+                try? await Task.sleep(for: .seconds(Self.duration / Double(Self.phrases.count)))
+                if Task.isCancelled { return }
+                withAnimation(.snappy(duration: 0.4)) { beat += 1 }
             }
-            .buttonStyle(.coachQuiet())
         }
+        .onDisappear { ring = 0 }
     }
 
-    // MARK: Déroulé
+    /// Le vrai nombre de séances du plan, atteint à la dernière phrase.
+    private var shownSessions: Int { (sessions ?? 0) * (beat + 1) / Self.phrases.count }
 
-    /// Les phrases dans l'ordre, puis on reste sur « Presque prêt… » jusqu'à la fin.
-    private func runPhrases() async {
-        guard state == .working else { return }
-        phraseIndex = 0
-        while phraseIndex < phrases.count - 1 {
-            try? await Task.sleep(for: Self.phraseInterval)
-            if Task.isCancelled || state != .working { return }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { phraseIndex += 1 }
+    private var ready: some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            Text("Ton chemin\nest prêt.").font(.hero).minimumScaleFactor(0.5).lineLimit(2)
+                .accessibilityLabel("Ton chemin est prêt.").accessibilityAddTraits(.isHeader)
+            ZStack(alignment: .topLeading) {
+                ReadyPath().trim(from: 0, to: drawn || reduceMotion ? 1 : 0)
+                    .stroke(Theme.onAccent, style: .init(lineWidth: Theme.pathStroke, lineCap: .round))
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack(spacing: Space.xl) {
+                if let weeks { figure(weeks, "semaine") }
+                if let sessions { figure(sessions, "séance") }
+            }
+            Button("Commencer", action: start).buttonStyle(GiantButtonStyle())
+                .accessibilityIdentifier("commencer")
         }
+        .foregroundStyle(Theme.onAccent)
+        .padding(.horizontal, Theme.screenMargin).padding(.vertical, Space.l)
+        .background(Theme.accent.ignoresSafeArea())
+        .environment(\.onEffort, true)
+        .onAppear { withAnimation(.easeInOut(duration: 1.2)) { drawn = true } }
     }
 
-    private func announce(_ state: PlanCreationState) {
-        switch state {
-        case .working: AccessibilityNotification.Announcement("Le coach prépare ton plan").post()
-        case .ready: AccessibilityNotification.Announcement("Ton plan est prêt").post()
-        case .failed(let text): AccessibilityNotification.Announcement(text).post()
+    private func figure(_ n: Int, _ word: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Text("\(n)").font(.screenTitle).monospacedDigit()
+            Text(n > 1 ? word + "s" : word).font(.strong)
         }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func failed(_ text: String) -> some View {
+        VStack(spacing: Space.l) {
+            Spacer(minLength: 0)
+            CoachMark(size: Theme.breathCircle / 1.5)
+            Text("Ça coince.").font(.screenTitle).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+            Label(text, systemImage: "exclamationmark.triangle").font(.text).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
+            Spacer(minLength: 0)
+            VStack(spacing: Space.m) {
+                Button("Réessayer", action: retry).buttonStyle(.coachPrimary())
+                Button("Modifier mes choix", action: edit).buttonStyle(.coachQuiet())
+            }
+        }
+        .padding(.horizontal, Theme.screenMargin).padding(.vertical, Space.l)
+        .background(Theme.bg.ignoresSafeArea())
     }
 }
 
-private extension PlanCreationState {
-    var isFailure: Bool {
-        if case .failed = self { return true }
-        return false
+/// Le chemin de la maquette, étiré à la place disponible.
+private struct ReadyPath: Shape {
+    func path(in rect: CGRect) -> Path {
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x / 322 * rect.width, y: (y - 80) / 330 * rect.height) }
+        return Path { p in
+            p.move(to: at(40, 404))
+            p.addLine(to: at(232, 404))
+            p.addCurve(to: at(232, 298), control1: at(300, 404), control2: at(300, 304))
+            p.addLine(to: at(104, 290))
+            p.addCurve(to: at(104, 172), control1: at(22, 284), control2: at(22, 172))
+            p.addLine(to: at(220, 172))
+            p.addCurve(to: at(282, 86), control1: at(290, 172), control2: at(286, 120))
+        }
     }
 }

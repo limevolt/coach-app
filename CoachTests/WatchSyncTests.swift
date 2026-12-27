@@ -8,7 +8,7 @@ final class WatchSyncTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_900_000_000)
 
     private func context(at date: Date, start: StartRequest? = nil) -> [String: Any] {
-        PhoneConnectivity.context(sessions: Data("[]".utf8), timers: Data("[]".utf8), doneIds: ["demo"],
+        PhoneConnectivity.context(sessions: Data("[]".utf8), doneIds: ["demo"],
                                   resetAt: nil, start: start, now: date)
     }
 

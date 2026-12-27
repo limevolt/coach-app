@@ -1,5 +1,5 @@
 // ExerciseAnimation.swift — moteur d'animation des exercices (iPhone + montre, hors connexion)
-// Personnage illustré vu de profil, squelette à 2 segments par membre (cinématique inverse),
+// Silhouette (refonte, #284) vue de profil, ou de face quand le mouvement l'exige, squelette à 2 segments par membre (cinématique inverse),
 // poses clés interpolées en douceur. Repère de dessin : 400 × 440, sol à y = 402.
 // ⚠️ Ce fichier doit appartenir AUX DEUX cibles.
 
@@ -92,7 +92,6 @@ struct BodyPose {
 struct Skeleton {
     let pose: BodyPose
     let hip, shoulder, neckTop, head: CGPoint
-    let headAngle: Double
     let kneeN, ankleN, kneeF, ankleF, hipF: CGPoint
     let elbowN, wristN, elbowF, wristF, shoulderF: CGPoint
 
@@ -105,7 +104,6 @@ struct Skeleton {
         pose = p
         hip = p.hip
         shoulder = sh
-        headAngle = ha
         neckTop = nt
         head = nt + BodyGeo.dir(ha) * (BodyGeo.head - 4)
         hipF = hF
@@ -157,7 +155,8 @@ struct ExerciseAnimation: Identifiable {
     var dumbbells = false
     /// Sur une jambe : la seule animation acceptée pour un exercice « … sur une jambe ».
     var singleLeg = false
-    var wide = false
+    /// Vu de face (jumping jacks) : N = côté droit de l'image, F = côté gauche.
+    var front = false
     var scale: CGFloat = 1
     var raise: CGFloat = 0          // remonte les exercices au sol pour les centrer
     var level = "Débutant"
@@ -194,30 +193,23 @@ struct ExerciseAnimation: Identifiable {
 
 // MARK: - Dessin
 
-enum FigurePalette {
-    static let skin = Color(hex: 0xE7A77C)
-    static let skinDark = Color(hex: 0xC98A62)
-    static let shirt = Color(hex: 0x2DD4BF)
-    static let shirtDark = Color(hex: 0x1FA395)
-    static let shorts = Color(hex: 0x243046)
-    static let shortsDark = Color(hex: 0x1A2334)
-    static let hair = Color(hex: 0x2A1D16)
-    static let shoe = Color(hex: 0xF4F6F8)
-    static let shoeDark = Color(hex: 0xC9D0D8)
-    static let shoeShade = Color(hex: 0x9AA4B0)
-    static let sole = Color(hex: 0xC6F432)
-    static let sock = Color.white
-    static let sockDark = Color(hex: 0xD9DEE5)
-    static let warm = Color(hex: 0xFF7A45)
-    static let plate = Color(hex: 0x3A4456)
-    static let plateDark = Color(hex: 0x2A3242)
+/// Couleurs de la silhouette. Muscles affichés : la tenue passe en gris, la mangue ne montre plus que les muscles.
+struct FigurePalette {
+    var body = Theme.text
+    var farLimbs = Theme.controlStroke
+    var ground = Theme.line
+    let shirt, shorts, shoes: Color
+
+    static let normal = FigurePalette(shirt: Theme.accent, shorts: Theme.track, shoes: Theme.accent)
+    static let muscles = FigurePalette(shirt: Theme.track, shorts: Theme.line, shoes: Theme.track)
+    /// Directement sur la mangue : silhouette noire, haut blanc.
+    static let onAccent = FigurePalette(body: Theme.onAccent, farLimbs: Theme.accentShade, ground: Theme.onAccent,
+                                        shirt: Theme.text, shorts: Theme.onAccent, shoes: Theme.onAccent)
 }
 
 enum FigureRenderer {
-    typealias Pal = FigurePalette
-
     static func draw(_ ctx: inout GraphicsContext, size: CGSize, animation: ExerciseAnimation,
-                     pose: BodyPose, muscles: Bool, shadow: Bool = true) {
+                     pose: BodyPose, muscles: Bool, onAccent: Bool = false) {
         let s = min(size.width / 400, size.height / 440)
         ctx.translateBy(x: (size.width - 400 * s) / 2, y: (size.height - 440 * s) / 2)
         ctx.scaleBy(x: s, y: s)
@@ -227,56 +219,127 @@ enum FigureRenderer {
             ctx.scaleBy(x: animation.scale, y: animation.scale)
             ctx.translateBy(x: -200, y: -BodyGeo.ground)
         }
-        let k = Skeleton(pose)
-
-        if shadow {
-            let cx = (k.ankleN.x + k.hip.x + k.wristN.x) / 3
-            let rx: CGFloat = animation.wide ? 150 : 85
-            ctx.fill(Path(ellipseIn: CGRect(x: cx - rx, y: BodyGeo.ground - 7, width: rx * 2, height: 18)),
-                     with: .color(.black.opacity(0.35)))
+        // Ligne de sol.
+        ctx.fill(Path(roundedRect: CGRect(x: 10, y: BodyGeo.ground + 2, width: 380, height: 5), cornerRadius: 2.5),
+                 with: .color(onAccent ? FigurePalette.onAccent.ground : Theme.line))
+        let palette: FigurePalette = onAccent ? .onAccent : muscles ? .muscles : .normal
+        if animation.front {
+            drawFront(&ctx, FrontSkeleton(pose), palette, muscles: muscles ? animation.muscles : [], effort: pose.effort)
+        } else {
+            drawSide(&ctx, animation, Skeleton(pose), palette, muscles: muscles)
         }
+    }
 
-        // Bras arrière
-        capsule(&ctx, k.shoulderF, k.elbowF, 10, 8.5, Pal.skinDark)
-        capsule(&ctx, k.elbowF, k.wristF, 8.5, 6.5, Pal.skinDark)
-        circle(&ctx, k.wristF, 8, Pal.skinDark)
-        if animation.dumbbells { dumbbell(&ctx, k.wristF, dark: true) }
+    private static func drawSide(_ ctx: inout GraphicsContext, _ animation: ExerciseAnimation, _ k: Skeleton,
+                                 _ pal: FigurePalette, muscles: Bool) {
+        let pose = k.pose
+        // Membres du côté éloigné : gris.
+        capsule(&ctx, k.shoulderF, k.elbowF, 12, 10, pal.farLimbs)
+        capsule(&ctx, k.elbowF, k.wristF, 10, 9, pal.farLimbs)
+        if animation.dumbbells { dumbbell(&ctx, k.wristF) }
+        shoe(&ctx, k.ankleF, pose.footAngF, pal.farLimbs)
+        capsule(&ctx, k.kneeF, k.ankleF, 15, 10, pal.farLimbs)
+        capsule(&ctx, k.hipF, k.kneeF, 22, 16, pal.farLimbs)
 
-        // Jambe arrière
-        shoe(&ctx, k.ankleF, pose.footAngF, Pal.shoeDark, Pal.shoeShade)
-        capsule(&ctx, k.kneeF, k.ankleF, 13.5, 9, Pal.skinDark)
-        capsule(&ctx, k.ankleF, k.ankleF.lerp(k.kneeF, 0.18), 9.5, 10, Pal.sockDark)
-        capsule(&ctx, k.hipF, k.kneeF, 19, 14, Pal.skinDark)
-        capsule(&ctx, k.hipF, k.hipF.lerp(k.kneeF, 0.55), 22, 19, Pal.shortsDark)
+        // Jambe, cou et tête.
+        capsule(&ctx, k.kneeN, k.ankleN, 16, 11, pal.body)
+        capsule(&ctx, k.hip, k.kneeN, 22, 16, pal.body)
+        capsule(&ctx, k.shoulder, k.neckTop, 11, 11, pal.body)
+        circle(&ctx, k.head, headRadius, pal.body)
+        shoe(&ctx, k.ankleN, pose.footAngN, pal.shoes)
 
-        // Jambe avant
-        capsule(&ctx, k.kneeN, k.ankleN, 14, 9.5, Pal.skin)
-        capsule(&ctx, k.ankleN, k.ankleN.lerp(k.kneeN, 0.18), 10, 10.5, Pal.sock)
-        shoe(&ctx, k.ankleN, pose.footAngN, Pal.shoe, Pal.shoeDark)
-        capsule(&ctx, k.hip, k.kneeN, 20, 14.5, Pal.skin)
+        // Tenue.
+        capsule(&ctx, k.hip, k.shoulder, 25, 25, pal.shirt)
+        capsule(&ctx, k.hip, k.hip.lerp(k.shoulder, 0.1), 26, 26, pal.shorts)
+        capsule(&ctx, k.hip, k.hip.lerp(k.kneeN, 0.55), 25, 21, pal.shorts)
 
-        // Torse + short
-        capsule(&ctx, k.hip, k.shoulder, 25, 23, Pal.shirt)
-        capsule(&ctx, k.hip, k.hip.lerp(k.shoulder, 0.12), 26, 25.5, Pal.shorts)
-        capsule(&ctx, k.hip, k.hip.lerp(k.kneeN, 0.55), 24, 20.5, Pal.shorts)
-
-        // Cou + tête
-        capsule(&ctx, k.shoulder, k.neckTop, 9, 9, Pal.skinDark)
-        head(&ctx, k.head, k.headAngle)
-
-        // Bras avant
-        capsule(&ctx, k.shoulder, k.elbowN, 11, 9, Pal.skin)
-        capsule(&ctx, k.elbowN, k.wristN, 9, 7, Pal.skin)
-        circle(&ctx, k.wristN, 8.5, Pal.skin)
-        if animation.dumbbells { dumbbell(&ctx, k.wristN, dark: false) }
-        capsule(&ctx, k.shoulder, k.shoulder.lerp(k.elbowN, 0.42), 15, 12.5, Pal.shirtDark)
+        // Bras proche, détaché du corps par un filet vide.
+        cutOut(&ctx, k.shoulder, k.elbowN, k.wristN)
+        capsule(&ctx, k.shoulder, k.elbowN, 13, 11, pal.body)
+        capsule(&ctx, k.elbowN, k.wristN, 11, 10, pal.body)
+        if animation.dumbbells { dumbbell(&ctx, k.wristN) }
+        capsule(&ctx, k.shoulder, k.shoulder.lerp(k.elbowN, 0.42), 17, 14, pal.shirt)
 
         if muscles {
-            drawMuscles(&ctx, k, animation.muscles, 0.2 + 0.75 * pose.effort)
+            drawMuscles(&ctx, k, animation.muscles, 0.35 + 0.65 * pose.effort)
+        }
+    }
+
+    // MARK: De face
+
+    /// Squelette vu de face : épaules et hanches écartées, membres symétriques.
+    struct FrontSkeleton {
+        let hip, shoulder, neckTop, head: CGPoint
+        let hips, shoulders: [CGPoint]
+        let legs, arms: [(joint: CGPoint, end: CGPoint)]
+
+        init(_ p: BodyPose) {
+            let up = BodyGeo.dir(p.torso), side = CGPoint(x: -up.y, y: up.x)
+            let headDir = BodyGeo.dir(p.torso + p.head)
+            hip = p.hip
+            shoulder = p.hip + up * BodyGeo.torso
+            neckTop = shoulder + headDir * (BodyGeo.neck + 6)
+            head = neckTop + headDir * (BodyGeo.head - 2)
+            hips = [p.hip + side * 14, p.hip + side * -14]
+            shoulders = [shoulder + side * 30, shoulder + side * -30]
+            legs = [BodyGeo.ik(hips[0], p.footN, BodyGeo.thigh, BodyGeo.shin, -1),
+                    BodyGeo.ik(hips[1], p.footF, BodyGeo.thigh, BodyGeo.shin, 1)]
+            // Coudes toujours vers l'extérieur, bras en bas comme en haut (sinon ils passent devant la tête) ;
+            // bras à l'horizontale : tendu, pour que le coude change de sens sans à-coup.
+            func bend(_ hand: CGPoint, _ shoulder: CGPoint) -> CGFloat { min(max((hand.y - shoulder.y) / 40, -1), 1) }
+            arms = [BodyGeo.ik(shoulders[0], p.handN, BodyGeo.upper, BodyGeo.fore, -bend(p.handN, shoulders[0])),
+                    BodyGeo.ik(shoulders[1], p.handF, BodyGeo.upper, BodyGeo.fore, bend(p.handF, shoulders[1]))]
+        }
+    }
+
+    private static func drawFront(_ ctx: inout GraphicsContext, _ k: FrontSkeleton, _ pal: FigurePalette,
+                                  muscles: [Muscle], effort: Double) {
+        for i in 0...1 {
+            capsule(&ctx, k.legs[i].joint, k.legs[i].end, 16, 11, pal.body)
+            capsule(&ctx, k.hips[i], k.legs[i].joint, 21, 16, pal.body)
+        }
+        capsule(&ctx, k.shoulder, k.neckTop, 11, 11, pal.body)
+        circle(&ctx, k.head, headRadius, pal.body)
+        for i in 0...1 {
+            let ankle = k.legs[i].end
+            capsule(&ctx, ankle + CGPoint(x: 0, y: 6), ankle + CGPoint(x: i == 0 ? 7 : -7, y: 12), 13, 10, pal.shoes)
+        }
+        capsule(&ctx, k.hip, k.shoulder + CGPoint(x: 0, y: 8), 28, 32, pal.shirt)
+        capsule(&ctx, k.shoulders[0], k.shoulders[1], 16, 16, pal.shirt)
+        capsule(&ctx, k.hips[0], k.hips[1], 24, 24, pal.shorts)
+        for i in 0...1 { capsule(&ctx, k.hips[i], k.hips[i].lerp(k.legs[i].joint, 0.5), 24, 21, pal.shorts) }
+        for i in 0...1 {
+            cutOut(&ctx, k.shoulders[i], k.arms[i].joint, k.arms[i].end)
+            capsule(&ctx, k.shoulders[i], k.arms[i].joint, 13, 11, pal.body)
+            capsule(&ctx, k.arms[i].joint, k.arms[i].end, 11, 10, pal.body)
+            capsule(&ctx, k.shoulders[i], k.shoulders[i].lerp(k.arms[i].joint, 0.42), 17, 14, pal.shirt)
+        }
+        let a = 0.35 + 0.65 * effort
+        for m in muscles {
+            for i in 0...1 {
+                switch m {
+                case .shoulders: glow(&ctx, k.shoulders[i], 18, a)
+                case .calves: glow(&ctx, k.legs[i].joint.lerp(k.legs[i].end, 0.4), 15, a)
+                case .quads: glow(&ctx, k.hips[i].lerp(k.legs[i].joint, 0.6), 18, a)
+                case .core where i == 0: glow(&ctx, k.hip.lerp(k.shoulder, 0.4), 22, a)
+                case .chest where i == 0: glow(&ctx, k.hip.lerp(k.shoulder, 0.8), 24, a)
+                default: break   // muscles du dos : cachés de face
+                }
+            }
         }
     }
 
     // MARK: Primitives
+
+    static let headRadius: CGFloat = 27
+
+    /// Efface le contour d'un bras sur ce qui est déjà dessiné : le filet prend la couleur du fond, quel qu'il soit.
+    private static func cutOut(_ ctx: inout GraphicsContext, _ shoulder: CGPoint, _ elbow: CGPoint, _ wrist: CGPoint) {
+        ctx.blendMode = .destinationOut
+        capsule(&ctx, shoulder, elbow, 21, 17, .black)
+        capsule(&ctx, elbow, wrist, 16, 15, .black)
+        ctx.blendMode = .normal
+    }
 
     private static func circle(_ ctx: inout GraphicsContext, _ c: CGPoint, _ r: CGFloat, _ color: Color) {
         ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(color))
@@ -299,64 +362,22 @@ enum FigureRenderer {
         circle(&ctx, p2, r2, color)
     }
 
-    private static func shoe(_ ctx: inout GraphicsContext, _ a: CGPoint, _ angle: Double, _ color: Color, _ dark: Color) {
-        let t = CGAffineTransform(translationX: a.x, y: a.y).rotated(by: BodyGeo.rad(angle))
+    private static func shoe(_ ctx: inout GraphicsContext, _ a: CGPoint, _ angle: Double, _ color: Color) {
         var p = Path()
-        p.move(to: CGPoint(x: -20, y: 16))
-        p.addLine(to: CGPoint(x: 44, y: 16))
-        p.addQuadCurve(to: CGPoint(x: 50, y: 8), control: CGPoint(x: 52, y: 16))
-        p.addQuadCurve(to: CGPoint(x: 26, y: -3), control: CGPoint(x: 46, y: 1))
-        p.addLine(to: CGPoint(x: 8, y: -10))
-        p.addQuadCurve(to: CGPoint(x: -19, y: -4), control: CGPoint(x: -10, y: -13))
-        p.addQuadCurve(to: CGPoint(x: -20, y: 16), control: CGPoint(x: -25, y: 6))
+        p.move(to: CGPoint(x: -22, y: 20))
+        p.addLine(to: CGPoint(x: 52, y: 20))
+        p.addQuadCurve(to: CGPoint(x: 26, y: -4), control: CGPoint(x: 54, y: 6))
+        p.addLine(to: CGPoint(x: 8, y: -12))
+        p.addQuadCurve(to: CGPoint(x: -22, y: 20), control: CGPoint(x: -26, y: -14))
         p.closeSubpath()
+        let t = CGAffineTransform(translationX: a.x, y: a.y).rotated(by: BodyGeo.rad(angle))
         ctx.fill(p.applying(t), with: .color(color))
-
-        var lace = Path()
-        lace.move(to: CGPoint(x: 8, y: -10))
-        lace.addLine(to: CGPoint(x: 26, y: -3))
-        lace.addLine(to: CGPoint(x: 22, y: 2))
-        lace.addLine(to: CGPoint(x: 5, y: -5))
-        lace.closeSubpath()
-        ctx.fill(lace.applying(t), with: .color(dark.opacity(0.7)))
-
-        let sole = Path(roundedRect: CGRect(x: -22, y: 14, width: 74, height: 6), cornerRadius: 3)
-        ctx.fill(sole.applying(t), with: .color(FigurePalette.sole))
     }
 
-    private static func head(_ ctx: inout GraphicsContext, _ h: CGPoint, _ angle: Double) {
-        circle(&ctx, h, BodyGeo.head, Pal.skin)
-        let t = CGAffineTransform(translationX: h.x, y: h.y).rotated(by: BodyGeo.rad(angle))
-
-        var hair = Path()
-        // Calotte : arc du cercle de la tête, de l'arrière (≈171°) au front (≈323°) en passant par le haut
-        let a0 = atan2(4.0, -25.0), a1 = atan2(-15.0, 20.0) + 2 * Double.pi
-        hair.move(to: CGPoint(x: -25, y: 4))
-        for i in 1...16 {
-            let a = a0 + (a1 - a0) * Double(i) / 16
-            hair.addLine(to: CGPoint(x: 25 * cos(a), y: 25 * sin(a)))
-        }
-        hair.addQuadCurve(to: CGPoint(x: -4, y: -4), control: CGPoint(x: 6, y: -9))
-        hair.addQuadCurve(to: CGPoint(x: -18, y: 16), control: CGPoint(x: -10, y: 6))
-        hair.addQuadCurve(to: CGPoint(x: -25, y: 4), control: CGPoint(x: -25, y: 12))
-        hair.closeSubpath()
-        ctx.fill(hair.applying(t), with: .color(Pal.hair))
-
-        ctx.fill(Path(ellipseIn: CGRect(x: -9, y: -4, width: 10, height: 14)).applying(t), with: .color(Pal.skinDark))
-        ctx.fill(Path(ellipseIn: CGRect(x: 11.4, y: -3.6, width: 5.2, height: 5.2)).applying(t),
-                 with: .color(Color(hex: 0x1B130F)))
-        var mouth = Path()
-        mouth.move(to: CGPoint(x: 12, y: 11))
-        mouth.addQuadCurve(to: CGPoint(x: 21, y: 10), control: CGPoint(x: 17, y: 13))
-        ctx.stroke(mouth.applying(t), with: .color(Color(hex: 0x9C5D3D)),
-                   style: StrokeStyle(lineWidth: 2, lineCap: .round))
-    }
-
-    private static func dumbbell(_ ctx: inout GraphicsContext, _ w: CGPoint, dark: Bool) {
-        let r: CGFloat = 15
-        let rect = CGRect(x: w.x - r, y: w.y - r, width: r * 2, height: r * 2)
-        ctx.fill(Path(ellipseIn: rect), with: .color(dark ? Pal.plateDark : Pal.plate))
-        ctx.stroke(Path(ellipseIn: rect), with: .color(Pal.sole.opacity(dark ? 0.4 : 0.9)), lineWidth: 2.5)
+    /// Haltère vu par le bout : disque gris cerclé de blanc.
+    private static func dumbbell(_ ctx: inout GraphicsContext, _ w: CGPoint) {
+        circle(&ctx, w, 17, Theme.text)
+        circle(&ctx, w, 14, Theme.line)
     }
 
     // MARK: Muscles
@@ -364,7 +385,7 @@ enum FigureRenderer {
     private static func glow(_ ctx: inout GraphicsContext, _ c: CGPoint, _ r: CGFloat, _ a: Double) {
         let rect = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
         ctx.fill(Path(ellipseIn: rect),
-                 with: .radialGradient(Gradient(colors: [Pal.warm.opacity(0.95 * a), Pal.warm.opacity(0)]),
+                 with: .radialGradient(Gradient(colors: [Theme.accent.opacity(a), Theme.accent.opacity(0)]),
                                        center: c, startRadius: 0, endRadius: r))
     }
 
@@ -420,12 +441,12 @@ struct ExerciseFigure: View {
     let animation: ExerciseAnimation
     let time: Double
     var muscles = false
-    var shadow = true
+    var onAccent = false
 
     var body: some View {
         Canvas { ctx, size in
             let pose = animation.sample(at: time).pose
-            FigureRenderer.draw(&ctx, size: size, animation: animation, pose: pose, muscles: muscles, shadow: shadow)
+            FigureRenderer.draw(&ctx, size: size, animation: animation, pose: pose, muscles: muscles, onAccent: onAccent)
         }
     }
 }
@@ -434,15 +455,15 @@ struct ExerciseFigure: View {
 struct AnimatedExerciseFigure: View {
     let animation: ExerciseAnimation
     var muscles = false
+    var onAccent = false
     var playing = true
     var fps: Double = 30
-    var shadow = true
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / fps, paused: !playing)) { context in
             ExerciseFigure(animation: animation,
                            time: context.date.timeIntervalSinceReferenceDate,
-                           muscles: muscles, shadow: shadow)
+                           muscles: muscles, onAccent: onAccent)
         }
     }
 }

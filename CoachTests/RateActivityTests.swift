@@ -108,7 +108,7 @@ final class RateActivitySyncTests: XCTestCase {
     // Relecture CodeRabbit (#156) : échéances comptées depuis le départ, pas les unes après les autres.
     func testHealthRereadsAreCountedFromTheStart() {
         let start = ContinuousClock.now
-        XCTAssertEqual(PlanView.healthRereads(from: start).map { start.duration(to: $0) },
+        XCTAssertEqual(WeekText.healthRereads(from: start).map { start.duration(to: $0) },
                        [.seconds(15), .seconds(45), .seconds(120)])
     }
 }

@@ -1,6 +1,5 @@
 // SegmentedChoice.swift — choix en onglets au style de Coach (maquette #45, retour du propriétaire) :
-// cadre gris fin ; option choisie sur fond Theme.card2, contour citron vert et texte blanc semi-gras,
-// comme un jour choisi (#74 : le fond seul ne se voyait pas sur une ligne grise) ; les autres en gris.
+// cadre gris ; option choisie en blanc avec un texte noir, les autres en gris clair.
 // Remplace le Picker segmenté natif partout sur l'iPhone (DESIGN.md).
 
 import SwiftUI
@@ -40,26 +39,20 @@ struct SegmentedChoice<Value: Hashable>: View {
                         : AnyLayout(VStackLayout(spacing: Space.hairline))
                     stack {
                         Text(option.label)
-                            .font(.coach(.subheadline, weight: on ? .semibold : .medium))
-                            .foregroundStyle(on ? Theme.text : Theme.muted)
+                            .font(on ? .detailStrong : .detail)
+                            .foregroundStyle(on ? Theme.bg : Theme.muted)
                         if let detail = details[option.value] {
                             Text(detail)
                                 .font(.label)
-                                .foregroundStyle(Theme.muted)
+                                .foregroundStyle(on ? Theme.bg : Theme.muted)
                         }
                     }
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.8)
                         .padding(.vertical, details.isEmpty || typeSize.isAccessibilitySize ? 0 : Space.xs)
                         .frame(maxWidth: .infinity, minHeight: Theme.minTap)
-                        .background(on ? Theme.card2 : Color.clear,
+                        .background(on ? Theme.text : Color.clear,
                                     in: RoundedRectangle(cornerRadius: Theme.segmentRadius, style: .continuous))
-                        .overlay {
-                            if on {
-                                RoundedRectangle(cornerRadius: Theme.segmentRadius, style: .continuous)
-                                    .strokeBorder(Theme.accent, lineWidth: Theme.selectionStroke)
-                            }
-                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -68,8 +61,7 @@ struct SegmentedChoice<Value: Hashable>: View {
             }
         }
         .padding(Theme.segmentSpacing)
-        .overlay(RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous)
-            .stroke(Theme.line, lineWidth: Theme.quietStroke))
+        .background(Theme.card2, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }

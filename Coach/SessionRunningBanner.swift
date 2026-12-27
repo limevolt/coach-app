@@ -20,16 +20,15 @@ struct SessionRunningBanner: View {
                 : sync.map { Self.status($0, session: session, at: context.date) } ?? Self.runStatus
             Button(action: onOpen) {
                 HStack(spacing: Space.m) {
-                    Image(systemName: Theme.icon(for: session.type))
-                        .font(Theme.guidedControlIcon)
-                        .foregroundStyle(Theme.color(for: session.type))
+                    SportSymbol(session.sport)
+                        .foregroundStyle(Theme.text)
                         .frame(width: Theme.minTap, height: Theme.minTap)
                         .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.s, style: .continuous))
                     VStack(alignment: .leading, spacing: Space.hairline) {
-                        Text(session.title).font(.text).foregroundStyle(Theme.text).lineLimit(1)
+                        Text(session.title).font(.strong).foregroundStyle(Theme.text).lineLimit(1)
                         Label(status, systemImage: silent ? "applewatch.slash" : "applewatch")
                             .font(.detail).monospacedDigit()
-                            .foregroundStyle(silent ? Theme.warm : Theme.muted)
+                            .foregroundStyle(silent ? Theme.text : Theme.muted)
                             .lineLimit(2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,6 +55,18 @@ struct SessionRunningBanner: View {
     /// Course dans l'app Exercice (#152).
     static let runStatus = "Course en cours"
 
+    /// Bloc chronométré : « Défi · tour 3/5 · 5:12 » ou « Finisher · 4 tours · reste 7:48 ».
+    static func chronoLine(_ clock: StrengthClock, now: Date) -> String? {
+        guard let seg = clock.currentChrono(), clock.chronoStart != nil else { return nil }
+        if seg.format == .amrap {
+            let done = Int(clock.chronoRoundsDone ?? 0)
+            let left = Durations.clock(Int((clock.chronoRemaining(at: now) ?? 0).rounded(.up)))
+            return "\(seg.kind.title) · \(done) tour\(done > 1 ? "s" : "") · reste \(left)"
+        }
+        let elapsed = Durations.clock(Int((clock.chronoElapsed(at: now) ?? 0).rounded(.down)))
+        return "\(seg.kind.title) · tour \(clock.chronoRound ?? 1)/\(seg.rounds) · \(elapsed)"
+    }
+
     /// Où en est la séance sur la montre, en quelques mots.
     static func status(_ sync: GuidedSync, session: PlannedSession, at now: Date) -> String {
         if let clock = sync.strength {
@@ -66,7 +77,7 @@ struct SessionRunningBanner: View {
             let left = Durations.clock(Int(clock.remaining(at: now).rounded(.up)))
             switch clock.step {
             case .prepare, .ready: return "Prêt ? \(left)"
-            case .work: return [ex?.name, StrengthGuidedView.chronoLine(clock, now: now) ?? set].compactMap { $0 }.joined(separator: " · ")
+            case .work: return [ex?.name, Self.chronoLine(clock, now: now) ?? set].compactMap { $0 }.joined(separator: " · ")
             case .timed: return "\(set) · \(left)"
             case .rest: return "\(set) · repos \(left)"
             case .finished: return "Terminée"

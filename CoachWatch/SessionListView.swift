@@ -2,7 +2,6 @@
 // Seulement le sport du jour + « Commencer » (la séance démarre aussitôt, #16), pas la liste du plan.
 // Séance du jour déjà faite : « Fait ». Pas de séance : « Repos ».
 // Une séance lancée depuis l'iPhone (« Démarrer sur la montre », #5) s'ouvre ici, prête, quel que soit son jour.
-// En dessous, bouton discret : « Entraînement libre » → les minuteurs libres (créés sur l'iPhone).
 
 import SwiftUI
 import WorkoutKit
@@ -15,40 +14,31 @@ struct SessionRoute: Hashable {
     var autoStart: Bool
 }
 
-/// Minuteur libre lancé depuis l'iPhone (démarre aussitôt si `autoStart`).
-struct TimerRoute: Hashable {
-    var template: IntervalTemplate
-    var autoStart: Bool
-}
-
 struct SessionListView: View {
     @Environment(WatchStore.self) private var store
     @Environment(WorkoutManager.self) private var workout
     @State private var path = NavigationPath()
+    private static let later = "Plus tard"
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.m) {
-                    if let today = store.todaySession {
+                    if let ask = store.ask {
+                        CoachQuestion(text: ask.text, replies: ask.replies, later: Self.later) {
+                            $0 == Self.later ? store.askLater(ask) : store.answer(ask, $0)
+                        }
+                    } else if let today = store.todaySession {
                         TodaySessionCard(session: today)
                     } else if store.todayAllDone, let last = store.todaySessions.last {
                         doneState(last)
                     } else {
                         emptyState
                     }
-
-                    NavigationLink {
-                        FreeWorkoutListView()
-                    } label: {
-                        Label("Entraînement libre", systemImage: "timer")
-                    }
-                    .buttonStyle(.coachDashed)
-                    .padding(.top, Space.xs)
                 }
                 .padding(.horizontal, Theme.watchMargin)
             }
-            .navigationTitle("Coach")
+            .navigationTitle(store.ask == nil ? "Coach" : "")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: SessionRoute.self) { route in
                 if let session = store.session(id: route.sessionId) {
@@ -56,15 +46,9 @@ struct SessionListView: View {
                         .onAppear { store.hold(session) }
                 } else {
                     Text("Séance introuvable. Ouvre Coach sur l'iPhone pour synchroniser.")
-                        .font(.coach(.footnote))
+                        .font(.small)
                         .foregroundStyle(Theme.muted)
                 }
-            }
-            .navigationDestination(for: IntervalTemplate.self) { template in
-                IntervalRunView(config: .template(template), tint: Theme.teal)
-            }
-            .navigationDestination(for: TimerRoute.self) { route in
-                IntervalRunView(config: .template(route.template), autoStart: route.autoStart, tint: Theme.teal)
             }
         }
         // Filet de sécurité : si une séance tourne encore en revenant à l'accueil, on l'arrête.
@@ -75,7 +59,6 @@ struct SessionListView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in store.refreshDay() }
         .onChange(of: store.startRequest) { _, _ in openRequestedSession() }
         .onChange(of: store.sessions) { _, _ in openRequestedSession() }
-        .onChange(of: store.templates) { _, _ in openRequestedSession() }
         .onChange(of: workout.sessionInProgress) { _, _ in openRequestedSession() }
         .onAppear { openRequestedSession() }
     }
@@ -83,12 +66,23 @@ struct SessionListView: View {
     @ViewBuilder
     private func destination(_ session: PlannedSession, autoStart: Bool) -> some View {
                 if session.type == .run {
-                    RunReadyView(session: session)
+                    if let steps = coachSteps(session) {
+                        CoachRunView(session: session, steps: steps, maxHeartRate: store.extras.maxHeartRate,
+                                     restingHeartRate: store.extras.restingHeartRate)
+                    } else {
+                        RunReadyView(session: session)
+                    }
                 } else if session.guidedKind == .circuit, let config = IntervalRunConfig.circuit(session) {
-                    IntervalRunView(config: config, autoStart: autoStart, tint: Theme.color(for: session.type))
+                    IntervalRunView(config: config, autoStart: autoStart)
                 } else {
                     StrengthRunView(session: session, autoStart: autoStart)
                 }
+    }
+
+    /// Essai allumé et déroulé lisible : Coach mène la course ; sinon, l'app Exercice.
+    private func coachSteps(_ session: PlannedSession) -> [LiveRunStep]? {
+        guard store.extras.coachLeadsRuns, let run = session.run, let steps = try? LiveRunStep.steps(of: run), !steps.isEmpty else { return nil }
+        return steps
     }
 
     /// « Démarrer l'entraînement » sur l'iPhone : la séance s'ouvre par-dessus l'accueil et démarre
@@ -102,11 +96,8 @@ struct SessionListView: View {
             return
         }
         guard !workout.sessionInProgress else { return }
-        if request.isTimer {
-            guard let template = store.template(id: request.id) else { return }
-            path = NavigationPath()
-            path.append(TimerRoute(template: template, autoStart: request.autoStart ?? false))
-        } else {
+        // Ancien minuteur libre demandé par un iPhone pas encore à jour : plus d'écran pour lui (#285).
+        if !request.isTimer {
             guard store.session(id: request.id) != nil else { return }
             path = NavigationPath()
             path.append(SessionRoute(sessionId: request.id, autoStart: request.autoStart ?? false))
@@ -119,12 +110,12 @@ struct SessionListView: View {
     private var emptyState: some View {
         if store.sessions.isEmpty {
             Text("Aucune séance. Synchronise depuis l'iPhone.")
-                .font(Theme.watchTitle)
+                .font(.strong)
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            Label("Repos", systemImage: "moon.zzz.fill")
-                .font(Theme.watchHomeActivity)
+            Label("Repos", systemImage: "moon.zzz")
+                .font(.screenTitle)
                 .foregroundStyle(Theme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Repos aujourd'hui")
@@ -134,11 +125,15 @@ struct SessionListView: View {
     /// Séance du jour déjà faite : « Fait » + le sport, en petit.
     private func doneState(_ session: PlannedSession) -> some View {
         VStack(alignment: .leading, spacing: Space.hairline) {
-            Label("Fait", systemImage: "checkmark.circle.fill")
-                .font(Theme.watchHomeActivity)
-                .foregroundStyle(Theme.accent)
+            HStack(spacing: Space.s) {
+                Image(systemName: "checkmark").font(Theme.watchDoneIcon)
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(width: Theme.watchDoneCircle, height: Theme.watchDoneCircle)
+                    .background(Theme.accent, in: Circle())
+                Text("Fait").font(.screenTitle).foregroundStyle(Theme.text)
+            }
             Text(session.sportLabel)
-                .font(Theme.watchTitle)
+                .font(.strong)
                 .foregroundStyle(Theme.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -152,79 +147,32 @@ struct SessionListView: View {
 
 private struct TodaySessionCard: View {
     let session: PlannedSession
+    @Environment(WatchStore.self) private var store
 
     var body: some View {
         // Accueil épuré (#27) : l'activité en grand + « Commencer ». Le titre et la date restent
         // lus par VoiceOver.
-        VStack(alignment: .leading, spacing: 8) {
-            Label(session.sportLabel, systemImage: Theme.icon(for: session.type))
-                .font(Theme.watchHomeActivity)
-                .foregroundStyle(Theme.color(for: session.type))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .accessibilityLabel("Séance du jour : \(session.sportLabel), \(session.title)")
-
-            if session.type == .run {
-                RunLauncher(session: session) {
-                    Label("Commencer", systemImage: "play.fill")
-                }
-                .buttonStyle(.coachPrimary)
-                .padding(.top, 2)
-            } else {
-                NavigationLink(value: SessionRoute(sessionId: session.id, autoStart: true)) {
-                    Label("Commencer", systemImage: "play.fill")
-                }
-                .buttonStyle(.coachPrimary)
-                .padding(.top, 2)
+        VStack(spacing: Space.xs) {
+            VStack(spacing: Space.xs) {
+                SportSymbol(session.sport, size: Theme.watchStartSymbol).foregroundStyle(Theme.accent)
+                Text(session.sportLabel).font(.screenTitle).foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let minutes = store.extras.minutes?[session.id] { Text("\(minutes) min").font(.detailStrong).foregroundStyle(Theme.muted) }
             }
-        }
-    }
-}
-
-// MARK: - Entraînements libres
-
-/// Minuteurs libres enregistrés (créés sur l'iPhone). Un tap → écran avec « Commencer ».
-private struct FreeWorkoutListView: View {
-    @Environment(WatchStore.self) private var store
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                if store.templates.isEmpty {
-                    Text("Aucun entraînement libre. Crée-les dans Coach sur l'iPhone.")
-                        .font(.coach(.footnote))
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(store.templates) { template in
-                    NavigationLink(value: template) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "timer")
-                                .font(.coach(.footnote))
-                                .foregroundStyle(Theme.teal)
-                                .frame(width: 22)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(template.name)
-                                    .font(.coach(.footnote, weight: .semibold))
-                                    .lineLimit(1)
-                                Text(template.summary)
-                                    .font(.coach(.caption2))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Séance du jour : \(session.sportLabel), \(session.title)")
+            Group {
+                if session.type == .run, !store.extras.coachLeadsRuns {
+                    RunLauncher(session: session) { Text("Commencer") }
+                } else {
+                    NavigationLink(value: SessionRoute(sessionId: session.id, autoStart: true)) { Text("Commencer") }
                 }
             }
-            .padding(.horizontal, Theme.watchMargin)
+            .buttonStyle(.coachPrimary)
+            .padding(.top, Theme.watchIsSmall ? 0 : Space.s)
         }
-        .navigationTitle("Libre")
-        .navigationBarTitleDisplayMode(.inline)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -237,11 +185,10 @@ private struct RunReadyView: View {
     @Environment(WorkoutManager.self) private var workout
 
     var body: some View {
-        WorkoutReadyView(typeLabel: session.sportLabel, icon: Theme.icon(for: session.type),
-                         color: Theme.color(for: session.type), title: session.title,
+        WorkoutReadyView(typeLabel: session.sportLabel, sport: session.sport, title: session.title,
                          summary: session.shortDayLabel) {
             RunLauncher(session: session) {
-                Label("Commencer", systemImage: "play.fill")
+                Text("Commencer")
             }
             .buttonStyle(.coachPrimary)
         }

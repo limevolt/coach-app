@@ -48,12 +48,10 @@ targets:
         # Pas de chiffrement propre à l'app (HTTPS du système seulement) : TestFlight ne pose plus la question.
         ITSAppUsesNonExemptEncryption: false
         UIAppFonts:
-          - Outfit-Regular.ttf
-          - Outfit-Medium.ttf
-          - Outfit-SemiBold.ttf
-          - Outfit-Bold.ttf
-          - Outfit-ExtraBold.ttf
-          - Outfit-Black.ttf
+          - BarlowCondensed-ExtraBoldItalic.ttf
+          - Figtree-Medium.ttf
+          - Figtree-SemiBold.ttf
+          - Figtree-Bold.ttf
         NSHealthShareUsageDescription: Coach lit tes entraînements et ta fréquence cardiaque pour adapter ton plan.
         NSHealthUpdateUsageDescription: Coach enregistre tes séances dans Santé.
         LSSupportsOpeningDocumentsInPlace: false
@@ -108,13 +106,15 @@ targets:
         NSHealthUpdateUsageDescription: Coach enregistre tes séances (durée, calories, fréquence cardiaque) dans Santé.
         WKBackgroundModes:
           - workout-processing
+        # Course menée par Coach (#244) : le GPS continue écran éteint, seulement pendant la séance.
+        UIBackgroundModes:
+          - location
+        NSLocationWhenInUseUsageDescription: Coach mesure ton allure et ajoute le tracé de ta course dans Santé. Il ne va nulle part ailleurs.
         UIAppFonts:
-          - Outfit-Regular.ttf
-          - Outfit-Medium.ttf
-          - Outfit-SemiBold.ttf
-          - Outfit-Bold.ttf
-          - Outfit-ExtraBold.ttf
-          - Outfit-Black.ttf
+          - BarlowCondensed-ExtraBoldItalic.ttf
+          - Figtree-Medium.ttf
+          - Figtree-SemiBold.ttf
+          - Figtree-Bold.ttf
     entitlements:
       path: CoachWatch/CoachWatch.entitlements
       properties:

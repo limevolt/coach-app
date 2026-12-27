@@ -17,6 +17,7 @@ struct StartOnWatchButton: View {
     var runActive = false
     let start: () async -> WatchStartResult
 
+    @Environment(\.onEffort) private var onEffort
     @State private var sending = false
     @State private var result: WatchStartResult?
 
@@ -40,14 +41,14 @@ struct StartOnWatchButton: View {
                         .font(.text)
                         .foregroundStyle(Theme.text)
                     Text(reason)
-                        .font(.coach(.subheadline))
+                        .font(.detail)
                         .foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     sendButton(title: "Réessayer", compact: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .card(radius: Theme.heroCardRadius, fill: Theme.card2,
-                      stroke: Theme.warm.opacity(0.5))
+                .card(fill: Theme.card2)
+                .environment(\.onEffort, false)
             case nil:
                 sendButton(title: title, compact: false)
             }
@@ -73,7 +74,7 @@ struct StartOnWatchButton: View {
             HStack(spacing: Space.m) {
                 ZStack {
                     Image(systemName: "play.fill").opacity(sending ? 0 : 1)
-                    if sending { ProgressView().tint(Theme.accentDark) }
+                    if sending { ProgressView().tint(onEffort ? Theme.text : Theme.onAccent) }
                 }
                 Text(sending ? "Envoi à la montre…" : title)
             }
@@ -87,11 +88,10 @@ struct StartOnWatchButton: View {
 
     private var sentLabel: some View {
         Label("En cours sur ta montre", systemImage: "applewatch")
-            .font(.coach(.body, weight: .bold))
+            .font(.strong)
             .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity, minHeight: Theme.primaryButtonHeight)
-            .background(Theme.accent.opacity(0.15),
-                        in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+            .background(Theme.card2, in: Capsule())
     }
 
     private func send() {
@@ -106,44 +106,3 @@ struct StartOnWatchButton: View {
         }
     }
 }
-
-/// Petit bouton pour une ligne de liste (minuteurs libres), avec une alerte en retour.
-struct StartOnWatchIconButton: View {
-    let name: String
-    let start: () async -> WatchStartResult
-
-    @State private var result: WatchStartResult?
-    @State private var sending = false
-
-    var body: some View {
-        Button {
-            sending = true
-            Task {
-                result = await start()
-                sending = false
-            }
-        } label: {
-            ZStack {
-                Image(systemName: "play.circle.fill")
-                    .font(.coach(.title))
-                    .foregroundStyle(Theme.accent)
-                    .opacity(sending ? 0 : 1)
-                if sending { ProgressView() }
-            }
-            .frame(minWidth: Theme.minTap, minHeight: Theme.minTap)
-        }
-        .buttonStyle(.borderless)
-        .disabled(sending)
-        .accessibilityLabel("Démarrer « \(name) » sur la montre")
-        .alert(result?.isSent == true ? "En cours sur ta montre" : "Montre injoignable",
-               isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            switch result {
-            case .failed(let reason): Text(reason)
-            default: Text("Le minuteur a démarré sur ta montre.")
-            }
-        }
-    }
-}
-

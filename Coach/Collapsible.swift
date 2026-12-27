@@ -119,7 +119,6 @@ private struct CollapsibleBackground: ViewModifier {
 /// Un long paragraphe sans retour à la ligne est découpé en phrases.
 struct FormattedNotes: View {
     let text: String
-    var size: CGFloat = 15
 
     private enum Line: Hashable {
         case heading(String)
@@ -160,7 +159,7 @@ struct FormattedNotes: View {
                 switch line {
                 case .heading(let t):
                     Text(markdown(t))
-                        .font(.coach(size: size, weight: .bold))
+                        .font(.detailStrong)
                         .foregroundStyle(Theme.text)
                         .padding(.top, Space.hairline)
                 case .bullet(let t):
@@ -168,11 +167,11 @@ struct FormattedNotes: View {
                         Text("•").bold().foregroundStyle(Theme.accent)
                         Text(markdown(t))
                     }
-                    .font(.coach(size: size))
+                    .font(.detail)
                     .foregroundStyle(Theme.text)
                 case .paragraph(let t):
                     Text(markdown(t))
-                        .font(.coach(size: size))
+                        .font(.detail)
                         .foregroundStyle(Theme.text)
                 }
             }

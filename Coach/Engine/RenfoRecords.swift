@@ -94,11 +94,11 @@ enum RenfoRecords {
         var note: String?
     }
 
-    /// Avant la séance : le record du WOD, l'objectif après une montée, ou un premier record à poser.
+    /// Avant la séance : le record du défi, l'objectif après une montée, ou un premier record à poser.
     static func challenge(for block: RenfoBlock, in records: [String: RenfoRecord]) -> Challenge {
         if let r = record(for: block, in: records),
            let best = result(sec: r.bestSec, rounds: r.bestRounds, reps: r.bestReps, block: block) {
-            return Challenge(text: "\(best.text) · record du WOD", spoken: "record \(best.spoken)",
+            return Challenge(text: "\(best.text) · record du défi", spoken: "record \(best.spoken)",
                              note: r.held.map { "Mêmes répétitions : \($0.label)." })
         }
         if let r = target(for: block, in: records) {
@@ -117,7 +117,7 @@ enum RenfoRecords {
     static func doneResult(for block: RenfoBlock, log: SessionLog?) -> Challenge? {
         guard let r = log?.chrono?.first(where: { $0.kind == block.kind && $0.format == block.format }), r.complete != false,
               let done = result(sec: r.sec, rounds: r.rounds, reps: r.reps, block: block) else { return nil }
-        return Challenge(text: "\(done.text) au WOD", spoken: "fait, \(done.spoken)")
+        return Challenge(text: "\(done.text) au défi", spoken: "fait, \(done.spoken)")
     }
 
     /// Pyramide : « 8:42 » ; max de tours : « 5 tours + 10 rép. », d'après les répétitions, sinon les tours.

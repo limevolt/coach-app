@@ -45,11 +45,11 @@ final class RenfoWiringTests: XCTestCase {
     func testPyramideTourParTourDansLaVersionEnSeries() {
         let r = renfoSession().renfo!
         let wod = r.wod!
-        let flat = r.flattened.exercises.filter { $0.notes?.hasPrefix("WOD") == true }
+        let flat = r.flattened.exercises.filter { $0.notes?.hasPrefix("Défi") == true }
         XCTAssertEqual(flat.count, wod.roundReps!.count * wod.exercises.count)
         XCTAssertEqual(flat.map { $0.reps ?? 0 }, wod.roundReps!.flatMap { $0 })
         XCTAssertTrue(flat.allSatisfy { $0.sets == 1 && $0.restSec == 0 })
-        XCTAssertEqual(flat.first?.notes, "WOD · tour 1/5")
+        XCTAssertEqual(flat.first?.notes, "Défi · tour 1/5")
     }
 
     func testLaDureeDeLaSeanceEstLEstimation() {
@@ -223,8 +223,8 @@ final class RenfoChronoTests: XCTestCase {
         let r = RenfoBuilder(zone: .lower, length: .normal, weekIndex: 0).build()
         let flat = r.flattened.exercises
         let wod = r.chronoSegments.first { $0.kind == .wod }!
-        XCTAssertEqual(flat[wod.lower].notes, "WOD · tour 1/5")
-        XCTAssertEqual(flat[wod.upper - 1].notes, "WOD · tour 5/5")
+        XCTAssertEqual(flat[wod.lower].notes, "Défi · tour 1/5")
+        XCTAssertEqual(flat[wod.upper - 1].notes, "Défi · tour 5/5")
         XCTAssertEqual(wod.rounds, 5)
         let fin = r.chronoSegments.first { $0.kind == .finisher }!
         XCTAssertEqual(fin.lower, wod.upper)

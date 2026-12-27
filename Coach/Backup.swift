@@ -31,7 +31,8 @@ enum Backup {
     /// Liste blanche : seuls ces réglages de l'app sont sauvegardés et restaurés ; tout le reste (réglages d'Apple,
     /// d'UIKit, clés inconnues) est ignoré. `lastReset` (dernière réinitialisation du plan) est sauvegardé : il dit
     /// quelles séances Santé sont d'un ancien plan.
-    static let appDefaults: Set<String> = [TrainingDays.key, PlanStore.recoveryAutoKey, PlanStore.engineVersionsKey,
+    static let appDefaults: Set<String> = [TrainingDays.key, CoachReminder.after.rawValue, CoachReminder.missed.rawValue,
+                                           CoachReminder.big.rawValue, PlanStore.recoveryAutoKey, PlanStore.engineVersionsKey,
                                             "lastReset"]
     /// Réglages datés (un par jour, semaine ou séance).
     static let appDefaultPrefixes = [PlanStore.recoveryKeptPrefix, PlanStore.recoveryStatePrefix, PlanStore.riskKeyPrefix,
@@ -217,6 +218,7 @@ enum Backup {
             case "coach-profile.json": ok = (try? Coding.decoder.decode(AthleteProfile.self, from: data)) != nil
             case "mini-seances.json": ok = (try? Coding.decoder.decode(MiniMemory.self, from: data)) != nil
             case "progress.json": ok = (try? Coding.decoder.decode(Achievements.Kept.self, from: data)) != nil
+            case "chat.json": ok = (try? Coding.decoder.decode(ChatThread.self, from: data)) != nil
             case "coach-memory.json": ok = (try? Coding.decoder.decode(CoachMemory.self, from: data)) != nil
             default:
                 if name.hasPrefix("archive-") {

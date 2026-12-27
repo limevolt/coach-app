@@ -24,25 +24,3 @@ extension PlannedSession {
         return config
     }
 }
-
-extension IntervalTemplate {
-    var workoutActivity: HKWorkoutActivityType {
-        switch activity {
-        case "run": return .running
-        case "strength": return .traditionalStrengthTraining
-        case "hiit": return .highIntensityIntervalTraining
-        default: return .mixedCardio
-        }
-    }
-
-    var workoutLocation: HKWorkoutSessionLocationType {
-        activity == "run" ? .outdoor : .indoor
-    }
-
-    var workoutConfiguration: HKWorkoutConfiguration {
-        let config = HKWorkoutConfiguration()
-        config.activityType = workoutActivity
-        config.locationType = workoutLocation
-        return config
-    }
-}

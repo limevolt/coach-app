@@ -1,6 +1,6 @@
 // CoachTabBar.swift — barre d'onglets au style de Coach (#64, maquette validée « option B »).
 // Remplace la barre native (Liquid Glass) : fond de l'app, trait gris en haut ; onglet choisi =
-// petit trait citron vert collé en haut, icône et libellé citron vert, libellé semi-gras.
+// petit trait mangue collé en haut, icône et libellé mangue, libellé gras.
 // Plus de TabView native (#69) : ContentView garde les onglets en mémoire et pose cette barre une fois.
 // Ré-appui sur l'onglet affiché : `tabReselect` change, l'onglet revient à son premier écran
 // sans rien effacer (texte saisi, export en cours).

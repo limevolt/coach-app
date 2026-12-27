@@ -105,6 +105,8 @@ struct LiveRun: Codable, Equatable {
     static let stopSpeed = 0.5
     static let restartSeconds = 3.0
     static let restartSpeed = 0.7
+    /// Dans un effort dur, le pouls monte pendant deux minutes : pas d'« Accélère » avant.
+    static let heartRise = 120.0
     /// « Passer » juste après un changement d'étape : c'est le même appui, ou l'étape vient de finir toute seule.
     static let skipPause = 2.0
     /// Mise en route de l'étape, ou après un arrêt : l'allure se cale en 15 s, le pouls en 60 s. Rien à l'arrêt.
@@ -352,7 +354,10 @@ struct LiveRun: Codable, Equatable {
         case .zone(let target):
             isPace = false
             if !stopped, sample.time - steadySince >= Self.heartGrace, let bpm = sample.heartRate, let now = zone(bpm) {
-                side = now > target ? true : now < target ? false : nil
+                // En récupération, le pouls redescend tout seul : rien à dire.
+                if now > target, steps[index].kind != .recovery { side = true }
+                // Trop lent n'est un défaut que dans un effort dur, et le pouls met deux minutes à y monter.
+                if now < target, steps[index].kind == .work, target >= 4, sample.time - stepStart >= Self.heartRise { side = false }
             }
         }
         guard let high = side else {

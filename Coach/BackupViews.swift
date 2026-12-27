@@ -76,7 +76,9 @@ struct BackupSection: View {
         var id: Self { self }
     }
 
+    @Environment(PlanStore.self) private var store
     @State private var sheet: Sheet?
+    @State private var exported: SharedFile?
     @State private var lastSaved = Backup.lastSaved
 
     var body: some View {
@@ -96,14 +98,20 @@ struct BackupSection: View {
                 case .restore: BackupRestoreSheet()
                 }
             }
+            if let plan = store.plan {
+                Button { Task { exported = try? await PlanExport.file(for: plan) } } label: {
+                    row("Exporter le plan", systemImage: "square.and.arrow.up")
+                }
+                .shareFileSheet($exported)
+            }
         } header: {
-            Text("Sauvegarde")
+            FormTitle("Sauvegarde")
         } footer: {
             Text(lastSaved.map { "Dernière : \(Self.relative($0))" } ?? "Jamais enregistrée")
         }
     }
 
-    /// Texte blanc, icône citron vert (maquette).
+    /// Texte blanc, icône mangue (maquette).
     private func row(_ title: String, systemImage: String) -> some View {
         Label {
             Text(title).foregroundStyle(Theme.text)
@@ -112,7 +120,7 @@ struct BackupSection: View {
         }
     }
 
-    private static func relative(_ date: Date) -> String {
+    static func relative(_ date: Date) -> String {
         if Calendar.current.isDateInToday(date) { return "aujourd'hui" }
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = Locale(identifier: "fr_FR")
@@ -315,9 +323,9 @@ struct BackupRestoreSheet: View {
             // Même coche que « Ton plan est prêt ».
             Image(systemName: "checkmark")
                 .font(Theme.creationDoneIcon)
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.onAccent)
                 .frame(width: Theme.creationDone, height: Theme.creationDone)
-                .background(Theme.successBg, in: Circle())
+                .background(Theme.accent, in: Circle())
                 .accessibilityHidden(true)
             Text("Tout est revenu").font(.screenTitle).foregroundStyle(Theme.text)
                 .accessibilityAddTraits(.isHeader)

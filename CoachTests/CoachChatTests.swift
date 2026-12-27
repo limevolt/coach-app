@@ -210,7 +210,50 @@ final class CoachChatTests: XCTestCase {
         let slot = run("a", 5), source = strength("b", 7), c = chat([slot, source])
         XCTAssertEqual(c.preview(.strength, for: slot, source: source, swap: true).announce,
                        "Je mets « Renfo » demain, et « Footing » passe jeudi.")
-        XCTAssertNil(c.preview(.strength, for: slot, source: source, swap: false).announce)
+        XCTAssertEqual(c.preview(.strength, for: slot, source: source, swap: false).announce,
+                       "Je reprends « Renfo » demain, à la place de « Footing ».", "une reprise se dit aussi")
+        XCTAssertEqual(c.preview(.stairs, for: slot, source: nil, swap: false, made: "Escaliers", equipment: "Il faut un escalier.").announce,
+                       "Ton plan n'en a pas : je te propose une séance type, « Escaliers ». Il faut un escalier.")
+    }
+
+    // Raccourcir rend la séance plus dure : c'est dit avant (relecture de #233).
+    func testHarderLevelIsAnnounced() throws {
+        let intervals = PlannedSession(id: "a", date: key(5), type: .run, title: "Fractionné", run: RunWorkout(
+            warmup: RunStep(purpose: "work", goal: StepGoal(type: "time", value: 15, unit: "min"), alert: nil),
+            blocks: [RunBlock(iterations: 8, steps: [
+                RunStep(purpose: "work", goal: StepGoal(type: "time", value: 3, unit: "min"), alert: StepAlert(type: "hrZone", zone: 4)),
+                RunStep(purpose: "recovery", goal: StepGoal(type: "time", value: 2, unit: "min"), alert: nil)])]))
+        let short = try XCTUnwrap(SessionDuration.adapt(intervals, to: 15, context: DurationContext()))
+        let said = chat([intervals]).preview(short, asked: 15).announce
+        if [.explosive, .intense, .tonic].contains(short.level) {
+            XCTAssertTrue(try XCTUnwrap(said).hasPrefix("Plus court"))
+        }
+    }
+
+    func testSportAlreadyThatDayIsRefused() {
+        let c = chat([run("a", 5), strength("b", 5)])
+        XCTAssertFalse(labels(c.turn(.sport("a"))).contains("Renfo"))
+        guard case .say(let turn) = resolve(c, .action(.activity("a", .strength)), ChatPreview(done: "x")) else { return XCTFail() }
+        XCTAssertEqual(turn.text, "Ce sport est déjà prévu ce jour-là.")
+    }
+
+    func testCoachQuestions() {
+        let c = chat([run("hier", 3), run("a", 6)])
+        XCTAssertEqual(labels(c.turn(.howWasIt("hier"))), ["Facile", "Costaud", "Rincé"])
+        XCTAssertEqual(c.turn(.missed("hier")).replies.last?.label, "On la saute")
+        XCTAssertEqual(resolve(c, .action(.skip("hier")), shownAt: at(3), ChatPreview(done: "Ok.")), .go(.skip("hier"), done: "Ok."),
+                       "répondre le lendemain reste possible")
+        XCTAssertFalse(labels(c.turn(.postpone("a"))).isEmpty)
+    }
+
+    // La question reste ouverte tant qu'on n'a pas répondu.
+    func testPendingQuestion() {
+        var t = ChatThread()
+        t.post("C'était comment ?", event: "e", step: .howWasIt("a"), at: at(4))
+        XCTAssertEqual(t.pending, .howWasIt("a"))
+        XCTAssertEqual(t.unreadNews.map(\.text), ["C'était comment ?"])
+        t.answer("Facile", at: at(4, hour: 10))
+        XCTAssertNil(t.pending)
     }
 
     func testDayOffSaysWhatMoves() {
@@ -260,21 +303,99 @@ final class CoachChatTests: XCTestCase {
     func testUnreadCountsOnlyNewCoachMessages() {
         var t = ChatThread()
         t.post("Comment ça s'est passé ?", event: "effort-a", at: at(4))
-        XCTAssertEqual(t.unread, 1)
+        XCTAssertEqual(t.unreadNews.count, 1)
         t.markRead(at: at(4, hour: 10))
-        XCTAssertEqual(t.unread, 0)
-        t.exchange("Samedi", answer: "Samedi libéré.", at: at(4, hour: 11))
-        XCTAssertEqual(t.unread, 0)
+        XCTAssertEqual(t.unreadNews.count, 0)
+        t.answer("Samedi", at: at(4, hour: 11))
+        t.say("Samedi libéré.", at: at(4, hour: 11))
+        XCTAssertEqual(t.unreadNews.count, 0)
         t.post("Semaine tenue.", event: "semaine-9", at: at(5))
-        XCTAssertEqual(t.unread, 1)
+        XCTAssertEqual(t.unreadNews.count, 1)
         t.markRead(at: at(4))
-        XCTAssertEqual(t.unread, 1, "la lecture ne revient pas en arrière")
+        XCTAssertEqual(t.unreadNews.count, 1, "la lecture ne revient pas en arrière")
+    }
+
+    private func word(_ event: String, _ step: ChatStep? = nil) -> CoachNews { CoachNews(event: event, text: event, step: step) }
+
+    // Deux questions en même temps : une seule est posée, l'autre attend la réponse au lieu d'être perdue.
+    func testOneQuestionAtATime() {
+        var t = ChatThread()
+        let news = [word("bravo"), word("ressenti", .howWasIt("a")), word("manquee", .missed("b"))]
+        t.deliver(news, at: at(4))
+        XCTAssertEqual(t.messages.map(\.text), ["bravo", "ressenti"], "la question en dernier")
+        XCTAssertEqual(t.pending, .howWasIt("a"))
+        t.deliver(news, at: at(4, hour: 10))
+        XCTAssertEqual(t.messages.count, 2, "rien de nouveau")
+        t.answer("Facile", at: at(4, hour: 11))
+        t.deliver([news[0], news[2]], at: at(4, hour: 11))
+        XCTAssertEqual(t.pending, .missed("b"))
+    }
+
+    // Un mot arrive après la question : elle repasse en dernier.
+    func testAWordNeverBuriesTheQuestion() {
+        var t = ChatThread()
+        t.deliver([word("ressenti", .howWasIt("a"))], at: at(4))
+        t.deliver([word("bravo"), word("ressenti", .howWasIt("a"))], at: at(4, hour: 10))
+        XCTAssertEqual(t.messages.map(\.text), ["bravo", "ressenti"])
+    }
+
+    // On parle d'autre chose : la question se reposera. « On la saute » : plus jamais.
+    func testQuestionSetAsideComesBack() {
+        var t = ChatThread()
+        t.deliver([word("manquee", .missed("b"))], at: at(4))
+        t.setAside()
+        t.answer("Modifier le plan", at: at(4))
+        t.deliver([word("manquee", .missed("b"))], at: at(4, hour: 10))
+        XCTAssertEqual(t.pending, .missed("b"))
+        var skipped = ChatThread()
+        skipped.settle("manquee")
+        skipped.deliver([word("manquee", .missed("b"))], at: at(4))
+        XCTAssertTrue(skipped.messages.isEmpty)
+    }
+
+    func testWordsAreReadOneByOne() {
+        var t = ChatThread()
+        t.deliver([word("lundi"), word("ressenti", .howWasIt("a"))], at: at(4))
+        t.markRead(t.messages[0])
+        XCTAssertEqual(t.unreadNews.map(\.text), ["ressenti"])
+        t.markRead(at: at(4))
+        XCTAssertTrue(t.unreadNews.isEmpty)
+    }
+
+    // Une question inconnue (version plus récente) ne fait pas perdre le fil.
+    func testUnknownMessageKeepsTheThread() throws {
+        var t = ChatThread()
+        t.post("Un", event: "un", step: .missed("a"), at: at(4))
+        t.say("Deux", at: at(4))
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(t)) as? [String: Any])
+        var list = try XCTUnwrap(json["messages"] as? [[String: Any]])
+        list[0]["step"] = ["inconnue": ["_0": "a"]]
+        list.append(["text": "abîmé"])
+        json["messages"] = list
+        let read = try JSONDecoder().decode(ChatThread.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(read.messages.map(\.text), ["Un", "Deux"])
+        XCTAssertNil(read.messages[0].step)
+        XCTAssertTrue(read.knows("un"))
+    }
+
+    // Une grosse séance ne se rattrape que dans sa semaine ; un footing, n'importe quel jour libre.
+    func testBigMissedSessionStaysInItsWeek() {
+        var long = run("long", 3, minutes: 90)
+        long.title = "Sortie longue"
+        let c = chat([long, run("facile", 2)])
+        XCTAssertEqual(labels(c.turn(.missed("long"))), ["Ok"], "manquée le dimanche, on est lundi")
+        XCTAssertEqual(labels(c.turn(.missed("facile"))).count, 4)
+    }
+
+    // « Pas aujourd'hui » puis « On la saute » : cette séance seulement, sans rien recaser.
+    func testPostponeCanSkipOnlyThatSession() {
+        XCTAssertEqual(chat([run("a", 4), strength("b", 4)]).turn(.postpone("a")).replies.last?.effect, .action(.skip("a")))
     }
 
     func testThreadIsTrimmedAndKeepsEvents() throws {
         var t = ChatThread()
         t.post("Premier", event: "premier", at: at(4))
-        for i in 0..<ChatThread.keptMessages { t.exchange("r\(i)", answer: "a\(i)", at: at(5)) }
+        for i in 0..<ChatThread.keptMessages { t.answer("r\(i)", at: at(5)) }
         XCTAssertEqual(t.messages.count, ChatThread.keptMessages)
         XCTAssertFalse(t.post("Premier", event: "premier", at: at(6)), "événement connu même si son message est effacé")
         XCTAssertEqual(try JSONDecoder().decode(ChatThread.self, from: JSONEncoder().encode(t)), t)

@@ -24,9 +24,9 @@ struct RunTestRecordTile: View {
     var body: some View {
         let pace = RunTest.paces(seconds: record.seconds).testPace
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Image(systemName: "trophy.fill").foregroundStyle(Theme.accent).accessibilityHidden(true)
+            Image(systemName: "trophy").foregroundStyle(Theme.text).accessibilityHidden(true)
             Text(RunTest.timeLabel(record.seconds)).font(.number).foregroundStyle(Theme.text).monospacedDigit()
-            Text("· \(RunTest.label(pace)) /km").font(.unit).foregroundStyle(Theme.muted)
+            Text("· \(RunTest.label(pace)) /km").font(.detail).foregroundStyle(Theme.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: Theme.tilePadding, radius: Radius.s, fill: Theme.card2)
@@ -166,8 +166,7 @@ struct RunTestResultContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.blockSpacing) {
             VStack(alignment: .leading, spacing: Space.s) {
-                Label { Text("Test · 3 km") } icon: { Image(systemName: "figure.run") }
-                    .labelStyle(EyebrowLabelStyle(color: Theme.warm))
+                SportEyebrow(text: "Test · 3 km", sport: .run)
                 Text(RunTest.timeLabel(result.seconds))
                     .font(.hero).foregroundStyle(Theme.text).monospacedDigit()
                     .accessibilityLabel("Temps : \(RunTest.timeLabel(result.seconds))")
@@ -195,7 +194,7 @@ struct RunTestResultContent: View {
             Text("Premier repère : le coach part de ce temps.")
                 .font(.detail).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         case .record(let gain):
-            OutlineTag(text: "−\(Int(gain.rounded())) s", stroke: Theme.accent, symbol: "trophy.fill")
+            OutlineTag(text: "−\(Int(gain.rounded())) s", symbol: "trophy")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Nouveau record, \(Int(gain.rounded())) secondes de mieux")
         case .slower(let loss):

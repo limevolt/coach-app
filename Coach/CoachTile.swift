@@ -1,24 +1,9 @@
-// CoachDebriefView.swift — « Coach » sous le ressenti, sur l'accueil (#154, maquette validée le 30/11) :
-// une phrase sur la séance, une sur le plan, et « Garder le plan prévu » quand le coach a changé une séance.
+// CoachTile.swift — encadré « Coach » dans une carte ou une feuille (#154, #159, #205).
 
 import SwiftUI
 
-struct CoachDebriefView: View {
-    let debrief: CoachDebrief
-    /// Séances changées par le coach après ce ressenti : les remettre comme prévu.
-    var keep: (() -> Void)?
-
-    var body: some View {
-        CoachTile(text: debrief.session, detail: debrief.plan,
-                  action: keep.map { CoachTile.Action(label: "Garder le plan prévu", symbol: "arrow.uturn.backward", run: $0) })
-    }
-
-    /// Ce que VoiceOver annonce quand le mot du coach apparaît ou change.
-    var announcement: String { "Coach. \(debrief.session) \(debrief.plan)" }
-}
-
 /// Encadré « Coach » dans une carte : une phrase, une ligne grise, et une action discrète facultative.
-/// Mot du coach après une séance (#154) et récupération du matin sur la carte du jour (#186).
+/// Avis avant de générer une séance (#159), mini-séance d'un jour de repos (#205).
 struct CoachTile: View {
     struct Action {
         var label: String

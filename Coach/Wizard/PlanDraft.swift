@@ -7,8 +7,6 @@ import Observation
 enum WizardStep: Int, CaseIterable, Hashable {
     case objective = 1, disciplines, availability, equipment, level, intensity, summary
 
-    static let count = allCases.count
-
     var title: String {
         switch self {
         case .objective: return "Ton objectif"
@@ -32,8 +30,6 @@ enum WizardStep: Int, CaseIterable, Hashable {
         case .summary: return nil
         }
     }
-
-    var next: WizardStep? { WizardStep(rawValue: rawValue + 1) }
 
     /// Erreurs qui bloquent « Continuer » à cette étape.
     func blocks(_ issue: PlanSettingsIssue) -> Bool {

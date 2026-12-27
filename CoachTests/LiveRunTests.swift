@@ -147,7 +147,7 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(go(&run, seconds: 90, speed: 0, hr: 110), [], "à l'arrêt")
         XCTAssertEqual(go(&run, seconds: 45, speed: 3, hr: 110), [], "reprise")
         XCTAssertEqual(go(&run, seconds: 60, speed: 3, hr: 130), [])
-        XCTAssertEqual(go(&run, seconds: 20, speed: 3, hr: 110), [.tooLow], "ensuite, l'alerte revient")
+        XCTAssertEqual(go(&run, seconds: 20, speed: 3, hr: 160), [.tooHigh], "ensuite, l'alerte revient")
     }
 
     /// Le pouls chaque seconde et la distance toutes les 10 s, ou deux distances au même instant : l'allure reste juste.
@@ -229,6 +229,21 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(run.last.time, 50)
         _ = run.update(LiveRunSample(time: 51, distance: 190), zone: zone)
         XCTAssertEqual(run.stepMeters, 200, accuracy: 0.001)
+    }
+
+    // Pouls trop bas : jamais un défaut en zone facile ; dans un effort dur, pas avant deux minutes.
+    func testLowHeartRateOnlyMattersInHardEfforts() {
+        var easy = LiveRun(steps: [LiveRunStep(kind: .work, goal: .open, target: .zone(2))])
+        XCTAssertEqual(go(&easy, seconds: 300, speed: 3, hr: 100), [])
+        var hard = LiveRun(steps: [LiveRunStep(kind: .work, goal: .open, target: .zone(4))])
+        XCTAssertEqual(go(&hard, seconds: 118, speed: 3, hr: 130), [], "le pouls monte encore")
+        XCTAssertEqual(go(&hard, seconds: 40, speed: 3, hr: 130), [.tooLow])
+    }
+
+    // En récupération, le pouls redescend tout seul.
+    func testNoHeartAlertInRecovery() {
+        var run = LiveRun(steps: [LiveRunStep(kind: .recovery, goal: .open, target: .zone(1))])
+        XCTAssertEqual(go(&run, seconds: 200, speed: 2, hr: 165), [])
     }
 
     func testSkipAndResumeFromDisk() throws {

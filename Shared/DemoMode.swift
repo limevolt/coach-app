@@ -32,7 +32,19 @@ enum DemoMode {
     static let showsRunTestResult: Bool = ProcessInfo.processInfo.arguments.contains("-runTestResult")
     /// Mini-séances des jours de repos activées (#205).
     static let restDayMini: Bool = ProcessInfo.processInfo.arguments.contains("-restDayMini")
+    /// Le coach poste ses messages (« C'était comment ? », mot du lundi) comme dans la vraie app (#286).
+    static let coachTalks: Bool = ProcessInfo.processInfo.arguments.contains("-coachTalks")
+    /// Montre : la course menée par Coach (#244), et une question du coach (#290).
+    static var watchExtras: WatchExtras {
+        let arguments = ProcessInfo.processInfo.arguments
+        return WatchExtras(coachLeadsRuns: arguments.contains("-coachLeadsRuns"), maxHeartRate: 185,
+                           ask: arguments.contains("-coachAsk")
+                               ? CoachAsk(id: "demo", text: "Course hier : pas faite. On la remet ?", replies: ["Jeudi", "On la saute"]) : nil,
+                           minutes: Dictionary(uniqueKeysWithValues: (plan?.sessions ?? []).map { ($0.id, 30) }))
+    }
     #else
+    static let watchExtras = WatchExtras()
+    static let coachTalks = false
     static let restDayMini = false
     static let planJSON: String? = nil
     static let isOn = false
@@ -48,6 +60,11 @@ enum DemoMode {
 
     static var plan: TrainingPlan? {
         guard let planJSON else { return nil }
-        return try? Coding.decoder.decode(TrainingPlan.self, from: Data(planJSON.utf8))
+        var plan = try? Coding.decoder.decode(TrainingPlan.self, from: Data(planJSON.utf8))
+        // Comme un vrai plan : le déroulé guidé vient des trois parties du renfo.
+        for i in plan?.sessions.indices ?? 0..<0 {
+            if let renfo = plan?.sessions[i].renfo { plan?.sessions[i].strength = renfo.flattened }
+        }
+        return plan
     }
 }

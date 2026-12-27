@@ -266,4 +266,18 @@ final class ExerciseSheetTests: XCTestCase {
             }
         }
     }
+
+    /// #284 : bras en haut, les bras passent à côté de la tête, jamais devant.
+    func testJumpingJackArmsStayBesideTheHead() throws {
+        let open = try XCTUnwrap(ExerciseLibrary.jumpingJack.phases.first { $0.label == "Bras en haut" }).pose
+        let k = FigureRenderer.FrontSkeleton(open)
+        for arm in 0...1 {
+            for t in stride(from: 0.0, through: 1, by: 0.1) {
+                for p in [k.shoulders[arm].lerp(k.arms[arm].joint, t), k.arms[arm].joint.lerp(k.arms[arm].end, t)]
+                where p.y < k.head.y {
+                    XCTAssertGreaterThan((p - k.head).length, FigureRenderer.headRadius + 10)
+                }
+            }
+        }
+    }
 }

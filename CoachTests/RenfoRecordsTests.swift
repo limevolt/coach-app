@@ -176,9 +176,9 @@ final class RenfoRecordsTests: XCTestCase {
             RenfoRecords.challenge(for: wod(f), in: r.map { ["lower-A": $0] } ?? [:]).text
         }
         XCTAssertEqual(text(.forTime, nil), "Pose ton premier record")
-        XCTAssertEqual(text(.forTime, RenfoRecord(key: k, bestSec: 522)), "8:42 · record du WOD")
-        XCTAssertEqual(text(.amrap, RenfoRecord(key: k, bestRounds: 5.5)), "5 tours + 5 rép. · record du WOD")
-        XCTAssertEqual(text(.amrap, RenfoRecord(key: k, bestRounds: 1)), "1 tour · record du WOD")
+        XCTAssertEqual(text(.forTime, RenfoRecord(key: k, bestSec: 522)), "8:42 · record du défi")
+        XCTAssertEqual(text(.amrap, RenfoRecord(key: k, bestRounds: 5.5)), "5 tours + 5 rép. · record du défi")
+        XCTAssertEqual(text(.amrap, RenfoRecord(key: k, bestRounds: 1)), "1 tour · record du défi")
         XCTAssertEqual(text(.forTime, RenfoRecord(key: "autre", bestSec: 520, targetSec: 546)), "Objectif : 9:06 ou moins")
         XCTAssertEqual(text(.amrap, RenfoRecord(key: "autre", bestRounds: 5, targetReps: 120)), "Objectif : 12 tours")
         XCTAssertEqual(text(.forTime, RenfoRecord(level: 1)), "Pose ton premier record", "variante plus dure : on repart")
@@ -189,7 +189,7 @@ final class RenfoRecordsTests: XCTestCase {
         let s = session()
         var l = log(for: s)
         l.chrono = [ChronoResult(kind: .wod, format: .forTime, sec: 522, rounds: nil, reps: nil, splits: [])]
-        XCTAssertEqual(RenfoRecords.doneResult(for: wod(.forTime), log: l)?.text, "8:42 au WOD")
+        XCTAssertEqual(RenfoRecords.doneResult(for: wod(.forTime), log: l)?.text, "8:42 au défi")
         XCTAssertEqual(RenfoRecords.doneResult(for: wod(.forTime), log: l)?.spoken, "fait, 8 minutes 42")
         XCTAssertNil(RenfoRecords.doneResult(for: wod(.amrap), log: l))
         XCTAssertNil(RenfoRecords.doneResult(for: wod(.forTime), log: nil))

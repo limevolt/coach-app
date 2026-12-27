@@ -16,6 +16,10 @@ struct StrengthRunView: View {
     @Environment(WatchStore.self) private var store
     @Environment(WorkoutManager.self) private var workout
     @Environment(\.dismiss) private var dismiss
+    /// Le journal de la séance : noté à la fin, puis complété par le ressenti.
+    @State private var logId = UUID()
+    @State private var doneAt: Date?
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     private enum Screen { case ready, running, feedback }
 
@@ -32,7 +36,6 @@ struct StrengthRunView: View {
     @State private var clock = StrengthClock()
     @State private var crownTarget: CrownTarget = .reps
     @State private var crown = 0.0
-    @State private var rpe = 6
     @State private var saving = false
     @State private var confirmStop = false
     /// « Abandonner » en cours (#118) : plus aucune action, plus de minuteur.
@@ -84,7 +87,7 @@ struct StrengthRunView: View {
                 Button("Abandonner", role: .destructive) { abandon() }
                 Button("Continuer", role: .cancel) {}
             } message: {
-                Text("Terminer garde ce qui est fait. Abandonner n'enregistre rien.")
+                Text("Abandonner n'enregistre rien.")
             }
             // Montre + iPhone (#142) : l'iPhone ouvert affiche la même séance, en grand.
             // Couronne : un seul envoi par petit groupe de crans (pas un message par cran).
@@ -148,8 +151,7 @@ struct StrengthRunView: View {
     // MARK: Vues
 
     private var readyView: some View {
-        WorkoutReadyView(typeLabel: session.sportLabel, icon: Theme.icon(for: session.type),
-                         color: Theme.color(for: session.type), title: session.title,
+        WorkoutReadyView(typeLabel: session.sportLabel, sport: session.sport, title: session.title,
                          summary: exercises.isEmpty ? nil : session.exerciseSummary) {
             StartButton(disabled: exercises.isEmpty || starting) { beginStart() }
         }
@@ -163,27 +165,31 @@ struct StrengthRunView: View {
         }
     }
 
-    /// WOD ou Finisher (#219) : « WOD · 3/5 » ou « WOD · 4 tours ».
+    /// WOD ou Finisher (#219) : « Défi · tour 3 sur 5 » ou « Défi · 4 tours ».
     private var chronoSubtitle: String? {
         guard let seg = clock.currentChrono(), clock.chronoStart != nil else { return nil }
         if seg.format == .amrap {
             let done = Int(clock.chronoRoundsDone ?? 0)
             return "\(seg.kind.title) · \(done) tour\(done > 1 ? "s" : "")"
         }
-        return "\(seg.kind.title) · \(clock.chronoRound ?? 1)/\(seg.rounds)"
+        return "\(seg.kind.title) · tour \(clock.chronoRound ?? 1) sur \(seg.rounds)"
+    }
+
+    /// Hors défi et finisher : les séries en petits traits.
+    private func pips(_ ex: Exercise?) -> Pips? {
+        chronoSubtitle == nil ? ex.map { Pips(current: clock.setNumber, total: $0.setCount) } : nil
     }
 
     /// Série en répétitions : nom, série x/y, répétitions (Digital Crown), « Série faite ».
     private var workingView: some View {
         let ex = current
-        return WorkoutStage(title: ex?.name,
-                            subtitle: chronoSubtitle ?? ex.map { "Série \(clock.setNumber)/\($0.setCount)" },
-                            background: Theme.effortBackground(for: session.type)) {
-            VStack(spacing: 2) {
-                crownValue(Text("\(clock.reps)").font(Theme.watchCountdown) + Text(" reps").font(.coach(.footnote, weight: .bold)),
+        return WorkoutStage(title: ex?.name, subtitle: chronoSubtitle, pips: pips(ex),
+                            effort: !clock.workPaused) {
+            VStack(spacing: Space.hairline) {
+                crownValue(Text("\(clock.reps)").font(ex?.weightKg == nil ? Theme.watchCountdown() : Theme.watchReps),
                            target: .reps, label: "Répétitions", value: "\(clock.reps)")
                 if ex?.weightKg != nil {
-                    crownValue(Text("\(clock.weight.clean) kg").font(.coach(.footnote, weight: .bold)),
+                    crownValue(Text("\(clock.weight.clean) kg").font(.number),
                                target: .weight, label: "Poids", value: "\(clock.weight.clean) kilos")
                 }
             }
@@ -193,7 +199,7 @@ struct StrengthRunView: View {
                                   sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
             .onChange(of: crown) { _, value in applyCrown(value) }
         } bottom: {
-            VStack(spacing: 2) {
+            VStack(spacing: Space.xs) {
                 pausedLabel(clock.workPaused)
                 Button {
                     change { $0.setDone(exercises, at: .now) }
@@ -201,7 +207,7 @@ struct StrengthRunView: View {
                     if clock.currentChrono() != nil {
                         Label("Suivant", systemImage: "arrow.right")
                     } else {
-                        Label("Série faite", systemImage: "checkmark")
+                        Text("Fait").accessibilityLabel("Série faite")
                     }
                 }
                 .buttonStyle(.coachPrimary)
@@ -220,11 +226,13 @@ struct StrengthRunView: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, Space.s)
                 .overlay {
-                    if crownTarget == target {
+                    // Un seul réglage possible : pas de cadre, il n'y a rien à choisir.
+                    if crownTarget == target, current?.weightKg != nil {
                         RoundedRectangle(cornerRadius: Theme.watchValueRadius, style: .continuous)
-                            .stroke(Theme.color(for: session.type), lineWidth: 2)
+                            .strokeBorder(clock.workPaused || isLuminanceReduced ? Theme.controlStroke : Theme.onAccent,
+                                          lineWidth: Theme.controlStrokeWidth)
                     }
                 }
         }
@@ -249,43 +257,28 @@ struct StrengthRunView: View {
         let remaining = clock.end == nil ? clock.pausedRemaining : nil
         switch clock.step {
         case .timed:
-            WorkoutStage(title: ex?.name,
-                                subtitle: ex.map { "Série \(clock.setNumber)/\($0.setCount)" },
-                                background: Theme.effortBackground(for: session.type)) {
-                CountdownText(end: end, remaining: remaining, color: Theme.color(for: session.type))
+            WorkoutStage(title: ex?.name, subtitle: chronoSubtitle, pips: pips(ex), effort: end != nil) {
+                CountdownText(end: end, remaining: remaining, seconds: ex?.durationSec ?? 0, effort: true)
             } bottom: {
                 pausedLabel(end == nil)
             }
         case .prepare, .ready:
             StartCountdownStage(end: end, remaining: remaining,
-                                upcoming: ex.map { "\($0.name) · \(clock.setNumber)/\($0.setCount)" })
+                                upcoming: ex?.shortGoal)
         default:
-            WorkoutStage(label: "Repos",
-                                background: Theme.restBackground) {
-                CountdownText(end: end, remaining: remaining, font: Theme.watchRestCountdown)
+            WorkoutStage(label: "Souffle") {
+                CountdownText(end: end, remaining: remaining, seconds: 0)
             } bottom: {
                 VStack(spacing: 0) {
                     pausedLabel(end == nil)
-                    if let ex {
-                        Text("ENSUITE")
-                            .font(Theme.watchLabel)
-                            .tracking(1)
-                            .foregroundStyle(Theme.text.opacity(0.8))
-                        Text("\(ex.name) · \(clock.setNumber)/\(ex.setCount)")
-                            .font(Theme.watchExercise)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.7)
-                    }
+                    if let ex { UpcomingLabel(title: ex.shortGoal) }
                 }
             }
         }
     }
 
     @ViewBuilder private func pausedLabel(_ paused: Bool) -> some View {
-        if paused {
-            Text("En pause").font(.coach(.footnote, weight: .bold)).foregroundStyle(Theme.warm)
-        }
+        if paused { PausedLabel() }
     }
 
     private var controlsPage: some View {
@@ -306,12 +299,9 @@ struct StrengthRunView: View {
     }
 
     private var feedbackView: some View {
-        let count = clock.done.count
-        var stats = [SessionStat(value: "\(count)", label: count > 1 ? "séries" : "série")]
-        if let minutes = workout.durationLabel { stats.append(SessionStat(value: minutes, label: "min")) }
-        if workout.activeCalories > 0 { stats.append(SessionStat(value: "\(Int(workout.activeCalories))", label: "kcal")) }
-        return SessionDoneView(stats: stats, rpe: $rpe, saving: saving) {
-            Task { await finish() }
+        SessionDoneView(result: workout.result(done: clock.done.count, unit: "série", chrono: clock.chronoResults ?? []), saving: saving,
+                        challenge: plan.hasChallenge, onDone: { await record(nil) }) { rpe in
+            Task { await finish(rpe) }
         }
     }
 
@@ -464,13 +454,22 @@ struct StrengthRunView: View {
         }
     }
 
-    private func finish() async {
+    private func finish(_ rpe: Int?) async {
+        guard !saving else { return }
         saving = true
+        await record(rpe)
+        workout.sessionInProgress = false
+        dismiss()
+    }
+
+    private func record(_ rpe: Int?) async {
+        let date = doneAt ?? .now
+        doneAt = date
         await workout.end()
         store.record(SessionLog(
-            id: UUID(),
+            id: logId,
             sessionId: plan.id,
-            completedAt: .now,
+            completedAt: date,
             rpe: rpe,
             note: nil,
             sets: clock.done,
@@ -478,8 +477,6 @@ struct StrengthRunView: View {
             kind: nil,
             chrono: clock.chronoResults
         ))
-        workout.sessionInProgress = false
-        dismiss()
     }
 }
 

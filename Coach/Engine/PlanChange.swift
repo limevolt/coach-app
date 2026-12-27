@@ -91,6 +91,9 @@ struct PlanChangePlanner {
         return PlanCalendar.weeks(firstDay: first, eventDate: event, deloadEvery: settings.intensity.deloadEvery)
     }
 
+    /// Le découpage du plan, pour l'afficher (#287).
+    var calendarWeeks: [PlanWeek] { weeks }
+
     /// Semaine touchée par un changement fait `today` : la semaine en cours, ou la première si le plan
     /// n'a pas commencé (nil : plan terminé).
     func effectWeek(today: Date) -> (week: PlanWeek, isLast: Bool)? {

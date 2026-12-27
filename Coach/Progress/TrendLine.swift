@@ -1,0 +1,56 @@
+// TrendLine.swift — une courbe épaisse, dessinée d'un trait (#285) : progrès par sport, cœur d'une séance.
+
+import SwiftUI
+
+struct TrendShape: Shape {
+    /// Hauteurs de 0 (bas) à 1 (haut).
+    let heights: [Double]
+
+    func path(in rect: CGRect) -> Path {
+        let points = Self.points(heights, in: rect)
+        var path = Path()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        for (a, b) in zip(points, points.dropFirst()) {
+            // Arrondi doux, sans jamais dépasser la valeur mesurée.
+            let middle = (a.x + b.x) / 2
+            path.addCurve(to: b, control1: CGPoint(x: middle, y: a.y), control2: CGPoint(x: middle, y: b.y))
+        }
+        return path
+    }
+
+    static func points(_ heights: [Double], in rect: CGRect) -> [CGPoint] {
+        guard heights.count > 1 else { return heights.map { CGPoint(x: rect.maxX, y: rect.maxY - $0 * rect.height) } }
+        return heights.enumerated().map { i, h in
+            CGPoint(x: rect.minX + rect.width * CGFloat(i) / CGFloat(heights.count - 1), y: rect.maxY - h * rect.height)
+        }
+    }
+}
+
+struct TrendLine: View {
+    let heights: [Double]
+    /// Point blanc sur la dernière valeur.
+    var showsEnd = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drawn = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let inset = showsEnd ? Theme.curveDot / 2 : Theme.curveStroke / 2
+            let rect = CGRect(origin: .zero, size: geometry.size).insetBy(dx: inset, dy: inset)
+            ZStack {
+                TrendShape(heights: heights).path(in: rect)
+                    .trim(from: 0, to: drawn ? 1 : 0)
+                    .stroke(Theme.onAccent, style: StrokeStyle(lineWidth: Theme.curveStroke, lineCap: .round, lineJoin: .round))
+                if showsEnd, let end = TrendShape.points(heights, in: rect).last {
+                    Circle().fill(Theme.text)
+                        .overlay(Circle().strokeBorder(Theme.onAccent, lineWidth: Theme.curveDotStroke))
+                        .frame(width: Theme.curveDot, height: Theme.curveDot)
+                        .position(end)
+                }
+            }
+        }
+        .frame(height: Theme.curveHeight)
+        .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 1.1)) { drawn = true } }
+    }
+}

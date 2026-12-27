@@ -9,7 +9,7 @@ struct ExerciseGuideView: View {
     @State private var playing = true
     /// Lent par défaut (retour du propriétaire : l'animation allait trop vite).
     @State private var speed = ExerciseGuideView.slow
-    @State private var showMuscles = true
+    @State private var showMuscles = false
     @State private var elapsed: Double = 0
     @State private var anchor = Date()
 
@@ -54,7 +54,7 @@ struct ExerciseGuideView: View {
                     if let video = exercise.video {
                         Link(destination: video) {
                             Label("Voir la vidéo de démo", systemImage: "play.rectangle.fill")
-                                .font(.coach(.headline))
+                                .font(.strong)
                                 .frame(maxWidth: .infinity)
                         }
                         .card(fill: Theme.card2)
@@ -66,7 +66,7 @@ struct ExerciseGuideView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark.circle.fill").font(.coach(.title2)).foregroundStyle(Theme.muted)
+                        Image(systemName: "xmark.circle.fill").font(Theme.playIcon).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -79,8 +79,7 @@ struct ExerciseGuideView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Eyebrow(text: "Comment faire")
-            Text(exercise.name).font(.display(32)).foregroundStyle(Theme.text)
+            Text(exercise.name).font(.screenTitle).foregroundStyle(Theme.text)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -88,7 +87,7 @@ struct ExerciseGuideView: View {
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Space.s) {
-                if !isStretch { ForEach(muscles, id: \.self) { Chip(text: $0.label, hot: true) } }
+                if !isStretch { ForEach(muscles, id: \.self) { Chip(text: $0.label) } }
                 if let level = animation?.level { Chip(text: level) }
                 if let target = targetText { Chip(text: target) }
             }
@@ -105,28 +104,22 @@ struct ExerciseGuideView: View {
     private func stage(_ animation: ExerciseAnimation, _ t: Double) -> some View {
         let sample = animation.sample(at: t)
         return ZStack {
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .fill(RadialGradient(colors: [Color(hex: 0x1F2A3A), Color(hex: 0x121821), Color(hex: 0x0D1219)],
-                                     center: UnitPoint(x: 0.5, y: 0.1), startRadius: 0, endRadius: 420))
-            ExerciseFigure(animation: animation, time: t, muscles: showMuscles)
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(showMuscles ? Theme.card : Theme.accent)
+            ExerciseFigure(animation: animation, time: t, muscles: showMuscles, onAccent: !showMuscles)
                 .padding(Space.s)
         }
-        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).stroke(Theme.line, lineWidth: 1))
         .overlay(alignment: .topLeading) {
-            HStack(spacing: Space.s) {
-                Circle().fill(Theme.accent).frame(width: 8, height: 8).shadow(color: Theme.accent, radius: 5)
-                Text(sample.phase.label).font(.coach(size: 13, weight: .semibold))
-            }
-            .padding(.horizontal, Space.m).padding(.vertical, Space.s)
-            .background(.ultraThinMaterial, in: Capsule())
+            Text(sample.phase.label).font(.label).foregroundStyle(Theme.text)
+                .padding(.horizontal, Space.m).padding(.vertical, Space.s)
+                .background(Theme.bg, in: Capsule())
             .padding(Space.l)
         }
         .overlay(alignment: .bottom) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.08))
+                    Capsule().fill(showMuscles ? Theme.track : Theme.accentShade)
                     Capsule()
-                        .fill(LinearGradient(colors: [Theme.teal, Theme.accent], startPoint: .leading, endPoint: .trailing))
+                        .fill(showMuscles ? Theme.text : Theme.onAccent)
                         .frame(width: geo.size.width * CGFloat(sample.progress))
                 }
             }
@@ -143,51 +136,42 @@ struct ExerciseGuideView: View {
             HStack(spacing: Space.m) {
                 Button { togglePlay() } label: {
                     Image(systemName: playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 22, weight: .heavy))
-                        .foregroundStyle(Color(hex: 0x11160A))
-                        .frame(width: 56, height: 56)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
+                        .font(Theme.playIcon)
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(width: Theme.primaryButtonHeight, height: Theme.primaryButtonHeight)
+                        .background(Theme.accent, in: Circle())
                 }
-                HStack(spacing: Space.xs) {
-                    // Deux vitesses seulement (maquette) : la légende qui sautait a disparu,
-                    // l'étape en cours se lit dans la liste des étapes, sans rien déplacer.
-                    tempoButton("Lent", Self.slow)
-                    tempoButton("Normal", 1)
-                }
-                .padding(Space.xs)
-                .frame(height: 56)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.m, style: .continuous).stroke(Theme.line))
+                .accessibilityLabel(playing ? "Pause" : "Lecture")
+                // Deux vitesses seulement (maquette) : la légende qui sautait a disparu,
+                // l'étape en cours se lit dans la liste des étapes, sans rien déplacer.
+                SegmentedChoice("Vitesse", selection: speedChoice, options: [(Self.slow, "Lent"), (1, "Normal")])
             }
             Button {
                 showMuscles.toggle()
             } label: {
                 HStack(spacing: Space.s) {
-                    Circle().fill(showMuscles ? Theme.warm : Theme.line).frame(width: 10, height: 10)
-                        .shadow(color: showMuscles ? Theme.warm : .clear, radius: 4)
-                    Text("Muscles sollicités").font(.coach(size: 14, weight: .semibold))
+                    if showMuscles {
+                        Image(systemName: "checkmark").font(Theme.chevronFont).foregroundStyle(Theme.accent)
+                            .accessibilityHidden(true)
+                    }
+                    Text("Muscles sollicités").font(.detailStrong)
                 }
                 .foregroundStyle(showMuscles ? Theme.text : Theme.muted)
-                .frame(maxWidth: .infinity, minHeight: Theme.minTap)
-                .background(showMuscles ? Theme.card2 : Theme.card, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.m, style: .continuous).stroke(Theme.line))
+                .frame(maxWidth: .infinity, minHeight: Theme.quietButtonHeight)
+                .selectableStyle(isOn: showMuscles)
             }
+            .accessibilityAddTraits(showMuscles ? .isSelected : [])
         }
         .buttonStyle(.plain)
     }
 
-    private func tempoButton(_ label: String, _ value: Double) -> some View {
-        Button {
+    /// Changer de vitesse sans faire sauter l'animation.
+    private var speedChoice: Binding<Double> {
+        Binding(get: { speed }, set: { value in
             elapsed = time(at: Date())
             anchor = Date()
             speed = value
-        } label: {
-            Text(label)
-                .font(.coach(size: 14, weight: .semibold))
-                .foregroundStyle(speed == value ? Theme.text : Theme.muted)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(speed == value ? Theme.card2 : .clear, in: RoundedRectangle(cornerRadius: Radius.s, style: .continuous))  // concentrique : cadre 16 − marge 4
-        }
+        })
     }
 
     private func togglePlay() {
@@ -211,16 +195,16 @@ struct ExerciseGuideView: View {
                 ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
                     HStack(alignment: .top, spacing: Space.m) {
                         Text("\(i + 1)")
-                            .font(.coach(size: 13, weight: .bold))
+                            .font(.label)
                             .foregroundStyle(Theme.text)
-                            .frame(width: 24, height: 24)
+                            .frame(width: Space.xl, height: Space.xl)
                             .background(Theme.card2, in: RoundedRectangle(cornerRadius: Radius.xs, style: .continuous))
                         Text(step)
-                            .font(.coach(size: 15))
+                            .font(.detail)
                             .foregroundStyle(Theme.text)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .block(fill: Theme.card, stroke: Theme.line)
+                    .block()
                 }
             }
         }
@@ -241,11 +225,13 @@ struct ExerciseGuideView: View {
         VStack(alignment: .leading, spacing: Space.m) {
             sectionTitle("Erreurs à éviter")
             ForEach(Array(mistakes.enumerated()), id: \.offset) { _, m in
-                Text(m)
-                    .font(.coach(size: 14))
-                    .foregroundStyle(Color(hex: 0xF2C9BD))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .block(fill: Theme.dangerBg, stroke: Color(hex: 0x3A2420))
+                // Pas de rouge : un conseil, pas une alerte.
+                Label { Text(m).foregroundStyle(Theme.text) } icon: {
+                    Image(systemName: "xmark").foregroundStyle(Theme.muted)
+                }
+                .font(.detail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .block()
             }
         }
     }
@@ -269,10 +255,8 @@ struct ExerciseGuideView: View {
     }
 
     private func sectionTitle(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(.coach(size: 13, weight: .semibold))
-            .tracking(1.4)
-            .foregroundStyle(Theme.muted)
+        Text(text).font(.number).foregroundStyle(Theme.text)
+            .accessibilityAddTraits(.isHeader)
             .padding(.top, Space.s)
     }
 }
@@ -296,11 +280,11 @@ struct ExerciseLibraryView: View {
                                 .frame(maxWidth: .infinity)
                                 .background(Theme.card2, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
                             Text(anim.name)
-                                .font(.coach(size: 15, weight: .bold))
+                                .font(.detailStrong)
                                 .foregroundStyle(Theme.text)
                                 .lineLimit(1)
                             Text(anim.muscles.prefix(2).map(\.label).joined(separator: " · "))
-                                .font(.coach(.caption))
+                                .font(.small)
                                 .foregroundStyle(Theme.muted)
                                 .lineLimit(1)
                         }

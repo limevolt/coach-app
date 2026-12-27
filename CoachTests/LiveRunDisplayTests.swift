@@ -25,7 +25,7 @@ final class LiveRunDisplayTests: XCTestCase {
 
     func testNoTickWithoutAReliableMeasure() throws {
         var run = LiveRun(steps: [paced])
-        XCTAssertEqual(try show(run).label, "Effort 3/6")
+        XCTAssertEqual(try show(run).label, "Fraction 3 sur 6")
         XCTAssertEqual(try show(run).value, "2:00")
         go(&run, seconds: 4, speed: 4)
         XCTAssertEqual(try show(run).line, .plain("–:-- /km"), "allure pas encore fiable")
@@ -60,7 +60,7 @@ final class LiveRunDisplayTests: XCTestCase {
         go(&heart, seconds: 60, speed: 3, hr: 156)
         XCTAssertEqual(try show(heart).line, .warning(up: false, "Ralentis · 156"))
         go(&heart, seconds: 30, speed: 3, hr: 110)
-        XCTAssertEqual(try show(heart).line, .warning(up: true, "Accélère · 110"))
+        XCTAssertEqual(try show(heart).line, .plain("Zone 1 · 110"), "en zone facile, un pouls bas n'est pas un défaut")
     }
 
     /// Bref ralentissement : l'allure lissée reste hors cible, le bandeau reste avec elle.
@@ -80,9 +80,9 @@ final class LiveRunDisplayTests: XCTestCase {
 
     /// Trop haut puis trop bas : le bandeau suit au bout de 15 s, sans attendre le silence de la vibration.
     func testBannerFollowsTheOtherSideWithoutWaiting() throws {
-        var run = LiveRun(steps: [LiveRunStep(kind: .work, goal: .seconds(600), target: .zone(2))])
-        go(&run, seconds: 80, speed: 3, hr: 150)
-        XCTAssertEqual(try show(run).line, .warning(up: false, "Ralentis · 150"))
+        var run = LiveRun(steps: [LiveRunStep(kind: .work, goal: .seconds(600), target: .zone(4))])
+        go(&run, seconds: 130, speed: 3, hr: 175)
+        XCTAssertEqual(try show(run).line, .warning(up: false, "Ralentis · 175"))
         go(&run, seconds: 1, speed: 3, hr: 110)
         XCTAssertEqual(try show(run).line, .plain("Zone 1 · 110"))
         go(&run, seconds: 16, speed: 3, hr: 110)
@@ -158,7 +158,7 @@ final class LiveRunDisplayTests: XCTestCase {
         var run = LiveRun(steps: [LiveRunStep(kind: .work, goal: .open), LiveRunStep(kind: .cooldown, goal: .open)])
         go(&run, seconds: 65, speed: 3)
         let first = try show(run)
-        XCTAssertEqual([first.label, first.value], ["Libre · écoulé", "1:05"])
+        XCTAssertEqual([first.label, first.value], ["Libre", "1:05"])
         XCTAssertTrue(first.isElapsed && first.showsNext)
         XCTAssertEqual(first.line, .plain("5:33 /km"), "sans cible : l'allure, sans coche")
         _ = run.skip(at: 66)
@@ -170,7 +170,7 @@ final class LiveRunDisplayTests: XCTestCase {
     func testRecoveryAnnouncesWhatComes() throws {
         let rest = LiveRunStep(kind: .recovery, goal: .seconds(90), target: nil, repetition: 3, repetitions: 6)
         let run = LiveRun(steps: [rest, paced])
-        XCTAssertEqual(try show(run).label, "Récup 3/6")
+        XCTAssertEqual(try show(run).label, "Récup 3 sur 6")
         XCTAssertEqual(try show(run).upcoming, "2 min à 4:11", "milieu des allures, pas des vitesses")
         XCTAssertEqual(LiveRunDisplay.summary(LiveRunStep(kind: .work, goal: .meters(1200), target: .zone(4))), "1,2 km en zone 4")
         XCTAssertEqual(LiveRunDisplay.summary(LiveRunStep(kind: .cooldown, goal: .seconds(300), target: .zone(1))), "Retour au calme")

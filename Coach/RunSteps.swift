@@ -9,7 +9,7 @@ struct RunStepsList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             if let warmup = run.warmup {
-                stepCard(title: "Échauffement", detail: warmup.label, color: Theme.teal)
+                stepCard(title: "Échauffement", detail: warmup.label)
             }
             ForEach(Array(run.blocks.enumerated()), id: \.offset) { _, block in
                 VStack(alignment: .leading, spacing: Space.s) {
@@ -21,8 +21,10 @@ struct RunStepsList: View {
                     }
                     ForEach(Array(block.steps.enumerated()), id: \.offset) { _, step in
                         HStack(spacing: Space.s) {
+                            // Plein = effort, vide = récup (jamais la couleur seule).
                             Circle()
-                                .fill(step.purpose == "recovery" ? Theme.teal : Theme.warm)
+                                .fill(step.purpose == "recovery" ? Color.clear : Theme.text)
+                                .overlay(Circle().strokeBorder(Theme.text, lineWidth: Theme.controlStrokeWidth))
                                 .frame(width: Theme.stepDot, height: Theme.stepDot)
                             Text("\(step.purpose == "recovery" ? "Récup" : "Effort") · \(step.label)")
                                 .font(.detail)
@@ -34,16 +36,16 @@ struct RunStepsList: View {
                 .block()
             }
             if let cooldown = run.cooldown {
-                stepCard(title: "Retour au calme", detail: cooldown.label, color: Theme.teal)
+                stepCard(title: "Retour au calme", detail: cooldown.label)
             }
         }
     }
 
-    private func stepCard(title: String, detail: String, color: Color) -> some View {
+    private func stepCard(title: String, detail: String) -> some View {
         HStack {
-            Text(title).font(.detail.weight(.semibold)).foregroundStyle(Theme.text)
+            Text(title).font(.detailStrong).foregroundStyle(Theme.text)
             Spacer()
-            Text(detail).font(.detail).foregroundStyle(color)
+            Text(detail).font(.detail).foregroundStyle(Theme.muted)
         }
         .block()
     }

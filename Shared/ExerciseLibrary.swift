@@ -202,7 +202,7 @@ enum ExerciseLibrary {
         bottom.handN = top.handN
         bottom.handF = top.handF
         return ExerciseAnimation(
-            id: "pushup", name: "Pompes", muscles: [.chest, .triceps, .core], wide: true, scale: 0.86, raise: 100,
+            id: "pushup", name: "Pompes", muscles: [.chest, .triceps, .core], scale: 0.86, raise: 100,
             phases: [
                 AnimPhase(duration: 1.3, label: "Descente", cue: "Inspire, coudes à 45°, corps gainé", pose: bottom, step: 1),
                 AnimPhase(duration: 0.3, label: "En bas", cue: "Poitrine près du sol", pose: bottom, step: 2),
@@ -224,7 +224,7 @@ enum ExerciseLibrary {
         b.handN = a.handN
         b.handF = a.handF
         return ExerciseAnimation(
-            id: "plank", name: "Gainage planche", muscles: [.core, .shoulders], wide: true, scale: 0.86, raise: 110,
+            id: "plank", name: "Gainage planche", muscles: [.core, .shoulders], scale: 0.86, raise: 110,
             phases: [
                 AnimPhase(duration: 2.0, label: "Tiens", cue: "Coudes sous les épaules, ventre serré", pose: b, step: 1),
                 AnimPhase(duration: 2.0, label: "Respire", cue: "Bassin aligné, respire calmement", pose: a, step: 2)
@@ -261,7 +261,7 @@ enum ExerciseLibrary {
         var breathe = sidePlankPose(straightArm: straightArm, breath: 5, effort: 1)
         breathe.handF = hold.handF
         return ExerciseAnimation(
-            id: id, name: name, muscles: [.core, .shoulders], wide: true, scale: 0.86, raise: raise, level: level,
+            id: id, name: name, muscles: [.core, .shoulders], scale: 0.86, raise: raise, level: level,
             phases: [
                 AnimPhase(duration: 2.0, label: "Tiens", cue: "Corps en ligne droite, ventre serré", pose: hold, step: 2),
                 AnimPhase(duration: 2.0, label: "Respire", cue: "Bassin haut, respire calmement", pose: breathe, step: 3)
@@ -328,16 +328,23 @@ enum ExerciseLibrary {
     }()
 
     static let jumpingJack: ExerciseAnimation = {
-        let standing = stand(hip: CGPoint(x: 192, y: 196), torso: 2, effort: 0.3)
-        let air = stand(hip: CGPoint(x: 192, y: 176), torso: 1, hands: .overhead, effort: 0.9, lift: 18, footAng: 18)
-        let land = stand(hip: CGPoint(x: 186, y: 206), torso: 6, hands: .overhead, effort: 0.7)
-        let air2 = stand(hip: CGPoint(x: 192, y: 178), torso: 1, hands: .forward, effort: 0.8, lift: 16, footAng: 16)
+        // Vu de face : l'écart des bras et des jambes est tout le mouvement.
+        func pose(hipY: CGFloat, foot: CGPoint, hand: CGPoint, effort: Double) -> BodyPose {
+            let hip = CGPoint(x: 200, y: hipY)
+            let shoulder = hip + CGPoint(x: 0, y: -BodyGeo.torso)
+            return BodyPose(hip: hip, torso: 0, footN: foot, footF: CGPoint(x: 2 * hip.x - foot.x, y: foot.y),
+                            handN: shoulder + CGPoint(x: 30 + hand.x, y: hand.y),
+                            handF: shoulder + CGPoint(x: -30 - hand.x, y: hand.y), effort: effort)
+        }
+        let standing = pose(hipY: 196, foot: CGPoint(x: 214, y: BodyGeo.flat), hand: CGPoint(x: 14, y: 110), effort: 0.3)
+        let air = pose(hipY: 176, foot: CGPoint(x: 244, y: BodyGeo.flat - 22), hand: CGPoint(x: 98, y: -40), effort: 0.9)
+        let open = pose(hipY: 206, foot: CGPoint(x: 276, y: BodyGeo.flat), hand: CGPoint(x: -16, y: -98), effort: 0.7)
         return ExerciseAnimation(
-            id: "jumpingJack", name: "Jumping jacks", muscles: [.calves, .shoulders], scale: 0.84,
+            id: "jumpingJack", name: "Jumping jacks", muscles: [.calves, .shoulders], front: true, scale: 0.84,
             phases: [
                 AnimPhase(duration: 0.28, label: "Saut", cue: "Saute en écartant, bras qui montent", pose: air, step: 0),
-                AnimPhase(duration: 0.25, label: "Bras en haut", cue: "Bras au-dessus de la tête", pose: land, step: 1),
-                AnimPhase(duration: 0.28, label: "Saut", cue: "Saute en resserrant, bras qui descendent", pose: air2, step: 2),
+                AnimPhase(duration: 0.25, label: "Bras en haut", cue: "Bras au-dessus de la tête", pose: open, step: 1),
+                AnimPhase(duration: 0.28, label: "Saut", cue: "Saute en resserrant, bras qui descendent", pose: air, step: 2),
                 AnimPhase(duration: 0.25, label: "Retour", cue: "Pieds joints, léger sur les pointes", pose: standing, step: 2)
             ],
             steps: ["Saute en écartant les pieds et en levant les bras sur les côtés.",
@@ -360,7 +367,7 @@ enum ExerciseLibrary {
         }
         return ExerciseAnimation(
             id: "mountainClimber", name: "Mountain climbers", muscles: [.core, .shoulders, .quads],
-            wide: true, scale: 0.86, raise: 95, level: "Intermédiaire",
+            scale: 0.86, raise: 95, level: "Intermédiaire",
             phases: [
                 AnimPhase(duration: 0.32, label: "Genou droit", cue: "Ramène le genou vers la poitrine", pose: drive(true), step: 1),
                 AnimPhase(duration: 0.28, label: "Retour", cue: "Bassin bas, épaules au-dessus des mains", pose: base, step: 0),
@@ -489,7 +496,7 @@ enum ExerciseLibrary {
         }
         let down = bridge(3, 0.2), up = bridge(34, 1)
         return ExerciseAnimation(
-            id: "gluteBridge", name: "Pont fessier", muscles: [.glutes, .hamstrings], wide: true, scale: 0.9, raise: 95,
+            id: "gluteBridge", name: "Pont fessier", muscles: [.glutes, .hamstrings], scale: 0.9, raise: 95,
             phases: [
                 AnimPhase(duration: 0.9, label: "Montée", cue: "Pousse dans les talons, monte le bassin", pose: up, step: 1),
                 AnimPhase(duration: 0.6, label: "En haut", cue: "Serre les fessiers, corps aligné", pose: up, step: 2),

@@ -24,7 +24,7 @@ struct CoachApp: App {
                 .environment(\.reloadStore, reloadStore)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
-                .font(.coach(.body))
+                .font(.text)
                 // « Ouvrir avec Coach » depuis Mail, Fichiers ou le partage
                 .onOpenURL { url in
                     Task { await store.importFile(url) }
@@ -32,6 +32,7 @@ struct CoachApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             // Une fois par jour : reprogramme les prochaines séances sur la montre
+            if phase != .inactive { CoachNotifier.shared.refresh(store) }
             if phase == .active {
                 store.reloadMiniIfNeeded()
                 Task { await store.sync(force: false) }
@@ -50,11 +51,15 @@ struct CoachApp: App {
 
 struct ContentView: View {
     @Environment(PlanStore.self) private var store
-    @State private var tab = AppTab.plan
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var tab = AppTab.home
+    /// La conversation avec le coach (#286), ouverte par-dessus n'importe quel onglet.
+    @State private var desk = CoachDesk()
+    @State private var keyboardShown = false
     /// Appui sur l'onglet déjà choisi (#64) : compteur transmis à l'onglet (`tabReselect`).
     @State private var reselects: [AppTab: Int] = [:]
     /// Onglets déjà ouverts : un onglet n'est créé qu'à sa première visite, puis gardé en mémoire.
-    @State private var visited: Set<AppTab> = [.plan]
+    @State private var visited: Set<AppTab> = [.home]
     /// Séance de la montre suivie sur l'iPhone (#130, étape 3) ; `closedMirror` : fermée sur l'iPhone,
     /// on ne la rouvre pas tant qu'elle continue sur la montre.
     @State private var mirrorSession: PlannedSession?
@@ -70,12 +75,12 @@ struct ContentView: View {
     @State private var runPage: PlannedSession?
     @State private var shownRun: String?
 
-    enum AppTab: Hashable { case plan, timers, settings }
+    enum AppTab: Hashable { case home, plan, progress }
 
     private static let tabs: [CoachTab<AppTab>] = [
+        CoachTab(id: .home, title: "Aujourd'hui", systemImage: "smallcircle.filled.circle"),
         CoachTab(id: .plan, title: "Plan", systemImage: "calendar"),
-        CoachTab(id: .timers, title: "Libre", systemImage: "timer"),
-        CoachTab(id: .settings, title: "Réglages", systemImage: "gearshape")
+        CoachTab(id: .progress, title: "Progrès", systemImage: "chart.line.uptrend.xyaxis")
     ]
 
     init() {
@@ -87,11 +92,34 @@ struct ContentView: View {
         // changement d'onglet : le contenu sautait). Les trois onglets restent en mémoire (leur état est
         // gardé), un seul est visible ; la barre de Coach est posée une seule fois, au-dessus.
         ZStack {
-            tabContent(.plan) { PlanView(openTimers: { tab = .timers }) }
-            tabContent(.timers) { TimersView() }
-            tabContent(.settings) { SettingsView() }
+            tabContent(.home) { HomeView() }
+            tabContent(.plan) { PlanPathPage() }
+            tabContent(.progress) { ProgressPage() }
         }
         .overlay(alignment: .bottom) { bar }
+        .overlay(alignment: .bottomTrailing) { bubble }
+        .overlay(alignment: .top) { UndoBanner().animation(reduceMotion ? nil : .snappy, value: store.undoPoint?.id) }
+        .accessibilityHidden(desk.isOpen)
+        // Par-dessus l'app, pas une page à part : les alertes et le suivi de la montre passent encore devant.
+        .overlay {
+            if desk.isOpen {
+                ChatView()
+                    .accessibilityAddTraits(.isModal)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+            }
+        }
+        .animation(reduceMotion ? nil : .snappy, value: desk.isOpen)
+        .environment(desk)
+        .task {
+            desk.showProgress = { tab = .progress }
+            desk.showHome = {
+                // Même si l'accueil est déjà là : il revient à son premier écran, où le coach parle.
+                reselects[.home, default: 0] += 1
+                tab = .home
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }
         // « Voir mon plan » après une restauration (#238).
         .environment(\.openPlanTab) { tab = .plan }
         .onChange(of: tab) { _, new in visited.insert(new) }
@@ -210,6 +238,16 @@ extension ContentView {
                 .allowsHitTesting(shown)
                 .accessibilityHidden(!shown)
                 .zIndex(shown ? 1 : 0)
+        }
+    }
+
+    /// La bulle du coach, sur tous les onglets ; elle s'efface devant une barre fixée en bas et le clavier.
+    @ViewBuilder private var bubble: some View {
+        if store.plan != nil, desk.coveredBy == 0, !keyboardShown {
+            CoachBubble()
+                .padding(.trailing, Theme.screenMargin)
+                .padding(.bottom, Theme.tabBarHeight + Theme.tabBarBottomPadding + Theme.coachBubbleGap + bannerHeight)
+                .transition(.scale.combined(with: .opacity))
         }
     }
 

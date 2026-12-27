@@ -399,14 +399,14 @@ enum HealthLinking {
     /// - `doneByLog` : séances déjà faites dans Coach (journal), et `logTimes` l'heure de fin de ce journal.
     /// - `declared` : parmi elles, celles notées après coup (« Je l'ai faite »), avec la part faite (1 : entière) :
     ///   leur heure n'est pas l'heure réelle.
-    /// - `ownBundlePrefix` : séances écrites par Coach lui-même (montre), jamais reprises.
+    /// - `ownBundlePrefix` : séances écrites par Coach lui-même (montre), jamais reprises, sauf les courses (#244).
     static func resolve(sessions: [PlannedSession], activities: [HealthActivity], doneByLog: Set<String>,
                         logTimes: [String: Date] = [:], declared: [String: Double] = [:],
                         choices: ActivityChoices, ownBundlePrefix: String?,
                         calendar: Calendar = .current) -> HealthLinks {
         var links = HealthLinks()
         let list = activities
-            .filter { a in !(ownBundlePrefix.map { !$0.isEmpty && a.sourceBundleId.hasPrefix($0) } ?? false) }
+            .filter { !$0.isWrittenByCoach(ownBundlePrefix) }
             .sorted { $0.start < $1.start }
         var used: Set<String> = []
         let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -577,7 +577,7 @@ enum HealthLinking {
                                 choices: ActivityChoices, ownBundlePrefix: String?,
                                 calendar: Calendar = .current) -> [String: String] {
         let list = activities
-            .filter { a in !(ownBundlePrefix.map { !$0.isEmpty && a.sourceBundleId.hasPrefix($0) } ?? false) }
+            .filter { !$0.isWrittenByCoach(ownBundlePrefix) }
             .sorted { $0.start < $1.start }
         let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var used: Set<String> = []
@@ -640,5 +640,14 @@ extension HealthReader {
                                   sourceName: w.sourceRevision.source.name,
                                   sourceBundleId: w.sourceRevision.source.bundleIdentifier)
         }
+    }
+}
+
+extension HealthActivity {
+    /// Renfo ou circuit écrit par Coach : son journal dit déjà tout. Une course menée par Coach (#244) est relue comme
+    /// une autre : distance, allure et zones viennent de Santé.
+    func isWrittenByCoach(_ prefix: String?) -> Bool {
+        guard let prefix, !prefix.isEmpty else { return false }
+        return kind != "running" && sourceBundleId.hasPrefix(prefix)
     }
 }
