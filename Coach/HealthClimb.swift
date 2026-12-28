@@ -36,7 +36,7 @@ extension HealthReader {
     /// Le tracé se demande à part, une seule fois, quand une course en a besoin et que l'app est à l'écran : l'ajouter à la
     /// demande principale ferait croire que l'accès à Santé n'a jamais été demandé.
     private func canReadRoutes() async -> Bool {
-        let types: Set<HKObjectType> = [HKSeriesType.workoutRoute()]
+        let types = HealthPermissions.routeRead
         if (try? await healthStore.statusForAuthorizationRequest(toShare: [], read: types)) == .unnecessary { return true }
         guard UIApplication.shared.applicationState == .active else { return false }
         do { try await healthStore.requestAuthorization(toShare: [], read: types) } catch { return false }
