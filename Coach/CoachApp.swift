@@ -130,6 +130,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }
         // « Voir mon plan » après une restauration (#238).
         .environment(\.openPlanTab) { tab = .plan }
+        .onChange(of: desk.sessionToOpen) { _, session in if session != nil { tab = .home } }
         .onChange(of: tab) { _, new in visited.insert(new); desk.onHome = new == .home }
         // Une séance de circuit tourne sur la montre : l'iPhone ouvert l'affiche en grand.
         // Vérifié à chaque message (toutes les 5 s) : l'iPhone ouvert en pleine séance la rattrape.

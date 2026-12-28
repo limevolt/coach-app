@@ -477,7 +477,8 @@ private struct RestCard: View {
             if let race = RaceTomorrow.race(day, store.plan) {
                 RaceTomorrow(race: race)
             } else if let next {
-                NavigationLink(value: next) { row(next.effective) }.buttonStyle(.coachPressable)
+                NavigationLink(value: next) { SessionLine(session: next.effective) }.buttonStyle(.coachPressable)
+                    .accessibilityIdentifier("prochaine-seance")
             }
             if !day.isPast, !day.isToday {
                 Button("Ajouter une séance", action: generate).buttonStyle(.coachQuiet())
@@ -485,14 +486,19 @@ private struct RestCard: View {
             }
         }
     }
+}
 
-    /// « Demain  » Course  40 min »
-    private func row(_ session: PlannedSession) -> some View {
-        let when = session.upcomingLabel()
-        return RestRow(when: when.prefix(1).uppercased() + when.dropFirst(), symbol: .sport(session.sport), name: session.sport.name,
-                       value: SessionOutline.make(session).minutes.map { "\($0) min" })
+/// « Demain  » Course  40 min » : une séance à venir, à toucher pour l'ouvrir.
+struct SessionLine: View {
+    let session: PlannedSession
+    var opens = false
+
+    var body: some View {
+        let isToday = session.dayStart.map { Calendar.current.isDateInToday($0) } ?? false
+        let when = isToday ? "aujourd'hui" : session.upcomingLabel()
+        RestRow(when: when.prefix(1).uppercased() + when.dropFirst(), symbol: .sport(session.sport), name: session.sport.name,
+                value: SessionOutline.make(session).minutes.map { "\($0) min" }, opens: opens)
             .accessibilityHint("Ouvre la séance")
-            .accessibilityIdentifier("prochaine-seance")
     }
 }
 
@@ -502,6 +508,7 @@ struct RestRow: View {
     let symbol: DoneItem.Symbol
     let name: String
     let value: String?
+    var opens = false
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -532,7 +539,12 @@ struct RestRow: View {
     }
 
     @ViewBuilder private var end: some View {
-        if let value { Text(value).font(.number).foregroundStyle(Theme.text) }
+        if value != nil || opens {
+            HStack(spacing: Space.m) {
+                if let value { Text(value).font(.number).foregroundStyle(Theme.text) }
+                if opens { RowChevron() }
+            }
+        }
     }
 }
 

@@ -429,7 +429,42 @@ final class CoachCaptures: XCTestCase {
         guard tap("Choisis pour moi", in: app) else { return }
         shot("347-proposition", settle: 1.5)
         audit("Séance proposée", app)
-        if tap("Je la prends", in: app) { shot("348-seance-ajoutee", settle: 2) }
+        guard tap("Je la prends", in: app) else { return }
+        shot("348-seance-ajoutee", settle: 2)
+        audit("Séance ajoutée", app)
+        let line = app.buttons["seance-ajoutee"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 5), "la séance ajoutée se montre sous la phrase du coach")
+        line.tap()
+        XCTAssertTrue(app.buttons["adapter"].waitForExistence(timeout: 5), "elle ouvre son détail")
+        XCTAssertTrue(app.buttons["Fermer la séance"].firstMatch.isHittable, "rien ne cache le haut de la séance")
+        shot("349-seance-ajoutee-ouverte", settle: 1.5)
+    }
+
+    /// La séance ajoutée (#286) s'ouvre aussi depuis la conversation de l'onglet Plan.
+    @MainActor
+    func testCapturesSeanceAjouteeDepuisPlan() {
+        let app = launchDemo(plan: nil, arguments: ["-coachPlan"])
+        let add = app.buttons["ajouter-seance"].firstMatch
+        _ = dots(in: app).firstMatch.waitForExistence(timeout: 30)
+        _ = swipeWeek(left: true, in: app)
+        for i in 0..<dots(in: app).count where !add.exists {
+            dots(in: app).element(boundBy: i).tap()
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        guard add.exists else { return note("Aucun jour libre à venir cette semaine") }
+        add.tap()
+        guard tap("Renfo", in: app), tap("Choisis pour moi", in: app), tap("Je la prends", in: app) else { return XCTFail("ajout impossible") }
+        let line = app.buttons["seance-ajoutee"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        _ = tap("Fermer la conversation", in: app)
+        app.buttons["onglet-Plan"].tap()
+        app.buttons["modifier-le-plan"].tap()
+        XCTAssertTrue(line.waitForExistence(timeout: 5), "le même fil dans « Ton plan »")
+        shot("349b-ton-plan-seance-ajoutee", settle: 1.5)
+        line.tap()
+        XCTAssertTrue(app.buttons["adapter"].waitForExistence(timeout: 5), "elle ouvre son détail")
+        XCTAssertTrue(app.buttons["Fermer la séance"].firstMatch.isHittable)
+        shot("349c-seance-ouverte-depuis-plan", settle: 1.5)
     }
 
     /// Séance test (#168, lot 3) : la carte du jour, puis le résultat.

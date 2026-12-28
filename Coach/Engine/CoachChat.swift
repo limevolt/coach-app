@@ -564,6 +564,8 @@ struct ChatMessage: Codable, Hashable, Identifiable {
     var lines: [ChangeLine]?
     /// Proposition chiffrée, sous le texte.
     var card: ChatCard?
+    /// Séance ajoutée : sa ligne, sous le texte, ouvre son détail. Lue dans le plan du moment.
+    var sessionId: String?
 
     var spoken: String { [text, card?.spoken].compactMap { $0 }.joined(separator: " ") }
 }
@@ -643,8 +645,9 @@ struct ChatThread: Codable, Hashable {
 
     /// Le coach parle sans rien demander (ouverture depuis « Modifier »).
     mutating func say(_ text: String, step: ChatStep? = nil, undo: UUID? = nil, redo: ChatStep? = nil, lines: [ChangeLine]? = nil,
-                      card: ChatCard? = nil, at date: Date) {
-        add(ChatMessage(date: date, fromCoach: true, text: text, step: step, undo: undo, redo: redo, lines: lines, card: card))
+                      card: ChatCard? = nil, sessionId: String? = nil, at date: Date) {
+        add(ChatMessage(date: date, fromCoach: true, text: text, step: step, undo: undo, redo: redo, lines: lines, card: card,
+                        sessionId: sessionId))
     }
 
     /// La question en attente : la dernière phrase du coach, si rien n'a été répondu depuis.
@@ -676,6 +679,7 @@ extension ChatMessage {
         redo = try? c.decodeIfPresent(ChatStep.self, forKey: .redo)
         lines = try? c.decodeIfPresent([ChangeLine].self, forKey: .lines)
         card = try? c.decodeIfPresent(ChatCard.self, forKey: .card)
+        sessionId = try? c.decodeIfPresent(String.self, forKey: .sessionId)
     }
 }
 

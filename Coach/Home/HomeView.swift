@@ -71,6 +71,12 @@ struct HomeView: View {
             }
         }
         .onChange(of: Calendar.current.startOfDay(for: now)) { selectedDay = nil; week = 0 }
+        // Séance touchée dans la conversation (#286) : son détail, « Retour » ramène ici.
+        .onChange(of: desk.sessionToOpen) { _, session in
+            guard let session else { return }
+            path = NavigationPath([session])
+            desk.sessionToOpen = nil
+        }
         .onChange(of: scenePhase) { _, phase in if phase == .active { now = .now } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in now = .now }
         .sheet(item: $mini) { target in

@@ -109,7 +109,10 @@ extension PlanStore {
             return said
         case .skip(let id):
             if let s = plan?.sessions.first(where: { $0.id == id }) { editThread { $0.settle(CoachNews.missedEvent(s)) } }
-        case .add(let session): await addGenerated(session)
+        case .add(let session):
+            await addGenerated(session)
+            // Enregistrement impossible : rien n'est promis à tort.
+            if plan?.sessions.contains(where: { $0.id == session.id }) != true { return "Je n'ai pas réussi à l'ajouter. Réessaie." }
         case .startFocus(let focus):
             #if DEBUG
             if DemoMode.raceFocus { raceFocus = focus; await refreshRaceFocus(); return nil }
@@ -149,16 +152,17 @@ extension PlanStore {
         let better = await perform(action)
         if let pause { try? await Task.sleep(for: pause) }
         let fresh = undos.last.flatMap { $0.id == last ? nil : $0.id }
-        var undo = fresh, redo: ChatStep?
+        var undo = fresh, redo: ChatStep?, added: String?
         switch action {
         case .effort(let id, _): redo = .howWasIt(id)
         case .skip(let id): redo = .missed(id)
         case .declineFocus: redo = .raceFocus(nil)
+        case .add(let session): added = session.id
         // Un changement retiré n'en laisse pas un autre à annuler.
         case .undo, .showProgress, .keepFocus: undo = nil
         default: break
         }
-        editThread { $0.say(better ?? done, undo: undo, redo: redo, at: .now) }
+        editThread { $0.say(better ?? done, undo: undo, redo: redo, sessionId: added, at: .now) }
     }
 
     /// « Changer ma réponse » a-t-il encore un sens ?

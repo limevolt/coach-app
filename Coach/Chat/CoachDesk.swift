@@ -30,6 +30,9 @@ final class CoachDesk {
     /// Fin d'une séance : retour à l'accueil, où le coach parle.
     @ObservationIgnored var showHome: () -> Void = {}
 
+    /// Séance touchée dans la conversation : l'accueil passe devant et ouvre son détail.
+    var sessionToOpen: PlannedSession?
+
     /// Le temps d'une phrase : on voit que le coach répond, sans attendre.
     private static let typing = Duration.milliseconds(600)
 
@@ -192,6 +195,13 @@ final class CoachDesk {
         isOpen = true
         store.editThread { $0.setAside() }
         Task { await reply(ChatReply(label: text, effect: .action(action)), store) }
+    }
+
+    func show(_ session: PlannedSession, _ store: PlanStore) {
+        sessionToOpen = session
+        // Le bandeau cacherait le titre de la séance ; « Annuler » reste dans le fil.
+        store.dismissUndo()
+        if isOpen { close(store) }
     }
 
     func close(_ store: PlanStore) {

@@ -187,6 +187,17 @@ final class PlanUndoTests: XCTestCase {
         XCTAssertEqual(store.plan?.sessions.first?.date, key(1))
     }
 
+    /// La séance ajoutée se montre sous la phrase du coach ; un autre changement, non.
+    func testMessageShowsTheAddedSession() async throws {
+        let store = try await isolated([run("a", 1)]).store
+        let added = run("b", 2)
+        await store.performAndSay(.add(added), done: "C'est ajouté.")
+        XCTAssertEqual(store.thread.messages.last?.sessionId, "b")
+        XCTAssertTrue(store.plan?.sessions.contains { $0.id == "b" } ?? false)
+        await store.performAndSay(.move("b", to: key(3)), done: "C'est fait.")
+        XCTAssertNil(store.thread.messages.last?.sessionId)
+    }
+
     /// Le fil est relu avec ses changements, et « Retour » remonte d'une question.
     func testThreadKeepsChangesAndStepsBack() throws {
         var thread = ChatThread()

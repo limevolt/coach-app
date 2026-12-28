@@ -221,6 +221,7 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
 - **Une séance en plus (#159, #286)** : elle se demande au coach, dans la conversation (« Je veux bouger » un jour
   de repos, « Ajouter une séance » un autre jour libre). Son avis d'abord, jamais bloquant, puis le sport, la durée et
   la séance proposée : « Je la prends », « Autre proposition », « Changer de sport » ou « Non merci ». Pas de page à part.
+  Ajoutée, elle se montre sous la phrase du coach (`SessionLine` : jour, sport, durée) ; la toucher ouvre son détail.
 - **Choix en onglets : composant `SegmentedChoice`**, jamais le `Picker` segmenté natif (style par défaut
   d'Apple, pas celui de Coach) : cadre `Theme.card2` de 44 en pilule, option de 36, choisie en blanc avec texte noir,
   les autres en gris (#284). La mangue reste à l'action principale. Un choix qui dépend d'un autre
@@ -386,7 +387,7 @@ Le code reste la référence.
 | | `BottomBar` | barre d'action fixée en bas |
 | | `.selectableStyle(isOn:)`, `.fieldStyle()` | fond d'un choix, champ de saisie |
 | Coach | `CoachMark`, `BubbleShape`, `CoachBarLine`, `ReplyChips` | sa bulle, ses messages, sa question dans une barre du bas, les réponses à toucher |
-| Lignes | `PlanLine`, `SessionRow`, `ExtraActivityLine` | une ligne de liste de 54, séparateur et chevron |
+| Lignes | `PlanLine`, `SessionRow`, `SessionLine`, `ExtraActivityLine` | une ligne de liste de 54, séparateur et chevron |
 | | `RowChevron`, `.disclosureGroupStyle(RowDisclosureStyle())` | le chevron de toutes les lignes (vers le bas une fois déplié), une ligne dépliable au même style |
 | Données | `Eyebrow` | petit titre gris (sans capitales) ; `SportEyebrow` avec le symbole du sport |
 | | `StatValue` | chiffre + unité + libellé |

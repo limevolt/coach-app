@@ -9,7 +9,8 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ThreadScroll(isTyping: desk.isTyping, undo: { desk.undo($0, store) }, redo: { desk.redo($0, store) })
+            ThreadScroll(isTyping: desk.isTyping, undo: { desk.undo($0, store) }, open: { desk.show($0, store) },
+                         redo: { desk.redo($0, store) })
             ReplyChips(replies: desk.replies(store)) { reply in Task { await desk.reply(reply, store) } }
                 .padding(.horizontal, Theme.screenMargin)
                 .padding(.vertical, Space.m)
@@ -48,6 +49,8 @@ struct ChatView: View {
 struct ThreadScroll: View {
     let isTyping: Bool
     let undo: (UUID) -> Void
+    /// Le détail de la séance ajoutée.
+    let open: (PlannedSession) -> Void
     /// nil : la question ne se repose pas depuis cet écran.
     var redo: ((ChatStep) -> Void)?
     @Environment(PlanStore.self) private var store
@@ -83,6 +86,12 @@ struct ThreadScroll: View {
                         VStack(alignment: .leading, spacing: 0) {
                             if let lines = message.lines { ChangeCard(lines: lines) } else {
                                 MessageBubble(text: message.text, fromCoach: message.fromCoach)
+                                if let session = added(message) {
+                                    Button { open(session) } label: { SessionLine(session: session.effective, opens: true) }
+                                        .buttonStyle(.coachPressable)
+                                        .accessibilityIdentifier("seance-ajoutee")
+                                        .padding(.top, Space.s)
+                                }
                                 if let card = message.card {
                                     ProposalCard(card: card).padding(.top, Space.s)
                                     if let after = card.after { MessageBubble(text: after, fromCoach: true).padding(.top, Space.s) }
@@ -108,6 +117,11 @@ struct ThreadScroll: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in scroll(proxy) }
             .onChange(of: isTyping) { scroll(proxy) }
         }
+    }
+
+    /// Telle qu'elle est maintenant dans le plan ; retirée depuis, sa ligne disparaît.
+    private func added(_ message: ChatMessage) -> PlannedSession? {
+        message.sessionId.flatMap { id in store.plan?.sessions.first { $0.id == id } }
     }
 
     /// « Annuler » sous ce qui a été fait, « Changer ma réponse » sous un ressenti.

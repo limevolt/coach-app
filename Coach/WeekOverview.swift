@@ -270,7 +270,8 @@ extension PlannedSession {
         if calendar.isDateInTomorrow(d) { return "demain" }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
                                            to: calendar.startOfDay(for: d)).day ?? 0
-        if days < 7 { return d.formatted(.dateTime.weekday(.abbreviated)) }
+        // Un jour passé garde sa date : « lun. » seul se lirait comme lundi prochain.
+        if (0..<7).contains(days) { return d.formatted(.dateTime.weekday(.abbreviated)) }
         return d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
     }
 }

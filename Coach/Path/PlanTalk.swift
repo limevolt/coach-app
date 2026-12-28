@@ -101,6 +101,7 @@ struct PlanTalkView: View {
     let raceId: String?
     @State private var planner: PlanChangePlanner
     @Environment(PlanStore.self) private var store
+    @Environment(CoachDesk.self) private var desk
     @Environment(\.dismiss) private var dismiss
     @State private var node = Node.menu
     @State private var typing = false
@@ -134,7 +135,7 @@ struct PlanTalkView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ThreadScroll(isTyping: typing, undo: takeBack)
+            ThreadScroll(isTyping: typing, undo: takeBack, open: { desk.show($0, store); dismiss() })
             answers
                 .padding(.horizontal, Theme.screenMargin).padding(.vertical, Space.m)
                 .frame(maxWidth: .infinity, minHeight: Theme.primaryButtonHeight * 2, alignment: .topLeading)

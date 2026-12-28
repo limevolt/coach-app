@@ -58,6 +58,23 @@ final class CoachChatTests: XCTestCase {
         XCTAssertFalse(c.isPossible(.add(session)), "jamais deux fois")
     }
 
+    /// La séance ajoutée reste à toucher sous la phrase du coach, même une fois l'app fermée ; un ancien fil se relit.
+    func testAddedSessionStaysInTheThread() throws {
+        var thread = ChatThread()
+        thread.say("Bonjour.", at: at(4))
+        thread.say("C'est ajouté demain.", sessionId: "a", at: at(4))
+        let data = try JSONEncoder().encode(thread)
+        let read = try JSONDecoder().decode(ChatThread.self, from: data)
+        XCTAssertEqual(read.messages.map(\.sessionId), [nil, "a"])
+    }
+
+    /// Une séance passée garde sa date : « lun. » seul se lirait comme lundi prochain.
+    func testPastSessionShowsItsDate() {
+        let now = at(28)
+        XCTAssertTrue(run("a", 4).upcomingLabel(now: now).contains("4"))
+        XCTAssertFalse(run("b", 31).upcomingLabel(now: now).contains("31"), "dans la semaine : le jour suffit")
+    }
+
     func testExtraSessionIsNotOfferedOnATrainingOrFreedDay() {
         XCTAssertFalse(labels(chat([run("a", 4)]).turn(.start)).contains("Je veux bouger"))
         XCTAssertFalse(labels(chat([], freed: ["2030-03-04"]).turn(.start)).contains("Je veux bouger"))
