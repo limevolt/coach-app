@@ -271,10 +271,10 @@ private struct HealthPage: View {
             Section {
                 Toggle("Course menée par Coach (essai)", isOn: $coachLeadsRuns)
                     .toggleStyle(.coach)
-                    .onChange(of: coachLeadsRuns) { _, _ in store.pushToWatch() }
+                    .onChange(of: coachLeadsRuns) { _, _ in store.pushToWatch(); store.scheduleRunSync() }
                     .accessibilityIdentifier("essai-course")
             } footer: {
-                Text(coachLeadsRuns ? "Tes courses se lancent dans Coach, sur la montre. Compare avec l'app Exercice avant de t'y fier."
+                Text(coachLeadsRuns ? "Tes courses se lancent dans Coach, sur la montre. Elles ne sont plus dans l'app Exercice : une seule app à la fois peut suivre ta course."
                      : "L'app Exercice mène tes courses.")
             }
             Section {

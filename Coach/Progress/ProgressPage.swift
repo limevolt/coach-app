@@ -522,6 +522,7 @@ struct ProgressNewsTile: View {
     let news: PlanStore.ProgressNews
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
+    @State private var opened: Badge?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
@@ -529,22 +530,27 @@ struct ProgressNewsTile: View {
                 line(symbol: "trophy", title: ProgressText.longest(run.km),
                      detail: "+\(ProgressText.km(gain))")
             }
-            if let badge = news.badges.first {
-                HStack(spacing: Space.m) {
+            ForEach(news.badges.prefix(3)) { badge in
+                Button { opened = badge } label: { HStack(spacing: Space.m) {
                     BadgeView(badge: badge, width: Theme.badgeMini, earned: true)
                     VStack(alignment: .leading, spacing: Space.hairline) {
                         Text(badge.name).font(.strong).foregroundStyle(Theme.text)
-                        Text(news.badges.count > 1 ? "\(news.badges.count) nouveaux badges" : "Nouveau badge")
+                        Text("Nouveau badge : \(BadgeText.amount(badge))")
                             .font(.detail).foregroundStyle(Theme.muted)
                     }
                     .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: Space.s)
+                    RowChevron()
                 }
-                .accessibilityElement(children: .combine)
+                .contentShape(Rectangle()) }
+                .buttonStyle(.coachPressable)
+                .accessibilityIdentifier("badge-du-jour")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: Theme.tilePadding, radius: Radius.s, fill: Theme.card2)
         .onAppear { if !reduceMotion { shown = true } }
+        .fullScreenCover(item: $opened) { BadgeSheet(badge: $0) }
     }
 
     private func line(symbol: String, title: String, detail: String) -> some View {

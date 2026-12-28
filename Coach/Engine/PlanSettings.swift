@@ -36,6 +36,8 @@ struct PlanSettings: Codable, Equatable {
     var restDayMini: Bool = false
     /// Garde-fous allégés depuis ce lundi (« AAAA-MM-JJ ») ; nil, par défaut : normaux (#168, `SafetyMargins`).
     var lightGuardsFrom: String? = nil
+    /// Bloc course accepté (#293) ; nil : jamais commencé.
+    var raceFocus: RaceFocus? = nil
     /// Jours (parmi `trainingDays`) avec accès à la salle.
     var gymDays: Set<Int>
     /// Choix unique dans l'assistant validé (#45) ; s'applique à chaque module.
@@ -150,6 +152,7 @@ extension PlanSettings {
             StrictDate.date($0.date) != nil && GoalProfile.validKm($0.km) != nil
         }
         lightGuardsFrom = try? c.decodeIfPresent(String.self, forKey: .lightGuardsFrom)
+        raceFocus = try? c.decodeIfPresent(RaceFocus.self, forKey: .raceFocus)
         resumesAfterRace = (try? c.decodeIfPresent(Bool.self, forKey: .resumesAfterRace)) ?? false
     }
 }

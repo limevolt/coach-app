@@ -26,6 +26,8 @@ enum ChatAction: Hashable {
     /// Retire un changement déjà fait (`PlanUndo`).
     case undo(UUID)
     case showProgress
+    /// Bloc course avant l'objectif (#293) : le commencer lundi, dire non, le garder ou l'arrêter.
+    case startFocus(RaceFocus), declineFocus, keepFocus, stopFocus
     /// La séance en plus que le coach vient de proposer, telle qu'il l'a dite.
     case add(PlannedSession)
 }
@@ -60,6 +62,8 @@ enum ChatStep: Codable, Hashable {
     case week(String)
     /// « Je veux bouger » : quel sport ce jour-là, combien de temps, puis la séance proposée.
     case extra(String), extraLength(ExtraRequest), extraProposal(ExtraRequest)
+    /// Le coach propose le bloc course ; nil : la discipline qu'il conseille de réduire. Puis le bloc en cours.
+    case raceFocus(CoachModuleID?), currentFocus
 }
 
 struct ChatReply: Hashable {
@@ -71,12 +75,27 @@ struct ChatReply: Hashable {
     }
     var label: String
     var effect: Effect
+    /// La réponse que le coach met en avant : un grand bouton.
+    var isMain = false
+}
+
+/// Une proposition chiffrée dans le fil : titre, avant → après, unité, et une phrase dessous.
+struct ChatCard: Codable, Hashable {
+    var title: String
+    var lines: [ChangeLine]
+    var caption: String
+    var after: String?
+
+    var spoken: String {
+        ([title] + lines.map { "\($0.name), \($0.before), puis \($0.after)" } + [caption, after].compactMap { $0 }).joined(separator: ". ")
+    }
 }
 
 /// Une phrase du coach et les réponses possibles.
 struct ChatTurn: Hashable {
     var text: String
     var replies: [ChatReply]
+    var card: ChatCard?
 }
 
 /// Ce qu'une action ferait maintenant, calculé avec le moteur au moment du toucher.
@@ -105,6 +124,10 @@ struct CoachChat {
     var isLocked: (String) -> Bool = { _ in false }
     /// Séances à la demande ; lu seulement quand on en demande une.
     var generator: () -> SessionGenerator? = { nil }
+    /// Bloc course que le coach peut proposer ; bloc en cours, avec ses courses par semaine.
+    var focusOffer: RaceFocusOffer?
+    var focus: RaceFocus?
+    var focusRuns = 0
     /// Aujourd'hui et les deux semaines suivantes, 7 réponses au plus à la fois.
     static let horizonDays = 15
     static let maxReplies = 7
@@ -165,6 +188,8 @@ struct CoachChat {
             return ChatTurn(text: "Ça marche. On la met quand ?",
                             replies: freeDays(for: s).prefix(4).map { reply(dayName($0), doing: .move(id, to: $0)) }
                                 + [reply("On la saute", doing: .skip(id))])
+        case .raceFocus(let gives): return focusProposal(gives)
+        case .currentFocus: return focusStatus
         case .day(let id):
             guard let s = editable(id) else { return gone }
             let free = freeDays(for: s)
@@ -241,7 +266,7 @@ struct CoachChat {
     /// « Retour » : la question d'avant ; nil : il n'y en a pas.
     static func parent(of step: ChatStep) -> ChatStep? {
         switch step {
-        case .start: nil
+        case .start, .raceFocus, .currentFocus: nil
         case .session, .later: .pickSession
         case .duration(let id), .sport(let id), .day(let id): .session(id)
         case .sportEffort: .otherSport
@@ -263,7 +288,7 @@ struct CoachChat {
         }
         // Rien ne change dans le plan : toujours possible.
         switch action {
-        case .showProgress, .effort, .skip, .undo:
+        case .showProgress, .effort, .skip, .undo, .declineFocus, .keepFocus:
             guard isPossible(action), let effect = preview(action) else {
                 return action == .showProgress ? .go(action, done: "") : .say(refused(action))
             }
@@ -298,9 +323,55 @@ struct CoachChat {
             guard off.date >= Day.key(now) else { return false }
             return off.reason != .unavailable || sessions.contains { $0.date == off.date && canFree($0) }
         case .effort(let id, _), .skip(let id): return sessions.contains { $0.id == id }
-        case .undo, .showProgress: return true
+        case .undo, .showProgress, .declineFocus, .keepFocus: return true
+        case .startFocus(let f): return focusOffer.map { $0.choices.contains(f.gives) && $0.focus(f.gives) == f } ?? false
+        case .stopFocus: return (focus?.weeksLeft(today: now) ?? 0) > 0
         case .add(let s): return s.date >= Day.key(now) && !sessions.contains { $0.id == s.id }
         }
+    }
+
+    // MARK: Bloc course (#293)
+
+    private func focusProposal(_ asked: CoachModuleID?) -> ChatTurn {
+        guard let offer = focusOffer, let gives = asked.flatMap({ offer.choices.contains($0) ? $0 : nil }) ?? offer.choices.first else {
+            return ChatTurn(text: "Ce n'est plus possible maintenant.", replies: startReplies)
+        }
+        let lines = offer.lines(gives).map {
+            ChangeLine(name: $0.module == .run ? "Course" : $0.module.label, before: "\($0.before)", after: $0.after == 0 ? "pause" : "\($0.after)")
+        }
+        let kept = offer.lines(gives).last?.after ?? 0
+        let word = switch gives {
+        case .strength: kept == 1 ? "Tu gardes un renfo. Un peu plus de vitesse, un peu moins de force." : "Tu gardes \(kept) renfos pour ta force."
+        case .martialCross, .run: kept == 0 ? "Le martial cross fait une pause." : "Tu gardes un martial cross."
+        }
+        let strength = offer.counts[.strength] ?? 0
+        let other = offer.choices.first { $0 != gives }.map { choice in
+            reply(choice == .strength ? "Plutôt un renfo" : strength > 1 ? "Garder mes \(strength) renfos" : "Plutôt le martial cross", .raceFocus(choice))
+        }
+        return ChatTurn(text: asked == nil ? "\(offer.goal.prefix(1).uppercased() + offer.goal.dropFirst()) est dans \(offer.weeksToEvent(today: now)) semaines. On court plus pour progresser ?" : word,
+                        replies: [ChatReply(label: "On y va", effect: .action(.startFocus(offer.focus(gives))), isMain: true)]
+                            + [other, reply("Non merci", doing: .declineFocus), reply("Autre chose", .start)].compactMap { $0 },
+                        card: ChatCard(title: "Pendant \(offer.weeks) semaines", lines: lines, caption: "Séances par semaine", after: asked == nil ? word : nil))
+    }
+
+    private var focusStatus: ChatTurn {
+        guard let focus, case let left = focus.weeksLeft(today: now), left > 0 else {
+            return ChatTurn(text: "Ton bloc course est fini.", replies: startReplies)
+        }
+        let stop = reply("Arrêter le bloc", doing: .stopFocus), keep = reply("Je continue", doing: .keepFocus)
+        if focus.from > Day.key(now) {
+            return ChatTurn(text: "Ton bloc commence lundi. Si tu arrêtes, tu gardes ta semaine habituelle.", replies: [keep, stop])
+        }
+        // Le bloc s'arrête toujours un dimanche : la dernière semaine, il n'y a plus rien à arrêter.
+        guard left > 1 else {
+            return ChatTurn(text: "C'est la dernière semaine du bloc. Ta semaine habituelle revient lundi.", replies: [reply("Ok", doing: .keepFocus)])
+        }
+        return ChatTurn(text: "Encore \(left) semaines à \(focusRuns) courses. Si tu arrêtes, ta semaine habituelle revient lundi.", replies: [keep, stop])
+    }
+
+    /// « C'est parti : ton bloc course commence lundi, jusqu'au 7 février. »
+    static func started(_ focus: RaceFocus) -> String {
+        "C'est parti : ton bloc course commence lundi" + (focus.lastDay.map { ", jusqu'au \(RaceTalk.short($0))." } ?? ".")
     }
 
     // MARK: Effet réel, dit simplement
@@ -384,6 +455,7 @@ struct CoachChat {
         case .undo: return ChatTurn(text: "Je ne peux plus revenir en arrière.", replies: startReplies)
         case .move(let id, _) where editable(id) != nil: return ChatTurn(text: "Ce jour n'est plus libre.", replies: startReplies)
         case .add: return noExtra
+        case .startFocus, .stopFocus: return ChatTurn(text: "Ce n'est plus possible maintenant.", replies: startReplies)
         case .dayOff: return ChatTurn(text: "Il n'y a plus rien à changer ce jour-là.", replies: startReplies)
         default: return gone
         }
@@ -490,6 +562,10 @@ struct ChatMessage: Codable, Hashable, Identifiable {
     var redo: ChatStep?
     /// « Avant → après », affiché en carte à la place du texte.
     var lines: [ChangeLine]?
+    /// Proposition chiffrée, sous le texte.
+    var card: ChatCard?
+
+    var spoken: String { [text, card?.spoken].compactMap { $0 }.joined(separator: " ") }
 }
 
 /// Ce qu'un changement du plan modifie : « Tes jours : Lu Me → Lu Ve ».
@@ -515,10 +591,10 @@ struct ChatThread: Codable, Hashable {
 
     /// Message automatique du coach ; faux s'il a déjà été posté.
     @discardableResult
-    mutating func post(_ text: String, event: String, step: ChatStep? = nil, at date: Date) -> Bool {
+    mutating func post(_ text: String, event: String, step: ChatStep? = nil, card: ChatCard? = nil, at date: Date) -> Bool {
         guard !events.contains(event) else { return false }
         events = Array((events + [event]).suffix(Self.keptEvents))
-        add(ChatMessage(date: date, fromCoach: true, text: text, event: event, step: step))
+        add(ChatMessage(date: date, fromCoach: true, text: text, event: event, step: step, card: card))
         return true
     }
 
@@ -527,13 +603,18 @@ struct ChatThread: Codable, Hashable {
     mutating func deliver(_ news: [CoachNews], at date: Date) {
         let questions = news.filter { $0.step != nil }
         let words = news.filter { $0.step == nil && !events.contains($0.event) }
-        if let pending, questions.contains(where: { $0.step == pending }) {
+        if case .raceFocus = pending, let asked = messages.last,
+           !questions.contains(where: { $0.step == pending && $0.text == asked.text && $0.card == asked.card }) || questions.count > 1 {
+            // Le bloc course n'est pas pressé : une séance à noter passe devant, il se reposera après. Une semaine plus
+            // tard, ses chiffres ont changé : il se repose à neuf.
+            setAside()
+        } else if let pending, questions.contains(where: { $0.step == pending }) {
             guard !words.isEmpty else { return }
             setAside()
         }
         // Une seconde d'écart : chacun se lit et se marque lu à son tour.
         for (i, n) in words.enumerated() { post(n.text, event: n.event, at: date.addingTimeInterval(Double(i))) }
-        for q in questions where post(q.text, event: q.event, step: q.step, at: date.addingTimeInterval(Double(words.count))) { break }
+        for q in questions where post(q.text, event: q.event, step: q.step, card: q.card, at: date.addingTimeInterval(Double(words.count))) { break }
     }
 
     /// On parle d'autre chose avant d'avoir répondu : la question se reposera, au lieu d'être perdue.
@@ -562,8 +643,8 @@ struct ChatThread: Codable, Hashable {
 
     /// Le coach parle sans rien demander (ouverture depuis « Modifier »).
     mutating func say(_ text: String, step: ChatStep? = nil, undo: UUID? = nil, redo: ChatStep? = nil, lines: [ChangeLine]? = nil,
-                      at date: Date) {
-        add(ChatMessage(date: date, fromCoach: true, text: text, step: step, undo: undo, redo: redo, lines: lines))
+                      card: ChatCard? = nil, at date: Date) {
+        add(ChatMessage(date: date, fromCoach: true, text: text, step: step, undo: undo, redo: redo, lines: lines, card: card))
     }
 
     /// La question en attente : la dernière phrase du coach, si rien n'a été répondu depuis.
@@ -594,6 +675,7 @@ extension ChatMessage {
         undo = try? c.decodeIfPresent(UUID.self, forKey: .undo)
         redo = try? c.decodeIfPresent(ChatStep.self, forKey: .redo)
         lines = try? c.decodeIfPresent([ChangeLine].self, forKey: .lines)
+        card = try? c.decodeIfPresent(ChatCard.self, forKey: .card)
     }
 }
 

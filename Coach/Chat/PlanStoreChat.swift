@@ -8,7 +8,7 @@ extension PlanStore {
     func chat(now: Date = .now) -> CoachChat {
         CoachChat(sessions: (plan?.sessions ?? []).map { shownInChat($0) }, trainingDays: TrainingDays.current,
                   freedDays: Set(activityChoices.daysOff.map(\.dayOff.date)), now: now, isLocked: { self.isLocked($0) },
-                  generator: { self.sessionGenerator() })
+                  generator: { self.sessionGenerator() }, focusOffer: focusOffer, focus: raceFocus, focusRuns: focusRuns)
     }
 
     /// Le titre affiché partout (version sans matériel comprise), sans toucher au contenu.
@@ -55,6 +55,10 @@ extension PlanStore {
         case .skip: return ChatPreview(done: "Ok, on la saute. Le reste ne bouge pas.")
         case .undo(let id): return canUndo(id, now: now) ? ChatPreview(done: "C'est remis comme avant.") : nil
         case .showProgress: return ChatPreview(done: "")
+        case .startFocus(let f): return ChatPreview(done: CoachChat.started(f))
+        case .declineFocus: return ChatPreview(done: "Ça marche, on garde ta semaine.")
+        case .keepFocus: return ChatPreview(done: "Ça marche, on continue.")
+        case .stopFocus: return ChatPreview(done: "C'est fait. Ta semaine habituelle revient lundi.")
         case .add(let s): return ChatPreview(done: s.date == Day.key(now) ? "C'est prêt. Ta séance t'attend sur l'accueil." : "C'est ajouté \(chat.onDay(s.date)).")
         }
     }
@@ -99,13 +103,44 @@ extension PlanStore {
             guard let session = plan?.sessions.first(where: { $0.id == id })?.effective else { return nil }
             await rateDone(session, effort: effort)
             return debrief(for: session).map { "\($0.word) \($0.plan)" }
-        case .undo(let id): return await undoAndTell(id)
+        case .undo(let id):
+            let said = await undoAndTell(id)
+            await refreshRaceFocus()
+            return said
         case .skip(let id):
             if let s = plan?.sessions.first(where: { $0.id == id }) { editThread { $0.settle(CoachNews.missedEvent(s)) } }
         case .add(let session): await addGenerated(session)
-        case .showProgress: break
+        case .startFocus(let focus):
+            #if DEBUG
+            if DemoMode.raceFocus { raceFocus = focus; await refreshRaceFocus(); return nil }
+            #endif
+            let failure = await applyChange(store: self) { try $0.start(focus, plan: $1, done: $2, today: $3) }
+            await refreshRaceFocus()
+            return failure
+        case .stopFocus:
+            let failure = await applyChange(store: self) { try $0.stopRaceFocus(plan: $1, done: $2, today: $3) }
+            await refreshRaceFocus()
+            return failure
+        case .showProgress, .declineFocus, .keepFocus: break
         }
         return nil
+    }
+
+    // MARK: Bloc course (#293)
+
+    /// Ce que le coach peut proposer maintenant, et le bloc en cours. Jamais après une douleur, avec une fatigue ou un
+    /// risque au plafond, ni en pleine reprise.
+    func refreshRaceFocus(now: Date = .now) async {
+        #if DEBUG
+        if DemoMode.raceFocus { (focusOffer, raceFocus, focusRuns) = DemoMode.demoFocus(now: now, accepted: raceFocus); return }
+        #endif
+        guard let planner = await planChangePlanner() else { (focusOffer, raceFocus, focusRuns) = (nil, nil, 0); return }
+        let runDays = loadItems().filter { $0.isRun && !$0.isStairs }.map(\.date)
+        let blocked = coachStaysQuiet(now: now) || recentPain(now: now) || fatigueAboveCeiling(now: now)
+            || injuryRiskLevel(now: now) == .high || (!DemoMode.isOn && RunTest.isComingBack(runDays: runDays, now: now))
+        focusOffer = blocked ? nil : plan.flatMap { planner.raceFocusOffer(today: now, plan: $0) }
+        raceFocus = planner.settings.raceFocus.flatMap { $0.weeksLeft(today: now) > 0 ? $0 : nil }
+        focusRuns = (WeekComposer.counts(settings: planner.settings, dayCount: WeekComposer.usableDays(planner.settings).count)[.run] ?? 0) + 1
     }
 
     /// Fait ce qui a été touché, puis le dit dans le fil avec de quoi revenir en arrière.
@@ -118,8 +153,9 @@ extension PlanStore {
         switch action {
         case .effort(let id, _): redo = .howWasIt(id)
         case .skip(let id): redo = .missed(id)
+        case .declineFocus: redo = .raceFocus(nil)
         // Un changement retiré n'en laisse pas un autre à annuler.
-        case .undo, .showProgress: undo = nil
+        case .undo, .showProgress, .keepFocus: undo = nil
         default: break
         }
         editThread { $0.say(better ?? done, undo: undo, redo: redo, at: .now) }
@@ -129,7 +165,7 @@ extension PlanStore {
     func canRedo(_ step: ChatStep, now: Date = .now) -> Bool {
         switch step {
         case .howWasIt(let id): isDone(id)
-        case .missed: isOpen(step, now: now)
+        case .missed, .raceFocus: isOpen(step, now: now)
         default: false
         }
     }
@@ -151,6 +187,8 @@ extension PlanStore {
         case .missed(let id): return !isDone(id) && plan?.sessions.contains { $0.id == id && $0.date < Day.key(now) } ?? false
         // Une proposition vaut sur le moment : la conversation rouverte repart de zéro.
         case .extra, .extraLength, .extraProposal: return false
+        case .raceFocus: return focusOffer != nil
+        case .currentFocus: return false
         // Le menu de départ n'attend pas de réponse.
         case .start: return false
         default: return true

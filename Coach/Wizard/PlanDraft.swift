@@ -70,6 +70,7 @@ final class PlanDraft {
     var restDayMini = false
     /// Garde-fous allégés (#168) : gardés aussi.
     var lightGuardsFrom: String?
+    var raceFocus: RaceFocus?
     /// Courses officielles en plus de l'objectif (#177).
     var races: [PlanRace] = []
     var profile: AthleteProfile
@@ -131,6 +132,7 @@ final class PlanDraft {
         allowTwoSessionsPerDay = s.allowTwoSessionsPerDay
         restDayMini = s.restDayMini
         lightGuardsFrom = s.lightGuardsFrom
+        raceFocus = s.raceFocus
         races = s.races
         startLevel = s.startLevel
         chosenIntensity = s.currentIntensity
@@ -235,6 +237,7 @@ final class PlanDraft {
         s.allowTwoSessionsPerDay = allowTwoSessionsPerDay
         s.restDayMini = restDayMini
         s.lightGuardsFrom = lightGuardsFrom
+        s.raceFocus = raceFocus
         s.races = hasEvent ? races : []
         s.goal = goal
         if s.name.isEmpty { s.name = s.suggestedName }

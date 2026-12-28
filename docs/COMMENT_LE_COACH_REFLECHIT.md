@@ -774,16 +774,17 @@ Le coach pose ses questions une par une ; chaque réponse règle le plan. Rien n
 
 ## 20. La course menée par Coach (essai, #244, #290)
 
-Éteint au départ ; sinon l'app Exercice d'Apple mène les courses, comme avant.
+Éteint au départ : l'app Exercice d'Apple mène les courses. Allumé, tes courses ne sont plus que dans Coach : une seule
+app à la fois peut suivre une course.
 
-- Chaque étape avance seule, à la distance ou au temps prévu.
+- Chaque étape avance seule, à la distance ou au temps prévu, après un décompte « 3, 2, 1 » qui vibre doucement.
 - La montre vibre si l'allure ou le pouls sort de la cible ; elle attend que la valeur soit fiable, et ne répète pas sans
-  cesse.
+  cesse. Deux coups lents : ralentis. Trois coups rapides : accélère.
 - Les zones de pouls se calculent entre ton pouls au repos (lu dans Santé, 60 sinon) et ta fréquence maximale : 60, 70, 80
   et 90 % de cet écart. Sans fréquence maximale connue, pas de consigne de pouls.
-- « Ralentis » dès que le pouls dépasse la zone. « Accélère » seulement dans un effort dur (zones 4 et 5), et pas avant deux
-  minutes : le pouls met ce temps à monter. En zone facile, un pouls bas n'est pas un défaut. En récupération, aucune
-  consigne de pouls.
+- « Ralentis » dès que le pouls dépasse la zone. « Accélère » s'il reste en dessous, et pas avant deux minutes (cinq à
+  l'échauffement) : le pouls met ce temps à monter. L'échauffement vise la zone 2. En zone facile, un pouls bas n'est pas grave : une seule vibration par étape, et « Tu peux
+  accélérer ». Jamais en zone 3 (escaliers, trail) : dans une descente, on va doucement. En récupération et au retour au calme, jamais d'« Accélère » : le pouls doit redescendre.
 - GPS perdu : la séance continue, sans consigne d'allure le temps qu'il revienne.
 - La course est enregistrée dans Santé avec son tracé, et compte comme une course faite avec Exercice.
 
@@ -827,6 +828,21 @@ aider ta course.
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
+
+## 22. Le bloc course avant l'objectif (#293)
+
+Quatre à six semaines avant l'affûtage, le coach te propose **une seule fois** de courir plus. Rien ne change sans ton oui.
+
+- **Une course de plus par semaine**, à la place d'un renfo, ou du martial cross si tu préfères garder tes renfos. Il faut
+  au moins deux renfos par semaine : échanger seulement le martial cross ne fait pas gagner à coup sûr.
+- **Il reste toujours un renfo** : une séance lourde par semaine suffit à garder sa force quelques semaines (Rønnestad
+  2010, Bickel 2011). Un cours collectif ne saute jamais.
+- La course ajoutée est un footing la première semaine. Le volume, la plus longue sortie et les séances dures gardent leurs
+  limites habituelles. Une semaine trop courte pour une course de plus garde ses renfos.
+- **Pas proposé** si tu cours trop peu pour une course de plus, après une douleur, quand la fatigue ou le risque est haut, en reprise, ou si une zone des jambes est ménagée.
+- Tu peux l'arrêter quand tu veux : ta semaine habituelle revient lundi. Sinon elle revient seule, pour l'affûtage.
+- **Ce qu'il apporte** : sur nos sportifs fictifs, un petit gain en course (moins de 1 % sur 3 km), contre environ 2 % de force.
+  C'est un coup de pouce, pas une transformation. Le modèle est simple : il ne prouve pas ce que toi tu gagneras.
 
 ## Historique
 
@@ -890,3 +906,5 @@ aider ta course.
 | 12/2026 | #168, #166 | Le risque ne coupe plus une semaine déjà légère, ni deux fois en 4 semaines ; seuil dès la phase de base ; intervalles qui montent plus vite quand c'est trop facile ; estimation réglée sur 2 303 coureurs |
 | 12/2026 | #168, #166 | Séances rapides plus fournies, une séance rapide courte en semaine allégée, risque sans surcharge = footings plus courts mais séance rapide gardée |
 | 12/2026 | #168 | Réglage « Garde-fous » (activés, ou allégés) ; un test 3 km en retard passe devant |
+| 12/2026 | #293 | Bloc course avant l'objectif, proposé une fois |
+| 12/2026 | #244 | Course menée par Coach : retirée de l'app Exercice, « Accélère » aussi en échauffement et en facile |

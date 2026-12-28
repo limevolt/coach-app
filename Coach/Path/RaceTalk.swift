@@ -133,6 +133,8 @@ extension PlanSettings {
         let distance = GoalDistance.nearest(race.km)
         s.goal = GoalProfile(distance: distance, otherKm: distance == .other ? race.km : nil, terrain: race.terrain)
         s.description = nil
+        // Un nouvel objectif : le bloc course se reproposera (#293).
+        s.raceFocus = nil
         s.name = s.suggestedName
         let rested = objective.eventDate.flatMap { cal.date(byAdding: .day, value: (goalRace?.recoveryDays ?? 0) + 1, to: $0) } ?? today
         s.startDate = PlanCalendar.string(max(rested, today))

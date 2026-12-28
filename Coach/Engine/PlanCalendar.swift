@@ -166,9 +166,12 @@ enum PlanCalendar {
     /// semaine allégée à 65 %, puis reprise au niveau d'avant (pas au-dessus) ; affûtage à 60 % puis 50 % du pic ;
     /// entretien sans hausse.
     /// `increaseByWeek` (une valeur par semaine) : hausse permise semaine par semaine, quand l'intensité change
-    /// en cours de plan (#46) ; sinon `weeklyIncrease` pour toutes.
+    /// en cours de plan (#46) ; sinon `weeklyIncrease` pour toutes. `capacityByWeek` : de même (bloc course, #293).
     static func runMinutes(weeks: [PlanWeek], start: Double, weeklyIncrease: Double, capacity: Double,
-                           increaseByWeek: [Double]? = nil) -> [Double] {
+                           increaseByWeek: [Double]? = nil, capacityByWeek: [Double]? = nil) -> [Double] {
+        func capacityOf(_ i: Int) -> Double {
+            capacityByWeek.flatMap { $0.indices.contains(i) ? $0[i] : nil } ?? capacity
+        }
         func allowed(_ i: Int) -> Double {
             let value = increaseByWeek.flatMap { $0.indices.contains(i) ? $0[i] : nil } ?? weeklyIncrease
             return min(CoachMemory.maxWeeklyIncrease, max(0, value))
@@ -193,7 +196,7 @@ enum PlanCalendar {
                     result.append(lastBuild * deloadFactor)
                     afterDeload = true
                 } else {
-                    if built && !afterDeload { lastBuild = min(capacity, lastBuild * (1 + increase)) }
+                    if built && !afterDeload { lastBuild = min(capacityOf(i), lastBuild * (1 + increase)) }
                     built = true
                     afterDeload = false
                     result.append(lastBuild)

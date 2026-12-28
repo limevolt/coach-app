@@ -42,6 +42,8 @@ final class WorkoutManager {
     /// Tracé d'une course menée par Coach : ajouté à l'entraînement Santé à la fin, gardé nulle part ailleurs.
     private var route: HKWorkoutRouteBuilder?
     private var hasRoute = false
+    /// Montée et descente de la course en cours (#294).
+    private(set) var climb = ClimbMeter()
 
     init() {
         delegate = LiveDataDelegate()
@@ -67,6 +69,7 @@ final class WorkoutManager {
     func addRoute(_ locations: [CLLocation]) {
         guard let route, isActive, pausedAt == nil else { return }
         hasRoute = true
+        for l in locations { climb.add(altitude: l.altitude, accuracy: l.verticalAccuracy) }
         route.insertRouteData(locations) { _, _ in }
     }
 
@@ -161,6 +164,7 @@ final class WorkoutManager {
             builder = newBuilder
             distance = 0
             hasRoute = false
+            climb = ClimbMeter()
             route = activity == .running ? HKWorkoutRouteBuilder(healthStore: store, device: nil) : nil
 
             let startDate = Date()
@@ -235,6 +239,7 @@ final class WorkoutManager {
     func pause() {
         session?.pause()
         if startedAt != nil, pausedAt == nil { pausedAt = .now }
+        climb.rest()
     }
 
     func resume() {
@@ -278,12 +283,17 @@ final class WorkoutManager {
         onRunDistance = nil
         onRunHeart = nil
         let route = hasRoute ? self.route : nil
+        let climb = self.climb
         self.route = nil
         isActive = false
         endedAt = Date()
         session.end()
         do {
             try await builder.endCollection(at: Date())
+            if route != nil {
+                try? await builder.addMetadata([HKMetadataKeyElevationAscended: HKQuantity(unit: .meter(), doubleValue: climb.up),
+                                                HKMetadataKeyElevationDescended: HKQuantity(unit: .meter(), doubleValue: climb.down)])
+            }
             let workout = try await builder.finishWorkout()
             // Tracé refusé ou vide : la course est gardée quand même.
             if let workout, let route { _ = try? await route.finishRoute(with: workout, metadata: nil) }

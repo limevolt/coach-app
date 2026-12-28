@@ -112,6 +112,7 @@ struct ActivityDetailView: View {
     /// La mesure principale en très grand, le reste sur une ligne : mangue si elle compte pour le plan, sombre sinon.
     private var figures: some View {
         let facts = [distance == nil ? nil : "\(activity.minutes) min", activity.pace.map { "\($0) /km" },
+                     activity.ascentM.flatMap { $0 >= 5 ? "\(Int($0.rounded())) m de montée" : nil },
                      activity.avgHR.map { "\(Int($0.rounded())) bpm" }].compactMap { $0 }
         return VStack(alignment: .leading, spacing: Space.xs) {
             HStack(alignment: .firstTextBaseline, spacing: Space.s) {

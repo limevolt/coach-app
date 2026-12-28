@@ -43,6 +43,8 @@ final class CoachDesk {
         if let live { return quick.map { ChatReply(label: $0.label, effect: .step(.start)) } + live.replies + backReply(live.replies) }
         if let step = store.thread.pending, store.isOpen(step) {
             let replies = store.chat().turn(step).replies
+            // Le bloc course reste proposé tant qu'il est possible : fermer suffit, pas besoin de « Plus tard ».
+            if case .raceFocus = step { return replies }
             return replies + [ChatReply(label: Self.later, effect: .step(.start))]
         }
         return start(store)
@@ -180,7 +182,7 @@ final class CoachDesk {
         live = step == .start ? nil : turn
         back = step.flatMap(CoachChat.parent)
         shownAt = .now
-        store.editThread { $0.say(turn.text, step: step, undo: undo, at: .now); $0.markRead(at: .now) }
+        store.editThread { $0.say(turn.text, step: step, undo: undo, card: turn.card, at: .now); $0.markRead(at: .now) }
     }
 
     /// Demande précise depuis un écran (« Je la fais aujourd'hui ») : même chemin qu'une réponse touchée.

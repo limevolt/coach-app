@@ -310,7 +310,7 @@ private struct DoneCard: View {
                         if let label = item.figureLabel { Text(label).font(.strong) }
                     }
                     if !item.facts.isEmpty {
-                        Text(item.facts.map { "\($0.value) \($0.label)" }.joined(separator: " · ")).font(.detailStrong)
+                        Text(item.facts.map(\.text).joined(separator: " · ")).font(.detailStrong)
                             .accessibilityLabel(item.facts.map(\.spoken).joined(separator: ", "))
                     }
                 }

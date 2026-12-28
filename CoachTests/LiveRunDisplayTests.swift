@@ -61,6 +61,23 @@ final class LiveRunDisplayTests: XCTestCase {
         XCTAssertEqual(try show(heart).line, .warning(up: false, "Ralentis · 156"))
         go(&heart, seconds: 30, speed: 3, hr: 110)
         XCTAssertEqual(try show(heart).line, .plain("Zone 1 · 110"), "en zone facile, un pouls bas n'est pas un défaut")
+        XCTAssertNil(try show(heart).notice)
+        go(&heart, seconds: 200, speed: 3, hr: 110)
+        XCTAssertEqual(try show(heart).line, .plain("Zone 1 · 110"))
+        XCTAssertEqual(try show(heart).notice, "Tu peux accélérer", "dit sans alerte")
+        XCTAssertTrue(try show(heart).isByHeart)
+    }
+
+    /// « 3, 2, 1 » : le chiffre et la suite.
+    func testCountdownShowsWhatComesNext() throws {
+        var run = LiveRun(steps: [LiveRunStep(kind: .work, goal: .seconds(30)), LiveRunStep(kind: .cooldown, goal: .seconds(300))])
+        go(&run, seconds: 26, speed: 3)
+        XCTAssertFalse(try show(run).isCounting)
+        go(&run, seconds: 2, speed: 3)
+        let shown = try show(run)
+        XCTAssertTrue(shown.isCounting)
+        XCTAssertEqual(shown.value, "2")
+        XCTAssertEqual(shown.upcoming, "Retour au calme")
     }
 
     /// Bref ralentissement : l'allure lissée reste hors cible, le bandeau reste avec elle.

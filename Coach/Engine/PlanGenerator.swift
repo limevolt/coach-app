@@ -261,12 +261,21 @@ struct PlanGenerator {
         let runCount = counts[.run] ?? 0
         let sessionCap = Double(settings.sessionMinutes)
         let longCap = Double(settings.defaultLongRunMinutes)
-        let capacity = runCount == 0 ? 0 : sessionCap * Double(runCount - 1) + longCap
+        func capacity(_ runs: Int) -> Double { runs == 0 ? 0 : sessionCap * Double(runs - 1) + longCap }
+        // Bloc course (#293) : une course de plus ces semaines-là.
+        let countsByWeek = weeks.map { WeekComposer.counts(settings: settings, profile: profile, dayCount: days.count, week: $0) }
         let known = start.plausibleRunMinutes
-        let startVolume = min(capacity, known ?? min(Self.unknownStartMinutes, sessionCap * Double(runCount)))
+        let startVolume = min(capacity(runCount), known ?? min(Self.unknownStartMinutes, sessionCap * Double(runCount)))
         let volumes = PlanCalendar.runMinutes(weeks: weeks, start: startVolume,
-                                              weeklyIncrease: increase(chosen, firstDayStart), capacity: capacity,
-                                              increaseByWeek: zip(chosenByWeek, weeks).map { increase($0, $1.monday) })
+                                              weeklyIncrease: increase(chosen, firstDayStart), capacity: capacity(runCount),
+                                              increaseByWeek: zip(chosenByWeek, weeks).map { increase($0, $1.monday) },
+                                              capacityByWeek: countsByWeek.map { capacity($0[.run] ?? 0) })
+        // Un petit volume ne tient pas une course de plus : cette semaine-là, rien n'est échangé.
+        let splitByWeek = zip(countsByWeek, volumes).map { split, volume in
+            (split[.run] ?? 0) > runCount && volume < Self.minVolumePerRun * Double(split[.run] ?? 0) ? counts : split
+        }
+        // La course ajoutée reste un footing jusqu'à la première semaine de progression du bloc, comprise.
+        let focusBuild = zip(splitByWeek, weeks).first { ($0[.run] ?? 0) > runCount && !$1.isDeload }?.1.monday
         // Séance test : niveau choisi « séance test », ou Santé sans donnée utilisable. Reportée si impossible.
         let wantsTest = runCount > 0 && (settings.startLevel == .test || known == nil)
         // Une seule course par semaine : c'est la sortie longue, pas de séance test.
@@ -386,9 +395,10 @@ struct PlanGenerator {
             // sont choisies (sortie longue facile, pas progressive…) et construites comme en phase de base.
             let settling = !settledIn && rampWeek >= 0 && !(ramp?.newModules.isEmpty ?? true)
             let settlingModules = settling ? (ramp?.newModules ?? []) : []
-            var composed = gen.compose(week: week, counts: counts, runVolume: runVolume, withTest: testPending && !eased,
+            var composed = gen.compose(week: week, counts: splitByWeek[i], runVolume: runVolume, withTest: testPending && !eased,
                                    isEventWeek: isEventWeek, maxLong: maxLong, intensity: intensity,
-                                   settlingModules: settlingModules)
+                                   settlingModules: settlingModules,
+                                   easyAddedRun: (splitByWeek[i][.run] ?? 0) > runCount && focusBuild.map { week.monday <= $0 } ?? true)
             // Cours collectif dont le jour n'existe pas cette semaine (début ou fin du plan) : retiré.
             composed.removeAll { $0.fixedDay.map { !weekDays.contains($0) } ?? false }
             composed = capIntensity(composed, intensity: intensity)
@@ -600,7 +610,7 @@ struct PlanGenerator {
 
     func compose(week: PlanWeek, counts: [CoachModuleID: Int], runVolume: Double, withTest: Bool,
                  isEventWeek: Bool, maxLong: Int? = nil, intensity: PlanIntensity = .moderate,
-                 settlingModules: Set<CoachModuleID> = []) -> [ComposedSession] {
+                 settlingModules: Set<CoachModuleID> = [], easyAddedRun: Bool = false) -> [ComposedSession] {
         var slots: [ComposedSession] = []
         // Semaine de mise en route d'une discipline ajoutée (#196, D) : ses séances sont choisies en phase de base.
         func phaseWeek(for module: CoachModuleID) -> PlanWeek { settlingModules.contains(module) ? week.asBase : week }
@@ -608,8 +618,11 @@ struct PlanGenerator {
         if let run = settings.choice(for: .run), let planned = counts[.run], planned > 0 {
             // Petit volume : moins de courses plutôt que des courses gonflées par les durées minimales.
             let n = max(1, min(planned, Int(runVolume / Self.minVolumePerRun)))
-            var kinds = WeekComposer.runKinds(count: n, week: phaseWeek(for: .run), choice: run, profile: profile,
+            // Début du bloc course (#293) : la course ajoutée est un footing.
+            let added = easyAddedRun && n > 1 && n == planned
+            var kinds = WeekComposer.runKinds(count: added ? n - 1 : n, week: phaseWeek(for: .run), choice: run, profile: profile,
                                               intensity: intensity, goal: settings.eventGoal)
+            if added { kinds.append(.easyRun) }
             // Semaine de l'événement : pas de sortie longue.
             if isEventWeek { kinds = kinds.map { ($0 == .longRunEasy || $0 == .longRunProgressive) ? .easyRun : $0 } }
             let spared = kinds.map { WeekComposer.spared($0, zones: zones) }

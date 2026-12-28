@@ -255,6 +255,21 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         session.sendMessage([RunLive.watchingKey: true], replyHandler: nil, errorHandler: nil)
     }
 
+    /// Arrête la course menée par la montre. Vrai seulement quand elle a dit que la course est finie.
+    func stopRun(_ sessionId: String) async -> Bool {
+        guard WCSession.isSupported() else { return false }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable,
+              let data = try? JSONEncoder().encode(RunStop(sessionId: sessionId, askedAt: .now)) else { return false }
+        session.sendMessage([RunStop.messageKey: data], replyHandler: nil, errorHandler: nil)
+        let limit = Date.now.addingTimeInterval(RunStop.lifetime + 2)
+        while Date.now < limit {
+            if RunInProgress.shared.sessionId() != sessionId { return true }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return false
+    }
+
     /// Bouton de la séance guidée sur l'iPhone (pause, passer…) : envoyé à la montre, qui mène la séance.
     func sendGuided(_ command: GuidedCommand) {
         guard WCSession.isSupported() else { return }

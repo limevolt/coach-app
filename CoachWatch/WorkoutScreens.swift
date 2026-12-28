@@ -2,7 +2,7 @@
 // Règles (DESIGN.md, #16) :
 // - avant le départ : un seul bouton, « Commencer » ;
 // - pendant l'effort : nom, série x/y, chrono ou répétitions, rien d'autre ;
-// - l'effort est sur fond mangue, avec une bande noire derrière l'heure ; repos, pause et écran en veille : fond noir ;
+// - l'effort est sur fond mangue, tout l'écran ; repos, pause et écran en veille : fond noir ;
 // - pendant le repos : compte à rebours géant + exercice suivant ;
 // - pause, passer, +30 s et terminer sont sur une page à part (glisser vers la droite).
 
@@ -118,8 +118,8 @@ struct WorkoutStage<Center: View, Bottom: View>: View {
         .background {
             ZStack {
                 Theme.bg.ignoresSafeArea()
-                // Pas sous l'heure : le blanc du système sur la mangue se lit mal.
-                if onEffort { Theme.accent.ignoresSafeArea(edges: [.horizontal, .bottom]).padding(.top, gap) }
+                // Tout l'écran, l'heure comprise (demande du propriétaire).
+                if onEffort { Theme.accent.ignoresSafeArea() }
             }
         }
         .environment(\.onEffort, onEffort)

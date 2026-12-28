@@ -33,6 +33,22 @@ final class WatchTalkTests: XCTestCase {
                                          meters: 3200, activeSince: since, ended: ended))
     }
 
+    /// L'iPhone compte seul, à la seconde ; en pause et pour une distance, le chiffre de la montre.
+    func testPhoneCountsTheStepByItself() {
+        let t0 = Date.now
+        func live(ends: Date? = nil, began: Date? = nil, paused: Date? = nil) -> RunLive {
+            RunLive(sessionId: "a", label: "Échauffement", value: "9:59", unit: "restant", line: "", meters: 0, activeSince: t0,
+                    pausedAt: paused, stepEnds: ends, stepBegan: began)
+        }
+        let ends = t0.addingTimeInterval(60)
+        XCTAssertEqual(live(ends: ends).value(at: t0.addingTimeInterval(1)), "0:59")
+        XCTAssertEqual(live(ends: ends).value(at: t0.addingTimeInterval(2)), "0:58")
+        XCTAssertEqual(live(ends: ends).value(at: t0.addingTimeInterval(70)), "0:00", "l'étape suivante n'est pas encore arrivée")
+        XCTAssertEqual(live(began: t0).value(at: t0.addingTimeInterval(5)), "0:05")
+        XCTAssertEqual(live(ends: ends, paused: t0).value(at: t0.addingTimeInterval(5)), "9:59")
+        XCTAssertEqual(live().value(at: t0), "9:59")
+    }
+
     func testLiveRunOpensThePageThenFades() throws {
         let run = RunInProgress(defaults: nil), t0 = Date.now
         run.receiveLive(try live("a", since: t0), now: t0)

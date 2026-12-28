@@ -93,7 +93,10 @@ final class RunTracker: NSObject {
     /// Une seconde de plus. `time` : secondes de course, pauses exclues.
     func tick(_ time: Double, now: Date = .now) {
         if let lastFix, now.timeIntervalSince(lastFix) > Self.gpsTimeout { gpsLost = true }
-        buzz(run.tick(time))
+        let events = run.tick(time)
+        buzz(events)
+        // « 3, 2, 1 » avant l'étape suivante : un petit coup par chiffre.
+        if events.isEmpty, run.countdownBeat() != nil { Haptics.tick() }
     }
 
     func distance(_ meters: Double, heartRate: Double?, at time: Double) {

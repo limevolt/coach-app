@@ -1,14 +1,15 @@
 // LiveRun.swift — course menée par Coach sur la montre (#244), étape 1 : le calcul, sans écran.
 // Étapes en temps ou en distance, allure lissée, alertes d'allure et de zone. La montre donnera le temps de course
 // (pauses exclues), la distance et le pouls ; l'iPhone affichera le même état en direct.
-// Rien ne l'utilise encore : l'app Exercice mène toujours les courses.
+// Utilisé quand le réglage « Course menée par Coach » est allumé ; sinon l'app Exercice mène les courses.
 // ⚠️ Fichier partagé : appartient aux deux cibles (dossier Shared/).
 
 import Foundation
 
 /// Une étape de la course, répétitions déroulées.
 struct LiveRunStep: Codable, Equatable {
-    enum Kind: String, Codable { case warmup, work, recovery, cooldown }
+    /// `ready` : échauffement fini, l'effort attend que l'on soit à sa place (bas des escaliers, piste). La course enregistre.
+    enum Kind: String, Codable { case warmup, ready, work, recovery, cooldown }
     enum Goal: Codable, Equatable {
         case seconds(Double)
         case meters(Double)
@@ -31,7 +32,12 @@ struct LiveRunStep: Codable, Equatable {
     /// Le déroulé d'une course du plan ; mêmes refus que l'envoi vers l'app Exercice.
     static func steps(of run: RunWorkout) throws -> [LiveRunStep] {
         var out: [LiveRunStep] = []
-        if let step = run.warmup { out.append(try make(step, .warmup)) }
+        if let step = run.warmup {
+            var live = try make(step, .warmup)
+            live.target = live.target ?? .zone(LiveRun.warmupZone)
+            out.append(live)
+            if try waits(before: run.blocks.first?.steps.first) { out.append(LiveRunStep(kind: .ready, goal: .open)) }
+        }
         for block in run.blocks {
             let count = max(1, block.iterations)
             for repetition in 1...count {
@@ -45,6 +51,13 @@ struct LiveRunStep: Codable, Equatable {
         }
         if let step = run.cooldown { out.append(try make(step, .cooldown)) }
         return out
+    }
+
+    /// Un effort attend ; une course facile s'enchaîne.
+    private static func waits(before step: RunStep?) throws -> Bool {
+        guard let step else { return false }
+        if case .zone(let zone) = try step.alert.map(target) { return zone > 2 }
+        return true
     }
 
     private static func make(_ step: RunStep, _ kind: Kind) throws -> LiveRunStep {
@@ -105,8 +118,12 @@ struct LiveRun: Codable, Equatable {
     static let stopSpeed = 0.5
     static let restartSeconds = 3.0
     static let restartSpeed = 0.7
-    /// Dans un effort dur, le pouls monte pendant deux minutes : pas d'« Accélère » avant.
+    /// Le pouls monte pendant deux minutes : pas d'« Accélère » avant.
     static let heartRise = 120.0
+    /// À l'échauffement, on monte en douceur : pas avant cinq minutes.
+    static let warmupRise = 300.0
+    /// Échauffement sans consigne : on reste facile.
+    static let warmupZone = 2
     /// « Passer » juste après un changement d'étape : c'est le même appui, ou l'étape vient de finir toute seule.
     static let skipPause = 2.0
     /// Mise en route de l'étape, ou après un arrêt : l'allure se cale en 15 s, le pouls en 60 s. Rien à l'arrêt.
@@ -141,6 +158,10 @@ struct LiveRun: Codable, Equatable {
     private var changedAt: Double?
     private var outside: Outside?
     private var lastAlert: Double?
+    /// « Accélère » a déjà vibré dans cette étape facile : ensuite, seulement le mot à l'écran.
+    private var nudged = false
+    /// Dernier chiffre du décompte déjà vibré dans cette étape.
+    private var counted: Int?
     /// Alerte à l'écran : elle reste jusqu'au retour dans la cible, même quand la vibration se tait. À n'afficher que si
     /// `aim` est encore connu.
     private(set) var warning: Event?
@@ -265,6 +286,28 @@ struct LiveRun: Codable, Equatable {
         return last.heartRate
     }
 
+    // MARK: Décompte
+
+    /// 3, 2, 1 avant la fin de l'étape ; en distance, d'après l'allure du moment. Nil : plus tard, à l'arrêt, ou étape sans fin.
+    var countdown: Int? {
+        let left: Double
+        switch remaining {
+        case .seconds(let s): left = s
+        case .meters(let m):
+            guard let speed, speed > Self.restartSpeed else { return nil }
+            left = m / speed - (time - last.time)
+        case .open, nil: return nil
+        }
+        return left > 0 && left <= 3 ? Int(left.rounded(.up)) : nil
+    }
+
+    /// Le chiffre à faire vibrer maintenant, une seule fois chacun, en descendant.
+    mutating func countdownBeat() -> Int? {
+        guard let countdown, countdown < counted ?? 4 else { return nil }
+        counted = countdown
+        return countdown
+    }
+
     // MARK: Étapes
 
     /// Finit toutes les étapes terminées entre deux mesures (plusieurs si l'écran était éteint), à leur vraie limite.
@@ -302,6 +345,8 @@ struct LiveRun: Codable, Equatable {
         steadySince = start
         outside = nil
         lastAlert = nil
+        nudged = false
+        counted = nil
         warning = nil
     }
 
@@ -356,8 +401,11 @@ struct LiveRun: Codable, Equatable {
             if !stopped, sample.time - steadySince >= Self.heartGrace, let bpm = sample.heartRate, let now = zone(bpm) {
                 // En récupération, le pouls redescend tout seul : rien à dire.
                 if now > target, steps[index].kind != .recovery { side = true }
-                // Trop lent n'est un défaut que dans un effort dur, et le pouls met deux minutes à y monter.
-                if now < target, steps[index].kind == .work, target >= 4, sample.time - stepStart >= Self.heartRise { side = false }
+                // Trop bas se dit partout, sauf quand le pouls doit redescendre ; il met deux minutes à monter.
+                // Zone 3 : escaliers et trail en continu, le pouls y tombe à chaque descente, à faire doucement.
+                let warming = steps[index].kind == .warmup
+                if now < target, target != 3, steps[index].kind == .work || warming,
+                   sample.time - stepStart >= (warming ? Self.warmupRise : Self.heartRise) { side = false }
             }
         }
         guard let high = side else {
@@ -378,6 +426,11 @@ struct LiveRun: Codable, Equatable {
         // Le bandeau dit où l'on en est ; le silence ne vaut que pour la vibration.
         warning = isPace ? (high ? .tooFast : .tooSlow) : (high ? .tooHigh : .tooLow)
         guard lastAlert.map({ sample.time - $0 >= Self.alertPause }) ?? true else { return nil }
+        // En facile, un pouls bas n'est pas grave : une seule vibration par étape, le mot reste à l'écran.
+        if !high, case .zone(let target) = steps[index].target, target < 4 {
+            guard !nudged else { return nil }
+            nudged = true
+        }
         lastAlert = sample.time
         return warning
     }

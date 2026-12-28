@@ -124,6 +124,9 @@ private struct CountBar: View {
 /// « Cœur en footing  142 → 139 bpm »
 struct CompareRow: View {
     let row: CurveStory.Row
+    var showsLine = true
+    /// VoiceOver : « maintenant » pour un progrès, « puis » pour une proposition.
+    var spokenArrow = "maintenant"
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -137,9 +140,9 @@ struct CompareRow: View {
                 .font(.number)
         }
         .padding(.vertical, Space.s)
-        .frame(minHeight: Theme.rowHeight)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
+        .frame(minHeight: showsLine ? Theme.rowHeight : nil)
+        .overlay(alignment: .bottom) { if showsLine { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) } }
         .accessibilityElement()
-        .accessibilityLabel("\(row.title) : \(row.before), maintenant \(row.after)")
+        .accessibilityLabel("\(row.title) : \(row.before), \(spokenArrow) \(row.after)")
     }
 }

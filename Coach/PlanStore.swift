@@ -29,6 +29,10 @@ final class PlanStore {
 
     /// Conversation avec le coach (#286), et le dernier changement qu'on peut annuler.
     private(set) var thread = ChatThread()
+    /// Bloc course (#293) : ce que le coach peut proposer, et le bloc en cours (`refreshRaceFocus`).
+    var focusOffer: RaceFocusOffer?
+    var raceFocus: RaceFocus?
+    var focusRuns = 0
     /// Changements qu'on peut encore retirer (#286), et celui que le bandeau montre.
     private(set) var undos: [PlanUndo] = []
     private(set) var undoShown: UUID?
@@ -1267,6 +1271,11 @@ final class PlanStore {
         return .done(value)
     }
 
+    /// Le détail de l'envoi reste dans les réglages : l'accueil et le plan ne parlent que d'un problème.
+    var syncTrouble: String? {
+        status.flatMap { $0.contains("⚠️") || $0.hasPrefix("La montre n'a pas répondu") ? $0 : nil }
+    }
+
     /// `force: false` = une seule fois par jour (au lancement de l'app), en arrière-plan.
     /// `quiet: true` = en arrière-plan, sans griser l'écran (#71).
     func sync(force: Bool = true, quiet: Bool = false) async {
@@ -1275,8 +1284,14 @@ final class PlanStore {
         guard let plan else { return }
         let today = Day.key(.now)
         if !force, defaults.string(forKey: "lastSyncDay") == today { return }
-        let runSync = self.runSync
-        switch await onWatch(counted: force && !quiet, { await runSync(plan) }) {
+        let runSync = self.runSync, runRemoveAll = self.runRemoveAll
+        // Une seule app peut suivre une course à la fois (#244) : menée par Coach, elle n'est plus proposée dans Exercice.
+        let coachLeads = coachLeadsRuns
+        switch await onWatch(counted: force && !quiet, {
+            guard coachLeads else { return await runSync(plan) }
+            await runRemoveAll()
+            return "Tes séances sont dans Coach, sur la montre."
+        }) {
         case .done(let message):
             status = message
         case .timedOut:
@@ -1339,7 +1354,7 @@ final class PlanStore {
 
     /// Avec le plan : la question du coach (#290), et l'essai de la course menée par Coach (#244).
     func watchExtras(now: Date = .now) -> WatchExtras {
-        WatchExtras(coachLeadsRuns: defaults.bool(forKey: Self.coachLeadsRunsKey),
+        WatchExtras(coachLeadsRuns: coachLeadsRuns,
                     maxHeartRate: zoneMaxHR ?? (defaults.object(forKey: Self.maxHeartRateKey) as? Double),
                     restingHeartRate: restingHeartRate,
                     ask: watchAsk(now: now),
@@ -1347,6 +1362,7 @@ final class PlanStore {
                         .compactMap { s in SessionOutline.make(s).minutes.map { (s.id, $0) } }, uniquingKeysWith: { a, _ in a }))
     }
     static let coachLeadsRunsKey = "coachLeadsRuns"
+    var coachLeadsRuns: Bool { defaults.bool(forKey: Self.coachLeadsRunsKey) }
     static let maxHeartRateKey = "coachMaxHeartRate"
     /// Pouls au repos : la moyenne des dernières mesures de Santé.
     private var restingHeartRate: Double? { defaults.object(forKey: Self.restingHeartRateKey) as? Double }
@@ -1517,6 +1533,20 @@ final class PlanStore {
     func setHealthActivitiesForTesting(_ list: [HealthActivity]) { healthActivities = list }
     #endif
 
+    /// La montée des courses récentes, relue sans faire attendre le reste (#294).
+    private func fillClimbs(now: Date) {
+        let ids = healthActivities.filter { Self.missesClimb($0, own: Bundle.main.bundleIdentifier, now: now) }.map(\.id)
+        guard !ids.isEmpty, !DemoMode.isOn else { return }
+        Task {
+            for id in ids {
+                guard let up = await HealthReader().climb(of: id),
+                      let i = healthActivities.firstIndex(where: { $0.id == id }), healthActivities[i].ascentM == nil else { continue }
+                healthActivities[i].ascentM = up
+                persistActivityFile()
+            }
+        }
+    }
+
     /// Faite dans Coach (journal) ou avec une autre app (Santé).
     func isDone(_ sessionId: String) -> Bool {
         log(for: sessionId) != nil || healthLinks.bySession[sessionId] != nil
@@ -1645,12 +1675,13 @@ final class PlanStore {
             // Lecture en échec : le cache est gardé tel quel, et le risque de la semaine reste à calculer.
             if let list {
                 // La période relue remplace ce qu'on avait (séances supprimées de Santé comprises) ; le reste est gardé.
-                let merged = (healthActivities.filter { $0.start < from } + activityChoices.corrected(list)).sorted { $0.start < $1.start }
+                let merged = (healthActivities.filter { $0.start < from } + Self.keepingClimbs(activityChoices.corrected(list), from: healthActivities)).sorted { $0.start < $1.start }
                 if merged != healthActivities {
                     healthActivities = merged
                     persistActivityFile()
                     pushToWatch()
                 }
+                fillClimbs(now: now)
                 updateRunLevel(now: now)
                 await refreshRunTests(generation: generation)
                 guard generation == refreshGeneration else { return }
@@ -2451,7 +2482,7 @@ final class PlanStore {
     }
 
     /// Fatigue actuelle au-dessus du plafond (modèle de progression fiable) : les intervalles ne montent pas.
-    private func fatigueAboveCeiling(_ known: [LoadItem]? = nil, now: Date) -> Bool {
+    func fatigueAboveCeiling(_ known: [LoadItem]? = nil, now: Date) -> Bool {
         guard let params = CoachStorage.loadMemory().runProgression, ProgressionModel.isReliable(params) else { return false }
         let items = (known ?? loadItems()).filter { $0.date < now }
         guard let start = items.map(\.date).min() else { return false }
@@ -2469,7 +2500,7 @@ final class PlanStore {
     }
 
     /// Douleur notée sur n'importe quelle séance dans les 14 derniers jours : les intervalles ne montent pas.
-    private func recentPain(now: Date) -> Bool { !recentPainZones(now: now).isEmpty }
+    func recentPain(now: Date) -> Bool { !recentPainZones(now: now).isEmpty }
 
     /// Bornes de la progression : hausse hebdomadaire apprise et durées maximales des réglages.
     private func progressionLimits() -> ProgressionLimits {

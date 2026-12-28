@@ -77,18 +77,25 @@ struct DoneItemView: View {
     private var facts: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.s))
-        return layout {
-            ForEach(item.facts, id: \.self) { fact in
-                VStack(spacing: Space.hairline) {
-                    Text(fact.value).font(.number).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(fact.label).font(.small).foregroundStyle(Theme.muted)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, Space.m)
-                .background(Theme.onAccent, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(fact.spoken)
+        // Quatre chiffres : deux par ligne, sinon les mots se coupent.
+        let half = item.facts.count > 3 && !typeSize.isAccessibilitySize ? 2 : item.facts.count
+        return VStack(spacing: Space.s) {
+            layout { tiles(item.facts.prefix(half)) }
+            if half < item.facts.count { layout { tiles(item.facts.dropFirst(half)) } }
+        }
+    }
+
+    private func tiles(_ facts: ArraySlice<DoneItem.Fact>) -> some View {
+        ForEach(facts, id: \.self) { fact in
+            VStack(spacing: Space.hairline) {
+                Text(fact.value).font(.number).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.8)
+                Text(fact.label).font(.small).foregroundStyle(Theme.muted)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Space.m)
+            .background(Theme.onAccent, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(fact.spoken)
         }
     }
 

@@ -61,6 +61,7 @@ struct PlanPathPage: View {
         .task(id: store.plan?.key) {
             plannerRead = false
             planner = await store.planChangePlanner()
+            await store.refreshRaceFocus()
             plannerRead = true
         }
         // Relu après un nouveau test, un objectif changé et à chaque retour sur l'onglet.
@@ -85,19 +86,20 @@ struct PlanPathPage: View {
 
     private func content(_ plan: TrainingPlan) -> some View {
         let goals = (plan.goals ?? []).filter { ($0.daysLeft ?? 0) >= 0 }
-        let steps = PlanPath.make(plan: plan, light: planner?.lightWeeks ?? [], goal: goals.compactMap(\.deadline).min(),
+        let steps = PlanPath.make(plan: plan, light: planner?.lightWeeks ?? [], goal: goals.compactMap(\.deadline).min(), focus: store.raceFocus,
                                   isDone: { store.isDone($0) }, now: now).steps
         return VStack(alignment: .leading, spacing: Space.l) {
             header
             card(steps)
             VStack(spacing: 0) {
                 ForEach(goals) { goal in goalRow(goal) }
+                if let focus = store.raceFocus { focusRow(focus) }
                 ForEach(races(plan)) { race in raceRow(race) }
                 if let notes = plan.notes, !notes.isEmpty {
                     row(lead: nil, title: "Consignes du coach") { showNotes = true }
                 }
             }
-            if let status = store.status {
+            if let status = store.syncTrouble {
                 Text(status).font(.detail).foregroundStyle(Theme.muted)
             }
         }
@@ -138,12 +140,20 @@ struct PlanPathPage: View {
 
     private func card(_ steps: [PlanPath.Step]) -> some View {
         let here = steps.first { $0.state == .current }
+        let focused = steps.indices.filter { steps[$0].inFocus }
         let rows = CGFloat(PlanPath.rows(steps.count) - 1)
         return VStack(alignment: .leading, spacing: Space.xl) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(here.map { "Semaine \($0.number)" } ?? (steps.first?.state == .coming ? "Ça commence bientôt" : "Plan bouclé"))
                     .font(.cardTitle)
-                Text("Touche une semaine pour l'ouvrir").font(.strong)
+                if let focus = store.raceFocus {
+                    HStack(spacing: Space.s) {
+                        Capsule().fill(Theme.onAccent).frame(width: Theme.pathLegend.width, height: Theme.pathLegend.height).accessibilityHidden(true)
+                        Text(focusLegend(focus)).font(.strong)
+                    }
+                } else {
+                    Text("Touche une semaine pour l'ouvrir").font(.strong)
+                }
             }
             .foregroundStyle(Theme.onAccent)
             .fixedSize(horizontal: false, vertical: true)
@@ -151,6 +161,11 @@ struct PlanPathPage: View {
                 PathShape(count: steps.count)
                     .trim(from: 0, to: drawn || reduceMotion ? 1 : 0)
                     .stroke(Theme.accentShade, style: StrokeStyle(lineWidth: Theme.pathStroke, lineCap: .round, lineJoin: .round))
+                if let first = focused.first, let last = focused.last {
+                    PathShape(count: steps.count, part: first...last)
+                        .stroke(Theme.onAccent, style: StrokeStyle(lineWidth: Theme.pathStroke, lineCap: .round, lineJoin: .round))
+                        .opacity(drawn || reduceMotion ? 1 : 0)
+                }
                 ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
                     NavigationLink(value: WeekRoute(start: step.start)) { PathDot(step: step) }
                         .buttonStyle(.coachPressable)
@@ -187,6 +202,21 @@ struct PlanPathPage: View {
             + (forecast.statusLabel.map { "\n\($0)" } ?? "")
     }
 
+    // MARK: Bloc course (#293)
+
+    private func focusLegend(_ focus: RaceFocus) -> String {
+        let left = focus.weeksLeft(today: now)
+        if focus.from > Day.key(now) { return "Bloc course dès lundi" }
+        return left > 1 ? "Bloc course : encore \(left) semaines" : "Bloc course : dernière semaine"
+    }
+
+    private func focusRow(_ focus: RaceFocus) -> some View {
+        row(lead: nil, symbol: .run, title: "Bloc course", detail: focus.lastDay.map { "Jusqu'au " + RaceTalk.short($0) }) {
+            desk.ask(.currentFocus, saying: "Mon bloc course", store)
+        }
+        .accessibilityIdentifier("bloc-course")
+    }
+
     private func races(_ plan: TrainingPlan) -> [PlanRace] {
         (plan.races ?? []).filter { ($0.daysUntil(from: now) ?? -1) >= 0 }.sorted { $0.date < $1.date }
     }
@@ -202,11 +232,15 @@ struct PlanPathPage: View {
         .accessibilityIdentifier("course-officielle")
     }
 
-    private func row(lead: String?, leadColor: Color = Theme.accent, title: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
+    private func row(lead: String?, leadColor: Color = Theme.accent, symbol: Sport? = nil, title: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Space.m) {
                 // Mêmes colonnes d'une ligne à l'autre.
                 if let lead { Text(lead).font(.number).monospacedDigit().foregroundStyle(leadColor).frame(minWidth: Theme.countdownWidth, alignment: .leading) }
+                if let symbol {
+                    SportSymbol(symbol, size: Theme.pathFlame).foregroundStyle(Theme.text)
+                        .frame(minWidth: Theme.countdownWidth, alignment: .leading).accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: Space.hairline) {
                     Text(title).font(.strong).foregroundStyle(Theme.text)
                     if let detail { Text(detail).font(.detail).foregroundStyle(Theme.muted) }
@@ -224,7 +258,7 @@ struct PlanPathPage: View {
     }
 }
 
-/// Une étape : flamme (semaine parfaite), numéro, petite étape (allégée), ou l'objectif.
+/// Une étape : flamme (semaine parfaite), numéro (plus petit pour une semaine allégée), ou l'objectif.
 private struct PathDot: View {
     let step: PlanPath.Step
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -239,18 +273,20 @@ private struct PathDot: View {
         ZStack {
             Circle().fill(past ? Theme.onAccent : (white ? Theme.text : Theme.accent))
             Circle().strokeBorder(Theme.onAccent, lineWidth: Theme.pathDotStroke)
-            if step.isPerfect {
-                Flame(height: Theme.pathFlame).foregroundStyle(Theme.accent)
-            } else if step.isGoal {
+            if step.isGoal, !step.isPerfect {
                 Image(systemName: "flag.fill").font(Theme.smallIconFont).foregroundStyle(past ? Theme.text : Theme.onAccent)
-            } else if !(step.isLight && step.state == .coming) {
-                Text("\(step.number)").font(Theme.pathDotFont).foregroundStyle(past ? Theme.text : Theme.onAccent)
+            } else {
+                Text("\(step.number)").font(size == Theme.pathSmallDot ? Theme.pathSmallDotFont : Theme.pathDotFont).foregroundStyle(past ? Theme.text : Theme.onAccent)
             }
         }
         .frame(width: size, height: size)
         .zoomSource(step.start, radius: size / 2)
         .overlay(alignment: .topTrailing) {
-            if step.hasRace, !step.isGoal {
+            // Le numéro reste toujours lisible : la flamme se pose sur le bord.
+            if step.isPerfect {
+                Flame(height: Theme.dotBadge).foregroundStyle(Theme.onAccent)
+                    .offset(x: Theme.dotBadge / 2, y: -Theme.dotBadge / 2)
+            } else if step.hasRace, !step.isGoal {
                 Image(systemName: "flag.fill").font(Theme.badgeFont).foregroundStyle(Theme.onAccent)
                     .offset(x: Theme.dotBadge / 2, y: -Theme.dotBadge / 2)
             }

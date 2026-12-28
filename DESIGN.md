@@ -107,7 +107,7 @@ Les mesures sont des jetons (`Shared/DesignTokens.swift`) : voir « Design syst�
 - **Icône de l'app** : bulle mangue sur fond noir, trois traits penchés noirs.
 
 ### Montre
-- **Effort = fond mangue**, textes et chrono noirs, avec une **bande noire derrière l'heure**.
+- **Effort = fond mangue**, textes et chrono noirs, sur tout l'écran, l'heure comprise.
 - **Repos, départ, pause et écran en veille (`isLuminanceReduced`) = fond noir.** Chrono blanc au repos,
   mangue en veille pendant l'effort, gris en pause (avec « En pause »).
 - Chronos de 98 (46 mm) ou 82 (41 mm) ; un cran plus petit à partir de dix minutes, choisi une fois au départ :
@@ -161,8 +161,11 @@ propriétaire le signale.
   glissant vers la droite, comme dans l'app Exercice. Les écrans d'effort et de repos n'ont pas
   d'autre bouton que l'action de l'étape (« Série faite »).
 - **La question du coach (#290)** : en haut de l'accueil et à la fin d'une séance, trois réponses au plus et « Plus tard ».
-- **Course menée par Coach (essai, #244)** : départ quand le GPS est prêt, l'étape en très grand, une deuxième page pour les
-  totaux ; pause et étape suivante sur la page de commandes. Mangue en fraction, noir en récupération.
+- **Course menée par Coach (essai, #244)** : départ quand le GPS est prêt, ce qui reste de l'étape en très grand. Dessous,
+  la zone du cœur, seulement quand l'étape en vise une : rien d'autre (choix du propriétaire, 28/12/2026). Hors de la cible,
+  le mot « Ralentis » ou « Accélère », une flèche, et la zone sur fond blanc. Après l'échauffement, une séance
+  d'effort attend « C'est parti » (le temps de rejoindre l'escalier ou la piste) et continue d'enregistrer. Distance, moyenne et battements sur une deuxième page ; pause et étape
+  suivante sur la page de commandes. Mangue en fraction, noir en récupération.
 - **Lancer depuis l'iPhone** : « C'est parti » (un seul gros bouton, sans texte autour ; même libellé sur l'accueil et sur la séance)
   ouvre Coach sur la montre et la séance y démarre aussitôt, sans second « Commencer » (choix du
   propriétaire, 18/11/2026). Exception : une course s'ouvre prête, l'app Exercice demande son départ.

@@ -22,6 +22,9 @@ struct DoneItem: Identifiable, Hashable {
         var label: String
         /// « 141 battements par minute » : ce que lit VoiceOver.
         var spoken: String
+        /// Dans une phrase : « Effort soutenu », pas « Soutenu ressenti ».
+        var inline: String?
+        var text: String { inline ?? "\(value) \(label)" }
     }
 
     var id: String
@@ -49,12 +52,16 @@ struct DoneItem: Identifiable, Hashable {
         if let a = activity, !minutesShown {
             out.append(Fact(value: "\(a.minutes)", label: "minutes", spoken: "\(a.minutes) minutes"))
         }
+        if let up = activity?.ascentM.map({ Int($0.rounded()) }), up >= 5 {
+            out.append(Fact(value: "\(up)", label: "m de montée", spoken: "\(up) mètres de montée"))
+        }
         if let hr = activity?.avgHR.map({ Int($0.rounded()) }) {
             out.append(Fact(value: "\(hr)", label: "cœur moyen", spoken: "cœur moyen, \(hr) battements par minute"))
         }
         if let effort {
             let word = EffortPicker.word(effort)
-            out.append(Fact(value: word, label: "ressenti", spoken: "ressenti, \(word.localizedLowercase)"))
+            out.append(Fact(value: word, label: "ressenti", spoken: "ressenti, \(word.localizedLowercase)",
+                            inline: "effort \(word.localizedLowercase)"))
         }
         return out
     }

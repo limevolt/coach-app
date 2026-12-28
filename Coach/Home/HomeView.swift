@@ -88,6 +88,7 @@ struct HomeView: View {
 
     private func refresh() async {
         await store.refreshActivities(now: .now)
+        await store.refreshRaceFocus()
         // Une conversation en cours n'est pas coupée : la suite arrive quand elle se ferme.
         if !desk.isOpen { store.postCoachNews() }
     }
@@ -125,7 +126,7 @@ struct HomeView: View {
                     .transition(.opacity)
             }
             OffDaysBanner()
-            if let status = store.status {
+            if let status = store.syncTrouble {
                 Text(status).font(.detail).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
             }
         }

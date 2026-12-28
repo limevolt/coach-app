@@ -20,7 +20,7 @@ struct ChatView: View {
         .accessibilityAction(.escape) { desk.close(store) }
         .onChange(of: store.thread.messages.last) { _, message in
             guard let message, message.fromCoach else { return }
-            AccessibilityNotification.Announcement("Coach. \(message.text)").post()
+            AccessibilityNotification.Announcement("Coach. \(message.spoken)").post()
         }
     }
 
@@ -83,6 +83,10 @@ struct ThreadScroll: View {
                         VStack(alignment: .leading, spacing: 0) {
                             if let lines = message.lines { ChangeCard(lines: lines) } else {
                                 MessageBubble(text: message.text, fromCoach: message.fromCoach)
+                                if let card = message.card {
+                                    ProposalCard(card: card).padding(.top, Space.s)
+                                    if let after = card.after { MessageBubble(text: after, fromCoach: true).padding(.top, Space.s) }
+                                }
                             }
                             if !isTyping { takeBack(message) }
                         }
@@ -163,6 +167,23 @@ struct MessageBubble: View {
     }
 }
 
+/// Une proposition du coach en chiffres : avant → après, sur une carte sombre.
+struct ProposalCard: View {
+    let card: ChatCard
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(card.title).font(.strong).foregroundStyle(Theme.text)
+            ForEach(card.lines) { line in
+                CompareRow(row: .init(title: line.name, before: line.before, after: line.after), showsLine: false, spokenArrow: "puis")
+            }
+            Text(card.caption).font(.detail).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+}
+
 /// Le coach écrit : ses trois traits qui respirent.
 struct TypingBubble: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -189,6 +210,17 @@ struct ReplyChips: View {
     let choose: (ChatReply) -> Void
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            if let main = replies.first(where: \.isMain) {
+                Button(main.label) { choose(main) }
+                    .buttonStyle(.coachPrimary())
+                    .accessibilityIdentifier("reponse-\(main.label)")
+            }
+            chips(replies.filter { !$0.isMain })
+        }
+    }
+
+    private func chips(_ replies: [ChatReply]) -> some View {
         ChipFlow(spacing: Space.s) {
             ForEach(Array(replies.enumerated()), id: \.element) { i, reply in
                 Button { choose(reply) } label: { ReplyLabel(text: reply.label) }

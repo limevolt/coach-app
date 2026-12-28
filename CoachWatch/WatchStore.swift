@@ -50,6 +50,10 @@ final class WatchStore {
         }
         bridge.onExtras = { [weak self] data in self?.applyExtras(data) }
         bridge.onWatching = { [weak self] in self?.watchedAt = .now }
+        bridge.onRunStop = { [weak self] stop in
+            guard let self, stop.applies(to: self.ledRun) else { return }
+            self.stopLedRun?()
+        }
         bridge.onStart = { [weak self] data in self?.applyStart(data) }
         bridge.activate()
     }
@@ -81,6 +85,9 @@ final class WatchStore {
     /// L'iPhone a dit il y a moins de 30 s qu'il montre la course (il le répète).
     var phoneIsWatching: Bool { watchedAt.map { Date.now.timeIntervalSince($0) < 30 } ?? false }
     @ObservationIgnored private var watchedAt: Date?
+    /// Course menée en ce moment, et comment l'arrêter quand l'iPhone le demande, même écran éteint.
+    @ObservationIgnored var ledRun: String?
+    @ObservationIgnored var stopLedRun: (() -> Void)?
 
     /// Course menée par Coach : ses chiffres, pour l'iPhone ouvert.
     func sendRunLive(_ live: RunLive) {
@@ -206,6 +213,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     var onStart: ((Data) -> Void)?
     var onExtras: ((Data) -> Void)?
     var onWatching: (() -> Void)?
+    var onRunStop: ((RunStop) -> Void)?
     var onGuidedCommand: ((GuidedCommand) -> Void)?
 
     func activate() {
@@ -279,10 +287,12 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         let start = context["start"] as? Data
         let extras = context[WatchExtras.messageKey] as? Data
         let watching = context[RunLive.watchingKey] != nil
+        let stop = (context[RunStop.messageKey] as? Data).flatMap { try? JSONDecoder().decode(RunStop.self, from: $0) }
         let command = (context[GuidedSync.commandKey] as? String).flatMap(GuidedCommand.init(rawValue:))
         Task { @MainActor in
             if let command { self.onGuidedCommand?(command) }
             if watching { self.onWatching?() }
+            if let stop { self.onRunStop?(stop) }
             // Les séances d'abord : la demande de démarrage doit trouver sa séance.
             if let sessions { self.onSessions?(sessions) }
             if let extras { self.onExtras?(extras) }

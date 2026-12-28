@@ -30,14 +30,14 @@ final class LiveRunTests: XCTestCase {
                                 RunStep(purpose: "recovery", goal: StepGoal(type: "time", value: 90, unit: "s"))])],
                              cooldown: RunStep(goal: StepGoal(type: "open")))
         let steps = try LiveRunStep.steps(of: run)
-        XCTAssertEqual(steps.map(\.kind), [.warmup, .work, .recovery, .work, .recovery, .cooldown])
+        XCTAssertEqual(steps.map(\.kind), [.warmup, .ready, .work, .recovery, .work, .recovery, .cooldown])
         XCTAssertEqual(steps[0].goal, .seconds(900))
         XCTAssertEqual(steps[0].target, .zone(2))
-        XCTAssertEqual(steps[3].goal, .meters(400))
-        XCTAssertEqual(steps[3].repetition, 2)
-        XCTAssertEqual(steps[4].goal, .seconds(90))
-        XCTAssertEqual(steps[5].goal, .open)
-        guard case .speed(let slow, let fast) = steps[1].target else { return XCTFail("allure attendue") }
+        XCTAssertEqual(steps[4].goal, .meters(400))
+        XCTAssertEqual(steps[4].repetition, 2)
+        XCTAssertEqual(steps[5].goal, .seconds(90))
+        XCTAssertEqual(steps[6].goal, .open)
+        guard case .speed(let slow, let fast) = steps[2].target else { return XCTFail("allure attendue") }
         XCTAssertEqual(slow, 1000.0 / 300, accuracy: 0.001)
         XCTAssertEqual(fast, 1000.0 / 240, accuracy: 0.001)
         XCTAssertThrowsError(try LiveRunStep.steps(of: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [
@@ -231,13 +231,36 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(run.stepMeters, 200, accuracy: 0.001)
     }
 
-    // Pouls trop bas : jamais un défaut en zone facile ; dans un effort dur, pas avant deux minutes.
-    func testLowHeartRateOnlyMattersInHardEfforts() {
+    // Pouls trop bas : dit après deux minutes ; en facile, une seule vibration ; jamais au retour au calme.
+    func testLowHeartRateIsToldAfterTwoMinutes() {
         var easy = LiveRun(steps: [LiveRunStep(kind: .work, goal: .open, target: .zone(2))])
-        XCTAssertEqual(go(&easy, seconds: 300, speed: 3, hr: 100), [])
+        XCTAssertEqual(go(&easy, seconds: 118, speed: 3, hr: 100), [], "le pouls monte encore")
+        XCTAssertEqual(go(&easy, seconds: 300, speed: 3, hr: 100), [.tooLow], "en facile, une seule vibration")
+        XCTAssertEqual(easy.warning, .tooLow, "le mot reste à l'écran")
+        var warm = LiveRun(steps: [LiveRunStep(kind: .warmup, goal: .open, target: .zone(2))])
+        XCTAssertEqual(go(&warm, seconds: 298, speed: 3, hr: 100), [], "l'échauffement monte en douceur")
+        XCTAssertEqual(go(&warm, seconds: 60, speed: 3, hr: 100), [.tooLow])
+        var stairs = LiveRun(steps: [LiveRunStep(kind: .work, goal: .open, target: .zone(3))])
+        XCTAssertEqual(go(&stairs, seconds: 300, speed: 3, hr: 100), [], "descente d'escaliers ou de trail : jamais « Accélère »")
+        var cool = LiveRun(steps: [LiveRunStep(kind: .cooldown, goal: .open, target: .zone(2))])
+        XCTAssertEqual(go(&cool, seconds: 300, speed: 3, hr: 100), [], "au retour au calme, le pouls doit redescendre")
         var hard = LiveRun(steps: [LiveRunStep(kind: .work, goal: .open, target: .zone(4))])
         XCTAssertEqual(go(&hard, seconds: 118, speed: 3, hr: 130), [], "le pouls monte encore")
         XCTAssertEqual(go(&hard, seconds: 40, speed: 3, hr: 130), [.tooLow])
+    }
+
+    // « 3, 2, 1 » : un petit coup par chiffre, une seule fois, en temps comme en distance ; jamais dans une étape sans fin.
+    func testCountdownBeforeTheNextStep() {
+        var run = LiveRun(steps: [LiveRunStep(kind: .warmup, goal: .seconds(30)), LiveRunStep(kind: .work, goal: .meters(200)),
+                                  LiveRunStep(kind: .cooldown, goal: .open)])
+        var beats: [Int] = []
+        for second in 1...120 {
+            _ = go(&run, seconds: 1, speed: 4)
+            _ = second
+            if let beat = run.countdownBeat() { beats.append(beat) }
+            XCTAssertNil(run.countdownBeat(), "jamais deux fois")
+        }
+        XCTAssertEqual(beats, [3, 2, 1, 3, 2, 1])
     }
 
     // En récupération, le pouls redescend tout seul.
@@ -258,5 +281,27 @@ final class LiveRunTests: XCTestCase {
         XCTAssertEqual(go(&copy, seconds: 10, speed: 3), [.finished])
         XCTAssertEqual(copy.skip(at: 40), [])
         XCTAssertTrue(LiveRun(steps: []).finished)
+    }
+
+    /// Échauffement fini loin de l'escalier : l'effort attend, la course continue de compter.
+    func testEffortWaitsAfterTheWarmup() throws {
+        func plan(_ zone: Int?) -> RunWorkout {
+            RunWorkout(warmup: RunStep(purpose: nil, goal: StepGoal(type: "time", value: 1, unit: "min"), alert: nil),
+                       blocks: [RunBlock(iterations: 1, steps: [
+                           RunStep(purpose: "work", goal: StepGoal(type: "time", value: 5, unit: "min"),
+                                   alert: zone.map { StepAlert(type: "hrZone", zone: $0, min: nil, max: nil) })])], cooldown: nil)
+        }
+        XCTAssertEqual(try LiveRunStep.steps(of: plan(2)).map(\.kind), [.warmup, .work], "facile : ça s'enchaîne")
+        XCTAssertEqual(try LiveRunStep.steps(of: plan(nil)).map(\.kind), [.warmup, .ready, .work])
+
+        var run = LiveRun(steps: try LiveRunStep.steps(of: plan(4)))
+        _ = run.tick(60)
+        XCTAssertEqual(run.step?.kind, .ready)
+        _ = run.tick(400)
+        XCTAssertEqual(run.step?.kind, .ready, "attend aussi longtemps qu'il faut")
+        XCTAssertEqual(run.time, 400, "le temps continue")
+        _ = run.skip(at: 400)
+        XCTAssertEqual(run.step?.kind, .work)
+        XCTAssertEqual(run.stepSeconds, 0, accuracy: 0.01, "l'effort part de zéro")
     }
 }

@@ -74,6 +74,7 @@ enum Theme {
     static let watchPip = CGSize(width: 22, height: 6)
     static let watchControlIcon = Font.system(size: 22, weight: .bold)
     static let watchStepIcon = Font.system(size: 16, weight: .bold)
+    static let watchMeasureIcon = Font.system(size: 12, weight: .bold)
     static let watchDoneIcon = Font.system(size: 18, weight: .heavy)
     static let watchDoneCircle: CGFloat = 34
 
@@ -286,10 +287,13 @@ enum Theme {
     static let pathMargin: CGFloat = 34
     static let pathDot: CGFloat = 36
     static let pathBigDot: CGFloat = 44
-    static let pathSmallDot: CGFloat = 26
+    /// Légende du bloc course : un bout du trait noir du chemin.
+    static let pathLegend = CGSize(width: 28, height: 14)
+    static let pathSmallDot: CGFloat = 30
     static let pathDotStroke: CGFloat = 3
     static let pathFlame: CGFloat = 20
     static let pathDotFont = Font.custom(CoachFont.title, fixedSize: 22)
+    static let pathSmallDotFont = Font.custom(CoachFont.title, fixedSize: 17)
     static let dayLabelWidth: CGFloat = 24
     /// « J-67 », devant l'objectif et les courses du plan.
     static let countdownWidth: CGFloat = 52

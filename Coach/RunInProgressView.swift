@@ -8,6 +8,12 @@ struct RunInProgressView: View {
     let session: PlannedSession
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var asksEnd = false
+    @State private var noAnswer = false
+    @State private var stopping = false
+
+    /// Menée par Coach : la montre peut être arrêtée d'ici, même si ses chiffres se font attendre.
+    private var isLed: Bool { store.coachLeadsRuns || RunInProgress.shared.liveRun(session.id) != nil }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,12 +41,30 @@ struct RunInProgressView: View {
             }
             // Seule action de la page : fixée en bas, à portée de pouce, comme les boutons du suivi du renfo.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button("Course terminée") {
-                    RunInProgress.shared.end()
-                    dismiss()
+                Button(stopping ? "J'arrête la montre…" : "Course terminée") {
+                    // Un appui de trop en courant ne doit pas couper la montre.
+                    if isLed { asksEnd = true } else { close() }
                 }
                 .buttonStyle(.coachQuiet())
-                .accessibilityHint("Retire la course en cours de l'iPhone")
+                .disabled(stopping)
+                .accessibilityHint(isLed ? "Arrête aussi la course sur la montre" : "Retire la course en cours de l'iPhone")
+                .confirmationDialog("Terminer la course ?", isPresented: $asksEnd, titleVisibility: .visible) {
+                    Button("Terminer") {
+                        Task {
+                            stopping = true
+                            let stopped = await PhoneConnectivity.shared.stopRun(session.id)
+                            stopping = false
+                            if stopped { dismiss() } else { noAnswer = true }
+                        }
+                    }
+                    Button("Continuer", role: .cancel) {}
+                }
+                .alert("La montre ne répond pas", isPresented: $noAnswer) {
+                    Button("Ok", role: .cancel) {}
+                    Button("Retirer de l'iPhone") { close() }
+                } message: {
+                    Text("Termine la course sur ta montre.")
+                }
                 .padding(.horizontal, Theme.screenMargin)
                 .padding(.vertical, Space.m)
                 .background(Theme.bg)
@@ -57,6 +81,11 @@ struct RunInProgressView: View {
         }
     }
 
+    private func close() {
+        RunInProgress.shared.end()
+        dismiss()
+    }
+
     private var hero: some View {
         VStack(spacing: Space.m) {
             SportSymbol(session.sport, size: Theme.runningSymbol, scales: false)
@@ -66,7 +95,7 @@ struct RunInProgressView: View {
                 .accessibilityHidden(true)
             Text("Course en cours").font(.screenTitle).foregroundStyle(Theme.text)
             Text(session.title).font(.text).foregroundStyle(Theme.text)
-            Label("Sur ta montre, dans l'app Exercice", systemImage: "applewatch")
+            Label(store.coachLeadsRuns ? "Sur ta montre, dans Coach" : "Sur ta montre, dans l'app Exercice", systemImage: "applewatch")
                 .font(.detail).foregroundStyle(Theme.muted)
         }
         .multilineTextAlignment(.center)
@@ -86,7 +115,7 @@ private struct RunLivePanel: View {
         VStack(spacing: Space.m) {
             VStack(spacing: Space.xs) {
                 Text(live.pausedAt == nil ? live.label : "En pause").font(.cardTitle)
-                Text(live.value).font(.guidedCountdown).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                Text(live.value(at: now)).font(.guidedCountdown).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
                 Text(live.unit).font(.strong)
                 Text(live.upcoming.map { "Ensuite : " + $0 } ?? live.line).font(.number)
             }

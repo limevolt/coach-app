@@ -57,6 +57,8 @@ final class WatchCaptures: XCTestCase {
                 shot("21-course-echauffement", settle: 14)
                 app.swipeRight()
                 _ = tap("Passer", in: app)
+                shot("21b-course-quand-tu-veux", settle: 3)
+                _ = tap("C'est parti", in: app)
                 shot("22-course-fraction", settle: 18)
                 app.swipeUp()
                 shot("23-course-totaux", settle: 1)

@@ -38,6 +38,8 @@ struct FictionalAthlete {
     var age: AgeBand? = nil
     /// Réglage « Garde-fous » allégé (#168).
     var lightGuards = false
+    /// Bloc course (#293) avant l'épreuve lointaine.
+    var raceFocus: RaceFocus? = nil
 
     /// Critères sous forme de texte, pour la couverture par paires.
     var criteria: [String] {
@@ -80,6 +82,7 @@ struct FictionalAthlete {
                              startLevel: start == .unknown ? .test : .health, startDate: "2030-01-07")
         s.intensity = intensity
         s.lightGuardsFrom = lightGuards ? s.startDate : nil
+        s.raceFocus = raceFocus
         return s
     }
 

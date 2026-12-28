@@ -38,6 +38,8 @@ enum DemoMode {
     static let planNews: Bool = ProcessInfo.processInfo.arguments.contains("-planNews")
     /// Le coach poste ses messages (« C'était comment ? », mot du lundi) comme dans la vraie app (#286).
     static let coachTalks: Bool = ProcessInfo.processInfo.arguments.contains("-coachTalks")
+    /// Le coach propose le bloc course (#293), avec des chiffres fictifs.
+    static let raceFocus: Bool = ProcessInfo.processInfo.arguments.contains("-raceFocus")
     /// Sans montre jumelée : l'iPhone mène la séance.
     static let hasWatch: Bool = !ProcessInfo.processInfo.arguments.contains("-coachNoWatch")
     /// Montre : la course menée par Coach (#244), et une question du coach (#290).

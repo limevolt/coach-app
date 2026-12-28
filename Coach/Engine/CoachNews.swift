@@ -6,6 +6,7 @@
 //   coach conseillait le repos ; jamais pour un jour « pas dispo » ; une seule question, pour la séance la plus importante.
 // - Le lundi (ou le mardi, si l'app n'a pas été ouverte) : deux phrases, la semaine finie et celle qui commence.
 // - Record ou badge : le mot de bravo, une fois le ressenti noté.
+// - Quatre à six semaines avant l'affûtage : le bloc course (#293), proposé une fois par objectif.
 // - De l'humour seulement quand tout va bien : jamais sur une douleur, la fatigue ou une séance manquée.
 
 import Foundation
@@ -14,6 +15,7 @@ struct CoachNews: Equatable {
     var event: String
     var text: String
     var step: ChatStep?
+    var card: ChatCard?
 
     static func missedEvent(_ s: PlannedSession) -> String { "manquee-\(s.id)-\(s.date)" }
 
@@ -51,6 +53,11 @@ struct CoachNews: Equatable {
         }
         if !facts.needsRest, let s = facts.missedYesterday.min(by: { DayOffPlanner.rank($0) < DayOffPlanner.rank($1) }) {
             out.append(CoachNews(event: missedEvent(s), text: chat.turn(.missed(s.id)).text, step: .missed(s.id)))
+        }
+        // Le bloc course avant l'objectif (#293) : une seule fois par objectif, quand rien d'autre n'attend.
+        if !facts.needsRest, let offer = chat.focusOffer {
+            let turn = chat.turn(.raceFocus(nil))
+            out.append(CoachNews(event: "bloc-\(Day.key(offer.eventDate))", text: turn.text, step: .raceFocus(nil), card: turn.card))
         }
         return out
     }

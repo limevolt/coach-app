@@ -86,4 +86,30 @@ struct RunLive: Codable, Equatable {
     var pausedAt: Date?
     var isEffort = false
     var ended = false
+    /// Étape en temps : l'heure où elle finit. Sans fin : l'heure où elle a commencé. L'iPhone compte seul, à la seconde.
+    var stepEnds: Date?
+    var stepBegan: Date?
+
+    /// Le grand chiffre à cet instant ; une distance reste celle que la montre a envoyée.
+    func value(at now: Date) -> String {
+        guard pausedAt == nil else { return value }
+        // La montre passe à l'étape suivante et le dit : d'ici là, zéro.
+        if let stepEnds { return LiveRunDisplay.clock(max(0, stepEnds.timeIntervalSince(now)).rounded(.up)) }
+        if let stepBegan { return LiveRunDisplay.clock(max(0, now.timeIntervalSince(stepBegan))) }
+        return value
+    }
+}
+
+/// « Course terminée » touché sur l'iPhone : la montre arrête cette course. Sa réponse est la fin de la course
+/// (`RunLive.ended`), pas la réception du message.
+struct RunStop: Codable, Equatable {
+    static let messageKey = "runStop"
+    /// Une demande arrivée en retard ne coupe pas la course : l'iPhone a déjà dit que la montre ne répondait pas.
+    static let lifetime: TimeInterval = 6
+    var sessionId: String
+    var askedAt: Date
+
+    func applies(to running: String?, now: Date = .now) -> Bool {
+        running == sessionId && now.timeIntervalSince(askedAt) <= Self.lifetime
+    }
 }

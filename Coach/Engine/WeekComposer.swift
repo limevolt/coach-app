@@ -187,13 +187,17 @@ enum WeekComposer {
         let runActive = settings.choice(for: .run) != nil
         let heavy = !profile.strengthGoals.isDisjoint(with: [.strength, .muscle])
         var kinds: [SessionKind] = []
-        if runActive { kinds.append(.runnerCore) }
+        // Bloc course (#293) : le renfo qui reste travaille tout le corps, pour garder la force.
+        let keepsStrength = !light && settings.raceFocus?.gives == .strength
+            && focusIndex(settings: settings, profile: profile, week: week) != nil
+        if runActive, !keepsStrength { kinds.append(.runnerCore) }
         // Objectif qui monte (#177) : renfo de soutien ciblé, jambes et gainage d'abord.
         let legsFirst = settings.eventGoal?.strengthLegsFirst == true
         let rotation: [SessionKind] = legsFirst ? [.strengthLower, .strengthFull, .strengthUpper]
             : heavy
             ? (week.index % 2 == 0 ? [.strengthLower, .strengthUpper, .strengthFull] : [.strengthUpper, .strengthLower, .strengthFull])
             : [.strengthUpper, .strengthFull, .strengthLower]
+        if keepsStrength { kinds.append(legsFirst ? .strengthLower : .strengthFull) }
         var i = 0
         while kinds.count < n {
             kinds.append(rotation[i % rotation.count])

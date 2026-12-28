@@ -1,6 +1,6 @@
 // CoachRunView.swift — une course menée par Coach (#244, #290, maquette M4) : essai, éteint au départ.
-// Le nom de l'étape en haut, ce qui reste en géant au centre, l'allure en bas. Hors de la cible : une vibration et un
-// bandeau. Fond mangue pendant l'effort, noir le reste du temps et en veille. Totaux : glisser vers le haut.
+// Le nom de l'étape en haut, ce qui reste en géant au centre, la zone du cœur en bas quand l'étape en vise une, rien d'autre. Hors de la cible : une vibration,
+// un mot et une flèche. Fond mangue pendant l'effort, noir le reste du temps et en veille. Totaux : glisser vers le haut.
 
 import SwiftUI
 
@@ -110,9 +110,18 @@ struct CoachRunView: View {
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
+                        // Le blanc au-dessus et au-dessous des chiffres leur rend la place : sinon ils rétrécissent.
+                        .padding(.vertical, -Space.m)
                         .foregroundStyle(isPaused || shown.isFrozen ? Theme.muted : working && isLuminanceReduced ? Theme.accent
                                          : Theme.ink(working && !isLuminanceReduced))
-                    Text(shown.caption).font(.detailStrong)
+                    if !isPaused, !shown.isCounting, let notice = shown.notice {
+                        Text(notice).font(Theme.watchExercise).lineLimit(1).minimumScaleFactor(0.6)
+                    } else if !isPaused, let upcoming = shown.upcoming {
+                        Text("Ensuite : \(upcoming)").font(.detailStrong).multilineTextAlignment(.center)
+                            .lineLimit(2).minimumScaleFactor(0.7).foregroundStyle(working && !isLuminanceReduced ? Theme.onAccent : Theme.accent)
+                    } else if !shown.showsNext {
+                        Text(isPaused ? "En pause" : shown.caption).font(.detailStrong)
+                    }
                 }
                 .accessibilityElement(children: .combine)
             } bottom: {
@@ -120,10 +129,10 @@ struct CoachRunView: View {
                     if isPaused {
                         Button { resume() } label: { Label("Reprendre", systemImage: "play.fill") }.buttonStyle(.coachPrimary)
                     } else {
-                        if let upcoming = shown.upcoming { UpcomingLabel(title: upcoming) }
-                        else if !shown.showsNext { TargetPill(line: shown.line, spoken: shown.spokenLine) }
+                        if shown.isByHeart { measures(shown) }
                         if shown.showsNext {
-                            Button { tracker.skip(at: elapsed) } label: { Label("Suivant", systemImage: "arrow.right") }
+                            Button { tracker.skip(at: elapsed) } label: { Label(tracker.run.step?.kind == .ready ? "C'est parti" : "Suivant",
+                                                                                       systemImage: tracker.run.step?.kind == .ready ? "play.fill" : "arrow.right") }
                                 .buttonStyle(.coachPrimary)
                         }
                     }
@@ -143,11 +152,19 @@ struct CoachRunView: View {
         }
     }
 
+    private func measures(_ shown: LiveRunDisplay?) -> some View {
+        RunMeasures(heart: tracker.run.heartRate.map { "\(Int($0.rounded()))" }, zone: tracker.run.heartRate.flatMap(tracker.zone),
+                    shown: shown)
+    }
+
+    /// Sur toute la course, pauses exclues.
+    private var averagePace: String { LiveRunDisplay.pace(elapsed > 0 ? workout.distance / elapsed : nil) }
+
     private var totalsPage: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            total(Self.kilometers(workout.distance), "km")
+            total(Self.kilometers(workout.distance), workout.climb.up >= 5 ? "km · \(Int(workout.climb.up.rounded())) m de montée" : "km")
             total(LiveRunDisplay.clock(elapsed), "temps")
-            total(LiveRunDisplay.pace(elapsed > 0 ? workout.distance / elapsed : nil), "par km")
+            total(averagePace, "moyenne")
             total(tracker.run.heartRate.map { "\(Int($0.rounded()))" } ?? "–", "battements")
         }
         .padding(.horizontal, Theme.watchMargin)
@@ -198,6 +215,8 @@ struct CoachRunView: View {
                 tracker.heart(bpm, at: workout.activeDuration ?? 0)
             }
             store.runStarted(session.id)
+            store.ledRun = session.id
+            store.stopLedRun = { Task { await stopFromPhone() } }
             phase = .running
             Haptics.go()
         }
@@ -210,7 +229,6 @@ struct CoachRunView: View {
 
     /// Chaque seconde : l'horloge avance (les étapes en temps finissent à l'heure), l'iPhone ouvert suit.
     private func beat() async {
-        var count = 0
         while phase == .running, !Task.isCancelled {
             if !isPaused {
                 if DemoMode.isOn {
@@ -219,9 +237,8 @@ struct CoachRunView: View {
                 }
                 tracker.tick(elapsed)
             }
-            // En continu seulement si l'iPhone montre la course : sinon, aux changements d'étape.
-            if count.isMultiple(of: 3), store.phoneIsWatching { sendLive() }
-            count += 1
+            // Chaque seconde, et seulement si l'iPhone montre la course : sinon, aux changements d'étape.
+            if store.phoneIsWatching { sendLive() }
             try? await Task.sleep(for: .seconds(1))
         }
     }
@@ -229,16 +246,41 @@ struct CoachRunView: View {
     private func sendLive(ended: Bool = false) {
         guard let since = workout.activeSince else { return }
         let shown = tracker.display
+        let now = Date.now
+        var ends: Date?, began: Date?
+        switch tracker.run.remaining {
+        case .seconds(let left): ends = now.addingTimeInterval(left)
+        case .open, nil: if shown != nil { began = now.addingTimeInterval(-tracker.run.stepSeconds) }
+        case .meters: break
+        }
         store.sendRunLive(RunLive(
             sessionId: session.id, label: shown?.label ?? "C'est bouclé", value: shown?.value ?? Self.kilometers(workout.distance),
             unit: shown?.caption ?? "km", line: shown.map { $0.spokenLine.capitalizedFirstLetter } ?? "", upcoming: shown?.upcoming,
             pace: tracker.run.speed.map { LiveRunDisplay.pace($0) }, heartRate: tracker.run.heartRate.map { Int($0.rounded()) },
             meters: workout.distance, activeSince: since, pausedAt: workout.pausedAt,
-            isEffort: tracker.run.step?.kind == .work, ended: ended))
+            isEffort: tracker.run.step?.kind == .work, ended: ended, stepEnds: ends, stepBegan: began))
+    }
+
+    /// « Course terminée » touché sur l'iPhone : l'entraînement s'arrête tout de suite, sans attendre l'écran de fin.
+    private func stopFromPhone() async {
+        // La question de la montre se ferme d'abord, sinon watchOS la laisse par-dessus.
+        if confirmStop {
+            confirmStop = false
+            try? await Task.sleep(for: .milliseconds(450))
+        }
+        guard phase == .running, !abandoning else { return }
+        finish()
+        await workout.end()
+    }
+
+    private func letGo() {
+        store.ledRun = nil
+        store.stopLedRun = nil
     }
 
     private func finish() {
-        guard phase == .running else { return }
+        guard phase == .running, !abandoning else { return }
+        letGo()
         if isPaused { workout.resume() }
         sendLive(ended: true)
         tracker.stop()
@@ -247,8 +289,9 @@ struct CoachRunView: View {
     }
 
     private func abandon() {
-        guard !abandoning else { return }
+        guard phase == .running, !abandoning else { return }
         abandoning = true
+        letGo()
         sendLive(ended: true)
         tracker.stop()
         Task {
@@ -278,50 +321,43 @@ struct CoachRunView: View {
     }
 }
 
-/// L'allure ou le pouls, en bas : coche dans la cible, flèche et mot hors de la cible.
-private struct TargetPill: View {
-    let line: LiveRunDisplay.Line
-    let spoken: String
+/// En bas de la course : la zone du cœur, seule, et seulement quand l'étape en vise une (demande du propriétaire). Sans fréquence maximale connue, les battements.
+/// Coche dans la cible ; hors de la cible, une flèche, et la pastille passe au blanc. Le reste est sur la page des totaux.
+private struct RunMeasures: View {
+    let heart: String?
+    /// Zone du pouls (1 à 5) ; nil sans fréquence maximale connue.
+    let zone: Int?
+    let shown: LiveRunDisplay?
     @Environment(\.onEffort) private var onEffort
 
     var body: some View {
         HStack(spacing: Space.s) {
-            switch line {
-            case .inside(let text):
-                // Petite montre : la coche remplace « pile bien », la mesure reste entière.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.s) {
-                        Text(text).font(.number)
-                        Text("pile bien").font(.detailStrong)
-                    }
-                    HStack(spacing: Space.s) {
-                        Text(text).font(.number)
-                        Image(systemName: "checkmark").font(Theme.watchStepIcon)
-                    }
-                }
-            case .plain(let text):
-                Text(text).font(.number)
-            case .warning(let up, let text):
-                Image(systemName: up ? "arrow.up" : "arrow.down").font(Theme.watchStepIcon)
-                Text(text).font(.number)
-            case .gpsLost:
-                Image(systemName: "location.slash").font(Theme.watchStepIcon)
-                Text("GPS perdu").font(.strong)
-            }
+            if let icon { Image(systemName: icon).font(Theme.watchMeasureIcon) }
+            Text(zone.map { "Zone \($0)" } ?? heart.map { "\($0) bpm" } ?? "– –").font(Theme.watchTotal).monospacedDigit()
         }
-        .monospacedDigit()
         .lineLimit(1)
         .minimumScaleFactor(0.6)
         .foregroundStyle(isWarning ? Theme.onAccent : Theme.text)
-        .padding(.horizontal, Space.m)
+        .padding(.horizontal, Space.s)
         .frame(maxWidth: .infinity, minHeight: Theme.watchPrimaryHeight)
-        // Alerte : la pastille passe au blanc, en plus du mot et de la flèche.
-        .background(isWarning ? Theme.text : onEffort ? Theme.onAccent : Theme.card2, in: Capsule())
+        .background(isWarning ? Theme.text : onEffort ? Theme.onAccent : Theme.card2, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }
 
-    private var isWarning: Bool { if case .warning = line { return true } else { return false } }
+    private var icon: String? {
+        switch shown?.line {
+        case .inside: "checkmark"
+        case .warning(let up, _): up ? "arrow.up" : "arrow.down"
+        case .gpsLost, .plain, nil: nil
+        }
+    }
+
+    private var isWarning: Bool { if case .warning = shown?.line { true } else { false } }
+
+    private var spoken: String {
+        [shown?.spokenLine, zone.map { "zone \($0)" }, heart.map { "\($0) battements" }].compactMap { $0 }.joined(separator: ", ")
+    }
 }
 
 private extension String {
