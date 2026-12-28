@@ -142,6 +142,7 @@ extension PlanSettings {
         s.ramp = nil
         s.races = races.filter { $0.id != race.id }
         s.startLevel = .health
+        // Reprise à 65 puis 85 % : pas de plus longue course ici, le coach plafonne chaque sortie la semaine même.
         s.startingPoint = StartingPoint(runMinutesPerWeek: runMinutesPerWeek, sessionsPerWeek: sessionsPerWeek)
         // Un objectif court ne demande pas deux semaines réduites.
         s.resumesAfterRace = (goalRace?.minutes ?? 0) >= PlanRace.short

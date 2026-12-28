@@ -10,6 +10,9 @@ struct StartingPoint: Codable, Equatable {
     var runMinutesPerWeek: Double?
     /// Séances par semaine, toutes disciplines (sans marche ni étirements), en moyenne : règle l'intensité (#57).
     var sessionsPerWeek: Double? = nil
+    /// Plus longue course des 30 derniers jours, en minutes : la première sortie longue ne la dépasse pas de plus de
+    /// 10 % (28/12/2026, #168). Nil : pas lue (plans d'avant), le coach raccourcit alors la semaine même.
+    var longestRunMinutes: Double? = nil
 
     static let unknown = StartingPoint(runMinutesPerWeek: nil)
 
@@ -25,6 +28,12 @@ struct StartingPoint: Codable, Equatable {
     static let maxPlausibleRunMinutes = 600.0
     /// En dessous, on part quand même d'une petite base (une course courte).
     static let minStartRunMinutes = 30.0
+
+    /// Plafond de la première sortie longue, par 5 min.
+    var firstLongRunCap: Int? {
+        guard let v = longestRunMinutes, v > 0, v <= Self.maxPlausibleRunMinutes else { return nil }
+        return max(PlanGenerator.minRunMinutes, Int(v * (1 + LoadPlanner.longestRunSpike) / 5) * 5)
+    }
 
     var plausibleRunMinutes: Double? {
         guard let v = runMinutesPerWeek, v >= 0, v <= Self.maxPlausibleRunMinutes else { return nil }
@@ -364,6 +373,10 @@ struct PlanGenerator {
                                            Int(Double(lastBuildLong) * (1 + min(weekChosen.maxWeeklyIncrease, profile.maxWeeklyIncrease(week: PlanCalendar.string(week.monday)))) / 5) * 5))
             } else if known == nil {
                 maxLong = min(maxLong, settings.sessionMinutes)
+            } else if runCount >= 2, let cap = start.firstLongRunCap {
+                // Une seule course par semaine : le coach la fait monter de 10 % par semaine, plus vite que le plan.
+                // Sinon, le reste du volume va aux autres courses, au lieu d'une sortie longue raccourcie chaque semaine.
+                maxLong = min(maxLong, cap)
             }
             // Semaine allégée : la sortie longue ne dépasse pas celle de la dernière semaine de progression (#230).
             if week.isDeload, let lastBuildLong { maxLong = min(maxLong, lastBuildLong) }
@@ -555,7 +568,8 @@ struct PlanGenerator {
             // Semaine de l'événement : pas de sortie longue.
             if isEventWeek { kinds = kinds.map { ($0 == .longRunEasy || $0 == .longRunProgressive) ? .easyRun : $0 } }
             let spared = kinds.map { WeekComposer.spared($0, zones: zones) }
-            let minutes = runMinutes(kinds: spared.map(\.kind), volume: runVolume, maxLong: maxLong)
+            var minutes = runMinutes(kinds: spared.map(\.kind), volume: runVolume, maxLong: maxLong)
+            minutes = Self.shortBaseTempo(minutes, kinds: spared.map(\.kind), week: phaseWeek(for: .run), cap: settings.sessionMinutes)
             var testDone = !withTest
             for (index, item) in spared.enumerated() {
                 let kind = item.kind
@@ -733,6 +747,23 @@ struct PlanGenerator {
     /// de 4. À parts égales (1/2 ou 1/3), elle durait autant que les autres courses.
     static func longShare(runs n: Int) -> Double { n >= 4 ? 1.0 / 3 : (n == 3 ? 0.45 : (n == 2 ? 0.6 : 1)) }
 
+    /// Séance au seuil en phase de base (#168) : 45 min au plus, dont 20 de seuil ; le reste va aux footings, sans dépasser
+    /// la sortie longue.
+    static let baseTempoMinutes = 45
+    static func shortBaseTempo(_ minutes: [Int], kinds: [SessionKind], week: PlanWeek, cap: Int) -> [Int] {
+        guard week.phase == .base, let t = kinds.firstIndex(of: .tempo), minutes[t] > baseTempoMinutes else { return minutes }
+        var m = minutes
+        var left = m[t] - baseTempoMinutes
+        m[t] = baseTempoMinutes
+        let long = kinds.firstIndex { $0 == .longRunEasy || $0 == .longRunProgressive }.map { m[$0] } ?? cap
+        for i in kinds.indices where kinds[i] == .easyRun {
+            let add = max(0, min(left, min(cap, long) - m[i]))
+            m[i] += add
+            left -= add
+        }
+        return m
+    }
+
     /// Durées des séances de course : la sortie longue prend sa part du volume, jamais plus courte qu'une autre
     /// course de la semaine ni au-dessus du plafond ; les autres se partagent le reste. Les minutes perdues par
     /// l'arrondi aux 5 min vont à la sortie longue, puis aux autres, sans dépasser le volume.
@@ -748,10 +779,12 @@ struct PlanGenerator {
         var long = min(longCap, max(Double(Self.minRunMinutes), volume * share))
         let other = n > 1 ? min(sessionCap, max(Double(Self.minRunMinutes), (volume - long) / Double(n - 1))) : 0
         long = max(long, min(longCap, other))
+        // La sortie longue reste la plus longue (#230), même limitée par la plus longue course récente.
+        let otherCap = hasLong ? min(sessionCap, longCap) : sessionCap
         var minutes = kinds.map { kind in
             if kind == .longRunEasy || kind == .longRunProgressive { return round5(long) }
             let minimum = kind.countsAsHard ? Double(Self.minQualityMinutes) : Double(Self.minRunMinutes)
-            return round5(min(sessionCap, max(minimum, other)))
+            return round5(min(sessionCap, max(minimum, min(otherCap, other))))
         }
         guard let l = kinds.firstIndex(where: { $0 == .longRunEasy || $0 == .longRunProgressive }) else { return minutes }
         let order = [l] + kinds.indices.filter { $0 != l }

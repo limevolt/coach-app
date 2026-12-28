@@ -771,7 +771,9 @@ extension PlanDraft {
         // Les deux lectures avant de les afficher : le niveau conseillé ne bouge pas sous les yeux.
         async let runMinutes = reader.averageRunMinutesPerWeek()
         async let sessions = reader.averageSessionsPerWeek()
-        let (minutes, perWeek) = await (runMinutes, sessions)
+        async let longest = reader.longestRunMinutes()
+        let (minutes, perWeek, longestRun) = await (runMinutes, sessions, longest)
+        healthLongestRun = longestRun
         healthSessions = perWeek
         healthRunMinutes = minutes
         healthState = minutes == nil ? .nothing : .found

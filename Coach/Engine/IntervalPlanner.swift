@@ -8,12 +8,13 @@
 //   30 s d'effort de plus, récupération 2 min), seuil (4 × 4 min à 4 × 10 min, puis récupération plus courte).
 //   Longs et seuil allongent l'effort avant d'ajouter une répétition : à 4 répétitions, une de plus ferait +25 %.
 // - Dernière séance réussie (toute faite, ressenti ≤ prévu + 1, sans douleur) → un cran au-dessus ; deux crans si
-//   la seconde chance de la semaine est active (2 footings au-dessus de la prévision, fatigue sous le plafond).
+//   la seconde chance de la semaine est active (2 footings au-dessus de la prévision, fatigue sous le plafond) ou si la
+//   séance était trop facile (6 ou moins, + 30 % d'effort au plus). Risque à surveiller : un seul cran.
 //   Juste (ressenti = prévu + 2, ou pas de retour) → même cran. Ratée (raccourcie, douleur, ressenti ≥ prévu + 3)
 //   → un cran en dessous.
-// - Hausse bloquée : frein, fatigue, charge inhabituelle, douleur notée sur n'importe quelle séance dans les
+// - Hausse bloquée : frein, fatigue, risque élevé, semaine trop chargée, douleur notée sur n'importe quelle séance dans les
 //   14 jours, très forte hausse de volume la même semaine (facteur ≥ 1,20 ; un seul cran dès 1,10), dernière
-//   séance de la famille il y a plus de 21 jours (plus de 42 jours : un cran en dessous).
+//   séance de la famille il y a plus de 28 jours (plus de 42 jours : un cran en dessous).
 // - Sans réussite (juste, ratée, hausse bloquée) : jamais au-dessus de la séance du plan.
 // - Semaine voulue légère par le plan (séance prévue sous 90 % de la précédente du plan, ou sous 75 % du dernier
 //   cran fait) : la séance du plan reste.
@@ -138,6 +139,8 @@ struct IntervalSignals: Equatable {
     var stalls = false
     /// Frein, fatigue, charge inhabituelle, douleur récente : pas de hausse.
     var noIncrease = false
+    /// Un seul cran à la fois (risque à surveiller).
+    var singleRung = false
     /// Facteur de volume de course de la semaine (progression) : forte hausse → intensité retenue.
     var volumeFactor: Double = 1
     /// Durée maximale d'une séance (réglages), en minutes.
@@ -151,7 +154,7 @@ enum IntervalPlanner {
     static var expectedEffort: Int { SessionRole.quality.expectedEffort }
     static let maxHardShare = 0.25           // ≥ 75 % du temps de course en facile
     static let painWindowDays = 14.0
-    static let staleDays = 21.0              // plus de hausse
+    static let staleDays = 28.0              // plus de hausse (21 jusqu'au 28/12/2026 : un test et une semaine légère y suffisaient)
     static let veryStaleDays = 42.0          // un cran en dessous
     static let singleRungFactor = 1.10       // forte hausse de volume : un seul cran
     static let noRiseFactor = 1.20           // très forte hausse de volume : pas de hausse
@@ -368,18 +371,30 @@ enum IntervalPlanner {
     static func nextRung(_ f: IntervalFamily, history: [IntervalResult], signals: IntervalSignals,
                          now: Date) -> (index: Int, rises: Bool)? {
         guard let last = history.filter({ $0.family == f && $0.date < now }).max(by: { $0.date < $1.date }) else { return nil }
-        let current = last.rung ?? rungIndex(f, workMinutes: last.workMinutes)
+        func level(_ r: IntervalResult) -> Int { r.rung ?? rungIndex(f, workMinutes: r.workMinutes) }
+        let current = level(last)
         let age = now.timeIntervalSince(last.date) / 86_400
         if age > veryStaleDays { return (max(0, current - 1), false) }
         let blocked = signals.noIncrease || age > staleDays || signals.volumeFactor >= noRiseFactor
         let rungs = ladder(f)
-        let pushes = signals.formAhead || (signals.stalls && (last.rpe ?? 10) <= stallMaxEffort && current + 2 < rungs.count
-            && rungs[current + 2].workMinutes <= rungs[current].workMinutes * climbDoubleRise)
+        // Séance réussie sous le niveau déjà tenu depuis le dernier échec, sur 28 jours (semaine légère, 28/12/2026) : on
+        // retrouve ce niveau, sans cran de plus. Avant, une semaine de récupération effaçait la progression.
+        if outcome(last) == .success, !blocked {
+            let past = history.filter { $0.family == f && $0.date < now && now.timeIntervalSince($0.date) / 86_400 <= staleDays }
+            let failure = past.filter { outcome($0) == .failure }.map(\.date).max()
+            let held = past.filter { r in outcome(r) == .success && (failure.map { r.date > $0 } ?? true) }.map(level).max() ?? current
+            // Un seul cran permis (risque, volume en hausse) : ce niveau, mais jamais au-dessus de la séance du plan.
+            if held > current + 1 { return (held, !signals.singleRung && signals.volumeFactor < singleRungFactor) }
+        }
+        // Séance trop facile (ressentie 6 ou moins, 28/12/2026) ou vitesse qui stagne : deux crans, + 30 % d'effort au plus.
+        let effort = last.rpe ?? 10
+        let pushes = signals.formAhead || ((effort <= easyMaxEffort || (signals.stalls && effort <= stallMaxEffort))
+            && current + 2 < rungs.count && rungs[current + 2].workMinutes <= rungs[current].workMinutes * climbDoubleRise)
         let step: Int
         switch outcome(last) {
         case .failure: step = -1
         case .same: step = 0
-        case .success: step = blocked ? 0 : (pushes && signals.volumeFactor < singleRungFactor ? 2 : 1)
+        case .success: step = blocked ? 0 : (pushes && !signals.singleRung && signals.volumeFactor < singleRungFactor ? 2 : 1)
         }
         return (min(rungs.count - 1, max(0, current + step)), step > 0)
     }
@@ -390,6 +405,8 @@ enum IntervalPlanner {
     static let climbDoubleRise = 1.30
     /// Vitesse qui stagne : ressenti au plus pour un cran double.
     static let stallMaxEffort = 8
+    /// Séance d'intervalles trop facile : cran double.
+    static let easyMaxEffort = 6
 
     struct ClimbLevel: Equatable {
         var index: Int
@@ -446,8 +463,9 @@ enum IntervalPlanner {
         }
         var target = min(rungs.count - 1, best + 1)
         // Escaliers en continu : une minute de plus au plus, même en forme (#243).
-        let pushes = signals.formAhead || (signals.stalls && (last.rpe ?? 10) <= stallMaxEffort)
-        if f != .continuousClimbs, pushes, signals.volumeFactor < singleRungFactor, best + 2 < rungs.count,
+        let effort = last.rpe ?? 10
+        let pushes = signals.formAhead || effort <= easyMaxEffort || (signals.stalls && effort <= stallMaxEffort)
+        if f != .continuousClimbs, pushes, !signals.singleRung && signals.volumeFactor < singleRungFactor, best + 2 < rungs.count,
            rungs[best + 2].workMinutes <= rungs[best].workMinutes * climbDoubleRise { target = best + 2 }
         return ClimbLevel(index: target, best: best, held: false, succeeded: true)
     }
@@ -625,9 +643,10 @@ enum IntervalPlanner {
             guard let wanted = climb?.index ?? interval?.index else { continue }
             // Semaine voulue légère par le plan (récupération, affûtage) : la séance du plan reste.
             let lastDone = history.filter { $0.family == f }.max { $0.date < $1.date }?.workMinutes ?? 0
-            if f.isClimb {
-                if isLighterWeek(CircuitPlanner.counting(dropped, in: sessions), week: week) { continue }
-            } else if planned < lastDone * lightPlanRatio { continue }
+            // Toutes les familles (28/12/2026) : à la 2e semaine d'affûtage, la séance d'avant est déjà légère et ne suffit
+            // pas à reconnaître une semaine légère.
+            if isLighterWeek(CircuitPlanner.counting(dropped, in: sessions), week: week) { continue }
+            if !f.isClimb, planned < lastDone * lightPlanRatio { continue }
             let previousPlanned = sessions.filter { p in IntervalFamily.of(p) == f && p.coachNote == nil && start(p) < start(s) }
                 .max { start($0) < start($1) }.flatMap { workMinutes(of: $0) }
             if !f.isClimb, let previousPlanned, planned < previousPlanned * lighterThanPreviousRatio { continue }
@@ -653,7 +672,9 @@ enum IntervalPlanner {
             func shareOK(_ i: Int) -> Bool { runMinutes <= 0 || hard - planHard + rungs[i].workMinutes <= runMinutes * maxHardShare }
             func lengthOK(_ i: Int) -> Bool { signals.sessionMinutes.map { overhead + rungs[i].totalMinutes <= $0 } ?? true }
             func fits(_ i: Int) -> Bool { shareOK(i) && lengthOK(i) && rungs[i].workMinutes <= cap }
-            while index > plannedIndex, !fits(index) { index -= 1 }
+            // Jamais plus de + 30 % d'effort d'un coup, face à la dernière séance ou à celle du plan.
+            let jump = f.isClimb ? .infinity : max(lastDone, planned) * climbDoubleRise + 0.001
+            while index > plannedIndex, !fits(index) || rungs[index].workMinutes > jump { index -= 1 }
             // Durée de séance au maximum (#243) : la montée voulue ne tient plus seulement à cause de la durée.
             let atLengthMax = climb.map { $0.succeeded && !$0.held && $0.index > index } ?? false
                 && rungs.indices.contains(index + 1) && !lengthOK(index + 1) && shareOK(index + 1)

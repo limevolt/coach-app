@@ -17,6 +17,7 @@
 // - Risque de blessure appris (#166, `InjuryRisk`) : risque à surveiller (25 % des scores les plus hauts
 //   de la personne) → même effet qu'un rapport > 1,3 ; risque élevé (10 % les plus hauts) → en plus, la
 //   première séance dure ou clé est allégée et les autres courses à venir perdent 15 % de leur durée.
+//   Sans surcharge, risque élevé = à surveiller si la semaine est déjà légère ou si le risque a coupé dans les 3 semaines d'avant.
 //   Les règles de sécurité gardent le dernier mot : le risque ne fait jamais augmenter la charge.
 // - Progression apprise (#168, `ProgressionModel`) : si aucune règle ci-dessus ne change la semaine, les
 //   footings et sorties longues à venir sont ajustés (−15 % à +30 % chacun) pour viser le volume de course
@@ -254,9 +255,14 @@ enum LoadPlanner {
         // fatigue, charge inhabituelle ou semaine trop chargée (en plus des signaux de `intervalSignals`).
         if let intervals {
             var signals = intervalSignals
-            signals.noIncrease = signals.noIncrease || brake || (progression ?? 1) < 1 || d.risk != .normal
+            signals.noIncrease = signals.noIncrease || brake || (progression ?? 1) < 1 || d.risk == .high
                 || (d.ratio ?? 0) > noProgressionRatio
             signals.volumeFactor = brake ? min(progression ?? 1, 1) : (progression ?? 1)
+            // Risque à surveiller seul (28/12/2026, #168) : le volume est déjà retenu, l'intensité peut monter d'un seul cran.
+            if d.risk == .elevated {
+                signals.volumeFactor = 1
+                signals.singleRung = true
+            }
             if signals.sessionMinutes == nil { signals.sessionMinutes = limits.sessionMinutes }
             // Au moins 75 % de la course en facile (#169) : compté avec les footings tels qu'ils seront vraiment, après
             // le plafond de la plus longue sortie.
@@ -311,7 +317,13 @@ enum LoadPlanner {
         let end = min(day ?? now, now)
         let durations = items.filter { $0.isRun && !$0.isStairs && $0.date >= (day ?? now).addingTimeInterval(-days * 86_400)
                                        && $0.date < end }
-            .map(\.minutes).sorted(by: >)
+            .map(\.minutes)
+        return longest(durations)
+    }
+
+    /// La plus longue durée, sauf si elle dépasse 2 fois toutes les autres (montre oubliée en marche).
+    static func longest(_ list: [Double]) -> Double? {
+        let durations = list.sorted(by: >)
         guard let first = durations.first else { return nil }
         if durations.count >= 2, first > 2 * durations[1] { return durations[1] }
         return first
@@ -386,7 +398,13 @@ enum LoadPlanner {
         let r = d.ratio ?? 0
         let loadTooHigh = r > noProgressionRatio
         // Le risque appris n'agit pas après une semaine plus légère que d'habitude (récupération, reprise).
-        let activeRisk: RiskLevel = (d.ratio ?? 1) < 1 ? .normal : risk
+        var activeRisk: RiskLevel = (d.ratio ?? 1) < 1 ? .normal : risk
+        // Risque élevé sans vraie surcharge (28/12/2026, #168) : une semaine que le plan veut déjà légère n'est pas coupée
+        // une 2e fois, et le risque coupe au plus une fois toutes les 4 semaines. Il empêche alors seulement la hausse.
+        if activeRisk == .high, !loadTooHigh, isPlannedLighter(sessions, week: thisWeek)
+            || wasCutForRisk(sessions, before: thisWeek.start, cal: cal) {
+            activeRisk = .elevated
+        }
         d.risk = activeRisk
         guard loadTooHigh || activeRisk >= .elevated else {
             // Sans modèle (`progression` nil), seule la reprise en douceur après une coupure peut agir.
@@ -429,6 +447,8 @@ enum LoadPlanner {
         let reference = sessions.filter { $0.type == .run && inWeek($0, lastWeek) && $0.coachNote == nil }
         for s in upcoming where s.type == .run && d.changed[s.id] == nil && free(s) && s.coachNote == nil {
             if s.role == .quality {
+                // Risque à surveiller sans surcharge : l'intensité peut monter d'un cran (`IntervalPlanner`), le volume non.
+                if !loadTooHigh, activeRisk == .elevated { continue }
                 // Escaliers, intervalles : même contenu (et même consigne) que la même séance de la semaine
                 // dernière, si celle-ci a plus de répétitions ou plus de temps d'effort (montées libres comprises).
                 if let same = reference.first(where: { $0.role == .quality && $0.title == s.title }),
@@ -460,6 +480,28 @@ enum LoadPlanner {
             }
         }
         return d
+    }
+
+    /// Course prévue cette semaine sous 90 % de celle de la semaine d'avant : récupération ou affûtage voulus par le plan.
+    /// Une semaine déjà coupée pour le risque n'est pas « voulue légère » : recalculée mercredi, la coupe de lundi reste.
+    static func isPlannedLighter(_ sessions: [PlannedSession], week: DateInterval) -> Bool {
+        guard !sessions.contains(where: { s in
+            (s.coachNote == riskLightNote || s.coachNote == riskVolumeNote) && (s.dayStart.map { $0 >= week.start && $0 < week.end } ?? false)
+        }) else { return false }
+        func planned(_ start: Date, _ end: Date) -> Double {
+            sessions.filter { s in s.type == .run && (s.dayStart.map { $0 >= start && $0 < end } ?? false) }
+                .reduce(0) { $0 + plannedRunMinutes(of: $1) }
+        }
+        let before = planned(week.start.addingTimeInterval(-7 * 86_400), week.start)
+        return before > 0 && planned(week.start, week.end) < before * 0.90
+    }
+
+    /// Une séance des 3 semaines d'avant a déjà été allégée ou raccourcie à cause du risque.
+    static func wasCutForRisk(_ sessions: [PlannedSession], before start: Date, cal: Calendar) -> Bool {
+        guard let from = cal.date(byAdding: .day, value: -21, to: start) else { return false }
+        return sessions.contains { s in
+            (s.coachNote == riskLightNote || s.coachNote == riskVolumeNote) && (s.dayStart.map { $0 >= from && $0 < start } ?? false)
+        }
     }
 
     /// Progression apprise (#168) : footings et sorties longues à venir ajustés pour que le volume de course

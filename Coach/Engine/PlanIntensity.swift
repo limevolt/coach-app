@@ -72,9 +72,9 @@ enum PlanIntensity: String, Codable, CaseIterable, Comparable, Hashable {
         case .moderate:
             return phase == .base ? 1 : (n >= 4 ? 2 : 1)
         case .firm:
-            return phase == .base ? 1 : (n >= 3 ? 2 : 1)
+            return n >= (phase == .base ? 4 : 3) ? 2 : 1
         case .intense:
-            return phase == .base ? (n >= 4 ? 2 : 1) : (n >= 3 ? 2 : 1)
+            return n >= (phase == .base ? 4 : 3) ? 2 : 1
         }
     }
 

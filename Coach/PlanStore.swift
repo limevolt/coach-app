@@ -2738,7 +2738,9 @@ final class PlanStore {
         let runs = loadItems().filter { $0.isRun && !$0.isStairs && $0.date <= now }
         return RaceForecast.make(goal: settings.eventGoal, raceDay: day, tests: runTestResults,
                                  reference: RunTest.currentReference(runTestResults, runDays: runs.map(\.date), now: now),
-                                 longestRun: LoadPlanner.longestRecentRun(runs, now: now, days: Double(RaceForecast.stallDays)), longRunGoal: settings.defaultLongRunMinutes, now: now)
+                                 longestRun: LoadPlanner.longestRecentRun(runs, now: now, days: Double(RaceForecast.stallDays)), longRunGoal: settings.defaultLongRunMinutes,
+                                 weeklyMinutes: RaceForecast.habitualMinutes(runs, now: now),
+                                 now: now)
     }
 
     /// Tous les tests de course faits, dans l'ordre.
@@ -3514,8 +3516,9 @@ extension PlanStore {
             let reader = HealthReader()
             async let runMinutes = reader.averageRunMinutesPerWeek(ending: day)
             async let sessions = reader.averageSessionsPerWeek(ending: day)
-            let (minutes, perWeek) = await (runMinutes, sessions)
-            start = StartingPoint(runMinutesPerWeek: minutes, sessionsPerWeek: perWeek)
+            async let longest = reader.longestRunMinutes(ending: day)
+            let (minutes, perWeek, longestRun) = await (runMinutes, sessions, longest)
+            start = StartingPoint(runMinutesPerWeek: minutes, sessionsPerWeek: perWeek, longestRunMinutes: longestRun)
             startCache[settings.id] = start
         }
         // Profil présent mais illisible : le planificateur refuse tout calcul plutôt que d'utiliser le profil par défaut.

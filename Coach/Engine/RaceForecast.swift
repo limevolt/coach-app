@@ -2,9 +2,12 @@
 // Fonctions pures, une règle = un test (RaceForecastTests).
 //
 // - Temps estimé : formule de Riegel, temps × (distance ÷ 3 km)^1,07, depuis le test de référence (le meilleur des 2
-//   derniers). Exposant un peu plus prudent que le 1,06 d'origine. Vickers et Vertosick (2016, 2 303 coureurs amateurs,
-//   CC BY) : la formule est juste jusqu'au semi, trop optimiste au marathon (10 min ou plus pour un coureur sur deux).
-// - Fourchette (valeurs de départ) : ± 3 % jusqu'à 10 km, ± 5 % jusqu'au semi, de − 3 à + 12 % au-delà.
+//   derniers). Exposant un peu plus prudent que le 1,06 d'origine.
+// - Réglé sur les temps de Vickers et Vertosick (2016, 2 303 coureurs amateurs, CC BY / CC0) : du 5 au 10 km (500
+//   coureurs) et du 5 km au semi (821), le milieu est juste à 1 % près ; au marathon (430), il faut ajouter 5 %, et 9 %
+//   à ceux qui courent peu (3 h par semaine ou moins).
+// - Fourchette : de − 5 à + 7 % jusqu'au semi, de − 5 à + 9 % au-delà. Environ 2 coureurs sur 3 y tombent. Leurs temps
+//   partent d'un 5 km : aucun 3 km dans ces données.
 // - Jour J : à partir de 3 tests sur 6 semaines ou plus (deux tests : trop de hasard), la moitié du progrès mesuré se
 //   poursuit, 5 % au plus. Jamais de baisse prévue.
 // - Verdict : « dans les temps » si le temps visé est entre le milieu et le bas de la fourchette. Seulement avec un temps
@@ -45,20 +48,37 @@ struct RaceForecast: Equatable {
     /// Part à enlever (rapide) et à ajouter (lent) au temps estimé.
     static func margins(km: Double) -> (fast: Double, slow: Double) {
         switch km {
-        case ..<10.5: return (0.03, 0.03)
-        case ..<22: return (0.05, 0.05)
-        default: return (0.03, 0.12)
+        case ..<22: return (0.05, 0.07)
+        default: return (0.05, 0.09)
         }
+    }
+
+    /// Au-delà du semi, la formule est trop optimiste, plus encore avec peu de course par semaine : + 5 % au marathon à
+    /// partir de 5 h par semaine, + 9 % à 3 h ou moins, progressif entre les deux et entre le semi et le marathon.
+    static func enduranceFactor(km: Double, weeklyMinutes: Double?) -> Double {
+        let far = min(1, max(0, (km - 21.1) / 21.1))
+        let low = min(1, max(0, (300 - (weeklyMinutes ?? 0)) / 120))
+        return 1 + far * (0.05 + 0.04 * low)
+    }
+
+    /// Course habituelle par semaine : moyenne des 4 plus grosses des 10 dernières semaines. L'affûtage ne la fait pas baisser.
+    static func habitualMinutes(_ runs: [LoadItem], now: Date) -> Double {
+        var weeks = [Double](repeating: 0, count: 10)
+        for r in runs where r.date <= now {
+            let w = Int(now.timeIntervalSince(r.date) / (7 * 86_400))
+            if weeks.indices.contains(w) { weeks[w] += r.minutes }
+        }
+        return weeks.sorted(by: >).prefix(4).reduce(0, +) / 4
     }
 
     /// nil : pas de distance, pas de test valable (`reference`), ou épreuve passée.
     static func make(goal: GoalProfile?, raceDay: Date, tests: [RunTestResult], reference: RunTestResult?,
-                     longestRun: Double?, longRunGoal: Int? = nil, now: Date, cal: Calendar = .current) -> RaceForecast? {
+                     longestRun: Double?, longRunGoal: Int? = nil, weeklyMinutes: Double? = nil, now: Date, cal: Calendar = .current) -> RaceForecast? {
         guard let goal, let km = goal.km, km >= 1, let reference,
               let left = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: raceDay)).day,
               left >= 0 else { return nil }
         let gain = expectedGain(tests, reference: reference, daysLeft: left, cal: cal)
-        let time = equivalent(reference.seconds, km: km) * (1 - gain)
+        let time = equivalent(reference.seconds, km: km) * enduranceFactor(km: km, weeklyMinutes: weeklyMinutes) * (1 - gain)
         let m = margins(km: km)
         let range = time * (1 - m.fast)...time * (1 + m.slow)
         let climbs = goal.effectiveTerrain?.climbs ?? false

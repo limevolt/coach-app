@@ -16,10 +16,10 @@ final class RaceForecastTests: XCTestCase {
     }
 
     func testTempsEstimeSurDixKilometres() throws {
-        // 3 km en 14:00 → 10 km : 840 × (10 ÷ 3)^1,07 = 3046 s, ± 3 %.
+        // 3 km en 14:00 → 10 km : 840 × (10 ÷ 3)^1,07 = 3046 s, de − 5 à + 7 %.
         let f = try XCTUnwrap(forecast(GoalProfile(distance: .k10), [test("2030-03-30", 840)]))
-        XCTAssertEqual(f.seconds.lowerBound, 3046 * 0.97, accuracy: 3)
-        XCTAssertEqual(f.seconds.upperBound, 3046 * 1.03, accuracy: 3)
+        XCTAssertEqual(f.seconds.lowerBound, 3046 * 0.95, accuracy: 3)
+        XCTAssertEqual(f.seconds.upperBound, 3046 * 1.07, accuracy: 3)
         XCTAssertNil(f.status, "sans temps visé, pas de verdict")
         XCTAssertFalse(f.isFlatEquivalent)
         XCTAssertEqual(f.enduranceLabel, "60 min sur 75")
@@ -30,7 +30,7 @@ final class RaceForecastTests: XCTestCase {
             try XCTUnwrap(forecast(GoalProfile(distance: .k10, terrain: terrain, ambition: .targetTime, targetSeconds: target),
                                    [test("2030-03-30", 840)])).status
         }
-        XCTAssertEqual(try status(3300), .ahead)
+        XCTAssertEqual(try status(3400), .ahead)
         XCTAssertEqual(try status(3050), .onTrack)
         XCTAssertEqual(try status(3000), .behind, "plus rapide que le milieu de la fourchette")
         XCTAssertEqual(try status(2700), .behind)
@@ -70,8 +70,23 @@ final class RaceForecastTests: XCTestCase {
 
     func testMarathonFourchettePlusLargeDuCoteLent() throws {
         let f = try XCTUnwrap(forecast(GoalProfile(distance: .marathon), [test("2030-03-30", 840)]))
-        let time = RaceForecast.equivalent(840, km: 42.2)
+        let time = RaceForecast.equivalent(840, km: 42.2) * 1.09
         XCTAssertGreaterThan(f.seconds.upperBound - time, time - f.seconds.lowerBound)
+    }
+
+    func testMarathonPlusLentAvecPeuDeCourse() {
+        XCTAssertEqual(RaceForecast.enduranceFactor(km: 21.1, weeklyMinutes: 60), 1, "jusqu'au semi, la formule est juste")
+        XCTAssertEqual(RaceForecast.enduranceFactor(km: 42.2, weeklyMinutes: 300), 1.05, accuracy: 0.0001)
+        XCTAssertEqual(RaceForecast.enduranceFactor(km: 42.2, weeklyMinutes: 120), 1.09, accuracy: 0.0001)
+        XCTAssertEqual(RaceForecast.enduranceFactor(km: 42.2, weeklyMinutes: nil), 1.09, accuracy: 0.0001, "volume inconnu : prudent")
+        XCTAssertLessThan(RaceForecast.enduranceFactor(km: 25, weeklyMinutes: 120), 1.02, "progressif après le semi")
+    }
+
+    func testLAffutageNeFaitPasBaisserLeVolumeHabituel() {
+        let runs = (0..<8).map { w in
+            LoadItem(date: now.addingTimeInterval(-Double(w) * 7 * 86_400 - 86_400), minutes: w < 2 ? 100 : 280, effort: 4, isRun: true)
+        }
+        XCTAssertEqual(RaceForecast.habitualMinutes(runs, now: now), 280)
     }
 
     func testAffichageDesTemps() {

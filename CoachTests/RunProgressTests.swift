@@ -179,6 +179,64 @@ final class RunProgressTests: XCTestCase {
         XCTAssertEqual(first, [.longIntervals, .hillsOrStairs])
     }
 
+    // #168 : une séance au seuil dès la phase de base, en « Soutenu » et « Intense » seulement.
+    func testSeuilDesLaPhaseDeBase() {
+        func kinds(_ intensity: PlanIntensity, runs: Int, index: Int) -> [SessionKind] {
+            WeekComposer.runKinds(count: runs, week: PlanWeek(index: index, monday: monday, phase: .base, isDeload: false),
+                                  choice: ModuleChoice(module: .run, variants: [.urban]), profile: AthleteProfile(), intensity: intensity)
+        }
+        XCTAssertTrue(kinds(.firm, runs: 4, index: 0).contains(.tempo))
+        XCTAssertTrue(kinds(.firm, runs: 4, index: 0).contains(.hillsOrStairs))
+        let alone = (0..<2).map { i in kinds(.firm, runs: 3, index: i).filter(\.countsAsHard) }
+        XCTAssertEqual(alone, [[.hillsOrStairs], [.tempo]], "trois courses : une semaine sur deux")
+        XCTAssertEqual(kinds(.intense, runs: 3, index: 0).filter(\.countsAsHard).count, 1)
+        // Trail la même semaine : il reste un footing facile, donc une seule séance rapide. Mollet à ménager : pas de seuil.
+        func with(_ variants: Set<ModuleVariant>, spared: Set<BodyZone> = []) -> [SessionKind] {
+            var profile = AthleteProfile()
+            profile.sparedZones = spared
+            return WeekComposer.runKinds(count: 4, week: PlanWeek(index: 0, monday: monday, phase: .base, isDeload: false),
+                                         choice: ModuleChoice(module: .run, variants: variants), profile: profile, intensity: .firm)
+        }
+        XCTAssertTrue(with([.trail]).contains(.easyRun))
+        XCTAssertFalse(with([.urban], spared: [.calf]).contains(.tempo))
+        for i in 0..<3 { XCTAssertFalse(kinds(.moderate, runs: 4, index: i).contains(.tempo)) }
+    }
+
+    func testSeuilDeBaseCourtLeResteAuxFootings() {
+        let week = PlanWeek(index: 1, monday: monday, phase: .base, isDeload: false)
+        XCTAssertEqual(PlanGenerator.shortBaseTempo([60, 80, 50], kinds: [.tempo, .longRunEasy, .easyRun], week: week, cap: 60), [45, 80, 60])
+        let later = PlanWeek(index: 8, monday: monday, phase: .development, isDeload: false)
+        XCTAssertEqual(PlanGenerator.shortBaseTempo([60, 80, 50], kinds: [.tempo, .longRunEasy, .easyRun], week: later, cap: 60), [60, 80, 50])
+    }
+
+    func testLePlanRespecteLaPlusLongueCourseRecente() throws {
+        // 200 min en 5 courses de 40 min, puis un plan à 3 courses : ni sortie longue ni footing à 60 min la première semaine.
+        let s = PlanSettings(id: "demo", name: "Démo", description: nil, objective: .fitness, modules: [ModuleChoice(module: .run)],
+                             principal: .run, trainingDays: [2, 4, 7], sessionMinutes: 60, gymDays: [], startLevel: .health,
+                             startDate: "2030-01-07")
+        func firstWeek(_ longest: Double?) throws -> [GeneratedSession] {
+            let start = StartingPoint(runMinutesPerWeek: 200, sessionsPerWeek: 5, longestRunMinutes: longest)
+            return try XCTUnwrap(PlanGenerator(settings: s, profile: AthleteProfile(), start: start)
+                .generate(today: PlanDate.date("2030-01-07")!).weeks.first).sessions
+        }
+        let capped = try firstWeek(40)
+        let long = try XCTUnwrap(capped.first { $0.kind == .longRunEasy }).minutes
+        XCTAssertEqual(long, 40)
+        XCTAssertLessThanOrEqual(capped.map(\.minutes).max() ?? 0, long, "la sortie longue reste la plus longue")
+        XCTAssertGreaterThan(try firstWeek(nil).map(\.minutes).max() ?? 0, 60, "sans la mesure : comme avant")
+    }
+
+    func testAncienPointDeDepartRelu() throws {
+        let old = try JSONDecoder().decode(StartingPoint.self, from: Data(#"{"runMinutesPerWeek":120,"sessionsPerWeek":3}"#.utf8))
+        XCTAssertEqual(old, StartingPoint(runMinutesPerWeek: 120, sessionsPerWeek: 3))
+    }
+
+    func testPremiereSortieLongueCaleeSurLaPlusLongueRecente() {
+        XCTAssertEqual(StartingPoint(runMinutesPerWeek: 150, longestRunMinutes: 60).firstLongRunCap, 65)
+        XCTAssertNil(StartingPoint(runMinutesPerWeek: 150).firstLongRunCap, "plan d'avant : inchangé")
+        XCTAssertEqual(LoadPlanner.longest([200, 60, 50]), 60, "montre oubliée en marche")
+    }
+
     func testEnFormeJamaisPlusDeTrentePourCentDEffort() {
         let done = result(of: stairs("p", -4, reps: 4, sec: 90))
         let next = adjust(stairs("q", 3), after: done, signals: IntervalSignals(formAhead: true, sessionMinutes: 60))

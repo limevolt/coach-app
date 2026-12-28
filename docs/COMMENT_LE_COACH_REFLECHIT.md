@@ -40,6 +40,11 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   qui entretient la forme. Les études ne montrent pas de récupération nettement plus lente avec l'âge, donc ces règles sont
   une simple prudence. Donné en cours de plan, ton âge compte à partir de la semaine suivante. Sans réponse, rien ne change.
 - Sans données de départ, le plan commence prudemment, avec une séance test.
+- **Le seuil dès la phase de base (#168)**, en « Soutenu » et « Intense » : 20 min au départ, un peu plus si
+  c'est réussi. En plus des côtes à partir de 4 courses par semaine, s'il reste un footing facile ; sinon une semaine sur deux (une sur trois si le parcours de
+  l'objectif est précisé). Jamais avec un mollet, un pied ou un ischio à ménager. Avant, les premières semaines n'avaient qu'environ 5 min dures.
+- **La première sortie longue part de ta plus longue course des 30 derniers jours (#168)**, + 10 % au plus (dès 2 courses par
+  semaine) ; le reste du volume va aux autres courses.
 - **La sortie longue est vraiment la plus longue (#230)** : 60 % du temps de course avec 2 courses par semaine, 45 %
   avec 3, un tiers à partir de 4. Elle gagne au plus 10 % (ou 5 min) par semaine ; le total de la semaine reste
   limité à +10 % : au départ, les autres courses sont un peu plus courtes. Semaine allégée : jamais plus longue que
@@ -134,8 +139,15 @@ d'avant :
 **Risque de blessure appris (#166).** Un modèle appris sur des données publiques de coureurs (étude
 Lövdal et al. 2021, licence libre) regarde les 3 dernières semaines (volumes, intensité, enchaînements)
 et dit si la charge ressemble à celles qui ont précédé des blessures. Il compare à ton propre historique :
-risque « à surveiller » → pas de progression ; risque « élevé » → une séance dure allégée et les courses
+risque « à surveiller » → pas de progression du volume ; risque « élevé » → une séance dure allégée et les courses
 raccourcies de 15 %. Il ne fait jamais augmenter la charge.
+
+**Le risque ne freine pas deux fois (#168, 28/12/2026).** Le modèle compare la personne à elle-même : quelqu'un qui
+progresse l'inquiète souvent. Sans vraie surcharge (rapport de charge sous 1,3), un risque « élevé » ne coupe donc rien dans
+une semaine que le plan veut déjà légère, ni si une séance a déjà été coupée pour cette raison dans les 3 semaines
+d'avant : il empêche seulement la hausse du volume. Un risque « à surveiller » laisse les intervalles monter d'un cran. Repère : dans
+l'étude de Nuuttila et al. (2022, 30 coureurs loisirs), le plan ajusté à chacun, qui a fait gagner 6,2 % sur 10 km contre
+2,9 % au plan fixe, n'a baissé la charge que dans 10 % des décisions.
 
 **Jamais plus long que prévu (#175).** « Pas de progression » ou « risque » ne rallongent jamais une course
 courte : une course de 10 min reste à 10 min même si celle de la semaine dernière en faisait 5. Mais un
@@ -200,12 +212,17 @@ et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
 - **Séance précédente réussie** (toute faite, ressenti pas plus d'un point au-dessus de l'effort prévu, sans
   douleur) → un cran au-dessus ; **deux crans** si la seconde chance de la semaine est active (deux footings
   nettement meilleurs que prévu, fatigue sous le plafond).
+- **Trop facile** (ressentie 6 ou moins) → deux crans aussi, sans dépasser + 30 % de temps d'effort.
+- **Une semaine légère n'efface pas le niveau** : après une séance réussie plus courte que d'habitude, le coach retrouve le
+  meilleur niveau réussi depuis la dernière séance ratée, sur 28 jours. Jamais plus de + 30 % d'effort d'un coup.
+- **Semaine légère ou affûtage** (volume de course sous 90 % de la semaine d'avant) → la séance du plan reste, sans hausse.
 - **Juste** (ressenti 2 points au-dessus, ou pas de retour noté) → même niveau.
 - **Ratée** (raccourcie, douleur, ressenti 3 points au-dessus) → un cran en dessous.
-- **Jamais de hausse** en cas de frein, de fatigue, de charge inhabituelle, de douleur notée sur n'importe
+- **Jamais de hausse** en cas de frein, de fatigue, de risque élevé, de semaine trop chargée, de douleur notée sur n'importe
   quelle séance dans les 14 jours, ou de forte hausse du volume de course la même semaine (+20 % ; un seul cran
   dès +10 %). Sans réussite, la séance ne dépasse jamais celle du plan.
-- **Après une pause** : dernière séance du même type il y a plus de 3 semaines → pas de hausse ; plus de
+- **Après une pause** : dernière séance du même type il y a plus de 4 semaines → pas de hausse (3 avant le 28/12/2026 :
+  un test et une semaine légère suffisaient à bloquer la progression) ; plus de
   6 semaines → un cran en dessous.
 - **Limites** : au moins trois quarts du temps de course en facile (footings comptés après le plafond de la plus
   longue sortie, #169), durée de séance choisie dans les réglages
@@ -464,7 +481,9 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 **Le point avant ton épreuve** (#168, 28/12/2026). Après chaque test, et dans l'onglet Plan sous l'objectif :
 
 - **Temps estimé le jour J**, avec une fourchette. Formule connue (Riegel) : temps du 3 km × (distance ÷ 3)^1,07. Fourchette :
-  ± 3 % jusqu'à 10 km, ± 5 % jusqu'au semi, de − 3 à + 12 % au-delà (la formule est trop optimiste sur marathon). À partir
+  de − 5 à + 7 % jusqu'au semi, de − 5 à + 9 % au-delà. Réglé sur les vrais temps de coureurs amateurs (Vickers et Vertosick,
+  2016) : le milieu est juste jusqu'au semi ; au marathon, le coach ajoute de 5 % (5 h de course par semaine ou
+  plus) à 9 % (3 h ou moins), d'après tes grosses semaines : l'affûtage ne compte pas contre toi. Environ 2 coureurs sur 3 tombent dans la fourchette. Ces données partent d'un 5 km, pas d'un 3 km. À partir
   de 3 tests, la moitié du progrès mesuré est supposée continuer, 5 % au plus ; jamais de baisse prévue.
 - **En avance, dans les temps ou en retard** : seulement avec un temps visé, sur un parcours plat. « Dans les temps » : le temps
   visé est au milieu de la fourchette ou un peu plus lent. Si le parcours monte, le
@@ -847,3 +866,4 @@ aider ta course.
 | 12/2026 | #177 | Courses officielles en plus de l'objectif : jours faciles avant, récupération après, la course remplace la séance dure ; prochain objectif, avec reprise à 65 puis 85 % |
 | 12/2026 | #220 | 200 badges gardés d'un plan à l'autre, à la place des jalons ; la flamme compte les semaines actives (au moins un sport) |
 | 12/2026 | #168 (suite), #165 | Deux séances rapides par semaine en « Soutenu » et « Intense », pas de baisse sans vraie fatigue, temps estimé avant l'épreuve ; une équipe de sportifs fictifs vit ses plans à chaque compilation |
+| 12/2026 | #168, #166 | Le risque ne coupe plus une semaine déjà légère, ni deux fois en 4 semaines ; seuil dès la phase de base ; intervalles qui montent plus vite quand c'est trop facile ; estimation réglée sur 2 303 coureurs |

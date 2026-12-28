@@ -74,6 +74,8 @@ final class PlanDraft {
     var startLevel: StartLevelSource = .test
     /// Minutes de course par semaine lues dans Santé (niveau « Santé »).
     var healthRunMinutes: Double?
+    /// Plus longue course des 30 derniers jours lue dans Santé.
+    var healthLongestRun: Double?
     /// Séances par semaine lues dans Santé (toutes disciplines) : intensité conseillée (#57).
     var healthSessions: Double?
     /// Intensité choisie ; tant que l'utilisateur n'a rien touché, c'est celle conseillée (`intensity`).
@@ -247,7 +249,8 @@ final class PlanDraft {
     }
 
     var startingPoint: StartingPoint {
-        startLevel == .health ? StartingPoint(runMinutesPerWeek: healthRunMinutes, sessionsPerWeek: healthSessions) : .unknown
+        startLevel == .health ? StartingPoint(runMinutesPerWeek: healthRunMinutes, sessionsPerWeek: healthSessions,
+                                               longestRunMinutes: healthLongestRun) : .unknown
     }
 
     // MARK: Intensité (#57)

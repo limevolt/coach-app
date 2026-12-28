@@ -126,16 +126,25 @@ enum WeekComposer {
         let preferred = goal?.runQuality(phase: week.phase, stairs: stairs)
         if let preferred {
             quality = preferred
-        } else if quality.count == 2 && rank % 2 == 1 {
+        }
+        // « Soutenu » et « Intense » (28/12/2026, #168) : le seuil dès la phase de base, en plus des côtes ou en alternance.
+        // Sinon, les premières semaines n'avaient qu'environ 5 min d'effort dur.
+        // Jamais avec une zone à ménager que le seuil sollicite.
+        if week.phase == .base, intensity > .moderate, quality.count == 1, quality != [.tempo],
+           SessionKind.tempo.stressedZones.isDisjoint(with: profile.sparedZones) { quality.append(.tempo) }
+        if preferred == nil, quality.count == 2, rank % 2 == 1 {
             // Alternance d'une semaine à l'autre pour la deuxième séance de qualité.
             quality.reverse()
         }
         // #47 : 2 séances = 1 qualité + sortie longue ; 3 = 1 qualité + footing + sortie longue ; 4 et plus = 2 qualités
-        // (plafonné ensuite par la part d'intensité, voir PlanGenerator.capIntensity) ; en base, une seule qualité.
+        // (plafonné ensuite par la part d'intensité, voir PlanGenerator.capIntensity) ; en base, une seule qualité en « Doux » et « Modéré ».
         // Prudence (relecture entraîneur, à valider dans #47) : 2 qualités seulement à partir de 4 courses.
         // #57 : le nombre de qualités dépend de l'intensité du plan (« Modéré » = règle ci-dessus).
         var qualityCount = intensity.qualityRuns(count: n, phase: week.phase)
         if week.tapers || week.phase == .maintenance { qualityCount = 1 }
+        // En base, le seuil ne s'ajoute aux côtes que s'il reste un footing facile (le trail prend une place).
+        let trailWeek = trail && (week.index % 2 == 0 || goal?.weeklyTrail == true)
+        if week.phase == .base, qualityCount == 2, n - 3 - (trailWeek ? 1 : 0) < 1 { qualityCount = 1 }
         if week.isDeload { qualityCount -= 1 }
         if let goal { qualityCount = goal.qualityCount(qualityCount) }
         qualityCount = max(0, min(qualityCount, quality.count, n - 1))
@@ -155,7 +164,7 @@ enum WeekComposer {
 
         var kinds = Array(quality.prefix(qualityCount)) + [long]
         var easy = n - kinds.count
-        if trail && easy > 0 && (week.index % 2 == 0 || goal?.weeklyTrail == true) {
+        if trailWeek && easy > 0 {
             kinds.append(.trailRun)
             easy -= 1
         }

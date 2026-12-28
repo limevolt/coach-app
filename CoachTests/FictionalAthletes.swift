@@ -94,9 +94,9 @@ struct FictionalAthlete {
     var startingPoint: StartingPoint {
         switch start {
         case .unknown: return .unknown
-        case .low: return StartingPoint(runMinutesPerWeek: 60, sessionsPerWeek: 2)
-        case .mid: return StartingPoint(runMinutesPerWeek: 150, sessionsPerWeek: 4)
-        case .high: return StartingPoint(runMinutesPerWeek: 260, sessionsPerWeek: 6)
+        case .low: return StartingPoint(runMinutesPerWeek: 60, sessionsPerWeek: 2, longestRunMinutes: 72)
+        case .mid: return StartingPoint(runMinutesPerWeek: 150, sessionsPerWeek: 4, longestRunMinutes: 60)
+        case .high: return StartingPoint(runMinutesPerWeek: 260, sessionsPerWeek: 6, longestRunMinutes: 78)
         }
     }
 
