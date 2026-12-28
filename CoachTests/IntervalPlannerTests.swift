@@ -240,4 +240,16 @@ final class IntervalPlannerTests: XCTestCase {
                                         intervals: [done(rpe: 7)], now: now)
         XCTAssertNotEqual(braked.changed["q"]?.coachNote, IntervalPlanner.upNote)
     }
+
+    func testVitesseQuiStagneCranDoubleSousGardeFous() {
+        func next(work: Double, rpe: Int?, _ s: IntervalSignals = IntervalSignals(stalls: true)) -> Int? {
+            let now = Date(timeIntervalSince1970: 1_900_000_000)
+            let r = IntervalResult(date: now.addingTimeInterval(-7 * 86_400), family: .long, workMinutes: work, rpe: rpe, doneFraction: 1, anyPain: false)
+            return IntervalPlanner.nextRung(.long, history: [r], signals: s, now: now)?.index
+        }
+        XCTAssertEqual(next(work: 14, rpe: 8), 5, "14 → 18 min : + 29 %, deux crans")
+        XCTAssertEqual(next(work: 14, rpe: 9), 4, "séance dure : un cran")
+        XCTAssertEqual(next(work: 8, rpe: 7), 1, "8 → 12 min : + 50 %, un seul cran")
+        XCTAssertEqual(next(work: 14, rpe: 8, IntervalSignals(stalls: true, noIncrease: true)), 3, "frein : pas de hausse")
+    }
 }

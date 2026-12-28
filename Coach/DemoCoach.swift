@@ -10,6 +10,9 @@ enum DemoCoach {
     static let isOn = false
     #endif
 
+    /// `-raceTarget` : parcours plat et temps visé, pour le point de forme (#168, C).
+    private static let targetsTime = ProcessInfo.processInfo.arguments.contains("-raceTarget")
+
     static let settings: PlanSettings? = {
         guard isOn else { return nil }
         let cal = PlanCalendar.calendar, today = cal.startOfDay(for: .now)
@@ -17,7 +20,8 @@ enum DemoCoach {
               let race = cal.date(byAdding: .day, value: 52, to: today) else { return nil }
         return PlanSettings(id: "demo-coach", name: "10 km",
                             objective: .event(name: "10 km", date: PlanCalendar.string(race)),
-                            goal: GoalProfile(distance: .k10, terrain: .hilly),
+                            goal: targetsTime ? GoalProfile(distance: .k10, terrain: .flat, ambition: .targetTime, targetSeconds: 2700)
+                                : GoalProfile(distance: .k10, terrain: .hilly),
                             modules: [ModuleChoice(module: .run), ModuleChoice(module: .strength)], principal: .run,
                             trainingDays: [1, 2, 4, 6, 7], sessionMinutes: 45, gymDays: [], startLevel: .test,
                             startDate: PlanCalendar.string(start))

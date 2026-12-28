@@ -20,6 +20,7 @@ struct PlanPathPage: View {
     @State private var showWizard = false
     @State private var showRestore = false
     @State private var goalFor: PlanGoal?
+    @State private var forecast: RaceForecast?
     @State private var editsGoal = false
     @State private var showNotes = false
     @State private var drawn = false
@@ -28,6 +29,7 @@ struct PlanPathPage: View {
     /// Une semaine ouverte depuis le chemin.
     struct WeekRoute: Hashable { let start: Date }
     private static let current = "semaine-en-cours"
+    private struct ForecastKey: Equatable { let plan: String?; let tests: [RunTestResult]; let now: Date }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -60,6 +62,10 @@ struct PlanPathPage: View {
             plannerRead = false
             planner = await store.planChangePlanner()
             plannerRead = true
+        }
+        // Relu après un nouveau test, un objectif changé et à chaque retour sur l'onglet.
+        .task(id: ForecastKey(plan: store.plan?.key, tests: store.runTests(), now: now)) {
+            forecast = store.raceForecast(now: now)
         }
         .fullScreenCover(isPresented: $talks, onDismiss: {
             // Une page plein écran s'ouvre quand l'autre est vraiment fermée.
@@ -168,10 +174,17 @@ struct PlanPathPage: View {
 
     /// Objectif du coach : sa page de choix ; objectif d'un plan importé : ses chiffres.
     private func goalRow(_ goal: PlanGoal) -> some View {
-        row(lead: goal.daysLeft.map { "J-\($0)" }, title: goal.title, detail: "Ton objectif · " + RaceTalk.day(goal.date)) {
+        row(lead: goal.daysLeft.map { "J-\($0)" }, title: goal.title, detail: "Ton objectif · " + RaceTalk.day(goal.date) + forecastLine(goal)) {
             if planner?.settings.objective.eventDate != nil { editsGoal = true } else { goalFor = goal }
         }
         .accessibilityIdentifier("objectif-du-plan")
+    }
+
+    /// Temps estimé le jour J (#168, C), sous la date de l'objectif du plan.
+    private func forecastLine(_ goal: PlanGoal) -> String {
+        guard let forecast, planner?.settings.objective.eventDate == goal.deadline else { return "" }
+        return "\n" + (forecast.isFlatEquivalent ? "Estimé sur le plat : " : "Estimé : ") + forecast.timeLabel
+            + (forecast.statusLabel.map { "\n\($0)" } ?? "")
     }
 
     private func races(_ plan: TrainingPlan) -> [PlanRace] {

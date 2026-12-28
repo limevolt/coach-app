@@ -165,9 +165,10 @@ final class ProgressionModelTests: XCTestCase {
         XCTAssertEqual(ProgressionModel.weeklyFactor(truth(0.004, 0.008), loads: steady(days: 84, daily: 50)), 1.10)
     }
 
-    func testLeModeleDemandeDeBaisser() {
-        // Fatigue qui pèse plus que la forme à 3 semaines (k2 = 3 × k1) : le moins de charge.
-        XCTAssertEqual(ProgressionModel.weeklyFactor(truth(), loads: steady(days: 84, daily: 50)), 0.85)
+    func testPasDeBaisseSansVraieFatigue() {
+        // Fatigue qui pèse plus que la forme à 3 semaines (k2 = 3 × k1) : s'alléger paraît meilleur, mais la charge
+        // habituelle reste sous le plafond → le coach garde la charge (#168, B).
+        XCTAssertEqual(ProgressionModel.weeklyFactor(truth(), loads: steady(days: 84, daily: 50)), 1.0)
     }
 
     func testAucunChoixSousLePlafondDeFatigueRepliAuMinimum() {
@@ -449,6 +450,46 @@ final class ProgressionModelTests: XCTestCase {
         let d = LoadPlanner.decide(items: history(2...4), sessions: three40, isDone: { _ in false }, progression: nil, now: now)
         XCTAssertEqual(d.changed["a"]?.plannedMinutes, 34)
         XCTAssertEqual(d.changed["a"]?.coachNote, LoadPlanner.progressionRestartNote)
+    }
+
+    func testApresUneSemaineAllegeeLePlanNestPasRaccourci() {
+        // 3 × 40 il y a 2 semaines, 3 × 25 la semaine dernière (allégée par le plan) : retour à 3 × 40, sans coupe.
+        let earlier = [easy("e1", -13, minutes: 40), easy("e2", -11, minutes: 40), easy("e3", -9, minutes: 40)]
+        let light = [easy("l1", -6, minutes: 25), easy("l2", -4, minutes: 25), easy("l3", -2, minutes: 25)]
+        let done = history(2...4) + [-6, -4, -2].map {
+            LoadItem(date: cal.date(byAdding: .day, value: $0, to: monday)!.addingTimeInterval(43_200), minutes: 25, effort: 4, isRun: true)
+        }
+        let d = LoadPlanner.decide(items: done, sessions: earlier + light + three40, isDone: { _ in false }, progression: 1.0, now: now)
+        XCTAssertFalse(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionDownNote })
+        // Sans semaine allégée voulue par le plan, la règle ne change pas.
+        let same = LoadPlanner.decide(items: done, sessions: three40, isDone: { _ in false }, progression: 1.0, now: now)
+        XCTAssertTrue(same.changed.values.contains { $0.coachNote == LoadPlanner.progressionDownNote })
+    }
+
+    func testSemaineAllegeePasCourueGardeLaRepriseDouce() {
+        // Il y a 2 semaines : rien de couru (3 × 40 prévues) ; semaine allégée 3 × 25 dont une seule faite : pas de retour
+        // direct à 3 × 40.
+        let earlier = [easy("e1", -13, minutes: 40), easy("e2", -11, minutes: 40), easy("e3", -9, minutes: 40)]
+        let light = [easy("l1", -6, minutes: 25), easy("l2", -4, minutes: 25), easy("l3", -2, minutes: 25)]
+        let done = history(3...4) + [LoadItem(date: cal.date(byAdding: .day, value: -6, to: monday)!.addingTimeInterval(43_200),
+                                              minutes: 25, effort: 4, isRun: true)]
+        let d = LoadPlanner.decide(items: done, sessions: earlier + light + three40, isDone: { _ in false }, progression: 1.0, now: now)
+        XCTAssertTrue(d.changed.values.contains { $0.coachNote == LoadPlanner.progressionDownNote })
+    }
+
+    func testUneCoupeDuCoachNenEntrainePasUneAutre() {
+        // 3 × 40 pendant 3 semaines, puis 3 × 34 raccourcies par le coach : retour au plan, 3 × 40.
+        let cut = [easy("x1", -6, minutes: 34), easy("x2", -4, minutes: 34), easy("x3", -2, minutes: 34)]
+        let done = history(2...4) + [-6, -4, -2].map {
+            LoadItem(date: cal.date(byAdding: .day, value: $0, to: monday)!.addingTimeInterval(43_200), minutes: 34, effort: 4, isRun: true)
+        }
+        func shortened(note: String?) -> Bool {
+            let last = cut.map { s in var s = s; s.coachNote = note; return s }
+            return LoadPlanner.decide(items: done, sessions: last + three40, isDone: { $0.hasPrefix("x") }, progression: 1.0, now: now)
+                .changed.values.contains { $0.coachNote == LoadPlanner.progressionDownNote }
+        }
+        XCTAssertFalse(shortened(note: LoadPlanner.riskVolumeNote))
+        XCTAssertTrue(shortened(note: nil), "sans coupe du coach, la règle ne change pas")
     }
 
     func testPremiereSemaineDUnNouvelUtilisateurPasRaccourcie() {

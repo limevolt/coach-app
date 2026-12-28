@@ -9,7 +9,8 @@
 //   Moindres carrés, les indices récents comptant plus. Pas de modèle valide → le coach suit le plan.
 // - Décision du lundi : charge de la semaine = semaine dernière × f (0,85 à 1,30) ; le f qui donne la
 //   meilleure performance prévue dans 3 semaines, le plus haut à égalité (ambitieux), sans que la fatigue
-//   dépasse 110 % de la plus haute des 12 dernières semaines.
+//   dépasse 110 % de la plus haute des 12 dernières semaines. Sous 1 : seulement si garder la charge dépasse ce
+//   plafond (28/12/2026, banc de sportifs fictifs #165).
 
 import Foundation
 
@@ -306,6 +307,9 @@ enum ProgressionModel {
                 choices.append((factor, predict(p, fitness: fit, fatigue: fat)))
             }
         }
+        // Pas de baisse sans vraie fatigue (#168, B) : à 3 semaines, s'alléger paraît souvent meilleur (effet d'un
+        // affûtage), et le coach baissait alors chaque lundi. Il ne baisse que si garder la charge dépasse le plafond.
+        if choices.contains(where: { $0.factor >= 1 }) { choices.removeAll { $0.factor < 1 } }
         guard let top = choices.map(\.performance).max() else { return factors.first }
         return choices.filter { $0.performance >= top - tieTolerance }.map(\.factor).max()
     }

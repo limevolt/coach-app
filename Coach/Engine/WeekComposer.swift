@@ -17,6 +17,19 @@ struct ComposedSession: Equatable {
     var renfoIndex: Int = 0
     var renfoLighterWeek = false
     var renfoHardSameDay = false
+    /// Renfo en version calme, sans défi (#168, A) : fait la place d'une 2e séance rapide ; ne compte pas comme dur.
+    var isCalm = false
+    /// Séance d'origine, quand le renfo calme est passé au haut du corps.
+    var calmFrom: SessionKind? = nil
+
+    var countsAsHard: Bool { kind.countsAsHard && !isCalm }
+}
+
+extension DayLoad {
+    init(_ sessions: [ComposedSession]) {
+        self.init(sessions.map(\.kind))
+        hard = sessions.contains(where: \.countsAsHard)
+    }
 }
 
 enum WeekComposer {

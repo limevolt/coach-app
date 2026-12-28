@@ -249,7 +249,7 @@ struct PlanChangePlanner {
             guard let d = PlanDate.date(s.date) else { continue }
             let iso = TrainingDays.isoWeekday(d)
             let load = DayLoad(hard: s.countsAsHard,
-                               legs: s.role == .longRun || (s.countsAsHard && s.loadsLegs), key: s.isKey)
+                               legs: s.tiresLegs, key: s.isKey)
             loads[iso] = load.merged(loads[iso])
         }
         // Le cours collectif garde son jour : il ne remplace pas une autre séance de la semaine.
@@ -281,7 +281,7 @@ struct PlanChangePlanner {
             let day = PlanCalendar.string(cal.date(byAdding: .day, value: offset, to: monday) ?? monday)
             let s = sessions.filter { $0.date == day }
             return DayLoad(hard: s.contains(where: \.countsAsHard),
-                           legs: s.contains { $0.role == .longRun || ($0.countsAsHard && $0.loadsLegs) },
+                           legs: s.contains(where: \.tiresLegs),
                            key: s.contains(where: \.isKey))
         }
         return WeekBoundary(monday: PlanCalendar.string(monday), saturday: load(-2), sunday: load(-1))

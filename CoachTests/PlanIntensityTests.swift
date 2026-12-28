@@ -23,10 +23,10 @@ final class PlanIntensityTests: XCTestCase {
         try PlanGenerator(settings: s, profile: AthleteProfile(), start: start).generate(today: today)
     }
 
-    private func hardCount(_ w: GeneratedWeek) -> Int { w.sessions.filter { $0.kind.countsAsHard }.count }
+    private func hardCount(_ w: GeneratedWeek) -> Int { w.sessions.filter { $0.countsAsHard }.count }
 
     private func loads(_ g: GeneratedPlan) -> [DayLoad] {
-        g.weeks.flatMap { w in (1...7).map { iso in DayLoad(w.sessions.filter { $0.isoDay == iso }.map(\.kind)) } }
+        g.weeks.flatMap { w in (1...7).map { iso in DayLoad(w.sessions.filter { $0.isoDay == iso }) } }
     }
 
     private func hardPairs(_ l: [DayLoad]) -> Int {
@@ -87,7 +87,7 @@ final class PlanIntensityTests: XCTestCase {
                 XCTAssertEqual(hardPairs(loads(g)), 0, "\(level.label) : jamais deux jours durs de suite")
             } else {
                 for week in g.weeks where week.sessions.count >= 2 {
-                    XCTAssertTrue(week.sessions.contains { !$0.kind.countsAsHard },
+                    XCTAssertTrue(week.sessions.contains { !$0.countsAsHard },
                                   "\(level.label), semaine \(week.week.index + 1) : au moins une séance facile")
                 }
             }
@@ -123,10 +123,10 @@ final class PlanIntensityTests: XCTestCase {
             $0.contains("commence en Modéré") && $0.contains("Soutenu à partir de la semaine 4")
                 && $0.contains("Intense viendra")
         }, "sans historique : montée jusqu'à Soutenu seulement \(g.report.adjustments)")
-        let pairsPerWeek = g.weeks.map { w in hardPairs((1...7).map { iso in DayLoad(w.sessions.filter { $0.isoDay == iso }.map(\.kind)) }) }
+        let pairsPerWeek = g.weeks.map { w in hardPairs((1...7).map { iso in DayLoad(w.sessions.filter { $0.isoDay == iso }) }) }
         XCTAssertTrue(pairsPerWeek.allSatisfy { $0 <= PlanIntensity.firm.hardPairsPerWeek }, "jamais les règles d'Intense")
         let firstWeeks = g.weeks.prefix(3)
-        XCTAssertEqual(hardPairs(firstWeeks.flatMap { w in (1...7).map { iso in DayLoad(w.sessions.filter { $0.isoDay == iso }.map(\.kind)) } }),
+        XCTAssertEqual(hardPairs(firstWeeks.flatMap { w in (1...7).map { iso in DayLoad(w.sessions.filter { $0.isoDay == iso }) } }),
                        0, "semaines 1 à 3 en Modéré : pas de jours durs de suite")
     }
 
@@ -145,7 +145,7 @@ final class PlanIntensityTests: XCTestCase {
     func testDeloadAndTaperUseModerateRules() throws {
         let g = try generate(settings(.intense, days: [1, 2, 3, 5, 6, 7]), start: regular)
         for w in g.weeks where w.week.isDeload || w.week.phase == .taper {
-            let l = (1...7).map { iso in DayLoad(w.sessions.filter { $0.isoDay == iso }.map(\.kind)) }
+            let l = (1...7).map { iso in DayLoad(w.sessions.filter { $0.isoDay == iso }) }
             XCTAssertEqual(hardPairs(l), 0, "semaine \(w.week.index + 1) allégée ou d'affûtage : aucune paire de jours durs")
         }
     }
@@ -184,5 +184,53 @@ final class PlanIntensityTests: XCTestCase {
         XCTAssertNil(d.intensityNote(for: .moderate))
         XCTAssertNotNil(d.intensityNote(for: .intense), "Intense avec 1 séance par semaine : garde-fou expliqué")
         XCTAssertEqual(d.settings(today: today).intensity, .gentle)
+    }
+
+    // MARK: Deux séances rapides (#168, A)
+
+    /// Course, renfo et martial cross : en « Soutenu » et « Intense », deux séances rapides par semaine de progression.
+    func testDeuxSeancesRapidesAvecTroisDisciplines() throws {
+        func fast(_ level: PlanIntensity, days: Set<Int>) throws -> [Int] {
+            var a = settings(level)
+            a.modules = [ModuleChoice(module: .run, variants: [.urban]), ModuleChoice(module: .strength, variants: [.home]),
+                         ModuleChoice(module: .martialCross, variants: [.solo])]
+            a.principal = .run
+            a.trainingDays = days
+            var p = AthleteProfile()
+            p.homeEquipment = Set(Equipment.allCases)
+            let g = try PlanGenerator(settings: a, profile: p, start: StartingPoint(runMinutesPerWeek: 150, sessionsPerWeek: 4))
+                .generate(today: FictionalAthlete.today)
+            PlanChecks.rules(g, settings: a, profile: p)
+            return g.weeks.filter { !$0.week.isDeload && !$0.isPartial && [.development, .specific].contains($0.week.phase) }.map { w in
+                w.sessions.filter { $0.kind.module == .run && $0.countsAsHard }.count
+            }
+        }
+        for days in [Set([1, 2, 3, 4, 6]), Set([1, 2, 3, 4, 6, 7])] {
+            for level in [PlanIntensity.firm, .intense] {
+                let weeks = try fast(level, days: days)
+                XCTAssertFalse(weeks.isEmpty)
+                XCTAssertTrue(weeks.allSatisfy { $0 == 2 }, "\(level.label), jours \(days.sorted()) : \(weeks)")
+            }
+            XCTAssertTrue(try fast(.moderate, days: days).allSatisfy { $0 == 1 }, "Modéré : inchangé")
+        }
+    }
+
+    func testRenfoCalmeDuPlanGardeLaForce() throws {
+        func sets(_ keepsForce: Bool) -> Int? {
+            RenfoBuilder(zone: .upper, length: .calm, equipment: Set(Equipment.allCases), keepsForce: keepsForce).build()
+                .blocks.first { $0.kind == .force }?.exercises.first?.sets
+        }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(sets(true)), 3, "place laissée à la course : la Force reste entière")
+        XCTAssertEqual(sets(false), 2, "forme en baisse : Force réduite")
+    }
+
+    /// Un renfo de jambes, même calme, compte pour les jambes : rien de rapide le lendemain, aussi quand le plan change.
+    func testRenfoCalmeDeJambesFatigueLesJambes() {
+        var s = PlannedSession(id: "r", date: "2030-01-13", type: .strength, title: SessionKind.strengthLower.label)
+        s.renfo = RenfoBuilder(zone: .lower, length: .calm, equipment: Set(Equipment.allCases)).build()
+        XCTAssertFalse(s.countsAsHard)
+        let sunday = PlanChangePlanner.boundary(of: [s], before: PlanDate.date("2030-01-14")!).sunday
+        XCTAssertTrue(sunday.legs)
+        XCTAssertFalse(sunday.hard)
     }
 }

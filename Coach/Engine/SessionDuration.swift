@@ -192,7 +192,7 @@ enum SessionDuration {
             guard let d = s.dayStart, neighbors.contains(where: { calendar.isDate($0, inSameDayAs: d) }) else { return false }
             // Un renfo du haut du corps ne fatigue pas les jambes : seules les séances clés ou dures qui chargent
             // les jambes comptent.
-            return s.isKey || (s.countsAsHard && s.loadsLegs)
+            return s.isKey || s.tiresLegs
         }
         let monday = PlanWeeks.start(of: day, calendar: cal)
         let end = cal.date(byAdding: .day, value: 7, to: monday) ?? monday.addingTimeInterval(7 * 86_400)

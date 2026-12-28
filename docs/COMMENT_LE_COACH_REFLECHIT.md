@@ -24,6 +24,12 @@ Le détail des valeurs et des décisions est dans les issues citées entre paren
 semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
 
 - Jamais deux jours durs d'affilée (sauf en intensité « Soutenu » ou « Intense », jamais trois).
+- **Deux séances rapides par semaine en « Soutenu » et « Intense »** (#168), course principale, même avec du renfo et du
+  martial cross : pour leur faire de la place, un renfo passe en version calme : la Force lourde reste entière
+  (3 séries), sans le défi ni le Finisher, 25 min au plus, haut du corps si besoin. Il n'est
+  plus compté comme un jour dur. Rien ne change pour la sécurité : jamais trois jours durs de suite, un jour de repos, la
+  même hausse de volume. Si les jours choisis sont trop serrés, ou si le volume est trop petit, il n'en reste qu'une et le
+  renfo reprend sa version normale.
 - Rien qui fatigue les jambes la veille d'une séance clé (fractionné, escaliers, sortie longue).
 - Le volume ne monte jamais de plus de 10 % par semaine dans le plan de départ, avec affûtage avant l'épreuve.
 - Les séances vont de 5 en 5 min : un petit volume monte par marches de 5 min
@@ -141,6 +147,10 @@ charge : ce qui te fait progresser à long terme (« forme », environ 6 semaine
 terme (« fatigue », environ 1 semaine). C'est le modèle de Banister, ajusté sur tes propres séances.
 Chaque lundi, il simule plusieurs semaines possibles (de −15 % à +30 % de course) et choisit celle qui
 devrait te rendre le plus en forme dans 3 semaines, sans dépasser un plafond de fatigue.
+**Pas de baisse sans vraie fatigue** (#168, 28/12/2026) : si garder la charge habituelle reste sous le plafond de fatigue,
+le coach ne propose jamais moins. Et une semaine plus légère prévue par le plan, ou raccourcie par le coach par prudence, ne
+sert pas de référence pour raccourcir la suivante (si au moins la moitié a été courue, et dans la limite de 1,3 fois ce qui a vraiment été couru en moyenne
+sur 4 semaines).
 Puis il ajuste footings et sorties longues, avec ces garde-fous :
 
 - au plus +30 % de course par semaine et +30 % par séance ;
@@ -448,6 +458,20 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   temps peut toujours être corrigé.
 - **Un test moins bon ne fait jamais baisser les allures** : elles suivent le meilleur des 2 derniers tests
   (un jour sans, la chaleur, le vent ne comptent pas).
+- **Un test plus court si tes courses sont courtes** : si le test complet dépasse de plus de 10 % ta plus longue course des 30 derniers jours,
+  il passe en version courte (10′ + 3 km + 5′, environ 30 min), la plus courte possible.
+
+**Le point avant ton épreuve** (#168, 28/12/2026). Après chaque test, et dans l'onglet Plan sous l'objectif :
+
+- **Temps estimé le jour J**, avec une fourchette. Formule connue (Riegel) : temps du 3 km × (distance ÷ 3)^1,07. Fourchette :
+  ± 3 % jusqu'à 10 km, ± 5 % jusqu'au semi, de − 3 à + 12 % au-delà (la formule est trop optimiste sur marathon). À partir
+  de 3 tests, la moitié du progrès mesuré est supposée continuer, 5 % au plus ; jamais de baisse prévue.
+- **En avance, dans les temps ou en retard** : seulement avec un temps visé, sur un parcours plat. « Dans les temps » : le temps
+  visé est au milieu de la fourchette ou un peu plus lent. Si le parcours monte, le
+  temps donné est l'équivalent sur le plat.
+- **Endurance** : la plus longue course des 6 dernières semaines face à la sortie longue à atteindre.
+- **Vitesse qui stagne** (moins de 1 % gagné en deux intervalles de test) : les intervalles montent de deux crans au lieu d'un
+  après une séance réussie et ressentie 8 ou moins, sans dépasser + 30 % de temps d'effort. Fatigue, douleur, charge et récupération gardent le dernier mot.
 
 ## 13. La séance de renfo en trois parties (#219)
 
@@ -822,3 +846,4 @@ aider ta course.
 | 12/2026 | #286 | La conversation garde tout ; chaque changement se retire depuis son message, même plus tard ; une séance remise suit la douleur ou la fatigue notée depuis |
 | 12/2026 | #177 | Courses officielles en plus de l'objectif : jours faciles avant, récupération après, la course remplace la séance dure ; prochain objectif, avec reprise à 65 puis 85 % |
 | 12/2026 | #220 | 200 badges gardés d'un plan à l'autre, à la place des jalons ; la flamme compte les semaines actives (au moins un sport) |
+| 12/2026 | #168 (suite), #165 | Deux séances rapides par semaine en « Soutenu » et « Intense », pas de baisse sans vraie fatigue, temps estimé avant l'épreuve ; une équipe de sportifs fictifs vit ses plans à chaque compilation |

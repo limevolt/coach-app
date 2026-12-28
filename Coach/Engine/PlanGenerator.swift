@@ -38,6 +38,10 @@ struct GeneratedSession: Equatable {
     var kind: SessionKind
     var minutes: Int
     var isTest: Bool
+    /// Renfo en version calme : ne compte pas comme dur (#168, A).
+    var isCalm = false
+
+    var countsAsHard: Bool { kind.countsAsHard && !isCalm }
 }
 
 struct GeneratedWeek: Equatable {
@@ -419,14 +423,18 @@ struct PlanGenerator {
                                    needsGym: needsGym, prefersGym: prefersGym)
             var placement = placer.place(composed)
             var attempts = 0
+            var changes: [String] = []
             while placement == nil && attempts < 12 && !composed.isEmpty {
-                let (next, message) = degrade(composed)
+                let (next, message) = degrade(composed, intensity: intensity)
                 if next == composed { break }
                 composed = next
-                if let message { weekNote(message) }
+                if let message { changes.append(message) }
                 placement = placer.place(composed)
                 attempts += 1
             }
+            // Le renfo a repris sa version normale : sa note ne vaut plus.
+            if !composed.contains(where: \.isCalm) { changes.removeAll { $0 == Self.calmUpperNote } }
+            changes.forEach(weekNote)
             if placement == nil {
                 // Dernier recours : sans la séance fixe impossible, plutôt qu'une semaine vide.
                 placement = placer.place(composed.filter { $0.fixedDay == nil })
@@ -453,6 +461,7 @@ struct PlanGenerator {
                                                             hardSameDay: hardSameDay)
                         // Affûtage : renfo court ; la semaine de l'épreuve, version calme, sans WOD à fond.
                         if week.tapers { s.renfoLength = isEventWeek ? .calm : .short }
+                        if s.isCalm { s.renfoLength = .calm }
                         s.renfoIndex = renfoIndex
                         s.renfoLighterWeek = lighter
                         s.renfoHardSameDay = hardSameDay
@@ -469,7 +478,7 @@ struct PlanGenerator {
                     }
                     sessions.append(planned)
                     weekSessions.append(GeneratedSession(date: date, isoDay: iso, kind: s.kind, minutes: s.minutes,
-                                                         isTest: s.isTest))
+                                                         isTest: s.isTest, isCalm: s.isCalm))
                 }
             }
             if testPending && runCount > 0 && i == 0 { note("Séance test reportée à la semaine suivante.") }
@@ -508,8 +517,8 @@ struct PlanGenerator {
             // Reprise commencée en milieu de semaine : la semaine complète suivante est encore sans hausse.
             if let ramp, rampWeek == 0, ramp.runResumes, rampPartial { afterDeload = true }
             if rampWeek >= 0 && !rampPartial { settledIn = true }
-            previousSunday = DayLoad((placed[7] ?? []).map(\.kind)).merged(current?.keptLoads[7])
-            previousSaturday = DayLoad((placed[6] ?? []).map(\.kind)).merged(current?.keptLoads[6])
+            previousSunday = DayLoad(placed[7] ?? []).merged(current?.keptLoads[7])
+            previousSaturday = DayLoad(placed[6] ?? []).merged(current?.keptLoads[6])
         }
 
         var phases: [(phase: TrainingPhase, weeks: Int)] = []
@@ -609,7 +618,7 @@ struct PlanGenerator {
     /// En « Doux », toutes les qualités peuvent devenir faciles si d'autres séances dures remplissent la semaine.
     func capIntensity(_ slots: [ComposedSession], intensity: PlanIntensity = .moderate) -> [ComposedSession] {
         var s = slots
-        func hardCount() -> Int { s.filter { $0.kind.countsAsHard }.count }
+        func hardCount() -> Int { s.filter(\.countsAsHard).count }
         if s.contains(where: { $0.kind == .martialCrossClass }) {
             while hardCount() > Self.intensityCap(sessions: s.count, intensity: intensity),
                   let i = s.lastIndex(where: { $0.kind == .martialCrossSolo }) {
@@ -629,6 +638,12 @@ struct PlanGenerator {
         // renfo jambes ; les autres renfos (socle coureur d'abord) sautent ces semaines-là. En « Doux » : règle générale.
         let trailFirst = mountainTrailFirst(intensity) && s.contains { $0.kind == .trailRun }
         let keepTrail = trailFirst ? 1 : 0
+        // « Soutenu » et « Intense », course principale (#168, A) : un renfo passe en version calme plutôt que de perdre
+        // la 2e séance rapide. Un seul par semaine, et seulement si cela suffit à la garder.
+        if intensity > .moderate, settings.principal == .run, !trailFirst, hardCount() > cap {
+            let fast = s.filter { $0.kind.module == .run && $0.countsAsHard }.count
+            if fast >= 2, fast - (hardCount() - 1 - cap) >= 2, let i = Self.calmable(s) { s[i].isCalm = true }
+        }
         while hardCount() > cap {
             var qualities = s.indices.filter { s[$0].kind.module == .run && s[$0].kind.countsAsHard && !s[$0].isTest }
             if trailFirst, let t = qualities.firstIndex(where: { s[$0].kind == .trailRun }), t > 1 {
@@ -643,6 +658,24 @@ struct PlanGenerator {
             while hardCount() > limit, let i = Self.mountainSpare(s) { s.remove(at: i) }
         }
         return s
+    }
+
+    static let calmUpperNote = "renfo du haut du corps, plus calme, pour garder deux séances rapides."
+
+    /// La 2e séance rapide part : le renfo passé en version calme pour elle reprend sa version normale.
+    static func withoutCalm(_ slots: [ComposedSession]) -> [ComposedSession] {
+        slots.map { s in
+            var s = s
+            if let original = s.calmFrom { s.kind = original }
+            s.calmFrom = nil
+            s.isCalm = false
+            return s
+        }
+    }
+
+    /// Renfo à passer en version calme : le socle coureur d'abord, puis le dernier de la semaine.
+    static func calmable(_ s: [ComposedSession]) -> Int? {
+        s.lastIndex { $0.kind == .runnerCore } ?? s.lastIndex { $0.kind.module == .strength }
     }
 
     /// Montagne (#177) : le trail passe en premier en « Modéré » ou plus (en « Doux », règle générale).
@@ -686,6 +719,12 @@ struct PlanGenerator {
                     progressed = true
                 }
             }
+        }
+        // Petit volume : la 2e séance rapide a une durée minimale et ferait dépasser la hausse permise (#168, A).
+        if total() > limit, s.contains(where: \.isCalm),
+           let i = s.lastIndex(where: { $0.kind.module == .run && $0.countsAsHard && !$0.isTest }) {
+            s[i].kind = .easyRun
+            return capRunIncrease(Self.withoutCalm(s), last: last, noIncrease: noIncrease, increase: allowed, wanted: wanted)
         }
         return s
     }
@@ -742,13 +781,13 @@ struct PlanGenerator {
             || current.consumed.contains { $0.title == SessionKind.trailRun.label })
         if trailFirst { cap = Self.mountainHardCap(cap) }
         let protected: Set<SessionKind> = trailFirst ? [.trailRun, .strengthLower] : []
-        while s.filter({ $0.kind.countsAsHard }).count + current.keptHard > cap,
+        while s.filter(\.countsAsHard).count + current.keptHard > cap,
               let i = (trailFirst ? Self.mountainSpare(s) : nil)
-                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !$0.kind.isKeySession
+                ?? s.lastIndex(where: { $0.countsAsHard && $0.fixedDay == nil && !$0.kind.isKeySession
                                         && !protected.contains($0.kind) })
-                ?? s.lastIndex(where: { $0.kind.countsAsHard && $0.fixedDay == nil && !protected.contains($0.kind) })
+                ?? s.lastIndex(where: { $0.countsAsHard && $0.fixedDay == nil && !protected.contains($0.kind) })
                 // Dernier recours (semaine déjà chargée) : le renfo jambes, puis le trail, plutôt que dépasser le plafond.
-                ?? s.lastIndex(where: { $0.kind == .strengthLower && $0.fixedDay == nil })
+                ?? s.lastIndex(where: { $0.kind == .strengthLower && $0.countsAsHard && $0.fixedDay == nil })
                 ?? s.lastIndex(where: { $0.kind == .trailRun && $0.fixedDay == nil }) {
             s.remove(at: i)
         }
@@ -793,13 +832,28 @@ struct PlanGenerator {
 
     /// Quand aucun placement ne respecte les règles : on allège, du moins important au plus important.
     /// La séance test n'est jamais transformée : elle est retirée (et reportée) avant de toucher au reste.
-    func degrade(_ slots: [ComposedSession]) -> ([ComposedSession], String?) {
+    func degrade(_ slots: [ComposedSession], intensity: PlanIntensity = .moderate) -> ([ComposedSession], String?) {
         var s = slots
         let qualityKinds: Set<SessionKind> = [.tempo, .shortIntervals, .longIntervals, .hillsOrStairs, .stairsEndurance]
         let qualities = s.indices.filter { qualityKinds.contains(s[$0].kind) && !s[$0].isTest }
+        // 0. Renfo calme qui charge les jambes (#168, A) : haut du corps, il peut alors précéder une séance clé.
+        if qualities.count >= 2, intensity > .moderate, settings.principal == .run, !mountainTrailFirst(intensity),
+           !s.contains(where: \.isCalm), let i = Self.calmable(s) {
+            s[i].isCalm = true
+            return (s, nil)
+        }
+        if qualities.count >= 2, let i = s.firstIndex(where: { $0.isCalm && $0.kind.loadsLegs }) {
+            let upper = WeekComposer.sparing(.strengthUpper, zones: profile.sparedZones)
+            if !upper.loadsLegs {
+                s[i].calmFrom = s[i].kind
+                s[i].kind = upper
+                return (s, Self.calmUpperNote)
+            }
+        }
         // 1. Deuxième séance de qualité → footing.
         if qualities.count >= 2, let i = qualities.last {
             s[i].kind = .easyRun
+            s = Self.withoutCalm(s)
             return (s, "une séance de qualité devient un footing, pour bien récupérer.")
         }
         // 2. Un complément en moins (renfo, puis martial cross), jamais la discipline principale ni un cours.

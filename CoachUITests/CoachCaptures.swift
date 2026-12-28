@@ -434,6 +434,21 @@ final class CoachCaptures: XCTestCase {
             _ = app.buttons["Terminer"].waitForExistence(timeout: 30)
             shot("351-test-\(name)", settle: 1.5)
         }
+        // Temps estimé le jour J (#168, C) : au résultat du test, puis sous l'objectif de l'onglet Plan.
+        for (name, times, extra) in [("vise", [845, 822, 798], ["-raceTarget"]), ("stagne", [845, 842, 844], ["-raceTarget"]),
+                                     ("relief", [845, 822, 798], []), ("vise-xl", [845, 822, 798], ["-raceTarget"] + Self.largeText)] as [(String, [Double], [String])] {
+            app = launchDemo(plan: DemoPlan.json(), runTests: times, arguments: ["-coachPlan", "-runTestResult"] + extra)
+            _ = app.buttons["Terminer"].waitForExistence(timeout: 30)
+            if name == "vise-xl" { app.swipeUp() }
+            shot("353-estime-\(name)", settle: 1.5)
+            app.buttons["Terminer"].tap()
+            app.buttons["onglet-Plan"].tap()
+            let goal = app.buttons["objectif-du-plan"].firstMatch
+            _ = goal.waitForExistence(timeout: 20)
+            for _ in 0..<6 where !goal.isHittable { app.swipeUp() }
+            shot("354-plan-\(name)", settle: 1.5)
+            if name == "vise" { audit("Plan, temps estimé", app) }
+        }
         app = launchDemo(plan: DemoPlan.json(), runTests: [845, 822, 798], arguments: ["-runTestResult"] + Self.largeText)
         _ = app.buttons["Terminer"].waitForExistence(timeout: 30)
         shot("352-xl-test", settle: 1.5)

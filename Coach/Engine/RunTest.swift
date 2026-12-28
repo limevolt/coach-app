@@ -129,10 +129,11 @@ enum RunTest {
 
     /// Séance de la semaine qui devient le test (id → version test), ou nil. `sessions` : le plan avec les
     /// changements déjà décidés. Première séance d'intervalles à venir, libre (aucune autre règle sauf les
-    /// intervalles), pas faite.
+    /// intervalles), pas faite. `longestRun` : plus longue course des 30 jours avant un jour donné, en minutes.
     static func pick(sessions: [PlannedSession], week: DateInterval, firstDay: Date, isDone: (String) -> Bool,
                      declined: Set<String>, lastTest: Date?, goals: [Date], blocked: Bool,
-                     sessionMinutes: Double? = nil, cal: Calendar = .current) -> PlannedSession? {
+                     sessionMinutes: Double? = nil, longestRun: (Date) -> Double? = { _ in nil },
+                     cal: Calendar = .current) -> PlannedSession? {
         guard !blocked else { return nil }
         // Un test (3 km ou test de niveau) déjà prévu cette semaine : rien de plus.
         if sessions.contains(where: { s in s.isAnyTest && (s.dayStart.map { $0 >= week.start && $0 < week.end } ?? false) }) {
@@ -151,7 +152,13 @@ enum RunTest {
         // sa place au test (#230), sauf si elle contient déjà une montée chronométrée.
         let flat = candidates.first { !(IntervalFamily.of($0)?.isClimb ?? false) }
         let climb = candidates.first { s in (IntervalFamily.of(s)?.isClimb ?? false) && s.run?.blocks.count == 1 }
-        return (flat ?? climb).map { testVersion($0, sessionMinutes: sessionMinutes) }
+        return (flat ?? climb).map { s in
+            let test = testVersion(s, sessionMinutes: sessionMinutes)
+            // Plus de 10 % au-dessus de la plus longue course des 30 derniers jours (#179) : version courte du test.
+            guard let longest = s.dayStart.flatMap(longestRun),
+                  LoadPlanner.minutes(of: test) > longest * (1 + LoadPlanner.longestRunSpike) else { return test }
+            return testVersion(s, sessionMinutes: 0)
+        }
     }
 
     /// La séance devenue test : même jour, même heure, même lieu. Séances courtes (réglages sous 40 min) :

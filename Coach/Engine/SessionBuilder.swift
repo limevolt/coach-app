@@ -32,7 +32,8 @@ struct SessionBuilder {
                                      sparedZones: profile.sparedZones, goals: profile.strengthGoals,
                                      weekIndex: week.index, sessionIndex: session.renfoIndex, phase: week.phase,
                                      records: renfoRecords,
-                                     lighterWeek: session.renfoLighterWeek, hardSameDay: session.renfoHardSameDay).build()
+                                     lighterWeek: session.renfoLighterWeek, hardSameDay: session.renfoHardSameDay,
+                                     keepsForce: session.renfoLength == .calm).build()
             if renfo.blocks.allSatisfy({ $0.exercises.isEmpty }) { renfo.blocks = [] }
             if renfo.blocks.isEmpty {
                 planned.strength = strengthWorkout(session.kind, atHome: home)

@@ -19,6 +19,9 @@ Ce registre ne remplace pas l'avis d'un juriste avant une mise en vente.
 | Feito et al. (2023), *Normative Scores for CrossFit® Open Workouts: 2011–2022*, Sports 11(2):24, doi:10.3390/sports11020024 | Tableaux de percentiles publiés (hommes / femmes) pour les séances de l'Open | Article CC BY 4.0 : on peut reprendre les tableaux en citant l'article | 2026-12-06 |
 | Mangine et al. (2018), *Normative Values for Self-Reported Benchmark Workout Scores in CrossFit® Practitioners*, Sports Medicine – Open 4:39, doi:10.1186/s40798-018-0156-x | Valeurs de référence de séances-tests classiques (déclarées par les pratiquants) | Article CC BY 4.0 | 2026-12-06 |
 | free-exercise-db (github.com/yuhonas/free-exercise-db) | Plus de 800 exercices décrits en JSON | Unlicense (domaine public) | 2026-12-06 |
+| Vickers et Vertosick (2016), *An empirical study of race times in recreational endurance runners*, doi:10.1186/s13102-016-0052-y | Questionnaire de 2 303 coureurs amateurs : temps de course, volume, intervalles, tempo | CC BY 4.0 (données : CC0) | 2026-12-28 |
+| Lenk et al. (2025), PMC12451023 | Une, deux ou trois séances d'intervalles par semaine (26 personnes, 6 semaines) | Article CC BY 4.0 | 2026-12-28 |
+| Zenodo 19393810 | Données de montres et temps au marathon | CC BY 4.0 | 2026-12-28 |
 
 ## À vérifier
 

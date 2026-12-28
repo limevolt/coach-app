@@ -133,6 +133,9 @@ struct IntervalResult: Equatable {
 struct IntervalSignals: Equatable {
     /// Seconde chance active (2 footings au-dessus de la prévision, fatigue sous le plafond) : cran double.
     var formAhead = false
+    /// Vitesse qui stagne sur les tests 3 km (#168, C) : cran double aussi, mais seulement après une séance ressentie 8
+    /// ou moins et sans dépasser + 30 % de temps d'effort.
+    var stalls = false
     /// Frein, fatigue, charge inhabituelle, douleur récente : pas de hausse.
     var noIncrease = false
     /// Facteur de volume de course de la semaine (progression) : forte hausse → intensité retenue.
@@ -369,19 +372,24 @@ enum IntervalPlanner {
         let age = now.timeIntervalSince(last.date) / 86_400
         if age > veryStaleDays { return (max(0, current - 1), false) }
         let blocked = signals.noIncrease || age > staleDays || signals.volumeFactor >= noRiseFactor
+        let rungs = ladder(f)
+        let pushes = signals.formAhead || (signals.stalls && (last.rpe ?? 10) <= stallMaxEffort && current + 2 < rungs.count
+            && rungs[current + 2].workMinutes <= rungs[current].workMinutes * climbDoubleRise)
         let step: Int
         switch outcome(last) {
         case .failure: step = -1
         case .same: step = 0
-        case .success: step = blocked ? 0 : (signals.formAhead && signals.volumeFactor < singleRungFactor ? 2 : 1)
+        case .success: step = blocked ? 0 : (pushes && signals.volumeFactor < singleRungFactor ? 2 : 1)
         }
-        return (min(ladder(f).count - 1, max(0, current + step)), step > 0)
+        return (min(rungs.count - 1, max(0, current + step)), step > 0)
     }
 
     /// Montées : 28 jours au lieu de 21. En développement, les escaliers reviennent toutes les 2 à 3 semaines.
     static let climbStaleDays = 28.0
     /// Deux crans d'un coup seulement si l'effort total ne monte pas de plus de 30 % (les descentes chargent les jambes).
     static let climbDoubleRise = 1.30
+    /// Vitesse qui stagne : ressenti au plus pour un cran double.
+    static let stallMaxEffort = 8
 
     struct ClimbLevel: Equatable {
         var index: Int
@@ -438,7 +446,8 @@ enum IntervalPlanner {
         }
         var target = min(rungs.count - 1, best + 1)
         // Escaliers en continu : une minute de plus au plus, même en forme (#243).
-        if f != .continuousClimbs, signals.formAhead, signals.volumeFactor < singleRungFactor, best + 2 < rungs.count,
+        let pushes = signals.formAhead || (signals.stalls && (last.rpe ?? 10) <= stallMaxEffort)
+        if f != .continuousClimbs, pushes, signals.volumeFactor < singleRungFactor, best + 2 < rungs.count,
            rungs[best + 2].workMinutes <= rungs[best].workMinutes * climbDoubleRise { target = best + 2 }
         return ClimbLevel(index: target, best: best, held: false, succeeded: true)
     }

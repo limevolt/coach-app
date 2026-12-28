@@ -54,10 +54,16 @@ final class PlanStore {
     private(set) var engineVersions: [String: Int] = [:]
     /// Faux dans les tests (#80) : ni montre, ni WorkoutKit, ni Santé, ni profil du coach.
     let connectsToWatch: Bool
+    /// Réglages, profil et mémoire du coach : comme `connectsToWatch`, sauf pour l'équipe de sportifs fictifs (#165).
+    let readsCoachFiles: Bool
+    /// L'heure du coach ; avancée jour après jour par les sportifs fictifs (#165).
+    @ObservationIgnored var clock: () -> Date = { .now }
 
     /// `directory`, `defaults`, `connectsToWatch` : seulement pour les tests, qui ne doivent jamais toucher
     /// au plan réel ni à la montre (#80).
-    init(directory: URL = .documentsDirectory, defaults: UserDefaults = .standard, connectsToWatch: Bool = true) {
+    init(directory: URL = .documentsDirectory, defaults: UserDefaults = .standard, connectsToWatch: Bool = true,
+         readsCoachFiles: Bool? = nil) {
+        self.readsCoachFiles = readsCoachFiles ?? connectsToWatch
         self.directory = directory
         self.defaults = defaults
         self.connectsToWatch = connectsToWatch
@@ -112,7 +118,7 @@ final class PlanStore {
     private func loadFiles() {
         if let data = try? Data(contentsOf: planURL) {
             plan = try? Coding.decoder.decode(TrainingPlan.self, from: data)
-            plan = plan.map { Self.withoutRunInPlace($0, coachProfile: connectsToWatch) }
+            plan = plan.map { Self.withoutRunInPlace($0, coachProfile: readsCoachFiles) }
         }
         if let data = try? Data(contentsOf: originalsURL),
            let file = try? Coding.decoder.decode(OriginalsFile.self, from: data),
@@ -204,10 +210,10 @@ final class PlanStore {
     func apply(_ newPlan: TrainingPlan) async throws {
         let different = DoneState.isDifferentPlan(current: plan, new: newPlan)
         // Progrès (#220) : les semaines que le nouveau plan ne contient plus sont rangées.
-        keepProgress(now: .now, stillIn: different ? [] : Set(newPlan.sessions.map(\.id)))
+        keepProgress(now: clock(), stillIn: different ? [] : Set(newPlan.sessions.map(\.id)))
         if different {
             // Autre plan : les séances faites restent dans l'historique mais ne passent pas au nouveau (#45).
-            let now = Date.now
+            let now = clock()
             logs = DoneState.archiving(logs, at: now)
             persistLogs()
             defaults.set(now.timeIntervalSince1970, forKey: "lastReset")
@@ -676,7 +682,7 @@ final class PlanStore {
 
     /// Genou à ménager (profil du coach) : versions courtes sans sprint ni saut. Les tests (`connectsToWatch`
     /// faux) ne lisent pas le profil de l'app.
-    var kneeSpared: Bool { connectsToWatch && CoachStorage.loadProfile().sparedZones.contains(.knee) }
+    var kneeSpared: Bool { readsCoachFiles && CoachStorage.loadProfile().sparedZones.contains(.knee) }
 
     /// Ce que le coach sait du jour pour choisir l'intensité d'une séance raccourcie (#1) : douleur récente (par zone,
     /// #203), fatigue au plafond, risque de blessure, frein demandé, charge en forte hausse, récupération du matin en
@@ -1177,7 +1183,7 @@ final class PlanStore {
     /// Anciens plans, plans importés, séances restaurées : plus de « course sur place » (#132).
     /// Magasins de test : jamais le profil du coach, donc pas de genou à ménager.
     private func withoutRunInPlace(_ p: TrainingPlan) -> TrainingPlan {
-        Self.withoutRunInPlace(p, coachProfile: connectsToWatch)
+        Self.withoutRunInPlace(p, coachProfile: readsCoachFiles)
     }
 
     private static func withoutRunInPlace(_ p: TrainingPlan, coachProfile: Bool) -> TrainingPlan {
@@ -1787,7 +1793,7 @@ final class PlanStore {
         activityChoices.kinds[id] = kind
         healthActivities = activityChoices.corrected(healthActivities)
         persistActivityChoices()
-        updateRunLevel(now: .now)
+        updateRunLevel(now: clock())
         var corrected = activity
         corrected.kind = kind
         await enqueueAdaptation {
@@ -1881,7 +1887,8 @@ final class PlanStore {
 
     /// Recalcule ce que les sports en plus changent au plan, en une seule écriture.
     /// Appelé à l'intérieur d'une adaptation (jamais via `enqueueAdaptation` depuis une autre).
-    private func readaptExtras(now: Date = .now) async {
+    private func readaptExtras(now: Date? = nil) async {
+        let now = now ?? clock()
         await settleHardSports(now: now)
         guard let before = plan else { return }
         // Les séances du jour après la première (#236) fatiguent autant qu'un sport en plus : même allègement.
@@ -2454,7 +2461,7 @@ final class PlanStore {
     private func progressionLimits() -> ProgressionLimits {
         let settings = CoachStorage.loadSettings()
         return ProgressionLimits(weeklyIncrease: CoachStorage.loadMemory().weeklyIncreaseLimit,
-                                 learnedIncrease: connectsToWatch ? CoachStorage.loadProfile().maxLearnedIncrease : LoadPlanner.progressionMaxIncrease,
+                                 learnedIncrease: readsCoachFiles ? CoachStorage.loadProfile().maxLearnedIncrease : LoadPlanner.progressionMaxIncrease,
                                  sessionMinutes: settings.map { Double($0.sessionMinutes) },
                                  longRunMinutes: settings.map { Double($0.defaultLongRunMinutes) },
                                  dropped: droppedDaysOff)
@@ -2465,7 +2472,8 @@ final class PlanStore {
 
     /// Semaine dernière trop chargée : course sans progression cette semaine, première séance dure allégée.
     /// Décidé pour la semaine en cours ; les changements des semaines passées restent.
-    private func readaptLoad(now: Date = .now) async {
+    private func readaptLoad(now: Date? = nil) async {
+        let now = now ?? clock()
         guard let before = plan else { return }
         let monday = PlanWeeks.start(of: now)
         let key = LoadPlanner.keyPrefix + Day.key(monday)
@@ -2507,6 +2515,7 @@ final class PlanStore {
                                        intervals: intervalHistory(sessions: current.sessions, now: now),
                                        intervalSignals: IntervalSignals(
                                            formAhead: signals.formAhead || currentRecovery(now: now).allowsPush,
+                                           stalls: RaceForecast.isStalling(CoachStorage.loadMemory().runTests, now: now),
                                            noIncrease: recentPain(now: now) || fatigueAboveCeiling(now: now)
                                                || currentRecovery(now: now).blocksIncrease,
                                            // Escalier de chaque séance retrouvé par son nom : montées plus longues (#243).
@@ -2573,9 +2582,11 @@ final class PlanStore {
         // Un effort à fond n'a pas sa place après une douleur récente ou avec une fatigue au plafond.
         let blocked = risk == .high || brake || currentRecovery(now: now) == .veryLow || lighterWeek(for: .run, now: now)
             || recentPain(now: now) || fatigueAboveCeiling(now: now)
+        let items = loadItems()
         if let test = RunTest.pick(sessions: after, week: week, firstDay: firstDay, isDone: isDone, declined: declined,
                                    lastTest: lastRunTest(sessions: after), goals: goals, blocked: blocked,
-                                   sessionMinutes: progressionLimits().sessionMinutes) {
+                                   sessionMinutes: progressionLimits().sessionMinutes,
+                                   longestRun: { LoadPlanner.longestRecentRun(items, now: now, day: $0) }) {
             changes[test.id] = test
         }
         let paces = runPaces(now: now)
@@ -2718,6 +2729,16 @@ final class PlanStore {
     /// Résultat d'une séance test faite, s'il est connu.
     func runTestResult(for sessionId: String) -> RunTestResult? {
         runTestResults.first { $0.sessionId == sessionId }
+    }
+
+    /// Point de forme avant l'épreuve (#168, C) : temps estimé le jour J, endurance, vitesse qui stagne.
+    /// Seulement si les réglages sont ceux du plan affiché (pas un plan importé).
+    func raceForecast(settings: PlanSettings? = CoachStorage.loadSettings(), now: Date = .now) -> RaceForecast? {
+        guard let settings, plan?.planId == settings.id, let day = settings.objective.eventDate else { return nil }
+        let runs = loadItems().filter { $0.isRun && !$0.isStairs && $0.date <= now }
+        return RaceForecast.make(goal: settings.eventGoal, raceDay: day, tests: runTestResults,
+                                 reference: RunTest.currentReference(runTestResults, runDays: runs.map(\.date), now: now),
+                                 longestRun: LoadPlanner.longestRecentRun(runs, now: now, days: Double(RaceForecast.stallDays)), longRunGoal: settings.defaultLongRunMinutes, now: now)
     }
 
     /// Tous les tests de course faits, dans l'ordre.
@@ -3388,14 +3409,14 @@ final class PlanStore {
         persistLogs()
         // La liste des séances faites a peut-être changé : la montre se met à jour.
         pushToWatch()
-        countRenfoRecords(log, now: .now)
+        countRenfoRecords(log, now: clock())
     }
 
     /// WOD chronométré (#219) : record mis à jour une seule fois par séance, puis séances de renfo à venir
     /// refaites avec le nouveau niveau. L'effort ressenti, noté plus tard, ne change plus rien à ce compte.
     /// Sans effort ressenti, on attend le retour après séance (2 h au plus) : une séance très dure ne fait pas monter.
     private func countRenfoRecords(_ log: SessionLog, now: Date) {
-        guard connectsToWatch, !DemoMode.isOn, log.chrono?.isEmpty == false,
+        guard readsCoachFiles, !DemoMode.isOn, log.chrono?.isEmpty == false,
               log.rpe != nil || now.timeIntervalSince(log.completedAt) >= RenfoRecords.waitForFeedback,
               now.timeIntervalSince(log.completedAt) < RenfoRecords.maxAge,
               // La séance réellement faite : « Sans matériel » a un autre WOD.
@@ -3426,7 +3447,7 @@ final class PlanStore {
 
     private func refreshRenfoSessions(records: [String: RenfoRecord]) async {
         guard var newPlan = plan else { return }
-        let sessions = RenfoRecords.refreshed(newPlan.sessions, records: records, today: Day.key(.now),
+        let sessions = RenfoRecords.refreshed(newPlan.sessions, records: records, today: Day.key(clock()),
                                               done: doneSessionIds)
         guard sessions != newPlan.sessions else { return }
         newPlan.sessions = sessions

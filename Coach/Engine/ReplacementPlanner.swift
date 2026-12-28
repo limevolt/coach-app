@@ -54,7 +54,10 @@ extension PlannedSession {
     }
 
     /// Compte comme dure (une séance modérée aussi, comme dans le moteur).
-    var countsAsHard: Bool { role == .quality || role == .strength }
+    var countsAsHard: Bool { role == .quality || (role == .strength && renfo?.length != .calm) }
+
+    /// Fatigue les jambes pour le lendemain : sortie longue, séance dure de jambes, renfo de jambes même calme (#168, A).
+    var tiresLegs: Bool { role == .longRun || (loadsLegs && (countsAsHard || role == .strength)) }
 
     /// Séance clé : protégée (pas de séance « jambes » la veille, pas après un sport dur).
     var isKey: Bool { role == .quality || role == .longRun }
@@ -514,6 +517,8 @@ enum ReplacementPlanner {
             restored.renfo = original.renfo
             restored.circuit = original.circuit
             restored.notes = original.notes
+            // Séance test (#165) : sans cela, un test allégé puis remis ne comptait plus comme dur ni comme test.
+            restored.test = original.test
             restored.coachNote = original.coachNote
             newPlan.sessions[i] = restored
         }

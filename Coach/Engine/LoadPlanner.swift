@@ -307,9 +307,9 @@ enum LoadPlanner {
     /// Plus longue course des 30 jours qui précèdent `day` (escaliers exclus, courses futures ignorées), ou nil
     /// sans course dans cette fenêtre. Une course plus de 2 fois plus longue que toutes les autres (montre oubliée
     /// en marche) ne compte pas : la suivante sert de référence.
-    static func longestRecentRun(_ items: [LoadItem], now: Date, day: Date? = nil) -> Double? {
+    static func longestRecentRun(_ items: [LoadItem], now: Date, day: Date? = nil, days: Double = longestRunDays) -> Double? {
         let end = min(day ?? now, now)
-        let durations = items.filter { $0.isRun && !$0.isStairs && $0.date >= (day ?? now).addingTimeInterval(-longestRunDays * 86_400)
+        let durations = items.filter { $0.isRun && !$0.isStairs && $0.date >= (day ?? now).addingTimeInterval(-days * 86_400)
                                        && $0.date < end }
             .map(\.minutes).sorted(by: >)
         guard let first = durations.first else { return nil }
@@ -572,6 +572,18 @@ enum LoadPlanner {
         // (Les minutes en gris d'une course prévue ne sont pas de l'avance, #236.)
         let aheadNow = doneNow - greyForPlanned > thisWeek.filter { $0.type == .run && isDone($0.id) }.reduce(0) { $0 + minutes(of: $1) } + 5
         if !restart, scale < 1, (factor ?? 0) >= 1, missedSome, !aheadNow { return [:] }
+        // Semaine dernière plus légère, voulue par le plan ou raccourcie par le coach lui-même par prudence (#168, B) : son
+        // petit volume ne sert pas de référence, une coupe n'en entraîne pas une autre. Seulement si l'essentiel a été
+        // couru et si le plan ne dépasse pas 1,3 × la moyenne courue des 4 dernières semaines.
+        let earlier = DateInterval(start: lastWeekInterval.start.addingTimeInterval(-7 * 86_400), end: lastWeekInterval.start)
+        let plannedEarlier = sessions.filter { $0.type == .run && inWeek($0, earlier) }
+            .reduce(0) { $0 + plannedRunMinutes(of: $1) } + dropped(earlier)
+        let lighterByPlan = plannedBefore < plannedEarlier * 0.90
+        let cutByCoach = sessions.contains { s in
+            s.type == .run && inWeek(s, lastWeekInterval) && isDone(s.id) && [riskVolumeNote, riskLightNote, longestRunNote].contains(s.coachNote)
+        }
+        if !restart, scale < 1, (factor ?? 0) >= 1, !aheadNow, lighterByPlan || cutByCoach, doneBefore >= plannedBefore * 0.5,
+           plannedNow <= runDone(from: week.start.addingTimeInterval(-28 * 86_400), to: week.start) / 4 * noProgressionRatio { return [:] }
         let longest = longestRecentRun(items, now: now)  // progression : référence d'aujourd'hui
         guard abs(scale - 1) >= progressionMinimumChange, !((lighterWeek || noIncrease) && scale > 1) else { return [:] }
 

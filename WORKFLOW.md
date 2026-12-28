@@ -104,6 +104,8 @@ Deux endroits, chacun mis à jour sans effort manuel.
    4. le propriétaire valide. On ne code rien avant.
 3. **Coder sur une branche**, en suivant `CLAUDE.md` (vie privée, conventions, composants partagés). Jamais de push direct sur `main`.
 4. **Un test automatique pour chaque bug corrigé**, pour qu'il ne revienne pas.
+   Le banc d'essai (`CoachTests/AthleteLifeTests.swift`, #165) fait vivre 12 semaines à une équipe de sportifs fictifs à
+   chaque compilation : une règle du coach qui change se mesure avant et après.
    Avec Claude Code sur le Mac : compiler l'iPhone et la montre et lancer les tests unitaires **en local** avant chaque push
    (mêmes commandes que `.github/workflows/build.yml`). Pour un écran, captures dans le simulateur avec le test
    `CoachCaptures` (mode démo, audit d'accessibilité compris), regardées et corrigées en local, montrées au propriétaire

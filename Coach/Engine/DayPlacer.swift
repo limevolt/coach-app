@@ -90,7 +90,7 @@ struct DayPlacer {
             func rank(_ s: ComposedSession) -> Int {
                 if s.fixedDay != nil { return 0 }
                 if s.kind.isKeySession { return 1 }
-                if s.kind.countsAsHard { return 2 }
+                if s.countsAsHard { return 2 }
                 return 3
             }
             return (rank(a.element), a.offset) < (rank(b.element), b.offset)
@@ -132,7 +132,7 @@ struct DayPlacer {
 
     private func loads(_ plan: [Int: [ComposedSession]]) -> [DayLoad] {
         [previousSaturday, previousSunday]
-            + (1...7).map { DayLoad((plan[$0] ?? []).map(\.kind)).merged(fixedLoads[$0]) } + [nextMonday]
+            + (1...7).map { DayLoad(plan[$0] ?? []).merged(fixedLoads[$0]) } + [nextMonday]
     }
 
     private func partialOK(_ plan: [Int: [ComposedSession]]) -> Bool {
