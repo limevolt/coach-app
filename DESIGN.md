@@ -279,7 +279,13 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
   0,4 s. Déjà à jour : « Rien à changer », « Appliquer » grisé. Après « Appliquer » : la feuille se ferme sans
   message, avec un retour haptique de réussite.
   Après une mise à jour de l'app, le plan suit tout seul (demande du propriétaire, 23/12/2026) : pas de feuille,
-  l'alerte « Coach » habituelle dit combien de séances changent et à partir de quand.
+  la fenêtre de Coach (`CoachNotice`) dit combien de séances changent et à partir de quand.
+- **Fenêtre de Coach (`CoachNotice`, demande du propriétaire, 28/12/2026)** : jamais l'alerte d'iOS pour un message de l'app. Une carte
+  mangue au milieu, l'app assombrie derrière (`Theme.dimOpacity`) : la bulle du coach, un titre parlé, un grand chiffre s'il y en
+  a un, une phrase, « Voir mon plan » en noir et « OK ». Toucher à côté ferme. Les questions qui effacent quelque chose
+  gardent la confirmation du système.
+- **Garde-fous (#168)** : ligne du même nom dans « Ton entraînement » et « Modifier le plan », deux `RadioRow` (« Activés », « Allégés »)
+  dans `GuardsSheet`, avec la phrase de risque sous « Allégés » et ce qui ne change jamais en bas.
 - **Séance test (#168, lot 3, maquette « Coach — séances test (#168) », validée le 13/12/2026)** : carte du jour
   « Aujourd'hui · Test », déroulé sur une ligne (« 15′ + 3 km à fond + 10′ »), tuile du record à battre
   (trophée, temps `.number`, allure `.detail`) avant « C'est parti ». Le test de course se lance dans l'app Exercice,

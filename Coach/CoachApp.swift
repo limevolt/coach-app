@@ -100,21 +100,23 @@ struct ContentView: View {
         .overlay(alignment: .bottom) { bar }
         .overlay(alignment: .bottomTrailing) { bubble }
         .overlay(alignment: .top) { UndoBanner().animation(reduceMotion ? nil : .snappy, value: store.undoShown) }
-        .accessibilityHidden(desk.isOpen)
+        .accessibilityHidden(desk.isOpen || store.notice != nil)
         // Par-dessus l'app, pas une page à part : les alertes et le suivi de la montre passent encore devant.
         .overlay {
             GeometryReader { geometry in
                 if desk.isOpen {
                     let corner = geometry.frame(in: .global)
                     ChatView()
+                        .accessibilityHidden(store.notice != nil)
                         .accessibilityAddTraits(.isModal)
                         .transition(reduceMotion ? .opacity
                                     : .circle(from: CGPoint(x: desk.bubble.x - corner.minX, y: desk.bubble.y - corner.minY)))
                 }
             }
         }
-        .modifier(BadgePartyHost(isFree: !desk.isOpen && mirrorSession == nil && runPage == nil && desk.guided == nil && feedbackSession == nil))
+        .modifier(BadgePartyHost(isFree: store.notice == nil && !desk.isOpen && mirrorSession == nil && runPage == nil && desk.guided == nil && feedbackSession == nil))
         .animation(desk.isOpen ? Motion.open : Motion.close, value: desk.isOpen)
+        .modifier(CoachNoticeHost { desk.isOpen = false; tab = .plan })
         .environment(desk)
         .task {
             desk.showProgress = { tab = .progress }
@@ -184,13 +186,6 @@ struct ContentView: View {
                 .onAppear { shownRun = run.id }
         }
         .sheet(item: $feedbackSession) { FeedbackSheet(session: $0) }
-        .alert("Coach",
-               isPresented: Binding(get: { store.alertMessage != nil },
-                                    set: { if !$0 { store.alertMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(store.alertMessage ?? "")
-        }
     }
 }
 

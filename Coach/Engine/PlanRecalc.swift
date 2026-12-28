@@ -22,10 +22,10 @@ import Foundation
 /// 14 = affûtage du renfo et du circuit, séance clé 2 semaines sur 3, WOD du haut sans burpees (relecture d'ensemble).
 /// 15 = 2e séance rapide gardée en Soutenu et Intense, avec un renfo en version calme (#168, A).
 /// 16 = séance au seuil dès la phase de base en Soutenu et Intense, première sortie longue calée sur la plus longue
-/// récente (#168).
+/// récente (#168). 17 = plus d'effort dur dans les séances rapides, une séance rapide courte en semaine allégée (#168).
 /// Courses officielles (#177) : pas de nouvelle version, un plan sans course se calcule exactement comme avant.
 enum CoachEngine {
-    static let version = 16
+    static let version = 17
 }
 
 /// Séance à venir que l'utilisateur a modifiée, ou que le coach a changée pour un autre sport : le recalcul

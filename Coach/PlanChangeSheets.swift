@@ -356,7 +356,7 @@ extension PlanChangePlanner {
 
 /// Feuilles de « Modifier le plan » (#46).
 enum PlanChangeSheetKind: String, Identifiable {
-    case days, intensity, recalc, disciplines, equipment, duration, gymDays, goal
+    case days, intensity, recalc, disciplines, equipment, duration, gymDays, goal, guards
     var id: String { rawValue }
 }
 
@@ -368,6 +368,7 @@ extension View {
                 switch kind {
                 case .days: TrainingDaysSheet(planner: planner).environment(store)
                 case .intensity: IntensitySheet(planner: planner).environment(store)
+                case .guards: GuardsSheet(planner: planner).environment(store)
                 case .recalc: RecalcPlanSheet(planner: planner).environment(store)
                 case .disciplines: DraftPlanSheet(kind: .disciplines, planner: planner).environment(store)
                 case .equipment: DraftPlanSheet(kind: .equipment, planner: planner).environment(store)

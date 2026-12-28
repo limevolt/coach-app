@@ -85,6 +85,7 @@ struct SettingsView: View {
                        spoken: planner.settings.modules.map(\.module.label).joined(separator: ", "))
                 change("Ton matériel", planner.equipmentValue, .equipment, id: "reglages-materiel")
                 change("Tes jours", planner.daysValue, .days, id: "reglages-jours")
+                change("Garde-fous", planner.settings.lightGuards ? "Allégés" : "Activés", .guards, id: "reglages-garde-fous")
             } else if !isCoachPlan {
                 let days = TrainingDays.parse(ownDays)
                 line("Tes jours", days.isEmpty ? "À choisir" : days.count == 7 ? "Tous les jours"

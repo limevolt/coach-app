@@ -30,9 +30,9 @@ struct StartingPoint: Codable, Equatable {
     static let minStartRunMinutes = 30.0
 
     /// Plafond de la première sortie longue, par 5 min.
-    var firstLongRunCap: Int? {
+    func firstLongRunCap(_ margins: SafetyMargins = .normal) -> Int? {
         guard let v = longestRunMinutes, v > 0, v <= Self.maxPlausibleRunMinutes else { return nil }
-        return max(PlanGenerator.minRunMinutes, Int(v * (1 + LoadPlanner.longestRunSpike) / 5) * 5)
+        return max(PlanGenerator.minRunMinutes, Int(v * (1 + margins.longestRunSpike) / 5) * 5)
     }
 
     var plausibleRunMinutes: Double? {
@@ -281,6 +281,8 @@ struct PlanGenerator {
         // Volume voulu, sans l'arrondi des séances de 5 en 5 min : il avance à la hausse permise (#210).
         var wantedRun: Double?
         var lastBuildLong: Int?
+        // Effort dur des semaines de progression déjà prévues, en minutes (`HardDose`).
+        var hardDone: [Double] = []
         var afterDeload = false
         // A (#196) : semaines allégées, affûtage et entretien jamais au-dessus du dernier volume vraiment prévu.
         let taperWeeks = weeks.filter { $0.phase == .taper }.count
@@ -373,7 +375,7 @@ struct PlanGenerator {
                                            Int(Double(lastBuildLong) * (1 + min(weekChosen.maxWeeklyIncrease, profile.maxWeeklyIncrease(week: PlanCalendar.string(week.monday)))) / 5) * 5))
             } else if known == nil {
                 maxLong = min(maxLong, settings.sessionMinutes)
-            } else if runCount >= 2, let cap = start.firstLongRunCap {
+            } else if runCount >= 2, let cap = start.firstLongRunCap(settings.margins(forWeek: week.monday)) {
                 // Une seule course par semaine : le coach la fait monter de 10 % par semaine, plus vite que le plan.
                 // Sinon, le reste du volume va aux autres courses, au lieu d'une sortie longue raccourcie chaque semaine.
                 maxLong = min(maxLong, cap)
@@ -460,6 +462,7 @@ struct PlanGenerator {
             let builder = SessionBuilder(settings: gen.settings, profile: profile, week: week, renfoRecords: gen.memory.renfoRecords)
             let starter = SessionBuilder(settings: gen.settings, profile: profile, week: week.asBase, renfoRecords: gen.memory.renfoRecords)
             var n = 0
+            var built: [(index: Int, rank: Int, slot: ComposedSession, builder: SessionBuilder)] = []
             // Renfo (#219) : longueur selon le rang dans la semaine, la semaine allégée et une autre séance dure le
             // même jour.
             let renfoCount = placed.values.flatMap { $0 }.filter { $0.kind.module == .strength }.count
@@ -489,6 +492,7 @@ struct PlanGenerator {
                         planned = testSession(planned, minutes: s.minutes)
                         testPending = false
                     }
+                    if s.kind.module == .run, !s.isTest { built.append((sessions.count, weekSessions.count, s, b)) }
                     sessions.append(planned)
                     weekSessions.append(GeneratedSession(date: date, isoDay: iso, kind: s.kind, minutes: s.minutes,
                                                          isTest: s.isTest, isCalm: s.isCalm))
@@ -496,8 +500,49 @@ struct PlanGenerator {
             }
             if testPending && runCount > 0 && i == 0 { note("Séance test reportée à la semaine suivante.") }
 
-            let weekRun = weekSessions.filter { $0.kind.module == .run }.reduce(0) { $0 + $1.minutes }
-                + (current?.keptRunMinutes ?? 0)
+            func runTotal() -> Int {
+                weekSessions.filter { $0.kind.module == .run }.reduce(0) { $0 + $1.minutes } + (current?.keptRunMinutes ?? 0)
+            }
+            // Effort dur de la semaine (#168) : il monte par étapes et reste sous le quart de la course.
+            if week.phase != .taper {
+                let recent = hardDone.suffix(PlanCalendar.cycleLength).max()
+                func limitHard() {
+                    let budget = HardDose.budget(run: Double(runTotal()), recent: recent, intensity: intensity,
+                                                 margins: settings.margins(forWeek: week.monday))
+                    let limits = HardDose.limits(kinds: built.map(\.slot.kind), hard: built.map { HardDose.minutes(sessions[$0.index]) },
+                                                 budget: budget)
+                    for (item, limit) in zip(built, limits) {
+                        guard let limit else { continue }
+                        var slot = item.slot
+                        slot.hardLimit = limit
+                        sessions[item.index] = item.builder.build(slot, id: sessions[item.index].id, date: sessions[item.index].date)
+                    }
+                }
+                limitHard()
+                // Minutes que les séances rapides n'utilisent pas : aux footings, sans dépasser la sortie longue. Jamais avec
+                // une zone des jambes à ménager : ces footings sont raccourcis exprès.
+                var spare = 0
+                for item in built where item.slot.kind.countsAsHard && item.slot.kind != .longRunProgressive && item.slot.kind != .trailRun {
+                    let real = Int((LoadPlanner.minutes(of: sessions[item.index]) / 5).rounded(.up)) * 5
+                    guard real < item.slot.minutes else { continue }
+                    spare += item.slot.minutes - real
+                    weekSessions[item.rank].minutes = real
+                }
+                let long = weekSessions.filter { $0.kind == .longRunEasy || $0.kind == .longRunProgressive }.map(\.minutes).max() ?? 0
+                for item in built where item.slot.kind == .easyRun && spare > 0
+                    && !WeekComposer.spared(.easyRun, zones: profile.sparedZones).reduced {
+                    var slot = item.slot
+                    slot.minutes += max(0, min(spare, min(gen.settings.sessionMinutes, long) - slot.minutes))
+                    guard slot.minutes > item.slot.minutes, Self.shortRun(on: weekSessions[item.rank].date, races: nearby) == nil else { continue }
+                    spare -= slot.minutes - item.slot.minutes
+                    weekSessions[item.rank].minutes = slot.minutes
+                    sessions[item.index] = item.builder.build(slot, id: sessions[item.index].id, date: sessions[item.index].date)
+                }
+                // Des minutes n'ont pas trouvé de place : la part d'effort dur se compte sur ce qui reste vraiment.
+                if spare > 0 { limitHard() }
+                if !week.isDeload, !isPartial { hardDone.append(built.reduce(0) { $0 + HardDose.minutes(sessions[$1.index]) }) }
+            }
+            let weekRun = runTotal()
             generated.append(GeneratedWeek(week: week, runMinutes: weekRun, sessions: weekSessions, isPartial: isPartial))
             // La semaine d'un changement fait en milieu de semaine compte comme entamée, même refaite en entier
             // par « Recalculer » : la semaine suivante garde sa reprise douce et sa mise en route (#196).
@@ -569,7 +614,8 @@ struct PlanGenerator {
             if isEventWeek { kinds = kinds.map { ($0 == .longRunEasy || $0 == .longRunProgressive) ? .easyRun : $0 } }
             let spared = kinds.map { WeekComposer.spared($0, zones: zones) }
             var minutes = runMinutes(kinds: spared.map(\.kind), volume: runVolume, maxLong: maxLong)
-            minutes = Self.shortBaseTempo(minutes, kinds: spared.map(\.kind), week: phaseWeek(for: .run), cap: settings.sessionMinutes)
+            minutes = Self.shortTempo(minutes, kinds: spared.map(\.kind), week: phaseWeek(for: .run), cap: settings.sessionMinutes,
+                                      maxLong: min(settings.defaultLongRunMinutes, maxLong ?? .max))
             var testDone = !withTest
             for (index, item) in spared.enumerated() {
                 let kind = item.kind
@@ -747,19 +793,27 @@ struct PlanGenerator {
     /// de 4. À parts égales (1/2 ou 1/3), elle durait autant que les autres courses.
     static func longShare(runs n: Int) -> Double { n >= 4 ? 1.0 / 3 : (n == 3 ? 0.45 : (n == 2 ? 0.6 : 1)) }
 
-    /// Séance au seuil en phase de base (#168) : 45 min au plus, dont 20 de seuil ; le reste va aux footings, sans dépasser
-    /// la sortie longue.
-    static let baseTempoMinutes = 45
-    static func shortBaseTempo(_ minutes: [Int], kinds: [SessionKind], week: PlanWeek, cap: Int) -> [Int] {
-        guard week.phase == .base, let t = kinds.firstIndex(of: .tempo), minutes[t] > baseTempoMinutes else { return minutes }
+    /// Séance au seuil du plan (#168) : 35 min au plus en phase de base (20 de seuil), 50 ensuite (31 de seuil) ; le reste
+    /// va aux footings, sans dépasser la sortie longue. Au-delà, c'est le coach qui monte, séance réussie après séance réussie.
+    static let baseTempoMinutes = 35, maxTempoMinutes = 50
+    static func shortTempo(_ minutes: [Int], kinds: [SessionKind], week: PlanWeek, cap: Int, maxLong: Int = 0) -> [Int] {
+        // Sans footing dans la semaine : 35 min avec une autre séance rapide (part dure), sinon 45 en base, pour ne pas
+        // faire baisser tout le volume.
+        let hasEasy = kinds.contains(.easyRun), others = kinds.filter(\.countsAsHard).count > 1
+        let most = hasEasy ? (week.phase == .base ? baseTempoMinutes : maxTempoMinutes)
+            : (others ? baseTempoMinutes : (week.phase == .base ? 45 : maxTempoMinutes))
+        guard let t = kinds.firstIndex(of: .tempo), minutes[t] > most else { return minutes }
         var m = minutes
-        var left = m[t] - baseTempoMinutes
-        m[t] = baseTempoMinutes
+        var left = m[t] - most
+        m[t] = most
         let long = kinds.firstIndex { $0 == .longRunEasy || $0 == .longRunProgressive }.map { m[$0] } ?? cap
         for i in kinds.indices where kinds[i] == .easyRun {
             let add = max(0, min(left, min(cap, long) - m[i]))
             m[i] += add
             left -= add
+        }
+        if !hasEasy, let l = kinds.firstIndex(where: { $0 == .longRunEasy || $0 == .longRunProgressive }) {
+            m[l] += max(0, min(left, maxLong - m[l]))
         }
         return m
     }

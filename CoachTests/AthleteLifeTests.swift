@@ -44,11 +44,24 @@ final class AthleteLifeTests: XCTestCase {
 
         XCTAssertFalse(coachedSpeed.isEmpty)
         XCTAssertFalse(coachedStrength.isEmpty)
-        // Un sportif sans accroc ne perd presque rien à suivre le coach. Marge de 0,25 point : le plan seul ignore les
-        // règles de sécurité (sortie plus longue de + 10 %, risque de blessure) ; elles coûtent 0,2 point le 28/12/2026.
+        // Un sportif sans accroc ne perd presque rien à suivre le coach. Marge de 0,25 point : le plan seul ignore le
+        // risque de blessure, la fatigue et les séances test (la limite de + 10 % sur la plus longue sortie vaut des deux côtés).
         // Ne pas élargir cette marge sans en parler dans #168.
         XCTAssertGreaterThanOrEqual(mean(coachedSpeed), mean(planSpeed) - 0.0025, "le coach fait perdre de la vitesse")
         XCTAssertGreaterThanOrEqual(mean(coachedStrength), mean(planStrength), "le coach fait perdre de la force")
+    }
+
+    /// Garde-fous allégés (#168) : le coach pousse davantage, sans jamais enfreindre les règles qui restent.
+    func testGardeFousAllegesPoussentPlusEtRestentSurs() async throws {
+        let normal = FictionalAthlete(name: "Alex", summary: "", start: .mid, days: 5, minutes: 60, objective: .farEvent,
+                                      intensity: .firm, disciplines: .runStrength, constraint: .none)
+        var light = normal
+        light.lightGuards = true
+        let a = try await AthleteLife.live(normal, .steady, coached: true, weeks: Self.weeks)
+        let b = try await AthleteLife.live(light, .steady, coached: true, weeks: Self.weeks)
+        checkSafety(b)
+        XCTAssertGreaterThan(b.speedGain, a.speedGain)
+        XCTAssertGreaterThanOrEqual(b.strength, a.strength - 0.005)
     }
 
     // MARK: Sécurité

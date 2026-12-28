@@ -103,7 +103,7 @@ final class IntervalPlannerTests: XCTestCase {
             LoadPlanner.decide(items: [], sessions: week4, isDone: { _ in false }, risk: risk, intervals: [done(rpe: 6)], now: now)
         }
         XCTAssertEqual(work(decide(.elevated).changed["q"]), 18, accuracy: 0.01, "le volume est retenu, l'intensité monte d'un cran")
-        XCTAssertEqual(decide(.high).changed["q"]?.coachNote, LoadPlanner.riskLightNote)
+        XCTAssertNil(decide(.high).changed["q"], "risque élevé : la séance du plan, sans hausse")
     }
 
     func testUneSemaineLegereNEffacePasLeNiveau() {

@@ -34,6 +34,8 @@ struct PlanSettings: Codable, Equatable {
     var allowTwoSessionsPerDay: Bool = false
     /// Mini-séance de renfo facultative les jours de repos (#205). Désactivée par défaut.
     var restDayMini: Bool = false
+    /// Garde-fous allégés depuis ce lundi (« AAAA-MM-JJ ») ; nil, par défaut : normaux (#168, `SafetyMargins`).
+    var lightGuardsFrom: String? = nil
     /// Jours (parmi `trainingDays`) avec accès à la salle.
     var gymDays: Set<Int>
     /// Choix unique dans l'assistant validé (#45) ; s'applique à chaque module.
@@ -147,6 +149,7 @@ extension PlanSettings {
         races = ((try? c.decodeIfPresent([PlanRace.Lossy].self, forKey: .races)) ?? []).compactMap(\.race).filter {
             StrictDate.date($0.date) != nil && GoalProfile.validKm($0.km) != nil
         }
+        lightGuardsFrom = try? c.decodeIfPresent(String.self, forKey: .lightGuardsFrom)
         resumesAfterRace = (try? c.decodeIfPresent(Bool.self, forKey: .resumesAfterRace)) ?? false
     }
 }

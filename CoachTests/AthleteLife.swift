@@ -134,7 +134,8 @@ struct LifeResult {
 enum AthleteLife {
     private static let cal = Calendar.current
 
-    /// Vit le plan jusqu'au bout. `coached` : avec les ajustements du coach ; sinon le plan de départ, tel quel.
+    /// Vit le plan jusqu'au bout. `coached` : avec les ajustements du coach ; sinon le plan de départ, avec la seule limite de
+    /// + 10 % sur la plus longue course.
     static func live(_ athlete: FictionalAthlete, _ life: Life, coached: Bool, weeks limit: Int = 20) async throws -> LifeResult {
         let folder = FileManager.default.temporaryDirectory.appending(path: "vie-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -204,7 +205,13 @@ enum AthleteLife {
                     continue
                 }
                 let done = s.effective
-                let minutes = LoadPlanner.minutes(of: done), hard = hardMinutes(done)
+                var minutes = LoadPlanner.minutes(of: done)
+                let hard = hardMinutes(done)
+                // Plan seul, courses faciles : même limite que le coach (#179, + 10 % de la plus longue course en 30 jours). Sinon, la
+                // comparaison récompense des sorties que personne ne devrait faire.
+                if !coached, s.type == .run, hard == 0, let recent = longest.filter({ $0.day >= day - 30 }).map(\.minutes).max() {
+                    minutes = min(minutes, max(15, recent * (1 + LoadPlanner.longestRunSpike)))
+                }
                 let rpe = effort(done, minutes: minutes, hard: hard, body: body, noise: dice.noise(day, "effort\(n)"), badNight: badNight)
                 // Trop dur : arrêté aux trois quarts.
                 let fraction: Double? = rpe >= 10 && done.role == .quality ? 0.75 : nil

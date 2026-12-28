@@ -173,6 +173,18 @@ struct PlanChangePlanner {
         return try recalculate(with: settingsWith(days: days), plan: plan, done: done, today: today)
     }
 
+    // MARK: Garde-fous (#168)
+
+    /// Garde-fous allégés ou normaux, dès aujourd'hui.
+    func change(lightGuards: Bool, plan: TrainingPlan, done: Set<String> = [], today: Date = .now) throws -> PlanChangeResult {
+        guard matches(plan) else { throw PlanChangeError.notCoachPlan }
+        guard let week = effectWeek(today: today)?.week else { throw PlanChangeError.notAllowed(.planOver) }
+        var newSettings = settings
+        // Les semaines d'avant gardent leurs marges : la dose dure monte depuis ce qui était vraiment prévu.
+        newSettings.lightGuardsFrom = lightGuards ? PlanCalendar.string(week.monday) : nil
+        return try recalculate(with: newSettings, plan: plan, done: done, today: today)
+    }
+
     // MARK: Recalcul
 
     /// Le passé et les séances faites restent ; le reste de la semaine en cours est recomposé par le moteur

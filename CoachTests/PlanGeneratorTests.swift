@@ -127,7 +127,7 @@ final class PlanGeneratorTests: XCTestCase {
         func hardRuns(_ g: GeneratedPlan) -> Int { g.weeks.flatMap(\.sessions).filter { $0.kind.module == .run && $0.kind.countsAsHard }.count }
         XCTAssertEqual(hardRuns(older), hardRuns(young))
         for w in older.weeks {
-            let hard = (1...7).map { d in w.sessions.contains { $0.isoDay == d && $0.kind.countsAsHard } }
+            let hard = (1...7).map { d in w.sessions.contains { $0.isoDay == d && $0.kind.countsAsHard && !$0.isCalm } }
             XCTAssertLessThanOrEqual(zip(hard, hard.dropFirst()).filter { $0 && $1 }.count, 1)
         }
     }

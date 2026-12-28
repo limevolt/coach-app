@@ -143,6 +143,8 @@ struct IntervalSignals: Equatable {
     var singleRung = false
     /// Facteur de volume de course de la semaine (progression) : forte hausse → intensité retenue.
     var volumeFactor: Double = 1
+    /// Part du temps de course en effort dur, au plus (réglage « Garde-fous »).
+    var hardShare = IntervalPlanner.maxHardShare
     /// Durée maximale d'une séance (réglages), en minutes.
     var sessionMinutes: Double? = nil
     /// Escaliers du profil : celui de la séance (retrouvé par son nom dans la consigne) borne les montées plus
@@ -669,7 +671,7 @@ enum IntervalPlanner {
             // ≥ 75 % du temps de course en facile, durée de séance des réglages : le cran redescend (pas sous le plan).
             let planHard = f.isClimb ? planned : hardMinutes(of: s), overhead = overheadMinutes(of: s)
             let cap = f.isClimb ? climbCap(s) : .infinity
-            func shareOK(_ i: Int) -> Bool { runMinutes <= 0 || hard - planHard + rungs[i].workMinutes <= runMinutes * maxHardShare }
+            func shareOK(_ i: Int) -> Bool { runMinutes <= 0 || hard - planHard + rungs[i].workMinutes <= runMinutes * signals.hardShare }
             func lengthOK(_ i: Int) -> Bool { signals.sessionMinutes.map { overhead + rungs[i].totalMinutes <= $0 } ?? true }
             func fits(_ i: Int) -> Bool { shareOK(i) && lengthOK(i) && rungs[i].workMinutes <= cap }
             // Jamais plus de + 30 % d'effort d'un coup, face à la dernière séance ou à celle du plan.

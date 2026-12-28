@@ -98,7 +98,7 @@ struct OffDaysBanner: View {
                     Task {
                         let result = await store.arrangeOnTrainingDays(days)
                         working = false
-                        store.alertMessage = result
+                        store.notice = CoachNotice(title: "Tes jours", text: result)
                     }
                 } label: {
                     HStack {

@@ -68,6 +68,8 @@ final class PlanDraft {
     var allowTwoSessionsPerDay = false
     /// Mini-séances les jours de repos (#205) : gardées telles quelles quand on modifie le plan.
     var restDayMini = false
+    /// Garde-fous allégés (#168) : gardés aussi.
+    var lightGuardsFrom: String?
     /// Courses officielles en plus de l'objectif (#177).
     var races: [PlanRace] = []
     var profile: AthleteProfile
@@ -128,6 +130,7 @@ final class PlanDraft {
         gymDays = s.gymDays
         allowTwoSessionsPerDay = s.allowTwoSessionsPerDay
         restDayMini = s.restDayMini
+        lightGuardsFrom = s.lightGuardsFrom
         races = s.races
         startLevel = s.startLevel
         chosenIntensity = s.currentIntensity
@@ -231,6 +234,7 @@ final class PlanDraft {
         s.longRunMinutes = modules[.run] == nil ? nil : longRunMinutes
         s.allowTwoSessionsPerDay = allowTwoSessionsPerDay
         s.restDayMini = restDayMini
+        s.lightGuardsFrom = lightGuardsFrom
         s.races = hasEvent ? races : []
         s.goal = goal
         if s.name.isEmpty { s.name = s.suggestedName }

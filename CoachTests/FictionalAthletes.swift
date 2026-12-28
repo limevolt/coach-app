@@ -36,6 +36,8 @@ struct FictionalAthlete {
     let constraint: Constraint
     /// Tranche d'âge (#210) ; nil : jamais réglée.
     var age: AgeBand? = nil
+    /// Réglage « Garde-fous » allégé (#168).
+    var lightGuards = false
 
     /// Critères sous forme de texte, pour la couverture par paires.
     var criteria: [String] {
@@ -77,6 +79,7 @@ struct FictionalAthlete {
                              gymDays: hasGym ? Set(sortedDays.prefix(2)) : [],
                              startLevel: start == .unknown ? .test : .health, startDate: "2030-01-07")
         s.intensity = intensity
+        s.lightGuardsFrom = lightGuards ? s.startDate : nil
         return s
     }
 

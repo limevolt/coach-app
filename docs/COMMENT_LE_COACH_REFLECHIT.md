@@ -43,8 +43,25 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
 - **Le seuil dès la phase de base (#168)**, en « Soutenu » et « Intense » : 20 min au départ, un peu plus si
   c'est réussi. En plus des côtes à partir de 4 courses par semaine, s'il reste un footing facile ; sinon une semaine sur deux (une sur trois si le parcours de
   l'objectif est précisé). Jamais avec un mollet, un pied ou un ischio à ménager. Avant, les premières semaines n'avaient qu'environ 5 min dures.
+- **Plus d'effort dur dans les séances rapides (#168, 28/12/2026)** : échauffement et retour au calme de 15 min sous 50 min de
+  séance, 19 min sous 60, 23 au-delà ; côtes de 1 min dès la phase de base (6 au départ) ; jusqu'à 14 côtes ou 15 × 1 min en phase
+  spécifique ; seuil du plan limité à 31 min, le reste va aux footings (sans footing
+  dans la semaine : 20 min avec une autre séance rapide). Repères : Nuuttila et al. (2022), 30 à 47 min d'effort
+  soutenu ou dur par semaine ; Esfarjani et Laursen (2007), deux séances d'intervalles longs et deux footings par semaine,
+  3 000 m plus rapide de 7,3 % en 10 semaines (petit groupe).
+- **La dose d'effort dur monte par étapes (#168)** : la première semaine, 20 min au plus (30 en « Soutenu » et « Intense ») ; ensuite
+  10 min de plus au plus que la meilleure des dernières semaines ; jamais plus du quart du temps de course. Le seuil raccourcit
+  d'abord, puis les intervalles. En phase spécifique, des intervalles longs une semaine sur deux à la place des côtes.
+- **Une séance rapide courte reste en semaine allégée** (sauf en « Doux ») : le volume baisse, pas l'intensité (Bosquet et
+  al. 2007).
 - **La première sortie longue part de ta plus longue course des 30 derniers jours (#168)**, + 10 % au plus (dès 2 courses par
   semaine) ; le reste du volume va aux autres courses.
+- **Les garde-fous (#168, 28/12/2026)** sont activés par défaut. Dans les réglages, tu peux les **alléger** pour progresser plus
+  vite, avec un risque de blessure plus grand : première semaine à 30 min d'effort dur (40 en « Soutenu » et « Intense »), puis
+  15 min de plus au plus par étape, jusqu'à 30 % du temps de course ; une sortie peut dépasser de 20 % ta plus longue course
+  récente (10 % sinon) ; l'estimation du risque de blessure (#166) ne freine plus rien. **Ce qui freine toujours** : une
+  douleur, une grosse fatigue, une récupération très basse, une semaine vraiment trop chargée, une reprise après un arrêt, les
+  semaines légères et l'affûtage. Ce sont des valeurs de départ, à revoir avec tes ressentis.
 - **La sortie longue est vraiment la plus longue (#230)** : 60 % du temps de course avec 2 courses par semaine, 45 %
   avec 3, un tiers à partir de 4. Elle gagne au plus 10 % (ou 5 min) par semaine ; le total de la semaine reste
   limité à +10 % : au départ, les autres courses sont un peu plus courtes. Semaine allégée : jamais plus longue que
@@ -139,8 +156,9 @@ d'avant :
 **Risque de blessure appris (#166).** Un modèle appris sur des données publiques de coureurs (étude
 Lövdal et al. 2021, licence libre) regarde les 3 dernières semaines (volumes, intensité, enchaînements)
 et dit si la charge ressemble à celles qui ont précédé des blessures. Il compare à ton propre historique :
-risque « à surveiller » → pas de progression du volume ; risque « élevé » → une séance dure allégée et les courses
-raccourcies de 15 %. Il ne fait jamais augmenter la charge.
+risque « à surveiller » → pas de progression du volume ; risque « élevé » → les courses faciles
+raccourcies de 15 % ; une séance dure n'est allégée qu'en cas de vraie surcharge (rapport de charge au-dessus de 1,3) ou si
+c'est un circuit. Il ne fait jamais augmenter la charge.
 
 **Le risque ne freine pas deux fois (#168, 28/12/2026).** Le modèle compare la personne à elle-même : quelqu'un qui
 progresse l'inquiète souvent. Sans vraie surcharge (rapport de charge sous 1,3), un risque « élevé » ne coupe donc rien dans
@@ -224,7 +242,7 @@ et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
 - **Après une pause** : dernière séance du même type il y a plus de 4 semaines → pas de hausse (3 avant le 28/12/2026 :
   un test et une semaine légère suffisaient à bloquer la progression) ; plus de
   6 semaines → un cran en dessous.
-- **Limites** : au moins trois quarts du temps de course en facile (footings comptés après le plafond de la plus
+- **Limites** : au moins trois quarts du temps de course en facile (70 % avec les garde-fous allégés ; footings comptés après le plafond de la plus
   longue sortie, #169), durée de séance choisie dans les réglages
   respectée, plafonds d'environ 24 min d'effort (courts), 25 min (longs) et 40 min (seuil).
 - Une semaine voulue légère par le plan reste légère ; la séance test, les sorties longues et les séances au km
@@ -462,6 +480,9 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 - **Pas de test** : semaine voulue plus légère par le plan, dans les **10 jours avant un objectif**, risque de
   blessure élevé, frein, récupération nettement en baisse. Récupération en baisse le matin du test : footing
   facile, et le test revient un autre jour.
+- **Un test en retard passe devant** : après 5 semaines sans test (ou depuis le début du plan), une semaine légère ou un risque
+  estimé en hausse ne le repousse plus, et il peut prendre la place d'une séance d'escaliers, même en continu. Douleur,
+  fatigue, frein, semaine trop chargée, récupération très basse, retour d'un arrêt et course proche passent toujours avant.
 - **Le temps** est relu dans Santé : les 3 km les plus rapides de la course (8 à 40 min). Sinon, il se saisit à
   la main.
 - **Ce qu'il change** : l'allure du 3 km donne l'allure seuil (× 1,08) et la VMA (vitesse du 3 km ÷ 0,95). Les
@@ -867,3 +888,5 @@ aider ta course.
 | 12/2026 | #220 | 200 badges gardés d'un plan à l'autre, à la place des jalons ; la flamme compte les semaines actives (au moins un sport) |
 | 12/2026 | #168 (suite), #165 | Deux séances rapides par semaine en « Soutenu » et « Intense », pas de baisse sans vraie fatigue, temps estimé avant l'épreuve ; une équipe de sportifs fictifs vit ses plans à chaque compilation |
 | 12/2026 | #168, #166 | Le risque ne coupe plus une semaine déjà légère, ni deux fois en 4 semaines ; seuil dès la phase de base ; intervalles qui montent plus vite quand c'est trop facile ; estimation réglée sur 2 303 coureurs |
+| 12/2026 | #168, #166 | Séances rapides plus fournies, une séance rapide courte en semaine allégée, risque sans surcharge = footings plus courts mais séance rapide gardée |
+| 12/2026 | #168 | Réglage « Garde-fous » (activés, ou allégés) ; un test 3 km en retard passe devant |

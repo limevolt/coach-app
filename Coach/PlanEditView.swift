@@ -31,6 +31,7 @@ struct PlanEditView: View {
                          a11yValue: current.settings.modules.map(\.module.label).joined(separator: ", "),
                          kind: .disciplines, id: "reglage-disciplines"),
                     line("Intensité", value: current.intensityValue, kind: .intensity, id: "reglage-intensite"),
+                    line("Garde-fous", value: current.settings.lightGuards ? "Allégés" : "Activés", kind: .guards, id: "reglage-garde-fous"),
                     line("Matériel", value: current.equipmentValue, kind: .equipment, id: "reglage-materiel"),
                 ])
                 rows([

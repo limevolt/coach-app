@@ -84,6 +84,8 @@ struct ProgressionLimits: Equatable {
     var learnedIncrease: Double = LoadPlanner.progressionMaxIncrease
     var sessionMinutes: Double? = nil
     var longRunMinutes: Double? = nil
+    /// Marges de prudence du réglage « Garde-fous » (#168).
+    var margins = SafetyMargins.normal
     /// Courses supprimées un jour « pas dispo » (#232).
     var droppedRuns: [PlannedSession] { dropped.filter { $0.type == .run } }
     /// Toutes les séances supprimées un jour « pas dispo », à leur date d'origine.
@@ -264,11 +266,12 @@ enum LoadPlanner {
                 signals.singleRung = true
             }
             if signals.sessionMinutes == nil { signals.sessionMinutes = limits.sessionMinutes }
+            signals.hardShare = limits.margins.hardShare
             // Au moins 75 % de la course en facile (#169) : compté avec les footings tels qu'ils seront vraiment, après
             // le plafond de la plus longue sortie.
             let current = sessions.map { d.changed[$0.id] ?? $0 }
             let capped = cappedToLongestRun(items: items, sessions: current, isDone: isDone, declined: declined, week: week,
-                                            now: now, cal: cal, ownChanges: Set(d.changed.keys), firstDay: firstDay)
+                                            now: now, cal: cal, ownChanges: Set(d.changed.keys), firstDay: firstDay, margins: limits.margins)
             for (id, s) in IntervalPlanner.adjusted(sessions: current, capped: capped, history: intervals,
                                                     signals: signals,
                                                     isDone: isDone, declined: declined, week: week,
@@ -288,7 +291,7 @@ enum LoadPlanner {
         }
         for (id, capped) in cappedToLongestRun(items: items, sessions: sessions.map { d.changed[$0.id] ?? $0 },
                                                isDone: isDone, declined: declined, week: week, now: now, cal: cal,
-                                               ownChanges: Set(d.changed.keys), firstDay: firstDay) {
+                                               ownChanges: Set(d.changed.keys), firstDay: firstDay, margins: limits.margins) {
             d.changed[id] = capped
         }
         return d
@@ -345,7 +348,8 @@ enum LoadPlanner {
     /// et leur annulation doit retrouver leur propre version.
     static func cappedToLongestRun(items: [LoadItem], sessions: [PlannedSession], isDone: (String) -> Bool,
                                    declined: Set<String>, week: DateInterval, now: Date,
-                                   cal: Calendar, ownChanges: Set<String> = [], firstDay: Date? = nil) -> [String: PlannedSession] {
+                                   cal: Calendar, ownChanges: Set<String> = [], firstDay: Date? = nil,
+                                   margins: SafetyMargins = .normal) -> [String: PlannedSession] {
         let today = cal.startOfDay(for: max(firstDay ?? now, now))
         var changed: [String: PlannedSession] = [:]
         for s in sessions where s.type == .run && !s.isStairs
@@ -356,7 +360,7 @@ enum LoadPlanner {
             && (s.coachNote == nil || s.hasSoftCoachChange || ownChanges.contains(s.id)) {
             let cap: Double
             if let longest = longestRecentRun(items, now: now, day: s.dayStart) {
-                cap = max(15, (longest * (1 + longestRunSpike)).rounded(.down))
+                cap = max(15, (longest * (1 + margins.longestRunSpike)).rounded(.down))
             } else if items.contains(where: { $0.isRun && !$0.isStairs && $0.date < now }) {
                 // A déjà couru, mais rien depuis plus de 30 jours : reprise limitée à 30 min par sortie ; ensuite,
                 // la plus longue course récente reprend la main (+10 % par semaine).
@@ -429,7 +433,10 @@ enum LoadPlanner {
         if r > lightenRatio || activeRisk == .high, !alreadyLight,
            // Séance générée sautée (#235) : l'allègement passe à la séance dure suivante du plan.
            let hard = upcoming.first(where: { !isDone($0.id) && !$0.isGenerated && ($0.countsAsHard || $0.isKey)
-                                              && (r > lightenRatio || $0.type != .strength) }),
+                                              && (r > lightenRatio || $0.type != .strength)
+                                              // Risque seul, sans surcharge (28/12/2026) : les séances rapides restent, sans
+                                              // hausse, et les autres courses perdent 15 % plus bas. Seul un circuit s'allège.
+                                              && (loadTooHigh || $0.type != .run) }),
            free(hard) {
             if r > lightenRatio {
                 d.changed[hard.id] = hard.lightened(note: heavyWeekNote)
@@ -473,7 +480,9 @@ enum LoadPlanner {
         // Risque élevé : les courses faciles et longues à venir perdent 15 % de leur durée (durée estimée pour
         // une sortie écrite en km). Si la règle de charge les a déjà plafonnées, la plus courte des deux reste.
         if activeRisk == .high {
-            for s in upcoming where s.type == .run && s.role != .quality && free(s) && s.coachNote == nil {
+            // La sortie longue dynamique aussi : elle devient facile.
+            for s in upcoming where s.type == .run && (s.role != .quality || s.title == SessionKind.longRunProgressive.label)
+                && free(s) && s.coachNote == nil {
                 guard let shorter = shortened(s, by: riskVolumeFactor, note: riskVolumeNote) else { continue }
                 if let existing = d.changed[s.id], minutes(of: existing) <= minutes(of: shorter) { continue }
                 d.changed[s.id] = shorter
@@ -650,7 +659,7 @@ enum LoadPlanner {
                     : min(limits.sessionMinutes ?? .infinity, Double(ReplacementPlanner.longRunMinutes - 5),
                           weekLongRun ?? .infinity)
                 // Aucune course de référence sur 30 jours (escaliers seuls, par exemple) : pas d'allongement.
-                let spike = longest.map { $0 * (1 + longestRunSpike) } ?? current
+                let spike = longest.map { $0 * (1 + limits.margins.longestRunSpike) } ?? current
                 let step = min(current * progressionUpStep, budget)
                 let new = min(current + step, maxForKind, spike).rounded(.down)
                 guard new - current >= minimumSessionChange,

@@ -17,6 +17,8 @@ struct CoachFacts: Equatable {
     var loadRatio: Double?
     /// Course de référence des 30 derniers jours, en minutes (`LoadPlanner.longestRecentRun`).
     var longestRunMinutes: Double?
+    /// Dépassement permis de cette course (réglage « Garde-fous »).
+    var longestRunSpike = LoadPlanner.longestRunSpike
     /// Minutes de course de la semaine d'avant, hors plan comprises.
     var lastWeekRunMinutes: Double?
     var lastSame: LastSame?
@@ -105,7 +107,7 @@ struct CoachWhy: Equatable {
                     "C'est une estimation, apprise sur les données publiques d'autres coureurs. Dans le doute, le coach lève le pied une semaine.", [])
         case LoadPlanner.progressionUpNote:
             return ("Ta forme et ta fatigue te permettent de courir un peu plus que prévu cette semaine.",
-                    "Une course gagne au plus \(percent(LoadPlanner.progressionUpStep)), sans dépasser de plus de \(percent(LoadPlanner.longestRunSpike)) ta plus longue course récente.",
+                    "Une course gagne au plus \(percent(LoadPlanner.progressionUpStep)), sans dépasser de plus de \(percent(facts.longestRunSpike)) ta plus longue course récente.",
                     [.lastWeekRun, .longestRun])
         case LoadPlanner.progressionDownNote:
             return ("La semaine prévue était trop longue, vu ta fatigue du moment et ce que tu as couru la semaine dernière.",
@@ -119,7 +121,7 @@ struct CoachWhy: Equatable {
                     "Tes premières sorties font \(Int(LoadPlanner.restartCapMinutes)) min au plus. Ensuite, elles s'allongent petit à petit.", [])
         case LoadPlanner.longestRunNote:
             return ("Cette course dépassait trop tes sorties récentes.",
-                    "Jamais plus de \(percent(LoadPlanner.longestRunSpike)) au-dessus de ta plus longue course des 30 derniers jours : une seule sortie trop longue est un vrai risque de blessure.",
+                    "Jamais plus de \(percent(facts.longestRunSpike)) au-dessus de ta plus longue course des 30 derniers jours : une seule sortie trop longue est un vrai risque de blessure.",
                     [.longestRun])
         case LoadPlanner.heartBrakeNote:
             return ("Ton cœur battait plus vite que d'habitude à ton dernier footing, à la même allure.",

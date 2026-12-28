@@ -12,6 +12,8 @@ struct ComposedSession: Equatable {
     var time: String? = nil
     /// Semaine 1 sans niveau connu : séance test (#43).
     var isTest: Bool = false
+    /// Effort dur au plus, en minutes (dose de la semaine, `HardDose`).
+    var hardLimit: Double? = nil
     /// Renfo (#219) : longueur prévue et rang de la séance renfo dans la semaine.
     var renfoLength: RenfoLength? = nil
     var renfoIndex: Int = 0
@@ -110,18 +112,19 @@ enum WeekComposer {
             ? .longRunProgressive : .longRunEasy
         if n == 1 { return [long] }
 
+        // Rang compté sans les semaines allégées : elles tombaient toujours sur la même séance (#230).
+        let rank = week.index - week.index / intensity.deloadEvery
         var quality: [SessionKind]
         switch week.phase {
         case .base: quality = [.hillsOrStairs]
         // Escaliers cochés (et un escalier encodé) : ils restent au programme en développement (#230), une semaine de
         // progression sur deux quand il n'y a qu'une séance dure. Avant, ils disparaissaient jusqu'à la fin du plan.
         case .development: quality = [.longIntervals, stairs ? .hillsOrStairs : .tempo]
-        case .specific: quality = [.shortIntervals, stairs ? .stairsEndurance : .hillsOrStairs]
+        // Intervalles longs une semaine sur deux (28/12/2026) : sans eux, l'effort dur tombait de moitié avant l'épreuve.
+        case .specific: quality = [.shortIntervals, stairs ? .stairsEndurance : (rank % 2 == 0 ? .longIntervals : .hillsOrStairs)]
         case .taper: quality = [.shortIntervals]
         case .maintenance: quality = [.tempo]
         }
-        // Rang compté sans les semaines allégées : elles tombaient toujours sur la même séance (#230).
-        let rank = week.index - week.index / intensity.deloadEvery
         // Objectif (#177) : la séance clé tirée du parcours passe en premier (2 semaines sur 3 s'il n'y a qu'une séance de qualité).
         let preferred = goal?.runQuality(phase: week.phase, stairs: stairs)
         if let preferred {
@@ -143,9 +146,15 @@ enum WeekComposer {
         var qualityCount = intensity.qualityRuns(count: n, phase: week.phase)
         if week.tapers || week.phase == .maintenance { qualityCount = 1 }
         // En base, le seuil ne s'ajoute aux côtes que s'il reste un footing facile (le trail prend une place).
-        let trailWeek = trail && (week.index % 2 == 0 || goal?.weeklyTrail == true)
+        let trailWeek = trail && !week.isDeload && (week.index % 2 == 0 || goal?.weeklyTrail == true)
         if week.phase == .base, qualityCount == 2, n - 3 - (trailWeek ? 1 : 0) < 1 { qualityCount = 1 }
-        if week.isDeload { qualityCount -= 1 }
+        // Semaine allégée : moins de volume, mais une séance rapide courte reste (Bosquet 2007 : garder l'intensité ; Nuuttila
+        // 2022 : une séance d'intervalles en semaine de récupération). « Doux » : aucune, comme avant.
+        // Zone à ménager que cette séance sollicite : aucune non plus.
+        if week.isDeload {
+            let tender = quality.first.map { !$0.stressedZones.isDisjoint(with: profile.sparedZones) } ?? false
+            qualityCount = intensity == .gentle || tender ? qualityCount - 1 : 1
+        }
         if let goal { qualityCount = goal.qualityCount(qualityCount) }
         qualityCount = max(0, min(qualityCount, quality.count, n - 1))
 

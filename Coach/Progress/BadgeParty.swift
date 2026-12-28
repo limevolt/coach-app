@@ -140,13 +140,9 @@ struct BadgePartyHost: ViewModifier {
         await store.prepareBadges()
         guard isFree, scenePhase == .active, party.isEmpty, !store.badgeParty().isEmpty else { return }
         // Une feuille encore ouverte (le ressenti, une fiche) : on attend qu'elle se ferme.
-        while Self.isCovered, !Task.isCancelled { try? await Task.sleep(for: .seconds(0.5)) }
+        while AppCover.isCovered, !Task.isCancelled { try? await Task.sleep(for: .seconds(0.5)) }
         guard !Task.isCancelled else { return }
         let next = store.badgeParty()
         if !next.isEmpty { withAnimation(reduceMotion ? nil : Motion.open) { party = next } }
-    }
-
-    private static var isCovered: Bool {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController }.isEmpty == false
     }
 }

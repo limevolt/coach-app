@@ -195,6 +195,8 @@ enum Theme {
     static let pressedOpacity: Double = 0.45
     /// Choix impossible (niveau grisé, #46) : titre et barres atténués, la raison reste lisible.
     static let unavailableOpacity: Double = 0.5
+    /// Voile noir derrière la fenêtre de Coach.
+    static let dimOpacity: Double = 0.8
 
     // Coach et progrès (#285)
     /// Bulle du coach à côté de son mot.

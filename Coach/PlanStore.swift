@@ -19,7 +19,8 @@ final class PlanStore {
     /// Fin réelle de la dernière opération WorkoutKit (même annulée) : la suivante l'attend (#71).
     @ObservationIgnored private var watchChain: Task<Void, Never>?
     /// Message affiché en alerte (ex. après « Ouvrir avec Coach »).
-    var alertMessage: String?
+    /// Fenêtre de Coach à montrer par-dessus l'app (`CoachNoticeHost`).
+    var notice: CoachNotice?
     /// Séances adaptées dans l'app : leur version d'origine (pour pouvoir y revenir).
     private(set) var originals: [String: SessionOriginal] = [:]
     /// Séance telle qu'elle était avant le choix d'une durée (#1) : une nouvelle durée repart toujours d'elle.
@@ -690,6 +691,7 @@ final class PlanStore {
     /// part de facile de la semaine (#203). Calculé une fois à l'ouverture d'« Adapter ».
     func durationContext(for slot: PlannedSession, now: Date = .now) -> DurationContext {
         var context = DurationContext(kneeSpared: kneeSpared)
+        context.hardShare = margins.hardShare
         let monday = PlanWeeks.start(of: now)
         let items = loadItems()
         let pain = SessionDuration.painContext(recentPainZones(now: now))
@@ -1210,9 +1212,9 @@ final class PlanStore {
             let data = try Data(contentsOf: url)
             let text = String(decoding: data, as: UTF8.self)
             try await importPlan(text: text)
-            alertMessage = "Plan « \(plan?.title ?? "") » v\(plan?.version ?? 0) importé.\n\n\(status ?? "")"
+            notice = CoachNotice(title: "Plan importé.", text: "« \(plan?.title ?? "") »\n\(status ?? "")", opensPlan: true)
         } catch {
-            alertMessage = "Import impossible : \(error.localizedDescription)"
+            notice = CoachNotice(title: "Import impossible.", text: error.localizedDescription, isError: true)
         }
     }
 
@@ -1994,12 +1996,16 @@ final class PlanStore {
         return true
     }
 
+    /// Semaine d'une course officielle ou de sa récupération (#177) : rien ne monte.
+    private func raceWeek(_ monday: Date) -> Bool {
+        (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: monday) }
+            .contains { day in plan?.races?.contains { $0.surrounds(day) } ?? false }
+    }
+
     /// Semaine voulue plus légère par le plan pour ce type de séance (récupération, affûtage) : pas de hausse.
     private func lighterWeek(for type: SessionType, now: Date) -> Bool {
         let monday = PlanWeeks.start(of: now)
-        // Semaine d'une course officielle ou de sa récupération (#177) : rien ne monte.
-        if (0..<7).compactMap({ Calendar.current.date(byAdding: .day, value: $0, to: monday) })
-            .contains(where: { day in plan?.races?.contains { $0.surrounds(day) } ?? false }) { return true }
+        if raceWeek(monday) { return true }
         guard let planned = plan?.sessions, let previous = Calendar.current.date(byAdding: .day, value: -7, to: monday)
         else { return false }
         let sessions = CircuitPlanner.counting(droppedDaysOff, in: planned)
@@ -2021,7 +2027,7 @@ final class PlanStore {
             .map { $0.id == old.id ? new : $0 }
         let run = inWeek.filter { $0.type == .run }.reduce(0) { $0 + LoadPlanner.minutes(of: $1) }
         let hard = inWeek.reduce(0) { $0 + IntervalPlanner.hardMinutes(of: $1) }
-        return run <= 0 || hard <= run * IntervalPlanner.maxHardShare
+        return run <= 0 || hard <= run * margins.hardShare
     }
 
     /// Version adaptée de la séance du jour, ou nil.
@@ -2309,10 +2315,18 @@ final class PlanStore {
                   coach: { InjuryRisk.item(session: $0, log: $1) })
     }
 
+    /// Marges du plan en cours ; normales pour un plan importé.
+    private var margins: SafetyMargins {
+        guard let s = CoachStorage.loadSettings(), s.id == plan?.planId else { return .normal }
+        return s.margins
+    }
+
     /// Niveau de risque de la semaine en cours, calculé une seule fois (sur les 3 semaines avant lundi) et
     /// gardé : le plan ne bouge pas en cours de semaine. Pas encore calculé tant que les zones de FC n'ont
     /// pas été relues (l'accès à Santé, s'il est donné, doit d'abord être lu).
     func injuryRiskLevel(now: Date = .now) -> RiskLevel {
+        // Garde-fous allégés : l'estimation ne freine plus ; surcharge, douleur et fatigue ont leurs propres règles.
+        guard margins.usesInjuryRisk else { return .normal }
         let monday = PlanWeeks.start(of: now)
         let key = Self.riskKeyPrefix + Day.key(monday)
         if let saved = defaults.object(forKey: key) as? Int, let level = RiskLevel(rawValue: saved) { return level }
@@ -2464,7 +2478,7 @@ final class PlanStore {
                                  learnedIncrease: readsCoachFiles ? CoachStorage.loadProfile().maxLearnedIncrease : LoadPlanner.progressionMaxIncrease,
                                  sessionMinutes: settings.map { Double($0.sessionMinutes) },
                                  longRunMinutes: settings.map { Double($0.defaultLongRunMinutes) },
-                                 dropped: droppedDaysOff)
+                                 margins: margins, dropped: droppedDaysOff)
     }
 
     /// Séances supprimées un jour « pas dispo » (#232), à leur date d'origine.
@@ -2580,13 +2594,19 @@ final class PlanStore {
         let after = sessions.map { changes[$0.id] ?? $0 }
         let goals = (plan?.goals ?? []).compactMap { PlanDate.date($0.date) } + (plan?.races ?? []).compactMap(\.day)
         // Un effort à fond n'a pas sa place après une douleur récente ou avec une fatigue au plafond.
-        let blocked = risk == .high || brake || currentRecovery(now: now) == .veryLow || lighterWeek(for: .run, now: now)
-            || recentPain(now: now) || fatigueAboveCeiling(now: now)
+        let lastTest = lastRunTest(sessions: after)
         let items = loadItems()
+        let overdue = RunTest.isOverdue(lastTest: lastTest, planStart: sessions.compactMap(\.dayStart).min(), on: now)
+        let blocked = brake || currentRecovery(now: now) == .veryLow || raceWeek(monday)
+            || RunTest.isComingBack(runDays: items.filter { $0.isRun && !$0.isStairs }.map(\.date), now: now)
+            || (LoadPlanner.ratio(items, weekStart: monday) ?? 0) > LoadPlanner.lightenRatio
+            || !overdue && (risk == .high || lighterWeek(for: .run, now: now))
+            || recentPain(now: now) || fatigueAboveCeiling(now: now)
         if let test = RunTest.pick(sessions: after, week: week, firstDay: firstDay, isDone: isDone, declined: declined,
-                                   lastTest: lastRunTest(sessions: after), goals: goals, blocked: blocked,
+                                   lastTest: lastTest, goals: goals, blocked: blocked,
                                    sessionMinutes: progressionLimits().sessionMinutes,
-                                   longestRun: { LoadPlanner.longestRecentRun(items, now: now, day: $0) }) {
+                                   longestRun: { LoadPlanner.longestRecentRun(items, now: now, day: $0) }, margins: margins,
+                                   overdue: overdue) {
             changes[test.id] = test
         }
         let paces = runPaces(now: now)
@@ -3252,6 +3272,7 @@ final class PlanStore {
         var facts = CoachFacts()
         let items = loadItems()
         facts.loadRatio = LoadPlanner.ratio(items, weekStart: min(PlanWeeks.start(of: day), PlanWeeks.start(of: now)))
+        facts.longestRunSpike = margins.longestRunSpike
         facts.longestRunMinutes = LoadPlanner.longestRecentRun(items, now: now, day: day)
         // Semaine de course comparée par la progression : celle d'avant la semaine de la séance.
         let weekStart = min(PlanWeeks.start(of: day), PlanWeeks.start(of: now))
@@ -3749,11 +3770,9 @@ extension PlanStore {
         guard !changes.isEmpty else { return markEngineVersion(planId: plan.planId) }
         do { try await applyPlanChange(result, savingSettings: false) } catch { return }
         let day = PlanDate.label(PlanCalendar.string(planner.recalcStart(today: now)))
-        let count = changes.count > 1 ? "\(changes.count) séances changent" : "1 séance change"
         // Un message déjà affiché (import…) n'est pas remplacé.
-        if alertMessage == nil {
-            alertMessage = "Ton plan est à jour avec la nouvelle version du coach : \(count) à partir du \(day).\n\n"
-                + "Tes séances faites et celles que tu as modifiées ne bougent pas."
+        if notice == nil {
+            notice = .planUpdated(changes: changes.count, from: day)
         }
     }
 

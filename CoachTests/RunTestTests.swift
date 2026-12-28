@@ -79,6 +79,19 @@ final class RunTestTests: XCTestCase {
         XCTAssertNil(pick([easy("a", 1), easy("b", 3)]))
     }
 
+    // Test attendu depuis plus de 5 semaines : il passe avant les escaliers en continu et les notes sans gravité.
+    func testEnRetardIlPasseDevant() {
+        let soft = [intervals("q", 2, note: LoadPlanner.softNote)], hurt = [intervals("q", 2, note: "Allégée par le coach (fatigue la veille)")]
+        func late(_ s: [PlannedSession], blocked: Bool = false) -> PlannedSession? {
+            RunTest.pick(sessions: s, week: week, firstDay: day(0), isDone: { _ in false }, declined: [], lastTest: nil,
+                         goals: [], blocked: blocked, overdue: true, cal: cal)
+        }
+        XCTAssertNil(pick(soft))
+        XCTAssertEqual(late(soft)?.id, "q")
+        XCTAssertNil(late(hurt), "une fatigue ou une douleur reste prioritaire")
+        XCTAssertNil(late([intervals("q", 2)], blocked: true))
+    }
+
     // MARK: Contenu
 
     func testContenuDuTest() {
