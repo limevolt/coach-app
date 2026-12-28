@@ -25,11 +25,11 @@ struct RaceFocus: Codable, Hashable {
     }
 
     /// La semaine la plus fournie de la période tient-elle `runs` courses, sans les rendre trop courtes ?
-    static func fits(runs: Int, in plan: TrainingPlan, from: String, to end: String) -> Bool {
+    static func fits(runs: Int, in plan: TrainingPlan, from: String, to end: String, intensity: PlanIntensity = .moderate) -> Bool {
         let sessions = plan.sessions.filter { $0.type == .run && $0.date >= from && $0.date < end }
         let byWeek = Dictionary(grouping: sessions) { $0.dayStart.map { PlanCalendar.string(PlanCalendar.monday(of: $0)) } ?? "" }
         let best = byWeek.values.map { $0.reduce(0) { $0 + SessionDuration.baseMinutes($1) } }.max() ?? 0
-        return best >= PlanGenerator.minVolumePerRun * Double(runs)
+        return best >= intensity.minVolumePerRun * Double(runs)
     }
 
     /// Rang de la semaine du lundi `monday` dans le bloc ; nil : en dehors.
@@ -140,7 +140,8 @@ extension PlanChangePlanner {
         let counts = WeekComposer.counts(settings: settings, dayCount: WeekComposer.usableDays(settings).count)
         let choices = [CoachModuleID.strength, .martialCross].filter { WeekComposer.canGive($0, settings: settings, counts: counts) }
         guard choices.first == .strength, let end = PlanCalendar.calendar.date(byAdding: .day, value: weeks * 7, to: from),
-              RaceFocus.fits(runs: (counts[.run] ?? 0) + 1, in: plan, from: PlanCalendar.string(from), to: PlanCalendar.string(end)) else { return nil }
+              RaceFocus.fits(runs: (counts[.run] ?? 0) + 1, in: plan, from: PlanCalendar.string(from), to: PlanCalendar.string(end),
+                             intensity: settings.intensity(forWeek: from)) else { return nil }
         return RaceFocusOffer(from: PlanCalendar.string(from), weeks: weeks, choices: choices, counts: counts, eventDate: event,
                               goal: RaceTalk.goalName(settings))
     }

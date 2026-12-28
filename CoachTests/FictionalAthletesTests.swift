@@ -78,7 +78,11 @@ final class FictionalAthletesTests: XCTestCase {
             }
             XCTAssertLessThanOrEqual(first.runMinutes, 99, "\(who) : 90 min de course + 10 % au plus au départ")
         } else if let known = athlete.startingPoint.plausibleRunMinutes {
-            XCTAssertLessThanOrEqual(Double(first.runMinutes), (known * 1.10).rounded(.up),
+            // Soutenu et Intense, jambes sans gêne (#295) : jamais plus bas que le départ d'un niveau inconnu.
+            let lifted = g.report.adjustments.contains { $0.hasPrefix("Départ à") }
+            XCTAssertFalse(lifted && (s.intensity < .firm || !profile.sparedZones.isDisjoint(with: SessionDuration.legZones)), "\(who) : départ relevé à tort")
+            let base = lifted ? max(known, PlanGenerator.unknownStartMinutes) : known
+            XCTAssertLessThanOrEqual(Double(first.runMinutes), (base * 1.10).rounded(.up),
                                      "\(who) : pas de bond par rapport au volume connu")
         }
 

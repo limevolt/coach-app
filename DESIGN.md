@@ -393,7 +393,7 @@ Le code reste la référence.
 | | `Chip` | étiquette (muscles, niveau) ; muscles d'un étirement : `Chip` sous le titre « Muscles étirés » (#222) |
 | Badges (#220) | `BadgeView`, `BoardBadge` | le dossard et ses six finitions ; mangue = gagné (date sur le talon), gris = à venir (compteur et jauge). Toujours avec un libellé VoiceOver (`BadgeText.spoken`) |
 | | `BadgeCell`, `BadgeSheet`, `BadgeParty` | badge et son nom ; la fiche et sa famille ; l'arrivée d'un nouveau badge (une seule animation, après le ressenti) |
-| Progrès (#285) | `MonthCalendar`, `CalendarDot` | le mois en pastilles : mangue = compté, gris = activité calme, anneau mangue = aujourd'hui, pointillés = prévu, anneau gris = rien de fait (repos ou séance pas faite, sans reproche), anneau blanc = jour choisi |
+| Progrès (#285) | `MonthCalendar`, `CalendarDot` | le mois en pastilles : mangue = compté, gris = activité calme, anneau mangue = aujourd'hui, pointillés = prévu, petit point = repos à venir, anneau gris = rien de fait (repos ou séance pas faite, sans reproche), anneau blanc = jour choisi |
 | | `CurveCard` | ce que la courbe raconte (`CurveStory`), puis la courbe ; un point touché montre sa séance |
 | | `TrendLine` | courbe épaisse noire sur la mangue, un point par séance, dessinée d'un trait (immobile si « Réduire les animations ») |
 | | `CompareRow` | un chiffre avant → après |

@@ -1,5 +1,5 @@
 // MonthCalendar.swift — le mois en pastilles (#195, #285) : pleine mangue = fait, grise = activité calme,
-// pointillés = prévu, anneau mangue = aujourd'hui, anneau blanc = jour affiché dessous.
+// pointillés = prévu, petit point = repos à venir, anneau mangue = aujourd'hui, anneau blanc = jour affiché dessous.
 // Une séance pas faite reste un rond vide, comme un repos : le calendrier montre ce qui est fait.
 
 import SwiftUI
@@ -115,7 +115,7 @@ struct CalendarDot: View {
         case planned
         /// Jour passé sans sport.
         case empty
-        /// Jour à venir sans séance.
+        /// Repos à venir.
         case ahead
 
         init(_ day: WeekOverview.Day, isGoal: Bool = false) {
@@ -165,7 +165,8 @@ struct CalendarDot: View {
         case .empty:
             Circle().strokeBorder(Theme.line, lineWidth: Theme.controlStrokeWidth)
         case .ahead:
-            Color.clear
+            // Un repos à venir se voit aussi : un petit point, comme sur la semaine de l'accueil.
+            Circle().fill(Theme.controlStroke).frame(width: Theme.restDot, height: Theme.restDot)
         }
     }
 }

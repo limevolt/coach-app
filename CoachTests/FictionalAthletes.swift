@@ -83,6 +83,7 @@ struct FictionalAthlete {
         s.intensity = intensity
         s.lightGuardsFrom = lightGuards ? s.startDate : nil
         s.raceFocus = raceFocus
+        s.liftsLowStart = true
         return s
     }
 

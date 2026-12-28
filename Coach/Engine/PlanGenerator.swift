@@ -209,6 +209,8 @@ struct PlanGenerator {
     var boundary: WeekBoundary? = nil
     var currentWeek: CurrentWeek? = nil
     var ramp: PlanRamp? = nil
+    /// Durée minimale d'un footing cette semaine-là (#295) : voir `PlanIntensity.minEasyRunMinutes`.
+    var easyFloor = PlanGenerator.minRunMinutes
 
     /// Niveau inconnu : départ prudent, au plus 90 min de course la première semaine (et pas plus d'une séance
     /// par course), sortie longue de la durée d'une séance ; ensuite +10 % au plus.
@@ -265,17 +267,26 @@ struct PlanGenerator {
         // Bloc course (#293) : une course de plus ces semaines-là.
         let countsByWeek = weeks.map { WeekComposer.counts(settings: settings, profile: profile, dayCount: days.count, week: $0) }
         let known = start.plausibleRunMinutes
-        let startVolume = min(capacity(runCount), known ?? min(Self.unknownStartMinutes, sessionCap * Double(runCount)))
+        let prudent = min(Self.unknownStartMinutes, sessionCap * Double(runCount))
+        // Soutenu et Intense (#295) : la moyenne de Santé compte les semaines vides (vacances). Avec une vraie course ce
+        // mois-ci, elle ne fait pas partir plus bas que quelqu'un dont on ne sait rien. Jambes sans gêne, deux courses au moins.
+        let legsAreFine = profile.sparedZones.isDisjoint(with: SessionDuration.legZones)
+        let lifted = settings.liftsLowStart == true && legsAreFine && chosen >= .firm && runCount >= 2
+            && !settings.resumesAfterRace && (start.longestRunMinutes ?? 0) >= Double(chosen.minEasyRunMinutes)
+            && (known ?? prudent) < prudent
+        if lifted { note("Départ à \(Int(prudent)) min de course par semaine : ta moyenne compte les semaines sans course.") }
+        let startVolume = min(capacity(runCount), lifted ? prudent : known ?? prudent)
         let volumes = PlanCalendar.runMinutes(weeks: weeks, start: startVolume,
                                               weeklyIncrease: increase(chosen, firstDayStart), capacity: capacity(runCount),
                                               increaseByWeek: zip(chosenByWeek, weeks).map { increase($0, $1.monday) },
                                               capacityByWeek: countsByWeek.map { capacity($0[.run] ?? 0) })
         // Un petit volume ne tient pas une course de plus : cette semaine-là, rien n'est échangé.
-        let splitByWeek = zip(countsByWeek, volumes).map { split, volume in
-            (split[.run] ?? 0) > runCount && volume < Self.minVolumePerRun * Double(split[.run] ?? 0) ? counts : split
+        let splitByWeek = weeks.indices.map { w in
+            let split = countsByWeek[w], runs = split[.run] ?? 0
+            return runs > runCount && volumes[w] < chosenByWeek[w].minVolumePerRun * Double(runs) ? counts : split
         }
         // La course ajoutée reste un footing jusqu'à la première semaine de progression du bloc, comprise.
-        let focusBuild = zip(splitByWeek, weeks).first { ($0[.run] ?? 0) > runCount && !$1.isDeload }?.1.monday
+        var focusHasBuilt = false
         // Séance test : niveau choisi « séance test », ou Santé sans donnée utilisable. Reportée si impossible.
         let wantsTest = runCount > 0 && (settings.startLevel == .test || known == nil)
         // Une seule course par semaine : c'est la sortie longue, pas de séance test.
@@ -395,26 +406,52 @@ struct PlanGenerator {
             // sont choisies (sortie longue facile, pas progressive…) et construites comme en phase de base.
             let settling = !settledIn && rampWeek >= 0 && !(ramp?.newModules.isEmpty ?? true)
             let settlingModules = settling ? (ramp?.newModules ?? []) : []
-            var composed = gen.compose(week: week, counts: splitByWeek[i], runVolume: runVolume, withTest: testPending && !eased,
+            // Hausse réelle : comparée à la dernière semaine complète de progression, ou au point de départ.
+            let progresses = !week.isDeload && week.phase != .taper && !isPartial
+            let lastRun = lastBuildRun ?? Int(startVolume.rounded())
+            let allowed = increase(weekChosen, week.monday)
+            if progresses && !afterDeload {
+                // Repart toujours du volume réel, avec au plus une marche de 5 min d'avance (reprise, plan modifié).
+                wantedRun = min(max(wantedRun ?? 0, Double(lastRun)), Double(lastRun) + 5) * (1 + allowed)
+            }
+            // De vrais footings (#295), sauf quand la semaine doit rester légère ou reprend après une pause.
+            let comesBack = rampWeek == 0 && ramp?.runResumes == true
+            if legsAreFine && !week.isDeload && week.phase != .taper && !eased && !comesBack {
+                // Jamais plus long que la sortie longue (#230).
+                gen.easyFloor = max(Self.minRunMinutes, min(weekChosen.minEasyRunMinutes, gen.settings.sessionMinutes, maxLong))
+            }
+            // Le nombre de courses se décide sur le volume vraiment permis, sinon la hausse serait dépassée.
+            if progresses && gen.easyFloor > Self.minRunMinutes {
+                runVolume = min(runVolume, Double(runLimit(last: lastRun, noIncrease: afterDeload, increase: allowed,
+                                                           wanted: wantedRun ?? 0)))
+            }
+            // Trop peu pour deux vrais footings : deux courses plus courtes valent mieux qu'une seule.
+            if runVolume < Double(2 * gen.easyFloor) { gen.easyFloor = Self.minRunMinutes }
+            // Moins de courses ne doit pas faire perdre du volume : le temps que la sortie longue monte, footings de 25 min.
+            var weekCounts = splitByWeek[i]
+            if gen.easyFloor > Self.minRunMinutes {
+                func runs(_ each: Double) -> Int { min(weekCounts[.run] ?? 0, Int(runVolume / each)) }
+                let fewer = runs(Double(gen.easyFloor)), short = Self.minVolumePerRun
+                let room = min(gen.settings.sessionMinutes, maxLong) * (fewer - 1) + maxLong
+                if runs(short) > fewer && Double(room) < runVolume - 5 { gen.easyFloor = Int(short) }
+                // Bloc course : la course en plus ne tient pas cette semaine, le renfo reste.
+                if (weekCounts[.run] ?? 0) > runCount && runs(Double(gen.easyFloor)) < (weekCounts[.run] ?? 0) { weekCounts = counts }
+            }
+            let hasAddedRun = (weekCounts[.run] ?? 0) > runCount
+            var composed = gen.compose(week: week, counts: weekCounts, runVolume: runVolume, withTest: testPending && !eased,
                                    isEventWeek: isEventWeek, maxLong: maxLong, intensity: intensity,
                                    settlingModules: settlingModules,
-                                   easyAddedRun: (splitByWeek[i][.run] ?? 0) > runCount && focusBuild.map { week.monday <= $0 } ?? true)
+                                   easyAddedRun: hasAddedRun && !focusHasBuilt)
+            if hasAddedRun && !week.isDeload { focusHasBuilt = true }
             // Cours collectif dont le jour n'existe pas cette semaine (début ou fin du plan) : retiré.
             composed.removeAll { $0.fixedDay.map { !weekDays.contains($0) } ?? false }
             composed = capIntensity(composed, intensity: intensity)
             if let current { composed = gen.rest(of: composed, current: current, intensity: intensity, runVolume: runVolume) }
             if !nearby.isEmpty { composed = gen.soften(composed, monday: week.monday, days: weekDays, races: nearby, note: weekNote) }
             composed = trim(composed, toDays: weekDays.count)
-            // Hausse réelle : comparée à la dernière semaine complète de progression, ou au point de départ.
-            if !week.isDeload && week.phase != .taper && !isPartial {
-                let last = lastBuildRun ?? Int(startVolume.rounded())
-                let allowed = increase(weekChosen, week.monday)
-                if !afterDeload {
-                    // Repart toujours du volume réel, avec au plus une marche de 5 min d'avance (reprise, plan modifié).
-                    wantedRun = min(max(wantedRun ?? 0, Double(last)), Double(last) + 5) * (1 + allowed)
-                }
-                composed = capRunIncrease(composed, last: last, noIncrease: afterDeload, increase: allowed,
-                                          wanted: wantedRun ?? 0)
+            if progresses {
+                composed = gen.capRunIncrease(composed, last: lastRun, noIncrease: afterDeload, increase: allowed,
+                                              wanted: wantedRun ?? 0)
             }
 
             // Reprise : les paliers de la progression ne repassent pas au-dessus du volume réduit.
@@ -617,7 +654,7 @@ struct PlanGenerator {
         let zones = profile.sparedZones
         if let run = settings.choice(for: .run), let planned = counts[.run], planned > 0 {
             // Petit volume : moins de courses plutôt que des courses gonflées par les durées minimales.
-            let n = max(1, min(planned, Int(runVolume / Self.minVolumePerRun)))
+            let n = max(1, min(planned, Int(runVolume / max(Self.minVolumePerRun, Double(easyFloor)))))
             // Début du bloc course (#293) : la course ajoutée est un footing.
             let added = easyAddedRun && n > 1 && n == planned
             var kinds = WeekComposer.runKinds(count: added ? n - 1 : n, week: phaseWeek(for: .run), choice: run, profile: profile,
@@ -770,13 +807,18 @@ struct PlanGenerator {
 
     /// Hausse de volume réelle (#47) : au plus +10 % par rapport à la dernière semaine de progression complète,
     /// et aucune hausse juste après une semaine allégée. On raccourcit d'abord les footings, puis le reste.
-    func capRunIncrease(_ slots: [ComposedSession], last: Int, noIncrease: Bool,
-                        increase allowed: Double? = nil, wanted: Double = 0) -> [ComposedSession] {
+    func runLimit(last: Int, noIncrease: Bool, increase allowed: Double? = nil, wanted: Double = 0) -> Int {
         let increase = noIncrease ? 0 : min(CoachMemory.maxWeeklyIncrease, allowed ?? memory.weeklyIncreaseLimit)
-        var limit = Int((Double(last) * (1 + increase)).rounded(.down))
+        let limit = Int((Double(last) * (1 + increase)).rounded(.down))
         // Les séances vont de 5 en 5 min : un petit volume ne monterait jamais (+5 % de 90 min = 94). Une marche de 5 min
         // quand le volume voulu (`wanted`, à la hausse permise) l'a rejointe : la moyenne reste la même (#210).
-        if !noIncrease { limit = max(limit, min(last + 5, Int(wanted.rounded(.down)))) }
+        return noIncrease ? limit : max(limit, min(last + 5, Int(wanted.rounded(.down))))
+    }
+
+    /// Raccourcit la semaine jusqu'à `runLimit`.
+    func capRunIncrease(_ slots: [ComposedSession], last: Int, noIncrease: Bool,
+                        increase allowed: Double? = nil, wanted: Double = 0) -> [ComposedSession] {
+        let limit = runLimit(last: last, noIncrease: noIncrease, increase: allowed, wanted: wanted)
         var s = slots
         func total() -> Int { s.filter { $0.kind.module == .run }.reduce(0) { $0 + $1.minutes } }
         func rank(_ k: SessionKind) -> Int { k.countsAsHard ? 1 : (k.isKeySession ? 2 : 0) }
@@ -786,7 +828,7 @@ struct PlanGenerator {
         while total() > limit && progressed {
             progressed = false
             for i in order where total() > limit {
-                let minimum = s[i].kind.countsAsHard ? Self.minQualityMinutes : Self.minRunMinutes
+                let minimum = s[i].kind.countsAsHard ? Self.minQualityMinutes : easyFloor
                 if s[i].minutes - 5 >= minimum {
                     s[i].minutes -= 5
                     progressed = true
@@ -843,14 +885,14 @@ struct PlanGenerator {
         let hasLong = kinds.contains { $0 == .longRunEasy || $0 == .longRunProgressive }
         // Semaine sans sortie longue (épreuve) : partage égal, comme avant.
         let share = hasLong ? Self.longShare(runs: n) : (n >= 3 ? 1.0 / 3 : (n == 2 ? 0.5 : 1))
-        var long = min(longCap, max(Double(Self.minRunMinutes), volume * share))
-        let other = n > 1 ? min(sessionCap, max(Double(Self.minRunMinutes), (volume - long) / Double(n - 1))) : 0
+        var long = min(longCap, max(Double(easyFloor), volume * share))
+        let other = n > 1 ? min(sessionCap, max(Double(easyFloor), (volume - long) / Double(n - 1))) : 0
         long = max(long, min(longCap, other))
         // La sortie longue reste la plus longue (#230), même limitée par la plus longue course récente.
         let otherCap = hasLong ? min(sessionCap, longCap) : sessionCap
         var minutes = kinds.map { kind in
             if kind == .longRunEasy || kind == .longRunProgressive { return round5(long) }
-            let minimum = kind.countsAsHard ? Double(Self.minQualityMinutes) : Double(Self.minRunMinutes)
+            let minimum = kind.countsAsHard ? Double(Self.minQualityMinutes) : Double(easyFloor)
             return round5(min(sessionCap, max(minimum, min(otherCap, other))))
         }
         guard let l = kinds.firstIndex(where: { $0 == .longRunEasy || $0 == .longRunProgressive }) else { return minutes }

@@ -38,6 +38,9 @@ struct PlanSettings: Codable, Equatable {
     var lightGuardsFrom: String? = nil
     /// Bloc course accepté (#293) ; nil : jamais commencé.
     var raceFocus: RaceFocus? = nil
+    /// Plan créé depuis #295 : son départ ne tient pas compte des semaines sans course. Un plan plus ancien garde le
+    /// sien, sinon son volume ferait un bond en plein milieu après la mise à jour de l'app.
+    var liftsLowStart: Bool? = nil
     /// Jours (parmi `trainingDays`) avec accès à la salle.
     var gymDays: Set<Int>
     /// Choix unique dans l'assistant validé (#45) ; s'applique à chaque module.
@@ -153,6 +156,7 @@ extension PlanSettings {
         }
         lightGuardsFrom = try? c.decodeIfPresent(String.self, forKey: .lightGuardsFrom)
         raceFocus = try? c.decodeIfPresent(RaceFocus.self, forKey: .raceFocus)
+        liftsLowStart = try? c.decodeIfPresent(Bool.self, forKey: .liftsLowStart)
         resumesAfterRace = (try? c.decodeIfPresent(Bool.self, forKey: .resumesAfterRace)) ?? false
     }
 }

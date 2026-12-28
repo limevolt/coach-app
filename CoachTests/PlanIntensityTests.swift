@@ -54,6 +54,104 @@ final class PlanIntensityTests: XCTestCase {
         XCTAssertEqual(PlanIntensity.weekReached(chosen: .intense, ceiling: .moderate), 6)
     }
 
+    // MARK: De vrais footings (#295)
+
+    /// Semaines où un footing doit être un vrai footing : ni allégée, ni affûtage, ni incomplète.
+    private func fullWeeks(_ g: GeneratedPlan) -> [GeneratedWeek] {
+        g.weeks.filter { !$0.week.isDeload && $0.week.phase != .taper && !$0.isPartial }
+    }
+
+    private func low(_ minutes: Double = 35, longest: Double? = 45) -> StartingPoint {
+        StartingPoint(runMinutesPerWeek: minutes, sessionsPerWeek: 4, longestRunMinutes: longest)
+    }
+    private func newPlan(_ level: PlanIntensity, days: Set<Int> = [1, 2, 4, 6, 7],
+                         modules: [ModuleChoice] = [ModuleChoice(module: .run)]) -> PlanSettings {
+        var s = settings(level, days: days, modules: modules)
+        s.liftsLowStart = true
+        return s
+    }
+    private func firstVolume(_ s: PlanSettings, _ start: StartingPoint, _ profile: AthleteProfile = AthleteProfile()) throws -> Int {
+        let g = try PlanGenerator(settings: s, profile: profile, start: start).generate(today: today)
+        return try XCTUnwrap(fullWeeks(g).first).runMinutes
+    }
+
+    func testFirmAndIntenseNeverPlanTinyEasyRuns() throws {
+        for level in [PlanIntensity.firm, .intense] {
+            for minutes in [35.0, 90, 120, 200] {
+                for days in [Set([1, 3, 6]), [1, 2, 4, 6, 7]] {
+                    let g = try generate(newPlan(level, days: days), start: low(minutes, longest: 60))
+                    let easy = fullWeeks(g).flatMap(\.sessions).filter { $0.kind == .easyRun }
+                    XCTAssertTrue(easy.allSatisfy { $0.minutes >= 30 }, "\(level) \(minutes) : \(easy.map(\.minutes))")
+                }
+            }
+        }
+    }
+
+    // La moyenne de Santé compte les vacances : avec une vraie course ce mois-ci, le départ ne tombe pas trop bas.
+    func testLowStartIsLiftedOnlyWhenItIsSafe() throws {
+        let lifted = try firstVolume(newPlan(.firm), low())
+        XCTAssertTrue((85...99).contains(lifted), "\(lifted)")
+        XCTAssertLessThan(try firstVolume(newPlan(.moderate), low()), 60, "Modéré repart du volume réel")
+        XCTAssertLessThan(try firstVolume(newPlan(.firm), low(longest: 25)), 60, "pas de vraie course ce mois-ci")
+        XCTAssertLessThan(try firstVolume(newPlan(.firm), low(longest: nil)), 60, "rien couru ce mois-ci")
+        XCTAssertLessThan(try firstVolume(settings(.firm), low()), 60, "plan créé avant : il garde son départ")
+        for zone in SessionDuration.legZones {
+            var profile = AthleteProfile()
+            profile.sparedZones = [zone]
+            XCTAssertLessThan(try firstVolume(newPlan(.firm), low(), profile), 60, zone.label)
+        }
+        let single = newPlan(.firm, days: [1, 4], modules: [ModuleChoice(module: .run), ModuleChoice(module: .strength)])
+        XCTAssertEqual(WeekComposer.counts(settings: single, dayCount: 2)[.run], 1)
+        XCTAssertLessThanOrEqual(try firstVolume(single, low()), 45, "une seule course : jamais tout le volume d'un coup")
+    }
+
+    // Une mise à jour de l'app ne fait pas bondir un plan commencé.
+    func testOldPlanDoesNotJumpWhenRecalculated() throws {
+        for longest in [20.0, 45] {
+            let s = settings(.firm), start = low(55, longest: longest)
+            let old = try PlanGenerator(settings: s, profile: AthleteProfile(), start: start).generate(today: today).plan
+            let day = Calendar.current.date(byAdding: .day, value: 9, to: today)!
+            let new = try PlanChangePlanner(settings: s, profile: AthleteProfile(), start: start).recalculateAll(plan: old, today: day).plan
+            func volume(_ from: String, _ to: String) -> Int {
+                new.sessions.filter { $0.type == .run && $0.date >= from && $0.date < to }.compactMap(\.plannedMinutes).reduce(0, +)
+            }
+            let before = volume("2030-01-14", "2030-01-21"), after = volume("2030-01-21", "2030-01-28")
+            XCTAssertLessThanOrEqual(after, before + 10, "\(longest)")
+        }
+    }
+
+    // Moins de courses, mais jamais moins de volume qu'avant : sinon un sportif régulier serait freiné.
+    func testFewerRunsNeverCostVolume() throws {
+        for minutes in stride(from: 90.0, through: 150, by: 5) {
+            for longest in [25.0, 35, 45] {
+                let first = try firstVolume(newPlan(.firm), low(minutes, longest: longest))
+                XCTAssertGreaterThanOrEqual(Double(first), minutes * 0.8, "\(minutes), longue \(longest)")
+            }
+        }
+    }
+
+    // Zone des jambes à ménager : le volume ne fond pas semaine après semaine.
+    func testSparedLegsKeepTheirSmallRuns() throws {
+        var profile = AthleteProfile()
+        profile.sparedZones = [.knee]
+        let g = try PlanGenerator(settings: newPlan(.intense, days: [1, 3, 6]), profile: profile, start: low(60)).generate(today: today)
+        XCTAssertTrue(fullWeeks(g).allSatisfy { $0.runMinutes >= 40 }, "\(fullWeeks(g).map(\.runMinutes))")
+    }
+
+    func testRealEasyRunsKeepTheWeeklyIncrease() throws {
+        for minutes in [35.0, 70, 100, 115, 150] {
+            for longest in [20.0, 45] {
+                let weeks = fullWeeks(try generate(newPlan(.firm), start: low(minutes, longest: longest)))
+                for (a, b) in zip(weeks, weeks.dropFirst()) {
+                    XCTAssertLessThanOrEqual(b.runMinutes, max(a.runMinutes + 5, Int(max(Double(a.runMinutes), minutes) * 1.1)), "départ \(minutes)")
+                    XCTAssertTrue(b.sessions.filter { $0.kind == .easyRun }.allSatisfy { e in
+                        b.sessions.filter { $0.kind == .longRunEasy || $0.kind == .longRunProgressive }.allSatisfy { $0.minutes >= e.minutes }
+                    }, "la sortie longue reste la plus longue")
+                }
+            }
+        }
+    }
+
     // MARK: Règles d'enchaînement
 
     func testHardPairsByLevel() {

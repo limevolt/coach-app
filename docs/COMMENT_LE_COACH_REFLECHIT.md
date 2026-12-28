@@ -49,6 +49,14 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   dans la semaine : 20 min avec une autre séance rapide). Repères : Nuuttila et al. (2022), 30 à 47 min d'effort
   soutenu ou dur par semaine ; Esfarjani et Laursen (2007), deux séances d'intervalles longs et deux footings par semaine,
   3 000 m plus rapide de 7,3 % en 10 semaines (petit groupe).
+- **De vrais footings (#295)**, en « Soutenu » et « Intense » : 30 min au moins. Plus court, un footing fait surtout récupérer.
+  S'il n'y a pas assez de minutes, le coach met moins de courses ; si la semaine y perdait, il garde des footings de 25 min le
+  temps que la sortie longue monte. Rien ne change en semaine allégée, en affûtage, au retour d'une pause, autour d'une course
+  officielle, avec très peu de course, ou avec une zone des jambes à ménager.
+- **Un départ juste après des vacances (#295)**, en « Soutenu » et « Intense » : la moyenne lue dans Santé compte les semaines
+  sans course. Un nouveau plan part alors à 90 min de course par semaine (une séance par course au plus), et le coach le dit.
+  Il faut deux courses par semaine et une course d'au moins 30 min dans le mois ; sinon il part du vrai volume. Un plan déjà
+  commencé garde son départ : une mise à jour de l'app ne le fait pas bondir.
 - **La dose d'effort dur monte par étapes (#168)** : la première semaine, 20 min au plus (30 en « Soutenu » et « Intense ») ; ensuite
   10 min de plus au plus que la meilleure des dernières semaines ; jamais plus du quart du temps de course. Le seuil raccourcit
   d'abord, puis les intervalles. En phase spécifique, des intervalles longs une semaine sur deux à la place des côtes.
@@ -908,3 +916,4 @@ Quatre à six semaines avant l'affûtage, le coach te propose **une seule fois**
 | 12/2026 | #168 | Réglage « Garde-fous » (activés, ou allégés) ; un test 3 km en retard passe devant |
 | 12/2026 | #293 | Bloc course avant l'objectif, proposé une fois |
 | 12/2026 | #244 | Course menée par Coach : retirée de l'app Exercice, « Accélère » aussi en échauffement et en facile |
+| 12/2026 | #295 | « Soutenu » et « Intense » : footings de 30 min au moins ; nouveau plan : les semaines de vacances ne le font plus partir trop bas |
