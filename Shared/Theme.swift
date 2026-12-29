@@ -65,6 +65,9 @@ enum Theme {
     static let watchControlRadius: CGFloat = 20
     static let watchPrimaryHeight: CGFloat = 52
     static let watchQuietHeight: CGFloat = 44
+    /// Pilule de zone pendant la course ; petite au-dessus de « Suivant ».
+    static let watchZoneHeight: CGFloat = 44
+    static let watchZoneCompact: CGFloat = 32
     /// Départ : le symbole du sport, seul au-dessus du titre. Bulle du coach, chiffres des totaux, séries faites.
     static let watchStartSymbol: CGFloat = watchIsSmall ? 28 : 56
     static let watchCoachMark: CGFloat = 28

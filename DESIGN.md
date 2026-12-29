@@ -163,7 +163,8 @@ propriétaire le signale.
 - **La question du coach (#290)** : en haut de l'accueil et à la fin d'une séance, trois réponses au plus et « Plus tard ».
 - **Course menée par Coach (essai, #244)** : départ quand le GPS est prêt, ce qui reste de l'étape en très grand. Dessous,
   la zone du cœur, seulement quand l'étape en vise une : rien d'autre (choix du propriétaire, 28/12/2026). Hors de la cible,
-  le mot « Ralentis » ou « Accélère », une flèche, et la zone sur fond blanc. Après l'échauffement, une séance
+  le mot « Ralentis » ou « Accélère », une flèche, et la zone sur fond blanc. Pilule centrée, juste la largeur des mots et un peu au-dessus
+  du bord : l'arrondi de l'écran ne la coupe pas ; plus petite quand « Suivant » est dessous. Après l'échauffement, une séance
   d'effort attend « C'est parti » (le temps de rejoindre l'escalier ou la piste) et continue d'enregistrer. Distance, moyenne et battements sur une deuxième page ; pause et étape
   suivante sur la page de commandes. Mangue en fraction, noir en récupération.
 - **Lancer depuis l'iPhone** : « C'est parti » (un seul gros bouton, sans texte autour ; même libellé sur l'accueil et sur la séance)
@@ -256,7 +257,7 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
   sous le titre.
 - **Changer un plan en cours (#46, #122, #123)** : écran Plan › « Réglages du plan » et Réglages › « Ton entraînement »,
   lignes « Jours » (« Lu Ma Je Sa », « Tous les jours ») et « Intensité » (`PlanSettingsRows`, `PlanLine`). Chaque ligne
-  ouvre une feuille `PlanChangeSheet` (Annuler, titre, « Appliquer » en bas) : `TrainingDaysSheet` (pastilles `DayGrid`)
+  ouvre une feuille `PlanChangeSheet` (Annuler, titre, « Appliquer » en bas) : « Tes jours » (#292)
   ou `IntensitySheet` (`RadioRow`, étiquette « Actuel »). Une `InfoLine` dit le résultat (« 5 séances par semaine, dès
   aujourd'hui… ») ou, avec un triangle, ce qui bloque. Effet dès aujourd'hui : pas d'état « prévu ». Niveau impossible :
   `RadioRow(enabled: false)`, rond, titre et barres atténués (`Theme.unavailableOpacity`), la raison à la place de la

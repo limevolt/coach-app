@@ -8,6 +8,27 @@ final class WatchCaptures: XCTestCase {
         continueAfterFailure = true
     }
 
+    /// Effort qui vise une zone du cœur : dans la zone, sans fin fixée (avec « Suivant »), puis trop bas.
+    @MainActor
+    func testCapturesZone() {
+        let cases: [(name: String, goal: [String: Any], zone: Int, times: Int, wait: TimeInterval)] = [
+            ("30-zone-course", ["type": "time", "value": 25, "unit": "min"], 1, 1, 8),
+            ("31-zone-libre", ["type": "open"], 4, 4, 5),
+            ("32-zone-trop-bas", ["type": "time", "value": 14, "unit": "min"], 4, 4, 140),
+        ]
+        for c in cases {
+            let app = launchDemo(plan: DemoPlan.json { sessions in
+                sessions[0]["run"] = ["location": "outdoor", "blocks": [["iterations": c.times, "steps": [
+                    ["purpose": "work", "goal": c.goal, "alert": ["type": "hrZone", "zone": c.zone]],
+                    ["purpose": "recovery", "goal": ["type": "time", "value": 90, "unit": "s"]],
+                ]]]] as [String: Any]
+            }, arguments: ["-coachLeadsRuns"])
+            guard tap("Commencer", in: app, timeout: 30), tap("Commencer", in: app) else { note("\(c.name) : départ absent"); continue }
+            _ = tap("C'est parti", in: app, timeout: 6)
+            shot(c.name, settle: c.wait)
+        }
+    }
+
     @MainActor
     func testCaptures() {
         // 1. Accueil : seulement la séance du jour (course)

@@ -154,7 +154,7 @@ struct CoachRunView: View {
 
     private func measures(_ shown: LiveRunDisplay?) -> some View {
         RunMeasures(heart: tracker.run.heartRate.map { "\(Int($0.rounded()))" }, zone: tracker.run.heartRate.flatMap(tracker.zone),
-                    shown: shown)
+                    shown: shown, compact: shown?.showsNext == true)
     }
 
     /// Sur toute la course, pauses exclues.
@@ -329,19 +329,23 @@ private struct RunMeasures: View {
     /// Zone du pouls (1 à 5) ; nil sans fréquence maximale connue.
     let zone: Int?
     let shown: LiveRunDisplay?
+    /// « Suivant » est dessous : plus petite, pour que tout tienne.
+    var compact = false
     @Environment(\.onEffort) private var onEffort
 
     var body: some View {
         HStack(spacing: Space.s) {
             if let icon { Image(systemName: icon).font(Theme.watchMeasureIcon) }
-            Text(zone.map { "Zone \($0)" } ?? heart.map { "\($0) bpm" } ?? "– –").font(Theme.watchTotal).monospacedDigit()
+            Text(zone.map { "Zone \($0)" } ?? heart.map { "\($0) bpm" } ?? "– –").font(compact ? .cardTitle : Theme.watchTotal).monospacedDigit()
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
         .foregroundStyle(isWarning ? Theme.onAccent : Theme.text)
-        .padding(.horizontal, Space.s)
-        .frame(maxWidth: .infinity, minHeight: Theme.watchPrimaryHeight)
-        .background(isWarning ? Theme.text : onEffort ? Theme.onAccent : Theme.card2, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
+        .padding(.horizontal, Space.l)
+        .frame(height: compact ? Theme.watchZoneCompact : Theme.watchZoneHeight)
+        .background(isWarning ? Theme.text : onEffort ? Theme.onAccent : Theme.card2, in: Capsule())
+        // Juste la largeur des mots, et un peu plus haut : l'arrondi de l'écran ne la coupe pas.
+        .padding(.bottom, compact ? 0 : Space.s)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }
