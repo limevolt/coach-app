@@ -97,6 +97,9 @@ struct RunInProgressView: View {
             Text(session.title).font(.text).foregroundStyle(Theme.text)
             Label(store.coachLeadsRuns ? "Sur ta montre, dans Coach" : "Sur ta montre, dans l'app Exercice", systemImage: "applewatch")
                 .font(.detail).foregroundStyle(Theme.muted)
+            if isLed {
+                Text("J'attends les chiffres de ta montre.").font(.detail).foregroundStyle(Theme.muted)
+            }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)

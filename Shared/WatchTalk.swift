@@ -71,6 +71,9 @@ struct RunLive: Codable, Equatable {
     static let messageKey = "runLive"
     /// L'iPhone affiche la course : la montre envoie ses chiffres en continu.
     static let watchingKey = "runWatching"
+    /// Sans demande de l'iPhone (perdue, poignet baissé), les chiffres partent quand même à ce rythme : une longue étape
+    /// facile ne change pas d'étape, l'iPhone resterait sans nouvelles.
+    static let heartbeat: TimeInterval = 8
     var sessionId: String
     var label: String
     var value: String
@@ -89,6 +92,12 @@ struct RunLive: Codable, Equatable {
     /// Étape en temps : l'heure où elle finit. Sans fin : l'heure où elle a commencé. L'iPhone compte seul, à la seconde.
     var stepEnds: Date?
     var stepBegan: Date?
+
+    /// Faut-il envoyer maintenant ? `watching` : l'iPhone dit qu'il montre la course, à la seconde.
+    static func isDue(sentAt: Date?, watching: Bool, now: Date) -> Bool {
+        guard let sentAt else { return true }
+        return now.timeIntervalSince(sentAt) >= (watching ? 0.9 : heartbeat)
+    }
 
     /// Le grand chiffre à cet instant ; une distance reste celle que la montre a envoyée.
     func value(at now: Date) -> String {

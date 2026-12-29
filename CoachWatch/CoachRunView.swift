@@ -237,8 +237,8 @@ struct CoachRunView: View {
                 }
                 tracker.tick(elapsed)
             }
-            // Chaque seconde, et seulement si l'iPhone montre la course : sinon, aux changements d'étape.
-            if store.phoneIsWatching { sendLive() }
+            // Chaque seconde si l'iPhone montre la course ; sinon de temps en temps, et aux changements d'étape.
+            if store.runLiveIsDue { sendLive() }
             try? await Task.sleep(for: .seconds(1))
         }
     }

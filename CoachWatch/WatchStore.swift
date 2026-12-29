@@ -85,12 +85,15 @@ final class WatchStore {
     /// L'iPhone a dit il y a moins de 30 s qu'il montre la course (il le répète).
     var phoneIsWatching: Bool { watchedAt.map { Date.now.timeIntervalSince($0) < 30 } ?? false }
     @ObservationIgnored private var watchedAt: Date?
+    @ObservationIgnored private var runLiveSentAt: Date?
+    var runLiveIsDue: Bool { RunLive.isDue(sentAt: runLiveSentAt, watching: phoneIsWatching, now: .now) }
     /// Course menée en ce moment, et comment l'arrêter quand l'iPhone le demande, même écran éteint.
     @ObservationIgnored var ledRun: String?
     @ObservationIgnored var stopLedRun: (() -> Void)?
 
     /// Course menée par Coach : ses chiffres, pour l'iPhone ouvert.
     func sendRunLive(_ live: RunLive) {
+        runLiveSentAt = live.ended ? nil : .now
         guard !DemoMode.isOn, let data = try? JSONEncoder().encode(live) else { return }
         // La fin arrive toujours, même loin de l'iPhone : sinon la course y resterait « en cours ».
         if live.ended { bridge.send([RunLive.messageKey: data], now: true) } else { bridge.sendNow([RunLive.messageKey: data]) }

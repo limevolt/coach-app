@@ -161,4 +161,15 @@ final class WatchTalkTests: XCTestCase {
         let data = try XCTUnwrap(sent[WatchExtras.messageKey] as? Data)
         XCTAssertEqual(try JSONDecoder().decode(WatchExtras.self, from: data), WatchExtras(coachLeadsRuns: true, minutes: ["a": 30]))
     }
+
+    /// Une longue étape facile : l'iPhone a des nouvelles même si sa demande s'est perdue, avant de cacher les chiffres.
+    @MainActor
+    func testRunFiguresKeepComingWithoutARequest() {
+        let t0 = Date(timeIntervalSince1970: 1_900_000_000)
+        XCTAssertTrue(RunLive.isDue(sentAt: nil, watching: false, now: t0))
+        XCTAssertFalse(RunLive.isDue(sentAt: t0, watching: false, now: t0.addingTimeInterval(1)))
+        XCTAssertTrue(RunLive.isDue(sentAt: t0, watching: true, now: t0.addingTimeInterval(1)))
+        XCTAssertTrue(RunLive.isDue(sentAt: t0, watching: false, now: t0.addingTimeInterval(RunLive.heartbeat)))
+        XCTAssertLessThan(RunLive.heartbeat * 2, RunInProgress.liveLifetime, "un envoi perdu ne cache rien")
+    }
 }
