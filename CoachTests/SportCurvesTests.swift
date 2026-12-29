@@ -170,12 +170,29 @@ final class SportCurvesTests: XCTestCase {
         func samples(_ n: Int) -> [HeartRateSample] {
             (0..<n).map { HeartRateSample(date: interval.start.addingTimeInterval(600 * Double($0) / Double(n)), bpm: 100 + Double($0)) }
         }
-        XCTAssertTrue(HeartCurve.heights([], in: interval, points: 10).isEmpty)
-        XCTAssertTrue(HeartCurve.heights(samples(3), in: interval, points: 10).isEmpty)
-        let curve = HeartCurve.heights(samples(100), in: interval, points: 10)
-        XCTAssertEqual(curve.count, 10)
-        XCTAssertEqual([curve.first, curve.last], [0, 1])
-        XCTAssertTrue(HeartCurve.heights(samples(100), in: DateInterval(start: Self.day(1), duration: 0), points: 10).isEmpty)
+        XCTAssertNil(HeartCurve([], in: interval, points: 10))
+        XCTAssertNil(HeartCurve(samples(3), in: interval, points: 10))
+        let curve = HeartCurve(samples(100), in: interval, points: 10)
+        XCTAssertEqual(curve?.heights.count, 10)
+        XCTAssertEqual([curve?.heights.first, curve?.heights.last], [0, 1])
+        XCTAssertNil(HeartCurve(samples(100), in: DateInterval(start: Self.day(1), duration: 0), points: 10))
+    }
+
+    /// Les chiffres sur la courbe : le vrai plus haut, des repères ronds, et le bon moment même avec un trou de mesures.
+    func testHeartCurveSaysItsFigures() throws {
+        let interval = DateInterval(start: Self.day(1), duration: 1800)
+        // Une mesure toutes les 30 s ; rien entre 10 et 15 min ; un pic bref à 25 min.
+        let samples = (0..<60).filter { !(20..<30).contains($0) }.map { i in
+            HeartRateSample(date: interval.start.addingTimeInterval(Double(i) * 30), bpm: i == 50 ? 158 : i < 4 ? 92 : 140)
+        }
+        let curve = try XCTUnwrap(HeartCurve(samples, in: interval, points: 31))
+        XCTAssertEqual(curve.beats(curve.peak), 158, "le pic n'est pas gommé par la moyenne")
+        XCTAssertEqual(curve.peak, 25)
+        XCTAssertEqual(curve.caption(curve.peak), "battements au plus haut, à 25 min")
+        XCTAssertEqual(curve.caption(0), "battements au départ")
+        XCTAssertEqual(curve.beats(12), 140, "pas de mesure : entre les voisines")
+        XCTAssertEqual(curve.ticks, [100, 120, 140])
+        XCTAssertEqual(curve.minutes, 30)
     }
 
     // MARK: Cases du calendrier

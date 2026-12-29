@@ -160,34 +160,74 @@ extension PlanStore {
         }
     }
 
-    /// Le cœur pendant la séance, en `points` valeurs de 0 à 1 ; vide sans mesures.
-    func heartCurve(_ interval: DateInterval, points: Int = 32) async -> [Double] {
+    /// Le cœur pendant la séance ; nil sans assez de mesures.
+    func heartCurve(_ interval: DateInterval) async -> HeartCurve? {
         if DemoMode.isOn {
-            return HeartCurve.heights((0..<120).map { i in
+            return HeartCurve((0..<120).map { i in
                 HeartRateSample(date: interval.start.addingTimeInterval(interval.duration * Double(i) / 120),
                                 bpm: 118 + Double(i) * 0.25 + 14 * sin(Double(i) / 7))
-            }, in: interval, points: points)
+            }, in: interval)
         }
-        return HeartCurve.heights(await HealthReader().heartRateSamples(from: interval.start, to: interval.end),
-                                  in: interval, points: points)
+        return HeartCurve(await HealthReader().heartRateSamples(from: interval.start, to: interval.end), in: interval)
     }
 }
 
-/// Mesures du cœur ramenées à une courbe lisible : une moyenne par tranche de temps.
-enum HeartCurve {
+/// Mesures du cœur ramenées à une courbe lisible : une moyenne par tranche de temps, et le plus haut tel que mesuré.
+struct HeartCurve: Equatable {
     /// En dessous, la courbe ne dirait rien.
     static let minimumPoints = 6
 
-    static func heights(_ samples: [HeartRateSample], in interval: DateInterval, points: Int) -> [Double] {
-        guard interval.duration > 0, points > 1 else { return [] }
-        var sums = [Double](repeating: 0, count: points), counts = [Int](repeating: 0, count: points)
+    /// Battements à intervalles réguliers, du début à la fin.
+    let bpm: [Double]
+    let duration: TimeInterval
+
+    init?(_ samples: [HeartRateSample], in interval: DateInterval, points: Int = 32) {
+        guard interval.duration > 0, points > 1 else { return nil }
+        var slots = [[Double]](repeating: [], count: points)
         for s in samples where s.date >= interval.start && s.date <= interval.end {
-            let i = min(points - 1, Int(s.date.timeIntervalSince(interval.start) / interval.duration * Double(points)))
-            sums[i] += s.bpm
-            counts[i] += 1
+            slots[min(points - 1, Int(s.date.timeIntervalSince(interval.start) / interval.duration * Double(points)))].append(s.bpm)
         }
-        let means = zip(sums, counts).compactMap { $1 > 0 ? $0 / Double($1) : nil }
-        guard means.count >= minimumPoints, let low = means.min(), let high = means.max(), high > low else { return [] }
-        return means.map { ($0 - low) / (high - low) }
+        let top = slots.joined().max()
+        let known: [(index: Int, bpm: Double)] = slots.enumerated().compactMap { i, slot in
+            guard !slot.isEmpty else { return nil }
+            // Le plus haut n'est pas gommé par la moyenne : c'est le même chiffre que dans Santé.
+            return (i, slot.max() == top ? top! : slot.reduce(0, +) / Double(slot.count))
+        }
+        guard known.count >= Self.minimumPoints else { return nil }
+        // Tranche sans mesure : entre ses voisines, pour que le temps sous la courbe reste juste.
+        bpm = (0..<points).map { i in
+            let before = known.last { $0.index <= i }, after = known.first { $0.index >= i }
+            guard let a = before ?? after, let b = after ?? before else { return 0 }
+            return b.index == a.index ? a.bpm : a.bpm + (b.bpm - a.bpm) * Double(i - a.index) / Double(b.index - a.index)
+        }
+        duration = interval.duration
+        guard bpm.max() ?? 0 > bpm.min() ?? 0 else { return nil }
+    }
+
+    private var low: Double { bpm.min() ?? 0 }
+    private var high: Double { bpm.max() ?? 0 }
+
+    /// De 0 (le plus bas) à 1 (le plus haut).
+    func height(_ value: Double) -> Double { (value - low) / (high - low) }
+    var heights: [Double] { bpm.map(height) }
+    var peak: Int { bpm.firstIndex(of: high) ?? 0 }
+    var minutes: Int { Int((duration / 60).rounded()) }
+
+    /// Repères ronds dans la courbe, trois au plus.
+    var ticks: [Int] {
+        for step in [5, 10, 20, 30, 40, 50] {
+            let first = Int((low / Double(step)).rounded(.up)) * step
+            let list = Array(stride(from: first, through: Int(high), by: step))
+            if list.count <= 3 { return list }
+        }
+        return []
+    }
+
+    func beats(_ index: Int) -> Int { Int((bpm.indices.contains(index) ? bpm[index] : high).rounded()) }
+
+    /// « battements au plus haut, à 31 min »
+    func caption(_ index: Int) -> String {
+        let minute = Int((duration * Double(index) / Double(bpm.count - 1) / 60).rounded())
+        return "battements" + (index == peak ? " au plus haut," : "") + (minute == 0 ? " au départ" : " à \(minute) min")
     }
 }

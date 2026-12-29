@@ -789,6 +789,11 @@ final class CoachCaptures: XCTestCase {
             card.tap()
             shot("142-progres-seance", settle: 2)
             audit("Progrès, séance passée", app)
+            let heart = app.descendants(matching: .any)["courbe-coeur"].firstMatch
+            if heart.waitForExistence(timeout: 5) {
+                heart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.6)).tap()
+                shot("142b-progres-coeur-touche", settle: 1)
+            } else { note("Courbe du cœur introuvable (#285)") }
             _ = tap("Fermer", in: app)
         } else { note("Carte de la séance introuvable (#285)") }
         _ = tap("Mois précédent", in: app)

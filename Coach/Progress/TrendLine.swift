@@ -31,6 +31,8 @@ struct TrendLine: View {
     let heights: [Double]
     /// Un point par valeur ; blanc sur celle qu'on regarde, la dernière sinon.
     var showsPoints = false
+    /// Sans un point par valeur : seulement celui qu'on regarde.
+    var marksSelected = false
     var selected: Int?
     /// Le point le plus proche du doigt.
     var onSelect: ((Int) -> Void)?
@@ -39,7 +41,7 @@ struct TrendLine: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let inset = showsPoints ? Theme.curveDot / 2 : Theme.curveStroke / 2
+            let inset = showsPoints || marksSelected ? Theme.curveDot / 2 : Theme.curveStroke / 2
             let rect = CGRect(origin: .zero, size: geometry.size).insetBy(dx: inset, dy: inset)
             let points = TrendShape.points(heights, in: rect)
             ZStack {
@@ -51,6 +53,8 @@ struct TrendLine: View {
                         Circle().fill(Theme.onAccent).frame(width: Theme.curvePoint, height: Theme.curvePoint).position(point)
                     }
                     .opacity(drawn ? 1 : 0)
+                }
+                if showsPoints || marksSelected {
                     if let shown = selected.flatMap({ points.indices.contains($0) ? points[$0] : nil }) ?? points.last {
                         Circle().fill(Theme.text)
                             .overlay(Circle().strokeBorder(Theme.onAccent, lineWidth: Theme.curveDotStroke))

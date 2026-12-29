@@ -399,6 +399,7 @@ Le code reste la référence.
 | Progrès (#285) | `MonthCalendar`, `CalendarDot` | le mois en pastilles : mangue = compté, gris = activité calme, anneau mangue = aujourd'hui, pointillés = prévu, petit point = repos à venir, anneau gris = rien de fait (repos ou séance pas faite, sans reproche), anneau blanc = jour choisi |
 | | `CurveCard` | ce que la courbe raconte (`CurveStory`), puis la courbe ; un point touché montre sa séance |
 | | `TrendLine` | courbe épaisse noire sur la mangue, un point par séance, dessinée d'un trait (immobile si « Réduire les animations ») |
+| | `HeartCurveView` | le cœur d'une séance : le plus haut en chiffre, repères ronds à droite, minutes dessous ; toucher la courbe lit un autre moment |
 | | `CompareRow` | un chiffre avant → après |
 | | `DoneItemCard`, `OpenDayCard` | séance faite en mangue ; repos, prévu ou pas fait en simple contour |
 | | `Flame`, `CoachMark`, `BubbleShape` | semaine active ou parfaite ; la bulle du coach (la même que l'icône, toujours `Theme.coachBubble`) ; la forme de ses messages |

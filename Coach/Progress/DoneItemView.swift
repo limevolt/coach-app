@@ -11,7 +11,7 @@ struct DoneItemView: View {
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var heart: [Double] = []
+    @State private var heart: HeartCurve?
 
     var body: some View {
         GeometryReader { geometry in
@@ -26,12 +26,8 @@ struct DoneItemView: View {
                         .accessibilityElement(children: .combine)
                     }
                     Spacer(minLength: 0)
-                    if !heart.isEmpty {
-                        VStack(alignment: .leading, spacing: Space.s) {
-                            Text("Ton cœur pendant la séance").font(.detailStrong)
-                            TrendLine(heights: heart).accessibilityHidden(true)
-                        }
-                        .transition(.opacity)
+                    if let heart {
+                        HeartCurveView(curve: heart).transition(.opacity)
                         Spacer(minLength: 0)
                     }
                     if !item.facts.isEmpty { facts }

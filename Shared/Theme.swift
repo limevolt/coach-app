@@ -221,6 +221,9 @@ enum Theme {
     static let curveDot: CGFloat = 24
     static let curveDotStroke: CGFloat = 5
     static let curvePoint: CGFloat = 14
+    /// Repères derrière la courbe du cœur : discrets, la courbe passe devant.
+    static let curveGridStroke: CGFloat = 1
+    static let curveGridOpacity = 0.3
     /// Trait d'une séance comptée avant la première courbe.
     static let countBar: CGFloat = 12
 
