@@ -18,6 +18,8 @@ enum ChatAction: Hashable {
     case duration(String, minutes: Int)
     case activity(String, ActivityChoice)
     case move(String, to: String)
+    /// Le jour de cette séance s'échange avec un autre jour (« AAAA-MM-JJ »), séances comprises.
+    case swapDays(String, with: String)
     case dayOff(DayOff)
     /// Ressenti d'une séance faite, sur 10.
     case effort(String, Int)
@@ -50,6 +52,8 @@ enum ChatStep: Codable, Hashable {
     case pickSession
     case session(String)
     case duration(String), sport(String), day(String)
+    /// « Échanger avec un autre jour » : lequel ?
+    case swapDay(String)
     /// « Je ne suis pas dispo » : quel jour ?
     case unavailable
     /// « Autre sport » : quel jour, puis léger ou dur.
@@ -193,8 +197,15 @@ struct CoachChat {
         case .day(let id):
             guard let s = editable(id) else { return gone }
             let free = freeDays(for: s)
-            guard !free.isEmpty else { return ChatTurn(text: "Aucun jour libre dans les deux semaines à venir.", replies: startReplies) }
-            return ChatTurn(text: "Quel jour t'arrange ?", replies: free.map { reply(dayName($0), doing: .move(id, to: $0)) })
+            guard !free.isEmpty else { return ChatTurn(text: "Aucun jour libre dans les deux semaines à venir.", replies: swapReply(for: s) + startReplies) }
+            return ChatTurn(text: "Quel jour t'arrange ?", replies: free.map { reply(dayName($0), doing: .move(id, to: $0)) } + swapReply(for: s))
+        case .swapDay(let id):
+            guard let s = editable(id) else { return gone }
+            let others = daysToSwap(with: s)
+            guard !others.isEmpty else { return ChatTurn(text: "Aucun jour à échanger pour l'instant.", replies: startReplies) }
+            return ChatTurn(text: "On échange avec quel jour ?", replies: others.map { day in
+                reply("\(dayName(day)) : \(movable(on: day).map(\.title).joined(separator: " + "))", doing: .swapDays(id, with: day))
+            })
         case .unavailable:
             guard !daysToFree.isEmpty else {
                 return ChatTurn(text: "Rien à libérer dans les deux semaines à venir.", replies: startReplies)
@@ -268,7 +279,7 @@ struct CoachChat {
         switch step {
         case .start, .raceFocus, .currentFocus: nil
         case .session, .later: .pickSession
-        case .duration(let id), .sport(let id), .day(let id): .session(id)
+        case .duration(let id), .sport(let id), .day(let id), .swapDay(let id): .session(id)
         case .sportEffort: .otherSport
         case .postpone(let id): .missed(id)
         case .extraLength(let asked): .extra(asked.date)
@@ -319,6 +330,7 @@ struct CoachChat {
         case .move(let id, let date):
             guard let s = editable(id) else { return false }
             return isFree(date, for: s) && date >= Day.key(now)
+        case .swapDays(let id, let day): return editable(id).map { canSwap($0.date, day) } ?? false
         case .dayOff(let off):
             guard off.date >= Day.key(now) else { return false }
             return off.reason != .unavailable || sessions.contains { $0.date == off.date && canFree($0) }
@@ -433,6 +445,17 @@ struct CoachChat {
         ChatPreview(announce: advice, done: "C'est fait : \(onDay(date)).")
     }
 
+    /// Le jour demandé avait plusieurs séances : toutes partent, c'est dit avant.
+    func previewSwap(_ a: String, _ b: String, advice: String? = nil) -> ChatPreview {
+        let first = movable(on: a), second = movable(on: b)
+        func moves(_ list: [PlannedSession], to day: String) -> String {
+            list.map { "« \($0.title) »" }.joined(separator: " et ") + (list.count > 1 ? " passent " : " passe ") + onDay(day)
+        }
+        let what = "\(moves(first, to: b)), \(moves(second, to: a))."
+        let announce = [advice, advice != nil || first.count > 1 ? what : nil].compactMap { $0 }.joined(separator: " ")
+        return ChatPreview(announce: announce.isEmpty ? nil : announce, done: "C'est fait : \(what)")
+    }
+
     func onDay(_ key: String) -> String { dayName(key).lowercased() }
 
     // MARK: Réponses
@@ -454,6 +477,7 @@ struct CoachChat {
             return ChatTurn(text: "Ce sport est déjà prévu ce jour-là.", replies: startReplies)
         case .undo: return ChatTurn(text: "Je ne peux plus revenir en arrière.", replies: startReplies)
         case .move(let id, _) where editable(id) != nil: return ChatTurn(text: "Ce jour n'est plus libre.", replies: startReplies)
+        case .swapDays: return ChatTurn(text: "Je ne peux plus échanger ces deux jours.", replies: startReplies)
         case .add: return noExtra
         case .startFocus, .stopFocus: return ChatTurn(text: "Ce n'est plus possible maintenant.", replies: startReplies)
         case .dayOff: return ChatTurn(text: "Il n'y a plus rien à changer ce jour-là.", replies: startReplies)
@@ -474,6 +498,7 @@ struct CoachChat {
         if !durations(for: s).isEmpty { list.append(reply("La durée", .duration(s.id))) }
         list.append(reply("Le sport", .sport(s.id)))
         if !freeDays(for: s).isEmpty { list.append(reply("Le jour", .day(s.id))) }
+        list += swapReply(for: s)
         if canFree(s) { list.append(reply("Pas dispo ce jour-là", doing: .dayOff(DayOff(date: s.date, reason: .unavailable)))) }
         return list
     }
@@ -517,6 +542,27 @@ struct CoachChat {
 
     private func isFree(_ date: String, for s: PlannedSession) -> Bool {
         date != s.date && !freedDays.contains(date) && !sessions.contains { $0.date == date }
+    }
+
+    /// Séances de ce jour qui peuvent changer de jour : une séance faite ou en cours reste où elle est.
+    func movable(on date: String) -> [PlannedSession] {
+        sessions.filter { $0.date == date && !isLocked($0.id) }.sorted { ($0.time ?? "") < ($1.time ?? "") }
+    }
+
+    private func canSwap(_ a: String, _ b: String) -> Bool {
+        a != b && [a, b].allSatisfy { $0 >= Day.key(now) && !freedDays.contains($0) && !movable(on: $0).isEmpty }
+    }
+
+    /// Jours avec une séance à venir, à 7 jours près, comme dans « Adapter ».
+    private func daysToSwap(with s: PlannedSession) -> [String] {
+        guard let day = StrictDate.date(s.date) else { return [] }
+        // Les plus proches d'abord s'il y en a trop, le lendemain avant la veille ; montrés dans l'ordre du calendrier.
+        return (1...7).flatMap { [$0, -$0] }.compactMap { cal.date(byAdding: .day, value: $0, to: day) }.map { Day.key($0) }
+            .filter { canSwap(s.date, $0) }.prefix(Self.maxReplies).sorted()
+    }
+
+    private func swapReply(for s: PlannedSession) -> [ChatReply] {
+        daysToSwap(with: s).isEmpty ? [] : [reply("Échanger avec un autre jour", .swapDay(s.id))]
     }
 
     private func isSameWeek(_ a: String, _ b: String) -> Bool {

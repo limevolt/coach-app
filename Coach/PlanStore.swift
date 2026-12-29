@@ -623,7 +623,12 @@ final class PlanStore {
     /// échange, sinon la même (#160).
     @discardableResult
     func adapt(slotId: String, to choice: ActivityChoice, withoutEquipment: Bool, swap: Bool) async -> String {
+        var released: Set<String> = []
+        if swap, let slot = plan?.sessions.first(where: { $0.id == slotId }), let source = contentSource(for: slot, choice: choice) {
+            released = [slotId, source.id]
+        }
         let start = undoStart("Séance changée")
+        await releaseRecovery(of: released)
         defer { offerUndo(start) }
         guard var newPlan = plan, let i = newPlan.sessions.firstIndex(where: { $0.id == slotId }) else { return slotId }
         var shown = slotId
@@ -668,6 +673,7 @@ final class PlanStore {
             newPlan.sessions[i] = made
         }
         await saveEdits(newPlan)
+        if shown != slotId { await adaptIfToday(newPlan.sessions.filter { [shown, slotId].contains($0.id) }) }
         return shown
     }
 
@@ -785,6 +791,7 @@ final class PlanStore {
     /// Échange les dates de deux séances.
     func swap(_ a: String, with b: String) async {
         let start = undoStart("Séances échangées")
+        await releaseRecovery(of: [a, b])
         defer { offerUndo(start) }
         guard var newPlan = plan,
               let i = newPlan.sessions.firstIndex(where: { $0.id == a }),
@@ -793,12 +800,56 @@ final class PlanStore {
         remember(newPlan.sessions[j], linked: a)
         Self.swapDates(&newPlan, i, j)
         await saveEdits(newPlan)
+        await adaptIfToday([newPlan.sessions[i], newPlan.sessions[j]])
+    }
+
+    /// Échange deux jours : toutes leurs séances encore à faire. Une séance contre une, chacune prend aussi l'heure de
+    /// l'autre ; à plusieurs, chacune garde la sienne.
+    func swapDays(_ a: String, with b: String) async {
+        let onA = (plan?.sessions ?? []).filter { $0.date == a && !isLocked($0.id) }
+        let onB = (plan?.sessions ?? []).filter { $0.date == b && !isLocked($0.id) }
+        guard a != b, !onA.isEmpty, !onB.isEmpty, var newPlan = plan else { return }
+        if onA.count == 1, onB.count == 1 { return await swap(onA[0].id, with: onB[0].id) }
+        let start = undoStart("Jours échangés")
+        await releaseRecovery(of: Set((onA + onB).map(\.id)))
+        newPlan = plan ?? newPlan
+        defer { offerUndo(start) }
+        let ids = Set((onA + onB).map(\.id)), moved = newPlan.sessions.filter { ids.contains($0.id) }
+        for s in moved {
+            // « Revenir à la séance d'origine » ramène les deux jours ensemble.
+            for other in moved where other.id != s.id { remember(s, linked: other.id) }
+            guard let i = newPlan.sessions.firstIndex(where: { $0.id == s.id }) else { continue }
+            Self.move(&newPlan.sessions[i], to: s.date == a ? b : a, time: s.time)
+        }
+        await saveEdits(newPlan)
+        await adaptIfToday(newPlan.sessions.filter { ids.contains($0.id) })
+    }
+
+    /// La séance qui arrive aujourd'hui suit elle aussi la récupération du matin.
+    private func adaptIfToday(_ moved: [PlannedSession]) async {
+        guard moved.contains(where: { $0.date == Day.key(.now) }) else { return }
+        await enqueueAdaptation { await self.adaptToday() }
+    }
+
+    /// La séance du jour, allégée ou corsée pour ce matin, part un autre jour : elle repart comme prévue.
+    private func releaseRecovery(of ids: Set<String>, now: Date = .now) async {
+        await enqueueAdaptation {
+            guard let id = self.activityChoices.byFeedback[self.recoveryKey(now)]?.originals.first?.id, ids.contains(id),
+                  !self.lockedCheck(id) else { return }
+            await self.takeBackRecovery(now: now)
+        }
     }
 
     private static func swapDates(_ plan: inout TrainingPlan, _ i: Int, _ j: Int) {
         let a = plan.sessions[i], b = plan.sessions[j]
-        move(&plan.sessions[i], to: b.date, time: b.time)
-        move(&plan.sessions[j], to: a.date, time: a.time)
+        move(&plan.sessions[i], to: b.date, time: time(of: b, for: a))
+        move(&plan.sessions[j], to: a.date, time: time(of: a, for: b))
+    }
+
+    /// L'heure de la place reprise ; déjà passée aujourd'hui, la séance garde la sienne.
+    static func time(of slot: PlannedSession, for s: PlannedSession, now: Date = .now) -> String? {
+        guard slot.date == Day.key(now), let start = slot.startDate, slot.time != nil, start < now else { return slot.time }
+        return s.time
     }
 
     private static func move(_ s: inout PlannedSession, to date: String, time: String?) {
@@ -880,11 +931,13 @@ final class PlanStore {
     /// Déplace une séance vers un jour (libre ou non), sans échange.
     func move(_ id: String, to date: String) async {
         let start = undoStart("Séance déplacée")
+        await releaseRecovery(of: [id])
         defer { offerUndo(start) }
         guard var newPlan = plan, let i = newPlan.sessions.firstIndex(where: { $0.id == id }) else { return }
         remember(newPlan.sessions[i])
         Self.move(&newPlan.sessions[i], to: date, time: newPlan.sessions[i].time)
         await saveEdits(newPlan)
+        await adaptIfToday([newPlan.sessions[i]])
     }
 
     // MARK: Annuler le dernier changement (#286)
@@ -900,6 +953,7 @@ final class PlanStore {
         var dayOff: String?
         var previousDayOff: DayOff?
         var notes: PlanUndo.CoachNotes
+        var morning: PlanUndo.Morning?
     }
 
     private var coachNotes: PlanUndo.CoachNotes {
@@ -911,7 +965,8 @@ final class PlanStore {
 
     private func undoStart(_ label: String, dayOff date: String? = nil) -> UndoStart {
         UndoStart(label: label, plan: plan, originals: originals, bases: durationBases, dayOff: date,
-                  previousDayOff: date.flatMap { dayOff(on: $0) }, notes: coachNotes)
+                  previousDayOff: date.flatMap { dayOff(on: $0) }, notes: coachNotes,
+                  morning: activityChoices.byFeedback[recoveryKey(.now)].map { .init(day: Day.key(.now), adaptation: $0) })
     }
 
     /// `settings`, `profile` : ceux d'avant un plan recalculé.
@@ -919,6 +974,9 @@ final class PlanStore {
         guard let plan, let before = start.plan, plan.planId == before.planId else { return }
         var undo = PlanUndo(label: start.label, planId: plan.planId)
         undo.slots = PlanUndo.slots(before: before.sessions, after: plan.sessions, originals: start.originals, bases: start.bases)
+        if !isWhole, let morning = start.morning, undo.slots.contains(where: { $0.id == morning.adaptation.originals.first?.id }) {
+            undo.morning = morning
+        }
         if let date = start.dayOff, dayOff(on: date) != start.previousDayOff {
             undo.dayOff = .init(date: date, before: start.previousDayOff, after: dayOff(on: date))
         }
@@ -1021,6 +1079,11 @@ final class PlanStore {
                 self.originals[slot.id] = slot.original
                 self.durationBases[slot.id] = slot.base
             }
+            // La séance revient allégée ou corsée comme ce matin : le coach sait toujours pourquoi.
+            if let morning = undo.morning, morning.day == Day.key(now) {
+                self.activityChoices.byFeedback[self.recoveryKey(now)] = morning.adaptation
+                if !DemoMode.isOn { self.persistActivityFile() }
+            }
             if DemoMode.isOn { self.plan = restored } else { await self.saveEdits(restored) }
             if !DemoMode.isOn {
                 self.persistOriginals()
@@ -1049,7 +1112,8 @@ final class PlanStore {
         guard await undo(id, now: now), let plan else { return "Je ne peux plus revenir en arrière." }
         let back = slots.compactMap(\.before)
         if back.contains(where: { old in plan.sessions.first { $0.id == old.id }.map { $0 != old } ?? false }) {
-            return "C'est remis, en plus doux : tu as signalé une gêne ou de la fatigue."
+            let told = logs.contains { $0.archivedAt == nil && $0.completedAt > now.addingTimeInterval(-7 * 86_400) && ($0.pain != nil || $0.fatigued == true) }
+            return "C'est remis, en plus doux : " + (told ? "tu as signalé une gêne ou de la fatigue." : "tu n'as pas encore bien récupéré.")
         }
         let advice = slots.count > 2 ? nil : slots.lazy.compactMap { slot -> String? in
             guard let old = slot.before, old.date != slot.after?.date, let day = old.dayStart,
@@ -1161,6 +1225,7 @@ final class PlanStore {
         }
         persistOriginals()
         await saveEdits(newPlan)
+        await adaptIfToday(newPlan.sessions.filter { seen.contains($0.id) })
     }
 
     /// Garde la version d'origine (seulement la première fois) et le lien avec l'autre séance d'un échange.
@@ -2089,33 +2154,57 @@ final class PlanStore {
         recoveryAuto = readRecoveryAuto()
         defer { updateRecoveryProposal(now: now) }
         // Séance générée allégée avant #235 : remise comme avant, sans attendre la décision du matin.
-        if let existing = activityChoices.byFeedback[recoveryKey(now)], let before = plan,
-           let applied = existing.originals.first, applied.isGenerated, !isDone(applied.id),
+        if let applied = activityChoices.byFeedback[recoveryKey(now)]?.originals.first, applied.isGenerated, !isDone(applied.id),
            !runningIds.contains(applied.id) {
-            let restored = ReplacementPlanner.undo(existing, in: before, isDone: isDone)
-            var choices = activityChoices
-            choices.byFeedback[recoveryKey(now)] = nil
-            activityChoices = choices
-            persistActivityFile()
-            if restored != before { if DemoMode.isOn { plan = restored } else { await saveEdits(restored) } }
+            await takeBackRecovery(now: now)
+        }
+        // Partie un autre jour depuis (échange retiré, plan recalculé) : elle ne bloque plus la séance du jour.
+        if let applied = activityChoices.byFeedback[recoveryKey(now)]?.originals.first, !lockedCheck(applied.id),
+           plan?.sessions.contains(where: { $0.id == applied.id && $0.date != Day.key(now) }) == true {
+            await takeBackRecovery(now: now)
         }
         guard recoveryAuto, !recoveryKept(now) else { return }
-        if let existing = activityChoices.byFeedback[recoveryKey(now)], let before = plan,
-           let applied = existing.originals.first, let s = todaySession(now: now, id: applied.id) {
+        if let applied = activityChoices.byFeedback[recoveryKey(now)]?.originals.first, let s = todaySession(now: now, id: applied.id) {
             // Déjà adaptée : rien si la décision tient encore.
             if recoveryVersion(of: applied, now: now)?.coachNote == s.coachNote { return }
-            let restored = ReplacementPlanner.undo(existing, in: before, isDone: isDone)
-            var choices = activityChoices
-            choices.byFeedback[recoveryKey(now)] = nil
-            activityChoices = choices
-            persistActivityFile()
-            if restored != before { if DemoMode.isOn { plan = restored } else { await saveEdits(restored) } }
+            await takeBackRecovery(now: now)
         }
         guard activityChoices.byFeedback[recoveryKey(now)] == nil,
               let s = plan?.sessions.first(where: { candidate in
                   todaySession(now: now, id: candidate.id) != nil && recoveryVersion(of: candidate, now: now) != nil
               }) else { return }
         await applyRecovery(to: s.id, now: now)
+    }
+
+    /// Le plan sans l'adaptation du matin. Une durée choisie depuis est gardée, refaite à partir de la séance prévue.
+    private func withoutRecovery(_ existing: ActivityChoices.Adaptation, in before: TrainingPlan) -> TrainingPlan {
+        var restored = ReplacementPlanner.undo(existing, in: before, isDone: isDone)
+        for original in existing.originals {
+            guard let i = restored.sessions.firstIndex(where: { $0.id == original.id }),
+                  let was = before.sessions.first(where: { $0.id == original.id }), was != restored.sessions[i],
+                  was.targetMinutes != original.targetMinutes else { continue }
+            restored.sessions[i].targetMinutes = original.targetMinutes
+            durationBases[original.id] = nil
+            let base = restored.sessions[i]
+            if let minutes = was.targetMinutes,
+               let adapted = SessionDuration.adapt(base, to: minutes, context: durationContext(for: base)) {
+                durationBases[original.id] = DurationBase(base: base, applied: adapted.session)
+                restored.sessions[i] = adapted.session
+            }
+            persistOriginals()
+        }
+        return restored
+    }
+
+    /// La séance adaptée ce matin redevient celle du plan.
+    private func takeBackRecovery(now: Date) async {
+        guard let before = plan, let existing = activityChoices.byFeedback[recoveryKey(now)] else { return }
+        let restored = withoutRecovery(existing, in: before)
+        var choices = activityChoices
+        choices.byFeedback[recoveryKey(now)] = nil
+        activityChoices = choices
+        persistActivityFile()
+        if restored != before { if DemoMode.isOn { plan = restored } else { await saveEdits(restored) } }
     }
 
     /// Applique la version adaptée d'une séance du jour (automatique, ou bouton « Alléger » / « Corser »).
@@ -2171,7 +2260,7 @@ final class PlanStore {
                   let applied = existing.originals.first, !self.runningIds.contains(applied.id),
                   !self.isDone(applied.id) else { return }
             self.defaults.set(true, forKey: Self.recoveryKeptPrefix + Day.key(now))
-            let current = ReplacementPlanner.undo(existing, in: before, isDone: self.isDone)
+            let current = self.withoutRecovery(existing, in: before)
             var choices = self.activityChoices
             choices.byFeedback[self.recoveryKey(now)] = nil
             self.activityChoices = choices

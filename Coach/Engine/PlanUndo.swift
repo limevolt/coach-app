@@ -72,12 +72,19 @@ struct PlanUndo: Codable, Identifiable {
         }
     }
 
+    /// Ce que le coach avait changé ce matin-là sur une séance touchée.
+    struct Morning: Codable, Hashable {
+        var day: String
+        var adaptation: ActivityChoices.Adaptation
+    }
+
     var id = UUID()
     var label: String
     var planId: String
     var slots: [Slot] = []
     var dayOff: DayOffSwitch?
     var recovery: Recovery?
+    var morning: Morning?
     var whole: Whole?
 
     /// Changements gardés, du plus ancien au plus récent.

@@ -198,6 +198,130 @@ final class PlanUndoTests: XCTestCase {
         XCTAssertNil(store.thread.messages.last?.sessionId)
     }
 
+    /// Deux jours échangés depuis la conversation, l'heure comprise, puis remis comme avant.
+    func testDaysAreSwappedAndPutBack() async throws {
+        var early = run("a", 1), late = run("b", 2)
+        (early.time, late.time) = ("07:00", "18:00")
+        let store = try await isolated([early, late, run("c", 3)]).store
+        await store.performAndSay(.swapDays("a", with: key(2)), done: "C'est fait.")
+        func session(_ id: String) -> PlannedSession? { store.plan?.sessions.first { $0.id == id } }
+        XCTAssertEqual([session("a")?.date, session("b")?.date, session("c")?.date], [key(2), key(1), key(3)])
+        XCTAssertEqual([session("a")?.time, session("b")?.time], ["18:00", "07:00"])
+        let id = try XCTUnwrap(store.thread.messages.last?.undo)
+        await store.undo(id)
+        XCTAssertEqual(session("a"), early)
+        XCTAssertEqual(session("b"), late)
+    }
+
+    /// Un jour à deux séances s'échange en entier, et « Revenir » ramène tout le monde.
+    func testADayWithTwoSessionsMovesAsAWhole() async throws {
+        let store = try await isolated([run("a", 1), run("b", 1), run("c", 2)]).store
+        func dates() -> [String?] { ["a", "b", "c"].map { id in store.plan?.sessions.first { $0.id == id }?.date } }
+        await store.swapDays(key(1), with: key(2))
+        XCTAssertEqual(dates(), [key(2), key(2), key(1)])
+        await store.revert("a")
+        XCTAssertEqual(dates(), [key(1), key(1), key(2)])
+    }
+
+    /// À plusieurs, chacune garde son heure, et « Annuler » remet tout.
+    func testSeveralSessionsKeepTheirTimeAndUndoTogether() async throws {
+        var a = run("a", 1), b = run("b", 1), c = run("c", 2)
+        (a.time, b.time, c.time) = ("07:00", "18:00", "12:00")
+        let store = try await isolated([a, b, c]).store
+        await store.swapDays(key(1), with: key(2))
+        XCTAssertEqual(store.plan?.sessions.map(\.time), ["07:00", "18:00", "12:00"])
+        let undone = await store.undo(try XCTUnwrap(store.undos.last?.id))
+        XCTAssertTrue(undone)
+        XCTAssertEqual(store.plan?.sessions, [a, b, c])
+    }
+
+    func testADoneSessionStaysOnItsDay() async throws {
+        let store = try await isolated([run("faite", 0), run("a", 0), run("b", 1)]).store
+        store.logs = [SessionLog(id: UUID(), sessionId: "faite", completedAt: .now)]
+        await store.swapDays(key(0), with: key(1))
+        XCTAssertEqual(store.plan?.sessions.map(\.date), [key(0), key(1), key(0)])
+    }
+
+    /// L'heure de la place reprise, sauf si elle est déjà passée aujourd'hui.
+    func testAPassedTimeIsNotTaken() throws {
+        let noon = try XCTUnwrap(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: .now))
+        var morning = run("a", 0), evening = run("b", 1)
+        (morning.time, evening.time) = ("07:00", "18:00")
+        XCTAssertEqual(PlanStore.time(of: morning, for: evening, now: noon), "18:00")
+        XCTAssertEqual(PlanStore.time(of: evening, for: morning, now: noon), "18:00")
+    }
+
+    /// Mauvaise nuit : la séance dure allégée part demain comme prévue, celle qui arrive aujourd'hui est allégée à sa
+    /// place, et « Annuler » remet les deux jours.
+    func testSwapFollowsTheMorningRecovery() async throws {
+        // `.low` : une nuit nettement en baisse allégerait aussi la prochaine séance dure.
+        let store = try await afterABadNight([hard("a", 0), hard("b", 1)], auto: true, state: .low)
+        func session(_ id: String) -> PlannedSession? { store.plan?.sessions.first { $0.id == id } }
+        await store.adaptTodayToRecovery("a")
+        let morning = session("a")
+        XCTAssertNotNil(morning?.coachNote, "allégée ce matin")
+        await store.performAndSay(.swapDays("a", with: key(1)), done: "C'est fait.")
+        XCTAssertEqual([session("a")?.date, session("b")?.date], [key(1), key(0)])
+        XCTAssertNil(session("a")?.coachNote)
+        XCTAssertEqual(session("a")?.run, hard("a", 0).run)
+        XCTAssertNotNil(session("b")?.coachNote, "la nuit compte aussi pour elle")
+        let said = await store.undoAndTell(try XCTUnwrap(store.thread.messages.last?.undo))
+        XCTAssertTrue(said.hasPrefix("C'est remis comme avant."), said)
+        XCTAssertEqual(session("a"), morning)
+        XCTAssertEqual(session("b"), hard("b", 1))
+    }
+
+    /// Nuit nettement en baisse : la prochaine séance dure est allégée aussi. Rien n'a été signalé : le coach ne le prétend pas.
+    func testUndoSaysWhyItComesBackLighter() async throws {
+        let store = try await afterABadNight([hard("a", 0), hard("b", 1)], auto: true)
+        await store.adaptTodayToRecovery("a")
+        await store.swapDays(key(0), with: key(1))
+        let said = await store.undoAndTell(try XCTUnwrap(store.undos.last?.id))
+        XCTAssertEqual(said, "C'est remis, en plus doux : tu n'as pas encore bien récupéré.")
+    }
+
+    /// Réglage automatique éteint : la séance allégée à la demande revient allégée.
+    func testUndoBringsBackTheSessionAsItWasThisMorning() async throws {
+        let store = try await afterABadNight([hard("a", 0)], auto: false)
+        await store.adaptTodayToRecovery("a")
+        let morning = store.plan
+        await store.move("a", to: key(2))
+        XCTAssertNil(store.plan?.sessions.first?.coachNote)
+        let said = await store.undoAndTell(try XCTUnwrap(store.undos.last?.id))
+        XCTAssertEqual(said, "C'est remis comme avant.")
+        XCTAssertEqual(store.plan, morning)
+        await store.keepPlannedToday()
+        XCTAssertEqual(store.plan?.sessions, [hard("a", 0)], "le coach sait encore ce qu'il avait changé")
+    }
+
+    /// Allégée ce matin, puis raccourcie : la durée choisie part avec la séance.
+    func testAChosenLengthFollowsTheMovedSession() async throws {
+        let store = try await afterABadNight([hard("a", 0)], auto: false)
+        await store.adaptTodayToRecovery("a")
+        await store.adaptDuration(slotId: "a", minutes: 15)
+        await store.move("a", to: key(2))
+        let moved = try XCTUnwrap(store.plan?.sessions.first)
+        XCTAssertEqual(moved.targetMinutes, 15)
+        XCTAssertLessThan(SessionDuration.baseMinutes(moved), 25)
+        XCTAssertNotEqual(moved.run, hard("a", 0).run)
+    }
+
+    private func hard(_ id: String, _ day: Int) -> PlannedSession {
+        func step(_ value: Double, _ zone: Int, _ purpose: String = "work") -> RunStep {
+            RunStep(purpose: purpose, goal: StepGoal(type: "time", value: value, unit: "min"), alert: StepAlert(type: "hrZone", zone: zone))
+        }
+        return PlannedSession(id: id, date: key(day), type: .run, title: "Fractionné",
+                              run: RunWorkout(warmup: step(10, 2), blocks: [RunBlock(iterations: 5, steps: [step(3, 4), step(2, 1, "recovery")])],
+                                              cooldown: step(5, 1)))
+    }
+
+    private func afterABadNight(_ sessions: [PlannedSession], auto: Bool, state: RecoveryState = .veryLow) async throws -> PlanStore {
+        let isolated = try await isolated(sessions)
+        isolated.defaults.set(state.rawValue, forKey: PlanStore.recoveryStatePrefix + key(0))
+        isolated.defaults.set(auto, forKey: PlanStore.recoveryAutoKey)
+        return isolated.store
+    }
+
     /// Le fil est relu avec ses changements, et « Retour » remonte d'une question.
     func testThreadKeepsChangesAndStepsBack() throws {
         var thread = ChatThread()

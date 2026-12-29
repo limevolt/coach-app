@@ -57,6 +57,19 @@ final class CoachCaptures: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'reponse-'")).firstMatch.tap()
         shot("164-conversation-fait", settle: 2)
         if app.buttons["reponse-Oui"].exists { app.buttons["reponse-Oui"].tap(); shot("165-conversation-confirme", settle: 2) }
+        // Échanger deux jours : la liste, puis ce que le coach a fait.
+        if tap("Changer une séance", in: app) || (tap("Autre chose", in: app) && tap("Changer une séance", in: app)) {
+            Thread.sleep(forTimeInterval: 1.5)
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'reponse-' AND label CONTAINS ' : '")).firstMatch.tap()
+            if app.buttons["reponse-Échanger avec un autre jour"].waitForExistence(timeout: 5) {
+                shot("164b-conversation-changer")
+                app.buttons["reponse-Échanger avec un autre jour"].tap()
+                shot("164c-conversation-echanger", settle: 1.5)
+                app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'reponse-' AND label CONTAINS ' : '")).firstMatch.tap()
+                shot("164d-conversation-echange", settle: 2)
+                if app.buttons["reponse-Oui"].exists { app.buttons["reponse-Oui"].tap(); shot("164e-conversation-echange-confirme", settle: 2) }
+            } else { note("« Échanger avec un autre jour » introuvable") }
+        } else { note("« Changer une séance » introuvable après un changement") }
         // Depuis le message lui-même, puis tout revient comme avant (#286).
         if app.buttons["annuler-message"].firstMatch.waitForExistence(timeout: 4) {
             app.buttons["annuler-message"].firstMatch.tap()

@@ -776,6 +776,9 @@ Le coach pose ses questions une par une ; chaque réponse règle le plan. Rien n
 - **Un record ou un badge** : un mot de bravo, une fois.
 - **Tu choisis un jour pour une séance** : le coach prévient si elle y est mal placée (veille ou lendemain dur, trois
   jours durs de suite, objectif trop proche, deuxième sortie longue de la semaine, plus aucun jour de repos), avec les mêmes règles que « Pas dispo un jour ». Il conseille, tu décides.
+- **Tu échanges deux jours** : toutes les séances encore à faire changent de jour, à une semaine près. Le coach ne prévient que
+  de ce que l'échange change, et si ton cours part un jour où il n'a pas lieu. Si ta nuit a changé la séance d'aujourd'hui,
+  celle qui prend sa place suit ta nuit à son tour ; l'autre repart comme prévue.
 - **Tu raccourcis une séance** : si elle devient plus dure, il le dit avant.
 - **Rappels** : éteints au départ, un par jour au plus (celui d'après-séance compris), aucun après une douleur ou une fatigue.
 - **De l'humour seulement quand tout va bien.**
@@ -917,3 +920,4 @@ Quatre à six semaines avant l'affûtage, le coach te propose **une seule fois**
 | 12/2026 | #293 | Bloc course avant l'objectif, proposé une fois |
 | 12/2026 | #244 | Course menée par Coach : retirée de l'app Exercice, « Accélère » aussi en échauffement et en facile |
 | 12/2026 | #295 | « Soutenu » et « Intense » : footings de 30 min au moins ; nouveau plan : les semaines de vacances ne le font plus partir trop bas |
+| 12/2026 | #286 | Échanger deux jours : le coach ne prévient que de ce qui change, dit si le cours n'a pas lieu ce jour-là, et la séance qui arrive aujourd'hui suit la récupération du matin |

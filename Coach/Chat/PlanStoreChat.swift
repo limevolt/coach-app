@@ -39,7 +39,7 @@ extension PlanStore {
             let swap = chatSwap(slot, source: source)
             let bare = Self.bareInChat(slot, source: source)
             var advice = [AdaptSessionView.stairsWarning(choice: choice, date: slot.dayStart, alert: painAlert(now: now))]
-            if let source, swap { advice += swapAdvice(slot, source, now: now) }
+            if let source, swap { advice += swapAdvice([slot], [source], now) }
             return chat.preview(choice, for: slot, source: source, swap: swap,
                                 made: source == nil ? DefaultSessions.make(choice, id: "", date: slot.date, time: nil).title : nil,
                                 equipment: Self.equipmentNote(choice, bare: bare),
@@ -47,6 +47,10 @@ extension PlanStore {
         case .move(let id, let date):
             guard let s = session(id) else { return nil }
             return chat.previewMove(to: date, advice: placementPlanner(now: now).advice(moving: s, to: date, in: plan?.sessions ?? []))
+        case .swapDays(let id, let day):
+            guard let s = session(id) else { return nil }
+            let advice = swapAdvice(chat.movable(on: s.date), chat.movable(on: day), now)
+            return chat.previewSwap(s.date, day, advice: advice.isEmpty ? nil : advice.joined(separator: " "))
         case .dayOff(let off):
             guard let edited = dayOffPreview(off, now: now) else { return nil }
             return chat.preview(edited.change, rearrangesOthers: edited.rearrangesOthers)
@@ -76,16 +80,8 @@ extension PlanStore {
         }
     }
 
-    /// Les deux séances échangées sont relues à leur nouveau jour.
-    private func swapAdvice(_ a: PlannedSession, _ b: PlannedSession, now: Date) -> [String?] {
-        var sessions = plan?.sessions ?? []
-        for i in sessions.indices {
-            if sessions[i].id == a.id { sessions[i].date = b.date } else if sessions[i].id == b.id { sessions[i].date = a.date }
-        }
-        let planner = placementPlanner(now: now)
-        let first = planner.advice(moving: b, to: a.date, in: sessions)
-        let second = planner.advice(moving: a, to: b.date, in: sessions)
-        return first == second ? [first] : [first, second]
+    private func swapAdvice(_ first: [PlannedSession], _ second: [PlannedSession], _ now: Date) -> [String] {
+        placementPlanner(now: now).advice(swapping: first, with: second, in: plan?.sessions ?? [])
     }
 
     /// Fait ce qui a été touché ; renvoie ce que le coach dit s'il a mieux que la phrase prévue.
@@ -98,6 +94,8 @@ extension PlanStore {
             await adapt(slotId: id, to: choice, withoutEquipment: Self.bareInChat(slot, source: source),
                         swap: chatSwap(slot, source: source))
         case .move(let id, let date): await move(id, to: date)
+        case .swapDays(let id, let day):
+            if let s = plan?.sessions.first(where: { $0.id == id }) { await swapDays(s.date, with: day) }
         case .dayOff(let off): await setDayOff(off)
         case .effort(let id, let effort):
             guard let session = plan?.sessions.first(where: { $0.id == id })?.effective else { return nil }

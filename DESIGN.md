@@ -192,7 +192,9 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
 - **La conversation (#233, #286)** : `CoachBubble`, en bas à droite, ouvre `ChatView`. Réponses à toucher uniquement, jamais
   de texte libre ; cinq au plus. **Un seul fil, gardé** (300 messages) : « Ton plan » y écrit aussi (`ThreadScroll`). Sous
   chaque changement, « Annuler » tant qu'il peut encore se retirer (`PlanUndo`, 10 derniers, même après avoir fermé l'app) ;
-  sous un ressenti, « Changer ma réponse ». Dans une question, « Retour » ramène à celle d'avant. La bulle a un **contour noir** pour se détacher d'une
+  sous un ressenti, « Changer ma réponse ». Dans une question, « Retour » ramène à celle d'avant.
+  **Échanger deux jours** : « Échanger avec un autre jour », sur une séance à venir et sous « Le jour » ; chaque réponse dit le jour et
+  sa séance (« Demain : Renfo »). La bulle a un **contour noir** pour se détacher d'une
   carte mangue, et disparaît là où une barre du bas prend sa place.
 - **Plan (#287)** : un chemin de semaines qui monte jusqu'au drapeau ; toucher une semaine ouvre sa page. Aucune semaine ne
   porte de reproche. « Ton plan » se change en conversation, l'effet est chiffré avant.

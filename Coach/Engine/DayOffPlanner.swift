@@ -114,6 +114,8 @@ struct DayOffPlanner {
         case hardBefore, hardAfter, threeHardDays, beforeCircuit, legsNearKey, nearGoal, nearRace
         /// Seulement un conseil avant un déplacement choisi à la main.
         case secondLongRun, noRestDay
+        /// Cours à jour fixe (1 = lundi) : il n'a pas lieu un autre jour.
+        case classElsewhere(Int)
 
         var advice: String {
             switch self {
@@ -127,6 +129,7 @@ struct DayOffPlanner {
             case .nearRace: return "C'est trop près de ta course officielle."
             case .secondLongRun: return "Tu as déjà une sortie longue cette semaine-là."
             case .noRestDay: return "Il ne te resterait plus de jour de repos cette semaine-là."
+            case .classElsewhere(let day): return "Ton cours a lieu le \(TrainingDays.names[day - 1])."
             }
         }
     }
@@ -158,11 +161,45 @@ struct DayOffPlanner {
 
     /// Conseil avant de mettre une séance un jour choisi à la main : jamais un refus. nil : rien à dire.
     func advice(moving s: PlannedSession, to date: String, in sessions: [PlannedSession]) -> String? {
+        concern(moving: s, to: date, in: sessions)?.advice
+    }
+
+    /// Deux jours échangés (`first` contre `second`) : ce qui cloche à l'arrivée. Une gêne que ce jour avait déjà avant
+    /// (lendemain dur) n'est pas de son fait.
+    func advice(swapping first: [PlannedSession], with second: [PlannedSession], in before: [PlannedSession]) -> [String] {
+        guard let a = first.first?.date, let b = second.first?.date else { return [] }
+        let toB = Set(first.map(\.id)), toA = Set(second.map(\.id))
+        let after = before.map { s in
+            var s = s
+            if toB.contains(s.id) { s.date = b } else if toA.contains(s.id) { s.date = a }
+            return s
+        }
+        var said: [String] = []
+        for (arriving, leaving, day) in [(second, first, a), (first, second, b)] {
+            let known = leaving.compactMap { concern(moving: $0, to: day, in: before) }
+            for s in arriving {
+                guard let new = concern(moving: s, to: day, in: after), !known.contains(new), !said.contains(new.advice),
+                      // Un échange n'occupe aucun jour de plus ; dans la même semaine, elle avait déjà ses deux sorties longues.
+                      new != .noRestDay,
+                      new != .secondLongRun || !isSameWeek(a, b) else { continue }
+                said.append(new.advice)
+            }
+        }
+        return said
+    }
+
+    private func isSameWeek(_ a: String, _ b: String) -> Bool {
+        guard let a = PlanDate.date(a), let b = PlanDate.date(b) else { return false }
+        return cal.isDate(a, equalTo: b, toGranularity: .weekOfYear)
+    }
+
+    private func concern(moving s: PlannedSession, to date: String, in sessions: [PlannedSession]) -> Conflict? {
         guard let day = PlanDate.date(date).map({ cal.startOfDay(for: $0) }) else { return nil }
-        if nearRace(s, on: day) { return Conflict.nearRace.advice }
-        if !allowedBeforeGoal(s, on: day) { return Conflict.nearGoal.advice }
+        if isClass(s), let classDay, TrainingDays.isoWeekday(day) != classDay { return .classElsewhere(classDay) }
+        if nearRace(s, on: day) { return .nearRace }
+        if !allowedBeforeGoal(s, on: day) { return .nearGoal }
         let hard = hardSportDone.union(others.filter { $0.reason == .hardSport }.map(\.date))
-        return (conflict(s, on: day, in: sessions, hardSportDays: hard) ?? weekConflict(s, on: day, in: sessions))?.advice
+        return conflict(s, on: day, in: sessions, hardSportDays: hard) ?? weekConflict(s, on: day, in: sessions)
     }
 
     /// La semaine d'arrivée : pas deux sorties longues, et toujours un jour de repos.

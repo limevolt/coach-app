@@ -172,6 +172,58 @@ final class CoachChatTests: XCTestCase {
         XCTAssertFalse(labels(c.turn(.session(mine.id))).contains("Pas dispo ce jour-là"))
     }
 
+    // MARK: Échanger deux jours
+
+    /// Un jour déjà pris ne se propose pas comme jour libre : il s'échange, à 7 jours près, jamais dans le passé.
+    func testSwapOffersOnlyDaysWithASessionToDo() {
+        let c = chat([run("a", 4), strength("b", 5), run("fait", 6), run("c", 11), run("loin", 12), run("hier", 3), run("libéré", 8)],
+                     locked: ["fait"], freed: [key(8)])
+        XCTAssertTrue(labels(c.turn(.session("a"))).contains("Échanger avec un autre jour"))
+        XCTAssertEqual(c.turn(.day("a")).replies.last?.effect, .step(.swapDay("a")), "aussi derrière « Le jour »")
+        XCTAssertEqual(c.turn(.swapDay("a")).replies, [
+            ChatReply(label: "Demain : Renfo", effect: .action(.swapDays("a", with: key(5)))),
+            ChatReply(label: "Lundi 11 : Footing", effect: .action(.swapDays("a", with: key(11))))
+        ])
+        XCTAssertFalse(labels(c.turn(.session("hier"))).contains("Échanger avec un autre jour"), "rien ne part dans le passé")
+        XCTAssertFalse(labels(chat([run("a", 4)]).turn(.session("a"))).contains("Échanger avec un autre jour"), "personne avec qui échanger")
+        XCTAssertEqual(CoachChat.parent(of: .swapDay("a")), .session("a"))
+    }
+
+    /// Trop de jours : les plus proches, dans l'ordre du calendrier.
+    func testSwapKeepsTheNearestDays() {
+        let c = chat((4...18).map { run("s\($0)", $0) })
+        XCTAssertEqual(c.turn(.swapDay("s11")).replies.map(\.effect),
+                       [8, 9, 10, 12, 13, 14, 15].map { .action(.swapDays("s11", with: key($0))) })
+    }
+
+    func testSwapIsCheckedWhenTouched() {
+        let action = ChatAction.swapDays("a", with: key(5))
+        XCTAssertTrue(chat([run("a", 4), strength("b", 5)]).isPossible(action))
+        XCTAssertFalse(chat([run("a", 4)]).isPossible(action), "le jour s'est vidé")
+        let started = chat([run("a", 4), strength("b", 5)], locked: ["a"])
+        XCTAssertFalse(started.isPossible(action), "séance lancée")
+        XCTAssertFalse(chat([run("a", 4), run("c", 4), strength("b", 5)], locked: ["a"]).isPossible(action),
+                       "faite entre-temps : l'autre séance du jour ne part pas à sa place")
+        guard case .say(let late) = resolve(chat([run("a", 4), strength("b", 5)]), .action(action), shownAt: at(3), nil) else {
+            return XCTFail("question d'hier")
+        }
+        XCTAssertEqual(late.text, "On a changé de jour, je repose la question.")
+        guard case .say(let turn) = resolve(started, .action(action), nil) else { return XCTFail("rien à échanger") }
+        XCTAssertEqual(turn.text, "Je ne peux plus échanger ces deux jours.")
+    }
+
+    /// Ce qui bouge est dit ; un jour à deux séances ou un conseil se confirme avant.
+    func testSwapSaysWhatMoves() {
+        let simple = chat([run("a", 4), strength("b", 5)])
+        XCTAssertEqual(simple.previewSwap(key(4), key(5)),
+                       ChatPreview(announce: nil, done: "C'est fait : « Footing » passe demain, « Renfo » passe aujourd'hui."))
+        XCTAssertEqual(simple.previewSwap(key(4), key(5), advice: "La veille est déjà dure.").announce,
+                       "La veille est déjà dure. « Footing » passe demain, « Renfo » passe aujourd'hui.")
+        let double = chat([run("a", 4), strength("c", 4), strength("b", 5)])
+        XCTAssertEqual(double.previewSwap(key(4), key(5)).announce,
+                       "« Footing » et « Renfo » passent demain, « Renfo » passe aujourd'hui.")
+    }
+
     // MARK: Au moment de toucher
 
     func testActionGoesWithItsRealResult() {
