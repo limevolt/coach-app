@@ -1,13 +1,19 @@
 commit: cc77762a3459e53f53915faf4bff18ccb8f0e02e
-version TestFlight: 115
-archive: skipped
-envoi: skipped
+version TestFlight: 116
+archive: success
+envoi: success
 
 ===== PROFILS =====
 Certificat trouvé (DISTRIBUTION)
 Profil prêt : Coach TestFlight com.limevolt.coachapp
-urllib.error.URLError: <urlopen error [Errno 60] Operation timed out>
+Profil prêt : Coach TestFlight com.limevolt.coachapp.watchkitapp
 
 ===== ARCHIVE =====
+** ARCHIVE SUCCEEDED **
 
 ===== ENVOI =====
+** EXPORT SUCCEEDED **
+2026-12-29 18:57:51.964 xcodebuild[11372:35162] Progress 17%: Uploaded package is processing.
+2026-12-29 18:57:51.968 xcodebuild[11372:35162] Progress 17%: Upload succeeded.
+Uploaded Coach
+warning: exportArchive App Store Connect Warning. SDK version issue. This app was built with the iOS 26.5 SDK. Starting April 2027, iOS and iPadOS apps must be built with the iOS 27 SDK or later, included in Xcode 27 or later, in order to be uploaded to App Store Connect or submitted for distribution.
