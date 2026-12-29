@@ -113,6 +113,7 @@ final class PlanStore {
             guard let run = try? JSONDecoder().decode(RunStart.self, from: data) else { return }
             self?.recordLaunch(run.sessionId, at: run.startedAt)
         }
+        RunInProgress.shared.onAbandoned = { [weak self] in self?.cancelLaunch($0) }
         PhoneConnectivity.shared.onAnswer = { [weak self] answer in Task { await self?.answerFromWatch(answer) } }
         // La montre redemande le plan (ouverture, réinstallation, de nouveau joignable) : renvoyé tout de suite (#107).
         PhoneConnectivity.shared.onNeedsData = { [weak self] in self?.answerWatchRequest() }
@@ -859,6 +860,122 @@ final class PlanStore {
         if s.originalDate == date { s.originalDate = nil }
     }
 
+    // MARK: Lancer la séance d'un autre jour (#286)
+
+    /// Séances faites un autre jour que prévu, et le jour où les ranger.
+    private func doneElsewhere(now: Date) -> [(id: String, day: String)] {
+        (plan?.sessions ?? []).compactMap { s in
+            if let log = log(for: s.id) {
+                // « Je l'ai faite » et la montre l'a enregistrée : c'est la montre qui a la vraie heure.
+                let recorded = log.declared == true ? healthLinks.absorbedBySession[s.id]?.start : nil
+                return DoneElsewhere.day(of: s, doneAt: recorded ?? log.completedAt, declared: log.declared == true && recorded == nil,
+                                         now: now).map { (s.id, $0) }
+            }
+            // Remplacée par un autre sport (« séance du jour ») : elle garde son jour.
+            guard let link = healthLinks.bySession[s.id], link.kind == .auto else { return nil }
+            return DoneElsewhere.day(of: s, doneAt: link.activity.start, declared: false, now: now).map { (s.id, $0) }
+        }
+    }
+
+    /// La séance faite se range au jour où elle a été faite ; le coach arrange le jour qu'elle quitte, et le dit.
+    func settleDoneElsewhere(now: Date = .now) async {
+        guard !doneElsewhere(now: now).isEmpty else { return }
+        await enqueueAdaptation {
+            for (id, day) in self.doneElsewhere(now: now) { await self.settle(id, on: day, now: now) }
+        }
+    }
+
+    /// À l'intérieur d'une adaptation.
+    private func settle(_ id: String, on day: String, now: Date) async {
+        guard var moved = plan, let i = moved.sessions.firstIndex(where: { $0.id == id }) else { return }
+        let freed = moved.sessions[i].date, title = moved.sessions[i].title
+        Self.move(&moved.sessions[i], to: day, time: moved.sessions[i].time)
+        await keep(moved)
+        // Plus rien à arranger : seul l'historique change.
+        let today = Day.key(now)
+        let next = StrictDate.date(day).flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) }.map { Day.key($0) } ?? day
+        guard next >= today || freed >= today else { return }
+
+        // « Annuler » ne défait que la suite : la séance faite reste où elle est.
+        let start = undoStart("Plan arrangé"), before = plan?.sessions ?? []
+        var planner = dayOffPlanner(now: now)
+        planner.others = activityChoices.daysOff.map(\.dayOff)
+        let generator = sessionGenerator()
+        func arrange(_ list: [PlannedSession]) -> [PlannedSession] {
+            planner.makingRoom(for: id, on: day, freed: freed, in: list, now: now) {
+                let week = generator.week(of: $0)
+                return week.isDeload || week.phase == .taper
+            }
+        }
+        // La séance du jour adaptée ce matin part un autre jour : elle repart comme prévue.
+        if let morning = activityChoices.byFeedback[recoveryKey(now)]?.originals.first?.id, morning != id, !lockedCheck(morning),
+           arrange(before).first(where: { $0.id == morning })?.date != before.first(where: { $0.id == morning })?.date {
+            await takeBackRecovery(now: now)
+        }
+        guard var arranged = plan else { return }
+        let hadOther = arranged.sessions.contains { $0.id != id && $0.date == day }
+        arranged.sessions = arrange(arranged.sessions)
+        for s in before where arranged.sessions.first(where: { $0.id == s.id }) != s { remember(s) }
+        if arranged != plan { await keep(arranged) }
+        var added: PlannedSession?
+        if !hadOther, !coachStaysQuiet(now: now), !planner.others.contains(where: { $0.date == freed }),
+           let extra = sessionGenerator().refill(freed) {
+            arranged.sessions.append(extra)
+            added = extra
+            await keep(arranged)
+        }
+        let last = undos.last?.id
+        offerUndo(start)
+        let talk = chat(now: now)
+        var parts = ["« \(title) » compte pour \(talk.onDay(day))."]
+        for s in arranged.sessions where s.id != id {
+            guard let old = before.first(where: { $0.id == s.id }), old != s else { continue }
+            let lighter = s.coachNote == DayOffPlanner.swappedNote
+            if old.date != s.date {
+                parts.append("« \(s.title) » passe \(talk.onDay(s.date))\(lighter ? ", allégée" : "").")
+            } else if lighter {
+                parts.append("« \(s.title) » \(talk.onDay(s.date)) est allégée.")
+            }
+        }
+        // Toujours prévue le même jour : le coach n'encourage pas à enchaîner les deux.
+        for s in arranged.sessions where s.id != id && s.date == day && day == today && !lockedCheck(s.id) {
+            parts.append(planner.isClass(s) ? "Ton cours reste aujourd'hui : vas-y tranquille."
+                         : "« \(s.title) » était aussi prévue aujourd'hui : pas les deux. Laisse-la passer, ou change-lui de jour.")
+        }
+        // Un test ne s'allège pas : trop près d'une grosse séance, il serait faussé.
+        if let done = arranged.sessions.first(where: { $0.id == id }), DayOffPlanner.isBig(done),
+           let test = arranged.sessions.first(where: { $0.date == next && $0.isAnyTest && !lockedCheck($0.id) }) {
+            parts.append("« \(test.title) » arrive juste après : change-le de jour si tu peux.")
+        }
+        if freed > day, freed >= today {
+            let name = talk.onDay(freed).capitalizedFirst
+            if let added {
+                let minutes = SessionOutline.make(added.effective).minutes.map { ", \($0) min" } ?? ""
+                parts.append("\(name), je te mets « \(added.title) »\(minutes).")
+            } else if !arranged.sessions.contains(where: { $0.date == freed }) {
+                parts.append("\(name), tu te reposes.")
+            }
+        }
+        // Relu le lendemain sans rien à changer : rien à dire.
+        guard parts.count > 1 || day == today else { return }
+        let undo = undos.last.flatMap { $0.id == last ? nil : $0.id }
+        editThread {
+            $0.setAside()
+            $0.post(parts.joined(separator: " "), event: "autre-jour-\(id)-\(freed)-\(day)", undo: undo, sessionId: added?.id, at: now)
+        }
+    }
+
+    /// Un mot avant de lancer aujourd'hui la séance d'un autre jour ; nil : elle part tout de suite.
+    func launchWarning(for s: PlannedSession, now: Date = .now) -> String? {
+        guard s.date != Day.key(now) else { return nil }
+        return dayOffPlanner(now: now).warning(launching: s, in: sessionsOnRealDays(), now: now)
+            ?? sessionGenerator().warning(launching: s)
+    }
+
+    private func keep(_ newPlan: TrainingPlan) async {
+        if DemoMode.isOn { plan = newPlan } else { await saveEdits(newPlan) }
+    }
+
     // MARK: Jours d'entraînement
 
     /// Séances à venir, pas encore faites, qui tombent un jour où je ne m'entraîne pas.
@@ -1480,17 +1597,24 @@ final class PlanStore {
         let isRun = session.type == .run
         // Captures automatiques : pas de montre, on montre l'état « en cours ».
         if DemoMode.isOn {
-            if isRun { RunInProgress.shared.start(session.id) }
+            if isRun { RunInProgress.shared.start(session.id, waiting: true)
+                // Captures : « Commencer » touché sur la montre un peu plus tard.
+                Task {
+                    try? await Task.sleep(for: .seconds(12))
+                    if let run = try? JSONEncoder().encode(RunStart(sessionId: session.id, startedAt: .now)) { RunInProgress.shared.receive(run) }
+                }
+            }
             return .sent
         }
         if !connectsToWatch { return .sent }
         pushToWatch(keeping: session.id)
-        let request = StartRequest(id: session.id, isTimer: false, sentAt: .now, autoStart: true)
+        let tapped = Date.now
+        let request = StartRequest(id: session.id, isTimer: false, sentAt: tapped, autoStart: true)
         let result = await PhoneConnectivity.shared.startOnWatch(request, configuration: session.workoutConfiguration)
         if guided, !result.isSent { GuidedMirror.shared.markStartFailed(certain: result.isImpossible) }
         if result.isSent {
             // Une autre séance part : la course d'avant (annulée dans l'app Exercice) n'est plus en cours.
-            if isRun { RunInProgress.shared.start(session.id) } else { RunInProgress.shared.end() }
+            if isRun { RunInProgress.shared.start(session.id, at: tapped, waiting: true) } else { RunInProgress.shared.end() }
             // Course lancée depuis Coach (#236) : l'activité enregistrée juste après est la séance faite.
             if isRun { recordLaunch(session.id) }
         }
@@ -1591,6 +1715,12 @@ final class PlanStore {
         persistActivityFile()
         // Départ de la montre reçu en retard : une activité déjà comptée passe peut-être en second.
         if !healthLinks.secondary.isEmpty { Task { await enqueueAdaptation { await self.undoOutrankedMains() } } }
+    }
+
+    /// « Annuler » avant le départ, ou course abandonnée.
+    func cancelLaunch(_ sessionId: String, at now: Date = .now) {
+        activityChoices.cancelLaunch(sessionId, at: now)
+        persistActivityFile()
     }
 
     #if DEBUG
@@ -1759,6 +1889,7 @@ final class PlanStore {
         // Mesures de la nuit (#186) : autorisation à part, relues même sans accès aux séances Santé.
         await refreshRecovery(now: now)
         guard generation == refreshGeneration else { return }
+        await settleDoneElsewhere(now: now)
         // Sports faits ailleurs et charge de la semaine : le plan s'ajuste (#115), même sans accès à Santé
         // (la charge compte aussi les séances Coach). Sans effet si rien n'a changé.
         await enqueueAdaptation {
@@ -3550,6 +3681,7 @@ final class PlanStore {
             logs.append(log)
         }
         persistLogs()
+        if !doneElsewhere(now: clock()).isEmpty { Task { await settleDoneElsewhere(now: clock()) } }
         // La liste des séances faites a peut-être changé : la montre se met à jour.
         pushToWatch()
         countRenfoRecords(log, now: clock())

@@ -243,7 +243,7 @@ struct CoachRunView: View {
         }
     }
 
-    private func sendLive(ended: Bool = false) {
+    private func sendLive(ended: Bool = false, abandoned: Bool = false) {
         guard let since = workout.activeSince else { return }
         let shown = tracker.display
         let now = Date.now
@@ -258,7 +258,8 @@ struct CoachRunView: View {
             unit: shown?.caption ?? "km", line: shown.map { $0.spokenLine.capitalizedFirstLetter } ?? "", upcoming: shown?.upcoming,
             pace: tracker.run.speed.map { LiveRunDisplay.pace($0) }, heartRate: tracker.run.heartRate.map { Int($0.rounded()) },
             meters: workout.distance, activeSince: since, pausedAt: workout.pausedAt,
-            isEffort: tracker.run.step?.kind == .work, ended: ended, stepEnds: ends, stepBegan: began))
+            isEffort: tracker.run.step?.kind == .work, ended: ended, stepEnds: ends, stepBegan: began, sentAt: now,
+            abandoned: abandoned ? true : nil))
     }
 
     /// « Course terminée » touché sur l'iPhone : l'entraînement s'arrête tout de suite, sans attendre l'écran de fin.
@@ -292,7 +293,7 @@ struct CoachRunView: View {
         guard phase == .running, !abandoning else { return }
         abandoning = true
         letGo()
-        sendLive(ended: true)
+        sendLive(ended: true, abandoned: true)
         tracker.stop()
         Task {
             await workout.discard()

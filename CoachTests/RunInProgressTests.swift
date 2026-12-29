@@ -20,6 +20,64 @@ final class RunInProgressTests: XCTestCase {
         XCTAssertGreaterThan(run.openToken, before)
     }
 
+    /// Envoyée à la montre : rien ne court tant que « Commencer » n'y est pas touché.
+    func testLaunchedFromThePhoneWaitsForTheWatch() throws {
+        let run = RunInProgress(defaults: nil)
+        let t0 = Date(timeIntervalSinceReferenceDate: 900_000_000)
+        run.start("demo-run", at: t0, waiting: true)
+        XCTAssertTrue(run.isWaiting("demo-run"))
+        XCTAssertNil(run.sessionId(at: t0.addingTimeInterval(RunInProgress.waitingLifetime + 1)), "jamais commencée")
+        let token = run.openToken
+        try run.receive(message("demo-run", t0.addingTimeInterval(40)), now: t0.addingTimeInterval(41))
+        XCTAssertFalse(run.isWaiting("demo-run"))
+        XCTAssertEqual(run.state?.startedAt, t0.addingTimeInterval(40))
+        XCTAssertEqual(run.openToken, token, "la page passe toute seule à la course")
+    }
+
+    private func live(_ since: Date, sentAt: Date?) throws -> Data {
+        try JSONEncoder().encode(RunLive(sessionId: "demo-run", label: "Footing", value: "30:00", unit: "restant", line: "", meters: 500,
+                                         activeSince: since, sentAt: sentAt))
+    }
+
+    /// Le départ s'est perdu : les chiffres disent aussi que la course a commencé. Livrés en retard, ils ne sont pas montrés.
+    func testFiguresStartTheRunAndStaleOnesAreNotShown() throws {
+        let run = RunInProgress(defaults: nil)
+        let t0 = Date(timeIntervalSinceReferenceDate: 900_000_000), now = t0.addingTimeInterval(300)
+        run.start("demo-run", at: t0, waiting: true)
+        try run.receiveLive(live(t0.addingTimeInterval(30), sentAt: now.addingTimeInterval(-60)), now: now)
+        XCTAssertFalse(run.isWaiting("demo-run"))
+        XCTAssertNil(run.liveRun("demo-run", at: now))
+        try run.receiveLive(live(t0.addingTimeInterval(30), sentAt: now.addingTimeInterval(-2)), now: now)
+        XCTAssertNotNil(run.liveRun("demo-run", at: now))
+        let other = RunInProgress(defaults: nil)
+        try other.receiveLive(live(t0, sentAt: now.addingTimeInterval(-600)), now: now)
+        XCTAssertNil(other.state, "de vieux chiffres n'ouvrent rien")
+        // Le chemin lent livre après le chemin rapide.
+        try run.receiveLive(live(t0.addingTimeInterval(30), sentAt: now.addingTimeInterval(-9)), now: now)
+        XCTAssertEqual(run.liveAt, now.addingTimeInterval(-2), "les chiffres ne reculent pas")
+    }
+
+    /// « Commencer » touché sur la montre avant que l'envoi de l'iPhone soit fini.
+    func testAlreadyStartedOnTheWatchIsNotWaiting() throws {
+        let run = RunInProgress(defaults: nil)
+        let t0 = Date(timeIntervalSinceReferenceDate: 900_000_000)
+        try run.receive(message("demo-run", t0.addingTimeInterval(3)), now: t0.addingTimeInterval(4))
+        run.start("demo-run", at: t0, waiting: true)
+        XCTAssertFalse(run.isWaiting("demo-run"))
+    }
+
+    func testAbandonedRunIsTold() throws {
+        let run = RunInProgress(defaults: nil)
+        var told: String?
+        run.onAbandoned = { told = $0 }
+        var last = RunLive(sessionId: "demo-run", label: "", value: "", unit: "", line: "", meters: 0, activeSince: .now, ended: true)
+        try run.receiveLive(JSONEncoder().encode(last))
+        XCTAssertNil(told)
+        last.abandoned = true
+        try run.receiveLive(JSONEncoder().encode(last))
+        XCTAssertEqual(told, "demo-run")
+    }
+
     func testOpenWithoutRunDoesNothing() {
         let run = RunInProgress(defaults: nil)
         let before = run.openToken

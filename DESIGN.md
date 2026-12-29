@@ -168,7 +168,10 @@ propriétaire le signale.
   suivante sur la page de commandes. Mangue en fraction, noir en récupération.
 - **Lancer depuis l'iPhone** : « C'est parti » (un seul gros bouton, sans texte autour ; même libellé sur l'accueil et sur la séance)
   ouvre Coach sur la montre et la séance y démarre aussitôt, sans second « Commencer » (choix du
-  propriétaire, 18/11/2026). Exception : une course s'ouvre prête, l'app Exercice demande son départ.
+  propriétaire, 18/11/2026). Exception : une course s'ouvre prête et attend « Commencer » sur la montre. Pendant ce temps, l'iPhone
+  dit « Prête sur ta montre », avec « Annuler » seulement ; « Course en cours » et « Course terminée » arrivent quand elle est vraiment partie.
+  **Séance d'un autre jour** : le même bouton, en contour et sans flèche, dit « La faire aujourd'hui » : on voit que ce n'est pas la
+  séance du jour (choix du propriétaire, 29/12/2026). Rien ne bouge dans le plan avant la fin.
   L'app choisit seule : montre joignable, la séance part dessus et l'iPhone la suit ; sinon l'iPhone la mène. Jamais de question.
 - Doit rester utilisable en courant, en sueur, avec des doigts mouillés.
 - **Séance guidée : la montre et l'iPhone ensemble** (choix du propriétaire, maquette « détail de séance et

@@ -92,6 +92,10 @@ struct RunLive: Codable, Equatable {
     /// Étape en temps : l'heure où elle finit. Sans fin : l'heure où elle a commencé. L'iPhone compte seul, à la seconde.
     var stepEnds: Date?
     var stepBegan: Date?
+    /// Heure de l'envoi : un message gardé par le système et livré plus tard ne passe pas pour frais.
+    var sentAt: Date?
+    /// Finie sans être gardée (« Abandonner ») : la course suivante n'est pas cette séance.
+    var abandoned: Bool?
 
     /// Faut-il envoyer maintenant ? `watching` : l'iPhone dit qu'il montre la course, à la seconde.
     static func isDue(sentAt: Date?, watching: Bool, now: Date) -> Bool {

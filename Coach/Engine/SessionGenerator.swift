@@ -155,7 +155,7 @@ struct SessionGenerator {
     private var calendar: Calendar { PlanCalendar.calendar }
 
     /// Une séance compte : à venir ou aujourd'hui, ou passée et faite.
-    private func counts(_ s: PlannedSession) -> Bool {
+    func counts(_ s: PlannedSession) -> Bool {
         guard let day = s.dayStart else { return false }
         return day >= calendar.startOfDay(for: today) || doneIds.contains(s.id)
     }

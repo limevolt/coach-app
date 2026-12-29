@@ -776,6 +776,17 @@ Le coach pose ses questions une par une ; chaque réponse règle le plan. Rien n
 - **Un record ou un badge** : un mot de bravo, une fois.
 - **Tu choisis un jour pour une séance** : le coach prévient si elle y est mal placée (veille ou lendemain dur, trois
   jours durs de suite, objectif trop proche, deuxième sortie longue de la semaine, plus aucun jour de repos), avec les mêmes règles que « Pas dispo un jour ». Il conseille, tu décides.
+- **Tu lances aujourd'hui la séance d'un autre jour** : tu l'ouvres, tu touches « La faire aujourd'hui », c'est tout. Si le moment
+  est mauvais (hier était dur, nuit difficile, douleur, course trop proche, sortie bien plus longue que d'habitude), le coach le dit
+  une fois et te laisse choisir. Si tu abandonnes, rien ne change. Une fois faite, elle compte pour aujourd'hui et le coach arrange la suite :
+  - la séance qui était prévue aujourd'hui prend la place libérée. Si elle tombait mal (deux jours durs de suite, semaine allégée),
+    elle va un autre jour libre ou prend la place d'un footing, entière. Sans jour possible, elle est allégée. S'il n'y a vraiment
+    aucune place, elle reste là et le coach te dit de ne pas faire les deux. Ton cours garde son jour.
+  - après une grosse séance, le lendemain ne reste pas gros : il change de jour, ou il est allégé.
+  - s'il n'y avait rien aujourd'hui, le jour libéré devient un repos. Ou une séance du sport que tu as le moins fait autour, si tout
+    est au vert : rien de dur la veille ni le lendemain, pas de douleur ni de fatigue, un jour de repos gardé dans la semaine, cinq
+    jours de suite au plus, et une seule séance ajoutée ainsi par semaine.
+  - le coach te dit ce qu'il a changé, avec « Annuler » le jour même. Si tu ne rouvres l'app que le lendemain, il le fait à ce moment-là.
 - **Tu échanges deux jours** : toutes les séances encore à faire changent de jour, à une semaine près. Le coach ne prévient que
   de ce que l'échange change, et si ton cours part un jour où il n'a pas lieu. Si ta nuit a changé la séance d'aujourd'hui,
   celle qui prend sa place suit ta nuit à son tour ; l'autre repart comme prévue.
@@ -921,3 +932,4 @@ Quatre à six semaines avant l'affûtage, le coach te propose **une seule fois**
 | 12/2026 | #244 | Course menée par Coach : retirée de l'app Exercice, « Accélère » aussi en échauffement et en facile |
 | 12/2026 | #295 | « Soutenu » et « Intense » : footings de 30 min au moins ; nouveau plan : les semaines de vacances ne le font plus partir trop bas |
 | 12/2026 | #286 | Échanger deux jours : le coach ne prévient que de ce qui change, dit si le cours n'a pas lieu ce jour-là, et la séance qui arrive aujourd'hui suit la récupération du matin |
+| 12/2026 | #286 | Lancer aujourd'hui la séance d'un autre jour : elle compte pour aujourd'hui, et le coach arrange le jour libéré |

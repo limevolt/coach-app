@@ -84,7 +84,7 @@ struct DayOffPlanner {
         !isDone(s.id) && !s.isGenerated && (s.dayStart ?? .distantPast) >= today
     }
 
-    private func isClass(_ s: PlannedSession) -> Bool {
+    func isClass(_ s: PlannedSession) -> Bool {
         s.type == .circuit && classDay != nil && s.dayStart.map(TrainingDays.isoWeekday) == classDay
     }
 
@@ -193,7 +193,7 @@ struct DayOffPlanner {
         return cal.isDate(a, equalTo: b, toGranularity: .weekOfYear)
     }
 
-    private func concern(moving s: PlannedSession, to date: String, in sessions: [PlannedSession]) -> Conflict? {
+    func concern(moving s: PlannedSession, to date: String, in sessions: [PlannedSession]) -> Conflict? {
         guard let day = PlanDate.date(date).map({ cal.startOfDay(for: $0) }) else { return nil }
         if isClass(s), let classDay, TrainingDays.isoWeekday(day) != classDay { return .classElsewhere(classDay) }
         if nearRace(s, on: day) { return .nearRace }

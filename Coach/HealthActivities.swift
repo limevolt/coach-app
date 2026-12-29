@@ -329,6 +329,11 @@ struct ActivityChoices: Codable, Hashable {
         let launch = Launch(sessionId: sessionId, at: date)
         if !launches.contains(launch) { launches.append(launch) }
     }
+
+    /// Départ annulé ou abandonné : la prochaine course n'est pas cette séance.
+    mutating func cancelLaunch(_ sessionId: String, at now: Date) {
+        launches.removeAll { $0.sessionId == sessionId && now.timeIntervalSince($0.at) < 6 * 3600 }
+    }
 }
 
 // MARK: - Liaison

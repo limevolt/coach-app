@@ -9,16 +9,21 @@ struct StartOnWatchButton: View {
     /// Un seul libellé partout : « Démarrer » (#40).
     var title = "Démarrer"
     var minutes: Int?
+    /// Séance d'un autre jour : bouton en contour.
+    var quiet = false
     /// « En cours sur ta montre » touché : rouvre l'écran de suivi (#146). nil : simple état.
     var reopen: (() -> Void)?
     /// La séance tourne déjà sur la montre (écran rouvert plus tard) : « En cours sur ta montre ».
     var running = false
+    /// Ouverte sur la montre, pas encore commencée.
+    var waiting = false
     /// Course en cours (#152) : quand elle se termine, « Démarrer » revient tout de suite.
     /// (Pas le renfo : la montre peut se taire une minute sans que la séance soit finie.)
     var runActive = false
     /// Montre injoignable : l'iPhone mène la séance tout de suite, sans message ni question.
     var phoneTakesOver = false
-    let start: () async -> WatchStartResult
+    /// nil : finalement non, le bouton revient.
+    let start: () async -> WatchStartResult?
 
     @Environment(\.onEffort) private var onEffort
     @State private var sending = false
@@ -79,11 +84,11 @@ struct StartOnWatchButton: View {
                     ProgressView().tint(onEffort ? Theme.text : Theme.onAccent)
                     Text("Envoi à la montre…")
                 } else {
-                    StartLabel(title: title, minutes: compact ? nil : minutes)
+                    StartLabel(title: title, minutes: compact ? nil : minutes, quiet: quiet && !compact)
                 }
             }
         }
-        .buttonStyle(.coachPrimary(compact: compact))
+        .startStyle(quiet: quiet && !compact, compact: compact)
         .disabled(sending)
         .accessibilityHint("La séance démarre sur ta montre")
     }
@@ -91,7 +96,7 @@ struct StartOnWatchButton: View {
     static let sentLifetime: TimeInterval = 600
 
     private var sentLabel: some View {
-        Label("En cours sur ta montre", systemImage: "applewatch")
+        Label(waiting ? "Prête sur ta montre" : "En cours sur ta montre", systemImage: "applewatch")
             .font(.strong)
             .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity, minHeight: Theme.primaryButtonHeight)
@@ -104,7 +109,7 @@ struct StartOnWatchButton: View {
         Task {
             let outcome = await start()
             withAnimation(.snappy) {
-                result = phoneTakesOver && !outcome.isSent ? nil : outcome
+                result = phoneTakesOver && outcome?.isSent != true ? nil : outcome
                 sending = false
             }
         }

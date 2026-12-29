@@ -17,7 +17,7 @@ struct SessionRunningBanner: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let silent = sync != nil && mirror.isSilent(at: context.date)
             let status = silent ? "Montre injoignable"
-                : sync.map { Self.status($0, session: session, at: context.date) } ?? Self.runStatus
+                : sync.map { Self.status($0, session: session, at: context.date) } ?? (RunInProgress.shared.isWaiting(session.id) ? "Touche « Commencer » sur ta montre" : Self.runStatus)
             Button(action: onOpen) {
                 HStack(spacing: Space.m) {
                     SportSymbol(session.sport)
@@ -42,7 +42,7 @@ struct SessionRunningBanner: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(session.title), en cours sur la montre")
+            .accessibilityLabel("\(session.title), sur la montre")
             .accessibilityValue(status)
             .accessibilityHint("Rouvre la séance")
             .accessibilityAddTraits([.isButton, .updatesFrequently])

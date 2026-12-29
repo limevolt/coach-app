@@ -12,6 +12,9 @@ struct RunInProgressView: View {
     @State private var noAnswer = false
     @State private var stopping = false
 
+    /// Ouverte sur la montre, pas encore commencée : rien ne court, il n'y a rien à terminer.
+    private var isWaiting: Bool { RunInProgress.shared.isWaiting(session.id) }
+
     /// Menée par Coach : la montre peut être arrêtée d'ici, même si ses chiffres se font attendre.
     private var isLed: Bool { store.coachLeadsRuns || RunInProgress.shared.liveRun(session.id) != nil }
 
@@ -41,13 +44,18 @@ struct RunInProgressView: View {
             }
             // Seule action de la page : fixée en bas, à portée de pouce, comme les boutons du suivi du renfo.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button(stopping ? "J'arrête la montre…" : "Course terminée") {
+                Button(isWaiting ? "Annuler" : stopping ? "J'arrête la montre…" : "Course terminée") {
+                    if isWaiting {
+                        PhoneConnectivity.shared.cancelStart()
+                        store.cancelLaunch(session.id)
+                        return close()
+                    }
                     // Un appui de trop en courant ne doit pas couper la montre.
                     if isLed { asksEnd = true } else { close() }
                 }
                 .buttonStyle(.coachQuiet())
                 .disabled(stopping)
-                .accessibilityHint(isLed ? "Arrête aussi la course sur la montre" : "Retire la course en cours de l'iPhone")
+                .accessibilityHint(isWaiting ? "La course ne part pas" : isLed ? "Arrête aussi la course sur la montre" : "Retire la course en cours de l'iPhone")
                 .confirmationDialog("Terminer la course ?", isPresented: $asksEnd, titleVisibility: .visible) {
                     Button("Terminer") {
                         Task {
@@ -93,12 +101,14 @@ struct RunInProgressView: View {
                 .frame(width: Theme.runningIconCircle, height: Theme.runningIconCircle)
                 .background(Theme.accent, in: Circle())
                 .accessibilityHidden(true)
-            Text("Course en cours").font(.screenTitle).foregroundStyle(Theme.text)
+            Text(isWaiting ? "Prête sur ta montre" : "Course en cours").font(.screenTitle).foregroundStyle(Theme.text)
             Text(session.title).font(.text).foregroundStyle(Theme.text)
-            Label(store.coachLeadsRuns ? "Sur ta montre, dans Coach" : "Sur ta montre, dans l'app Exercice", systemImage: "applewatch")
-                .font(.detail).foregroundStyle(Theme.muted)
-            if isLed {
-                Text("J'attends les chiffres de ta montre.").font(.detail).foregroundStyle(Theme.muted)
+            if isWaiting {
+                Label("Touche « Commencer » sur ta montre.", systemImage: "applewatch").font(.strong).foregroundStyle(Theme.text)
+            } else {
+                Label(store.coachLeadsRuns ? "Sur ta montre, dans Coach" : "Sur ta montre, dans l'app Exercice", systemImage: "applewatch")
+                    .font(.detail).foregroundStyle(Theme.muted)
+                if isLed { Text("J'attends les chiffres de ta montre.").font(.detail).foregroundStyle(Theme.muted) }
             }
         }
         .multilineTextAlignment(.center)

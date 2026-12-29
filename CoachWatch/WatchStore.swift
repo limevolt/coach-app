@@ -96,7 +96,8 @@ final class WatchStore {
         runLiveSentAt = live.ended ? nil : .now
         guard !DemoMode.isOn, let data = try? JSONEncoder().encode(live) else { return }
         // La fin arrive toujours, même loin de l'iPhone : sinon la course y resterait « en cours ».
-        if live.ended { bridge.send([RunLive.messageKey: data], now: true) } else { bridge.sendNow([RunLive.messageKey: data]) }
+        if live.ended { bridge.send([RunLive.messageKey: data], now: true) }
+        bridge.sendLatest([RunLive.messageKey: data], directly: !live.ended)
     }
 
     /// Jour affiché, observé : mis à jour au retour au premier plan et à minuit, pour que l'accueil
@@ -241,6 +242,27 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else { return }
         session.sendMessage(info, replyHandler: nil, errorHandler: nil)
+    }
+
+    /// Chiffres de la course : tout de suite si l'iPhone répond, et de temps en temps par le système, qui garde le dernier et le
+    /// livre dès qu'il peut (en footing, poignet baissé, le message direct se perdait sans rien dire).
+    func sendLatest(_ info: [String: Data], directly: Bool) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        latest = info
+        if !directly || !session.isReachable || (keptAt.map { Date.now.timeIntervalSince($0) >= RunLive.heartbeat } ?? true) { keepLatest() }
+        guard directly, session.isReachable else { return }
+        // Un échec arrive parfois tard : c'est toujours le dernier état qui repart.
+        session.sendMessage(info, replyHandler: nil) { [weak self] _ in Task { @MainActor in self?.keepLatest() } }
+    }
+
+    private var latest: [String: Data] = [:]
+    private var keptAt: Date?
+
+    private func keepLatest() {
+        keptAt = .now
+        try? WCSession.default.updateApplicationContext(latest)
     }
 
     /// Course lancée sur la montre : tout de suite si l'iPhone est ouvert, et toujours par la file d'attente

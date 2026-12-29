@@ -639,10 +639,11 @@ struct ChatThread: Codable, Hashable {
 
     /// Message automatique du coach ; faux s'il a déjà été posté.
     @discardableResult
-    mutating func post(_ text: String, event: String, step: ChatStep? = nil, card: ChatCard? = nil, at date: Date) -> Bool {
+    mutating func post(_ text: String, event: String, step: ChatStep? = nil, card: ChatCard? = nil, undo: UUID? = nil,
+                       sessionId: String? = nil, at date: Date) -> Bool {
         guard !events.contains(event) else { return false }
         events = Array((events + [event]).suffix(Self.keptEvents))
-        add(ChatMessage(date: date, fromCoach: true, text: text, event: event, step: step, card: card))
+        add(ChatMessage(date: date, fromCoach: true, text: text, event: event, step: step, undo: undo, card: card, sessionId: sessionId))
         return true
     }
 

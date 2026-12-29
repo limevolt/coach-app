@@ -214,6 +214,12 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Derniers chiffres de la course, gardés par le système quand le message direct n'est pas passé.
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        guard let live = applicationContext[RunLive.messageKey] as? Data else { return }
+        Task { @MainActor in RunInProgress.shared.receiveLive(live) }
+    }
+
     /// Demande « needData » de la montre (à son ouverture, #107), ou état de la séance guidée (#130).
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         if let guided = message[GuidedSync.messageKey] as? Data {

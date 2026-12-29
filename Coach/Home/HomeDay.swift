@@ -220,7 +220,7 @@ private struct ToDoCard: View {
                 if drawn || !day.isToday { figures(outline) }
             }
         } buttons: {
-            if day.isToday { today(minutes: drawn ? nil : outline.minutes) } else { otherDay }
+            start(minutes: drawn || !day.isToday ? nil : outline.minutes)
         }
     }
 
@@ -234,7 +234,7 @@ private struct ToDoCard: View {
         }
     }
 
-    private func today(minutes: Int?) -> some View {
+    private func start(minutes: Int?) -> some View {
         let state = WatchRunningState(session, store: store)
         return HStack(alignment: .bottom, spacing: Space.s) {
             StartSession(session: session, minutes: minutes).id(stored.id)
@@ -247,21 +247,6 @@ private struct ToDoCard: View {
                 .buttonStyle(.coachPressable)
                 .accessibilityLabel("Modifier la séance")
                 .accessibilityIdentifier("modifier-seance")
-            }
-        }
-    }
-
-    private var otherDay: some View {
-        let today = Day.key(.now)
-        let free = !(store.plan?.sessions.contains { $0.date == today } ?? true)
-        return AdaptiveButtons {
-            Button { edit() } label: { Label("Modifier", systemImage: "pencil") }
-                .buttonStyle(.coachPrimary())
-                .accessibilityIdentifier("modifier-seance")
-            if free {
-                Button("Aujourd'hui") { desk.propose(.move(stored.id, to: today), saying: "Je la fais aujourd'hui", store) }
-                    .buttonStyle(.coachQuiet(color: Theme.onAccent))
-                    .accessibilityLabel("La faire aujourd'hui")
             }
         }
     }

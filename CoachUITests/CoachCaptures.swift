@@ -402,9 +402,19 @@ final class CoachCaptures: XCTestCase {
         } else { note("Suivi de la séance en cours sur la montre : pas ouvert") }
         app = launchDemo(plan: DemoPlan.json())
         if tap("C'est parti", in: app) {
-            shot("334-course-en-cours", settle: 2)
-            audit("Course en cours", app)
+            shot("334a-course-prete", settle: 1)
+            audit("Course prête sur la montre", app)
+            if app.staticTexts["Course en cours"].firstMatch.waitForExistence(timeout: 25) {
+                shot("334-course-en-cours", settle: 1)
+                audit("Course en cours", app)
+            } else { note("« Course en cours » introuvable") }
         }
+        // Lancer aujourd'hui la séance d'un autre jour.
+        app = launchDemo(plan: DemoPlan.json(firstOffset: 1))
+        shot("335-repos-seance-demain", settle: 1.5)
+        app.buttons["prochaine-seance"].firstMatch.tap()
+        shot("336-seance-de-demain", settle: 1.5)
+        audit("Séance d'un autre jour", app)
     }
 
     /// Récupération du matin (#186) et séance ajoutée un jour libre (#159).

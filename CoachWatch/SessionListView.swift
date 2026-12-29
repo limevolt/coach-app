@@ -220,7 +220,10 @@ private struct RunLauncher<Content: View>: View {
                     .workoutPreview(plan, isPresented: $showPreview)
             } else {
                 // watchOS 10 : la séance est déjà programmée dans l'app Exercice par l'iPhone.
-                Button(action: { showFallback = true }, label: content)
+                Button(action: {
+                    showFallback = true
+                    store.runStarted(session.id)
+                }, label: content)
                     .alert("Séance prête dans Exercice", isPresented: $showFallback) {
                         Button("OK", role: .cancel) {}
                     } message: {
