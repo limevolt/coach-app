@@ -19,7 +19,7 @@ struct SessionBuilder {
                                      equipment: nil, originalDate: nil, replaces: nil)
         switch session.kind.module {
         case .run:
-            let (run, notes) = runWorkout(session.kind, minutes: session.minutes)
+            let (run, notes) = runWorkout(session.kind, minutes: session.minutes, hardLimit: session.hardLimit)
             planned.run = run
             planned.notes = notes
         case .strength:
@@ -32,7 +32,8 @@ struct SessionBuilder {
                                      sparedZones: profile.sparedZones, goals: profile.strengthGoals,
                                      weekIndex: week.index, sessionIndex: session.renfoIndex, phase: week.phase,
                                      records: renfoRecords,
-                                     lighterWeek: session.renfoLighterWeek, hardSameDay: session.renfoHardSameDay).build()
+                                     lighterWeek: session.renfoLighterWeek, hardSameDay: session.renfoHardSameDay,
+                                     keepsForce: session.renfoLength == .calm).build()
             if renfo.blocks.allSatisfy({ $0.exercises.isEmpty }) { renfo.blocks = [] }
             if renfo.blocks.isEmpty {
                 planned.strength = strengthWorkout(session.kind, atHome: home)
@@ -68,10 +69,15 @@ struct SessionBuilder {
     }
 
     /// Échauffement et retour au calme proportionnés, en minutes : la séance tient dans la durée choisie.
-    static func warmCool(minutes: Int) -> (warmup: Double, cooldown: Double) { minutes < 40 ? (10, 5) : (15, 10) }
+    /// Une séance plus longue a toujours plus d'effort (28/12/2026) : avant, passer de 45 à 50 min retirait une répétition.
+    static func warmCool(minutes: Int) -> (warmup: Double, cooldown: Double) {
+        minutes < 50 ? (10, 5) : (minutes < 60 ? (12, 7) : (15, 8))
+    }
 
-    func runWorkout(_ kind: SessionKind, minutes: Int) -> (RunWorkout, String?) {
+    /// `hardLimit` : effort dur au plus dans la séance, en minutes (dose de la semaine, `HardDose`).
+    func runWorkout(_ kind: SessionKind, minutes: Int, hardLimit: Double? = nil) -> (RunWorkout, String?) {
         let m = Double(minutes)
+        let hardLimit = hardLimit ?? .greatestFiniteMagnitude
         // Échauffement et retour au calme proportionnés : la séance tient dans la durée choisie.
         // Échauffement sans alerte de zone FC (#178) : le cœur et le capteur du poignet mettent quelques minutes à suivre.
         let (w, c) = Self.warmCool(minutes: minutes)
@@ -98,18 +104,18 @@ struct SessionBuilder {
             return (RunWorkout.easy(totalMinutes: m) { [step($0, zone: 3, purpose: "work")] },
                     "Sur sentier : marche dans les montées raides, descentes prudentes.")
         case .tempo:
-            return (RunWorkout(location: nil, warmup: warm, blocks: [RunBlock(iterations: 1, steps: [step(main, zone: 4, purpose: "work")])], cooldown: cool),
+            return (RunWorkout(location: nil, warmup: warm, blocks: [RunBlock(iterations: 1, steps: [step(min(main, max(5, hardLimit)), zone: 4, purpose: "work")])], cooldown: cool),
                     "Allure soutenue mais tenable, sans finir à bout.")
         case .longIntervals:
             var reps = Int((main / 6).rounded(.down))
-            reps = max(1, min(6, reps))
+            reps = max(1, min(6, reps, Int(min(hardLimit, 60) / 4)))
             if taper { reps = max(1, reps / 2) }
             return (RunWorkout(location: nil, warmup: warm, blocks: [RunBlock(iterations: reps, steps: [
                 step(4, zone: 4, purpose: "work"), step(2, zone: nil, purpose: "recovery")])], cooldown: cool),
                     "\(reps) × 4 min soutenues, 2 min de trot entre deux.")
         case .shortIntervals:
             var reps = Int((main / 2).rounded(.down))
-            reps = max(2, min(12, reps))
+            reps = max(2, min(15, reps, Int(min(hardLimit, 60))))
             if taper { reps = max(2, reps / 2) }
             return (RunWorkout(location: nil, warmup: warm, blocks: [RunBlock(iterations: reps, steps: [
                 step(60, zone: 5, purpose: "work", unit: "s"), step(60, zone: nil, purpose: "recovery", unit: "s")])], cooldown: cool),
@@ -152,9 +158,9 @@ struct SessionBuilder {
     /// Temps passé en zone haute, plafonné (#47) : 10 min en phase de base, 18 min ensuite.
     var hardTimeCapSec: Double { week.phase == .base ? 600 : 1080 }
 
-    private func reps(available: Double, cycle: Double, hard: Double) -> Int {
+    private func reps(available: Double, cycle: Double, hard: Double, most: Int = 10) -> Int {
         guard cycle > 0, hard > 0 else { return 1 }
-        return max(1, min(10, Int(min(available / cycle, hardTimeCapSec / hard).rounded(.down))))
+        return max(1, min(most, Int(min(available / cycle, hardTimeCapSec / hard).rounded(.down))))
     }
 
     /// Montée chronométrée : une montée complète à fond (≈ 80 % du temps tranquille), retour en marchant.
@@ -174,8 +180,11 @@ struct SessionBuilder {
         let base = week.phase == .base
         var available = main * 60
         guard let stairs else {
-            let effort = base ? 30.0 : 45.0
-            let n = reps(available: available, cycle: effort * 3, hard: effort)
+            // Phase de base : montées de 1 min dès qu'on peut en faire 5, 6 au plus au départ ; le coach monte ensuite (`hills`).
+            // Mollet ou pied à ménager : montées courtes.
+            let tender = !profile.sparedZones.isDisjoint(with: SessionKind.hillsOrStairs.stressedZones)
+            let effort = base ? (available >= 900 && !tender ? 60.0 : 30.0) : 45.0
+            let n = reps(available: available, cycle: effort * 3, hard: effort, most: effort == 60 ? 6 : (base ? 10 : 14))
             return (RunWorkout(location: nil, warmup: warm, blocks: [RunBlock(iterations: n, steps: [
                 step(effort, zone: base ? 4 : 5, purpose: "work", unit: "s"),
                 step(effort * 2, zone: nil, purpose: "recovery", unit: "s")])], cooldown: cool),

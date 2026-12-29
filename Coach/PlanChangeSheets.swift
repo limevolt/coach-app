@@ -1,6 +1,6 @@
 // PlanChangeSheets.swift — changer un plan en cours depuis Plan › « Réglages du plan » ou l'onglet Réglages (#46).
-// Intensité (#123, maquette « Coach — intensité du plan (#57) ») et jours (#122, maquette « Coach — changer ses
-// jours d'entraînement (#122) », validée le 26/11/2026). Effet dès aujourd'hui : le moteur recompose les séances
+// Intensité (#123, maquette « Coach — intensité du plan (#57) ») ; les jours sont dans
+// `YourDaysView.swift` (#292). Effet dès aujourd'hui : le moteur recompose les séances
 // qui restent ; le passé et les séances faites ne bougent pas.
 
 import SwiftUI
@@ -8,6 +8,7 @@ import SwiftUI
 // MARK: - Cadre commun
 
 /// Feuille « Annuler / titre / Appliquer » : le contenu défile, « Appliquer » reste en bas à portée de pouce.
+/// Dans les Réglages, la même chose en page, avec la flèche de retour (`opensAsPage`).
 /// Pendant le calcul : chargement dans le bouton, fermeture bloquée.
 struct PlanChangeSheet<Content: View>: View {
     let title: String
@@ -20,63 +21,75 @@ struct PlanChangeSheet<Content: View>: View {
     var workingTitle: String?
     /// Faux : pas de « Annuler » (restauration en cours ou terminée, #238).
     var canCancel = true
+    /// Contenu fait de cartes (« Tes jours ») : la feuille prend le fond de l'app, sinon elles ne se voient pas.
+    var hasCards = false
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.opensAsPage) private var asPage
+
+    /// Feuille sur fond de carte (maquettes validées), page sur le fond de l'app.
+    private var fill: Color { asPage || hasCards ? Theme.bg : Theme.card }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-                    content
-                    if let errorMessage {
-                        Text(errorMessage).font(.detail).foregroundStyle(Theme.danger)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.horizontal, Theme.screenMargin)
-                .padding(.top, Space.s)
-                .padding(.bottom, Theme.blockSpacing)
-            }
-            // Feuille sur fond de carte (maquettes validées).
-            .background(Theme.card.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom) {
-                BottomBar(fill: Theme.card) {
-                    Button(action: apply) {
-                        if working {
-                            HStack(spacing: Space.s) {
-                                ProgressView().tint(Theme.accentDark)
-                                if let workingTitle { Text(workingTitle) }
+        if asPage {
+            // Pendant le travail, ni flèche ni glissement : le calcul va au bout.
+            page.navigationBarBackButtonHidden(working || !canCancel)
+        } else {
+            NavigationStack {
+                page.toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        if canCancel {
+                            Button(action: { dismiss() }) {
+                                Text("Annuler").font(.text).foregroundStyle(Theme.text)
                             }
-                        } else {
-                            Text(actionTitle)
+                            .disabled(working)
                         }
                     }
-                    .buttonStyle(.coachPrimary(enabled: canApply && !working))
-                    .disabled(!canApply || working)
                 }
+                .interactiveDismissDisabled(working || !canCancel)
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if canCancel {
-                        Button(action: { dismiss() }) {
-                            Text("Annuler").font(.text).foregroundStyle(Theme.text)
-                        }
-                        .disabled(working)
-                    }
-                }
-            }
-            .interactiveDismissDisabled(working || !canCancel)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            // Toute la feuille sur le fond de carte, sans bande grise système sur les côtés (conformité #191).
+            .presentationBackground(fill)
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        // Toute la feuille sur le fond de carte, sans bande grise système sur les côtés (conformité #191).
-        .presentationBackground(Theme.card)
+    }
+
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.blockSpacing) {
+                content
+                if let errorMessage {
+                    InfoLine(text: errorMessage, isAlert: true)
+                }
+            }
+            .padding(.horizontal, Theme.screenMargin)
+            .padding(.top, Space.s)
+            .padding(.bottom, Theme.blockSpacing)
+        }
+        .background(fill.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) {
+            BottomBar(fill: fill) {
+                Button(action: apply) {
+                    if working {
+                        HStack(spacing: Space.s) {
+                            ProgressView().tint(Theme.onAccent)
+                            if let workingTitle { Text(workingTitle) }
+                        }
+                    } else {
+                        Text(actionTitle)
+                    }
+                }
+                .buttonStyle(.coachPrimary(enabled: canApply && !working))
+                .disabled(!canApply || working)
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
-/// Une ligne d'information grise avec son icône (ou d'alerte, en orange).
+/// Une ligne d'information grise avec son icône (ou d'alerte : triangle rouge).
 struct InfoLine: View {
     let text: String
     var isAlert = false
@@ -86,7 +99,7 @@ struct InfoLine: View {
             Text(text).font(.detail).foregroundStyle(isAlert ? Theme.danger : Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: isAlert ? "exclamationmark.circle" : "info.circle").font(.detail)
+            Image(systemName: isAlert ? "exclamationmark.triangle" : "info.circle").font(.detail)
                 .foregroundStyle(isAlert ? Theme.danger : Theme.muted)
         }
     }
@@ -204,9 +217,8 @@ struct IntensitySheet: View {
     var body: some View {
         PlanChangeSheet(title: "Intensité du plan", canApply: choice != current, working: working,
                         errorMessage: errorMessage, apply: apply) {
-            VStack(spacing: 0) {
+            VStack(spacing: Space.m) {
                 ForEach(PlanIntensity.allCases, id: \.self) { level in
-                    if level != PlanIntensity.allCases.first { Divider().overlay(Theme.separator) }
                     let option = planner.option(for: level, today: today)
                     let available = option == .allowed || option == .current
                     RadioRow(title: level.label, detail: reason(option) ?? level.summary, isOn: choice == level,
@@ -250,73 +262,6 @@ struct IntensitySheet: View {
     }
 }
 
-// MARK: - Jours d'entraînement
-
-struct TrainingDaysSheet: View {
-    let planner: PlanChangePlanner
-    @Environment(PlanStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var days: Set<Int>
-    @State private var working = false
-    @State private var errorMessage: String?
-
-    init(planner: PlanChangePlanner) {
-        self.planner = planner
-        _days = State(initialValue: planner.settings.effectiveTrainingDays)
-    }
-
-    private var issue: PlanSettingsIssue? { planner.issues(forDays: days).first }
-    private var isOver: Bool { planner.effectWeek(today: .now) == nil }
-    private var changed: Bool { planner.settingsWith(days: days).effectiveTrainingDays != planner.settings.effectiveTrainingDays }
-
-    var body: some View {
-        PlanChangeSheet(title: "Jours d'entraînement", canApply: changed && issue == nil && !isOver, working: working,
-                        errorMessage: errorMessage, apply: apply) {
-            DayGrid(selection: $days)
-                .disabled(working)
-                .sensoryFeedback(.selection, trigger: days)
-            if isOver {
-                InfoLine(text: "Le plan est terminé.")
-            } else if let issue {
-                InfoLine(text: issue.message, isAlert: true)
-            } else {
-                InfoLine(text: summary)
-            }
-        }
-    }
-
-    /// « 5 séances par semaine, dès aujourd'hui. Les séances faites ne bougent pas. »
-    private var summary: String {
-        let n = planner.sessionsPerWeek(days: days)
-        let count = n == 1 ? "1 séance par semaine" : "\(n) séances par semaine"
-        let rest = days.count == 7 ? " Un jour de repos complet est gardé." : ""
-        // Un jour de salle retiré des jours d'entraînement n'est plus un jour de salle (#194).
-        let lostGym = planner.settings.gymDays.intersection(planner.settings.effectiveTrainingDays)
-            .subtracting(planner.settingsWith(days: days).effectiveTrainingDays).sorted()
-        let gym = lostGym.isEmpty ? "" : (lostGym.count == 1
-            ? " Le \(TrainingDays.names[lostGym[0] - 1]) n'est plus un jour de salle."
-            : " " + lostGym.map { TrainingDays.names[$0 - 1] }.joined(separator: " et ").capitalizedFirst
-                + " ne sont plus des jours de salle.")
-        return planner.hasStarted(today: .now)
-            ? "\(count), dès aujourd'hui. Les séances faites ne bougent pas.\(rest)\(gym)"
-            : "\(count), dès le début du plan.\(rest)\(gym)"
-    }
-
-    private func apply() {
-        guard !working else { return }
-        working = true
-        errorMessage = nil
-        let chosen = days
-        Task {
-            errorMessage = await applyChange(store: store) { planner, plan, done, now in
-                try planner.change(days: chosen, plan: plan, done: done, today: now)
-            }
-            working = false
-            if errorMessage == nil { dismiss() }
-        }
-    }
-}
-
 // MARK: - Valeurs des lignes « Jours » et « Intensité »
 
 extension PlanChangePlanner {
@@ -346,23 +291,23 @@ extension PlanChangePlanner {
 
 /// Feuilles de « Modifier le plan » (#46).
 enum PlanChangeSheetKind: String, Identifiable {
-    case days, intensity, recalc, disciplines, equipment, duration, gymDays, goal
+    case days, intensity, recalc, disciplines, equipment, duration, goal, guards
     var id: String { rawValue }
 }
 
 extension View {
-    /// Ouvre la feuille choisie sur la page « Modifier le plan » (#46).
+    /// Ouvre le réglage choisi : une page dans les Réglages, une feuille dans le chat du plan (#46).
     func planChangeSheet(_ kind: Binding<PlanChangeSheetKind?>, planner: PlanChangePlanner?, store: PlanStore) -> some View {
-        sheet(item: kind) { kind in
+        pageOrSheet(item: kind) { kind in
             if let planner {
                 switch kind {
-                case .days: TrainingDaysSheet(planner: planner).environment(store)
+                case .days: YourDaysSheet(planner: planner).environment(store)
                 case .intensity: IntensitySheet(planner: planner).environment(store)
+                case .guards: GuardsSheet(planner: planner).environment(store)
                 case .recalc: RecalcPlanSheet(planner: planner).environment(store)
                 case .disciplines: DraftPlanSheet(kind: .disciplines, planner: planner).environment(store)
                 case .equipment: DraftPlanSheet(kind: .equipment, planner: planner).environment(store)
                 case .duration: DraftPlanSheet(kind: .duration, planner: planner).environment(store)
-                case .gymDays: DraftPlanSheet(kind: .gymDays, planner: planner).environment(store)
                 case .goal: GoalSheet(planner: planner).environment(store)
                 }
             }
@@ -559,15 +504,14 @@ struct SessionChangeList: View {
     }
 }
 
-/// Une séance qui change : icône et couleur du type, titre, date, et le changement en gris.
+/// Une séance qui change : symbole du sport, titre, date, et le changement en gris.
 struct SessionChangeRow: View {
     let change: SessionChange
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-            Image(systemName: Theme.icon(for: change.session.type))
-                .font(Theme.smallIconFont)
-                .foregroundStyle(Theme.color(for: change.session.type))
+            SportSymbol(change.session.sport)
+                .foregroundStyle(Theme.text)
                 .frame(width: Theme.rowIconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.hairline) {
@@ -588,7 +532,7 @@ struct SessionChangeRow: View {
     }
 
     private var title: some View {
-        Text(change.session.title).font(.text).foregroundStyle(Theme.text)
+        Text(change.session.title).font(.strong).foregroundStyle(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
     }
 

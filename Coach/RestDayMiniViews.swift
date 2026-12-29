@@ -53,14 +53,18 @@ struct RestDayMiniTile: View {
     var body: some View {
         Group {
             if let done = store.miniDone() {
-                CoachTile(text: "Mini-séance faite", detail: Self.doneDetail(done), symbol: "checkmark",
-                          action: .init(label: done.feeling == nil ? "Donner mon ressenti" : "Changer mon ressenti") {
-                              open(.rate(done.date))
-                          })
+                Button { open(.rate(done.date)) } label: {
+                    RestRow(symbol: .system("checkmark"), name: "Mini-séance", value: done.feeling?.label ?? "Ton ressenti ?")
+                }
+                .buttonStyle(.coachPressable)
+                .accessibilityLabel("Mini-séance faite, " + Self.doneDetail(done))
+                .accessibilityIdentifier(done.feeling == nil ? "Donner mon ressenti" : "Changer mon ressenti")
             } else if let proposal = store.miniProposal() {
-                CoachTile(text: "Mini-séance facultative · \(proposal.minutes) min",
-                          detail: proposal.exercises.map(\.name).joined(separator: " · "),
-                          action: .init(label: "Voir la mini-séance") { open(.start(proposal)) })
+                Button { open(.start(proposal)) } label: {
+                    RestRow(when: "En option", symbol: .sport(.strength), name: "Mini-séance", value: "\(proposal.minutes) min")
+                }
+                .buttonStyle(.coachPressable)
+                .accessibilityIdentifier("Voir la mini-séance")
             }
         }
     }

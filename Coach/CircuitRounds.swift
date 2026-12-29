@@ -18,7 +18,7 @@ struct CircuitRounds: View {
                 Divider().overlay(Theme.separator)
                 DisclosureGroup(isExpanded: binding(round)) {
                     ExerciseGrid(exercises: exercises,
-                                 detail: { $0.circuitDetail(workSec: circuit.workSec) },
+                                 detail: { $0.circuitDetail(workSec: circuit.workSec) }, fill: Theme.card2,
                                  onOpen: onOpen)
                         .padding(.top, Space.xs)
                         .padding(.bottom, Space.l)
@@ -54,7 +54,7 @@ private struct RoundRowLabel: View {
         HStack(alignment: .center, spacing: Space.s) {
             VStack(alignment: .leading, spacing: Space.hairline) {
                 Text("Tour \(round)")
-                    .font(.text)
+                    .font(.strong)
                     .foregroundStyle(Theme.text)
                 if typeSize.isAccessibilitySize { duration }
                 // Autant de noms entiers que la ligne en tient (3, 2 puis 1), puis « +N » : jamais « +1 » collé

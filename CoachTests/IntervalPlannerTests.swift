@@ -90,6 +90,54 @@ final class IntervalPlannerTests: XCTestCase {
         XCTAssertEqual(c["q"]?.run?.blocks.first?.steps.first?.goal.value, 300)
     }
 
+    func testTropFacileDeuxCrans() {
+        XCTAssertEqual(work(adjust(week4, [done(rpe: 6)])["q"]), 20, accuracy: 0.01, "6 ou moins : deux crans")
+        XCTAssertEqual(work(adjust(week4, [done(rpe: 7)])["q"]), 18, accuracy: 0.01)
+        var signals = IntervalSignals()
+        signals.singleRung = true
+        XCTAssertEqual(work(adjust(week4, [done(rpe: 6)], signals)["q"]), 18, accuracy: 0.01, "à surveiller : un seul cran")
+    }
+
+    func testRisqueASurveillerLaisseMonterLIntensite() {
+        func decide(_ risk: RiskLevel) -> LoadDecision {
+            LoadPlanner.decide(items: [], sessions: week4, isDone: { _ in false }, risk: risk, intervals: [done(rpe: 6)], now: now)
+        }
+        XCTAssertEqual(work(decide(.elevated).changed["q"]), 18, accuracy: 0.01, "le volume est retenu, l'intensité monte d'un cran")
+        XCTAssertNil(decide(.high).changed["q"], "risque élevé : la séance du plan, sans hausse")
+    }
+
+    func testUneSemaineLegereNEffacePasLeNiveau() {
+        // 4 × 4 min 30 réussi, puis 2 × 4 min en semaine légère : on retrouve 4 × 4 min 30, sans cran de plus.
+        let light = done(rpe: 5, work: 8), before = done(rpe: 8, work: 18, daysAgo: 12)
+        XCTAssertEqual(work(adjust(week4, [before, light])["q"]), 18, accuracy: 0.01)
+        // Un seul cran permis : jamais au-dessus de la séance du plan (16 min).
+        var signals = IntervalSignals()
+        signals.singleRung = true
+        XCTAssertNil(adjust(week4, [before, light], signals)["q"])
+        // Tenu à fond (10) : pas un niveau acquis.
+        XCTAssertLessThan(work(adjust(week4, [done(rpe: 10, work: 18, daysAgo: 12), light])["q"]), 18)
+        // Raté entre-temps : l'ancien niveau ne revient pas d'un coup.
+        let failed = done(rpe: 11, work: 18, daysAgo: 9)
+        XCTAssertLessThan(work(adjust(week4, [before, failed, light])["q"]), 18)
+    }
+
+    func testAffutageJamaisDeRetourAPleineCharge() {
+        // 2e semaine d'affûtage : 115 min de course après 190, la séance légère d'avant réussie. Celle du plan reste.
+        let before = [easy("x", -6, minutes: 95), easy("y", -2, minutes: 95)]
+        let taper = before + [long("q", 3, reps: 2), easy("a", 1, minutes: 40), easy("b", 5, minutes: 38)]
+        XCTAssertNil(adjust(taper, [done(rpe: 7, work: 24, daysAgo: 20), done(rpe: 6, work: 8)])["q"])
+    }
+
+    func testRetrouverSonNiveauSansBondDePlusDeTrentePourCent() {
+        // 4 × 4 min réussis, 25 min tenues avant : au plus 16 × 1,3 = 20,8 min.
+        XCTAssertEqual(work(adjust(week4, [done(rpe: 8, work: 25, daysAgo: 20), done(rpe: 7)])["q"]), 20, accuracy: 0.01)
+    }
+
+    func testVingtHuitJoursEntreDeuxSeances() {
+        XCTAssertEqual(work(adjust(week4, [done(rpe: 8, daysAgo: 26)])["q"]), 18, accuracy: 0.01)
+        XCTAssertNil(adjust(week4, [done(rpe: 8, daysAgo: 30)])["q"], "trop ancien : la séance du plan")
+    }
+
     func testJusteMemeNiveau() {
         XCTAssertNil(adjust(week4, [done(rpe: 10)])["q"], "même contenu que le plan : rien ne change")
         XCTAssertNil(adjust(week4, [done(rpe: nil)])["q"], "sans ressenti : même niveau")
@@ -239,5 +287,17 @@ final class IntervalPlannerTests: XCTestCase {
         let braked = LoadPlanner.decide(items: [], sessions: week4, isDone: { _ in false }, brake: true,
                                         intervals: [done(rpe: 7)], now: now)
         XCTAssertNotEqual(braked.changed["q"]?.coachNote, IntervalPlanner.upNote)
+    }
+
+    func testVitesseQuiStagneCranDoubleSousGardeFous() {
+        func next(work: Double, rpe: Int?, _ s: IntervalSignals = IntervalSignals(stalls: true)) -> Int? {
+            let now = Date(timeIntervalSince1970: 1_900_000_000)
+            let r = IntervalResult(date: now.addingTimeInterval(-7 * 86_400), family: .long, workMinutes: work, rpe: rpe, doneFraction: 1, anyPain: false)
+            return IntervalPlanner.nextRung(.long, history: [r], signals: s, now: now)?.index
+        }
+        XCTAssertEqual(next(work: 14, rpe: 8), 5, "14 → 18 min : + 29 %, deux crans")
+        XCTAssertEqual(next(work: 14, rpe: 9), 4, "séance dure : un cran")
+        XCTAssertEqual(next(work: 8, rpe: 7), 1, "8 → 12 min : + 50 %, un seul cran")
+        XCTAssertEqual(next(work: 14, rpe: 8, IntervalSignals(stalls: true, noIncrease: true)), 3, "frein : pas de hausse")
     }
 }

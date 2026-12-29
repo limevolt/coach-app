@@ -38,12 +38,6 @@ extension PlanChangePlanner {
         return s
     }
 
-    func settingsWith(gymDays: Set<Int>) -> PlanSettings {
-        var s = settings
-        s.gymDays = gymDays.intersection(s.effectiveTrainingDays)
-        return s
-    }
-
     func settingsWith(sessionMinutes: Int, longRunMinutes: Int?) -> PlanSettings {
         var s = settings
         s.sessionMinutes = sessionMinutes

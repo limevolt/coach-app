@@ -1,6 +1,6 @@
 // CoachTabBar.swift — barre d'onglets au style de Coach (#64, maquette validée « option B »).
 // Remplace la barre native (Liquid Glass) : fond de l'app, trait gris en haut ; onglet choisi =
-// petit trait citron vert collé en haut, icône et libellé citron vert, libellé semi-gras.
+// petit trait mangue collé en haut, icône et libellé mangue, libellé gras.
 // Plus de TabView native (#69) : ContentView garde les onglets en mémoire et pose cette barre une fois.
 // Ré-appui sur l'onglet affiché : `tabReselect` change, l'onglet revient à son premier écran
 // sans rien effacer (texte saisi, export en cours).
@@ -21,6 +21,7 @@ struct CoachTabBar<ID: Hashable>: View {
     /// Appui sur l'onglet déjà choisi : retour à son premier écran, en haut de la page.
     var reselect: (ID) -> Void = { _ in }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Clavier ouvert : la barre s'efface au lieu de remonter avec lui.
     @State private var keyboardShown = false
     /// iPhone à bouton d'accueil (pas de zone en bas) : petite marge sous les libellés.
@@ -36,6 +37,7 @@ struct CoachTabBar<ID: Hashable>: View {
                             item(tab, index: index)
                         }
                     }
+                    .overlay(alignment: .top) { indicator }
                     .padding(.horizontal, Theme.tabPressInset * 2)
                     .padding(.bottom, noBottomInset ? Theme.tabBarBottomPadding : 0)
                     .accessibilityElement(children: .contain)
@@ -71,6 +73,23 @@ struct CoachTabBar<ID: Hashable>: View {
         }
     }
 
+    /// Un seul trait pour tous les onglets : il glisse jusqu'à celui qu'on touche.
+    private var indicator: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width / CGFloat(max(1, tabs.count))
+            let index = tabs.firstIndex { $0.id == selection } ?? 0
+            UnevenRoundedRectangle(bottomLeadingRadius: Theme.tabIndicatorHeight, bottomTrailingRadius: Theme.tabIndicatorHeight)
+                .fill(Theme.accent)
+                .frame(width: Theme.tabIndicatorWidth, height: Theme.tabIndicatorHeight)
+                .frame(width: width)
+                .offset(x: width * CGFloat(index))
+                .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: index)
+        }
+        .frame(height: Theme.tabIndicatorHeight)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     private func item(_ tab: CoachTab<ID>, index: Int) -> some View {
         let on = tab.id == selection
         return Button {
@@ -88,14 +107,6 @@ struct CoachTabBar<ID: Hashable>: View {
             .foregroundStyle(on ? Theme.accent : Theme.muted)
             .padding(.top, Theme.tabItemTopPadding)
             .frame(maxWidth: .infinity, minHeight: Theme.tabBarHeight, alignment: .top)
-            .overlay(alignment: .top) {
-                if on {
-                    UnevenRoundedRectangle(bottomLeadingRadius: Theme.tabIndicatorHeight,
-                                           bottomTrailingRadius: Theme.tabIndicatorHeight)
-                        .fill(Theme.accent)
-                        .frame(width: Theme.tabIndicatorWidth, height: Theme.tabIndicatorHeight)
-                }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(TabPressStyle())
@@ -110,17 +121,10 @@ struct CoachTabBar<ID: Hashable>: View {
     }
 }
 
-/// Onglet appuyé : pastille Theme.card2 derrière l'icône et le libellé.
+/// Onglet appuyé : un peu plus pâle, sans fond (retour du propriétaire, 27/12/2026).
 private struct TabPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background {
-                if configuration.isPressed {
-                    RoundedRectangle(cornerRadius: Theme.tabPressRadius, style: .continuous)
-                        .fill(Theme.card2)
-                        .padding(Theme.tabPressInset)
-                }
-            }
+        configuration.label.opacity(configuration.isPressed ? Theme.tabPressOpacity : 1)
     }
 }
 

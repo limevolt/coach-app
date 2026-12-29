@@ -368,6 +368,41 @@ final class DayOffPlannerTests: XCTestCase {
         XCTAssertNil(back.sessions[0].originalDate)
         XCTAssertEqual(back.sessions[0].title, "Footing plus long")
     }
+
+    // MARK: Échanger deux jours (#286)
+
+    /// Un vrai souci à l'arrivée se dit, même si la séance avait déjà un voisin dur là où elle était.
+    func testSwapWarnsAboutTheDayOfArrival() {
+        let planner = DayOffPlanner(trainingDays: [], isDone: { _ in false })
+        let hard = quality("q", 6), light = easy("e", 9)
+        let plan = [circuit("mardi", 5), hard, circuit("vendredi", 8), light]
+        XCTAssertEqual(planner.advice(swapping: [hard], with: [light], in: plan), ["La veille est déjà dure."])
+    }
+
+    /// Ce qui était déjà vrai avant l'échange n'est pas reproché : deux jours durs voisins, semaine pleine (même à cheval
+    /// sur deux semaines), deux sorties longues.
+    func testSwapIgnoresWhatWasAlreadyThere() {
+        let planner = DayOffPlanner(trainingDays: [], isDone: { _ in false })
+        let a = quality("a", 5), b = quality("b", 6)
+        XCTAssertEqual(planner.advice(swapping: [a], with: [b], in: [a, b]), [])
+        let full = (4...17).map { easy("e\($0)", $0) }
+        XCTAssertEqual(planner.advice(swapping: [full[0]], with: [full[1]], in: full), [])
+        XCTAssertEqual(planner.advice(swapping: [full[6]], with: [full[7]], in: full), [], "dimanche contre lundi")
+        // Le jour de départ avait un souci plus important : la semaine pleine n'est toujours pas de son fait.
+        let busy = [easy("l", 4), circuit("m", 5), quality("q", 6), easy("j", 7), easy("v", 8), easy("s", 9), easy("d", 10)]
+        XCTAssertEqual(planner.advice(swapping: [busy[2]], with: [busy[4]], in: busy), [])
+        let longs = [long("l1", 5), easy("e", 7), long("l2", 9)]
+        XCTAssertEqual(planner.advice(swapping: [longs[0]], with: [longs[1]], in: longs), [])
+    }
+
+    /// Un cours n'a pas lieu un autre jour : le coach le dit, sans l'empêcher.
+    func testMovingAClassIsSaid() {
+        let planner = DayOffPlanner(trainingDays: [], classDay: 3, isDone: { _ in false })
+        let lesson = circuit("cours", 6), run = easy("e", 7)
+        XCTAssertEqual(planner.advice(swapping: [lesson], with: [run], in: [lesson, run]), ["Ton cours a lieu le mercredi."])
+        XCTAssertEqual(planner.advice(moving: lesson, to: key(7), in: [lesson]), "Ton cours a lieu le mercredi.")
+        XCTAssertNil(planner.advice(moving: lesson, to: key(13), in: [lesson]), "le même jour, une semaine plus tard")
+    }
 }
 
 /// Le magasin de séances avec des jours libérés (#232). Semaine fictive : lundi 4 au dimanche 10 mars 2030.
@@ -454,5 +489,24 @@ final class DayOffStoreTests: XCTestCase {
         await store.setDayOff(DayOff(date: "2030-03-05", reason: .unavailable), now: at(4))
         await store.revert("a")
         XCTAssertEqual(date("a", store), "2030-03-06")
+    }
+
+    // MARK: Conseils sur la semaine d'arrivée (#290)
+
+    func testAdviceOnTheWeekOfArrival() {
+        func key(_ day: Int) -> String { String(format: "2030-03-%02d", day) }
+        let planner = DayOffPlanner(trainingDays: [1, 2, 3, 4, 5, 6, 7], isDone: { _ in false })
+        func easy(_ id: String, _ day: Int, _ title: String = "Footing") -> PlannedSession {
+            PlannedSession(id: id, date: key(day), type: .run, title: title,
+                           run: RunWorkout(blocks: [RunBlock(iterations: 1, steps: [
+                               RunStep(purpose: "work", goal: StepGoal(type: "time", value: 40, unit: "min"),
+                                       alert: StepAlert(type: "hrZone", zone: 2))])]))
+        }
+        // Lundi 4 mars 2030.
+        let long = easy("l1", 3, "Sortie longue"), other = easy("l2", 10, "Sortie longue")
+        XCTAssertEqual(planner.advice(moving: long, to: key(6), in: [long, other]), "Tu as déjà une sortie longue cette semaine-là.")
+        let six = (4...9).map { easy("e\($0)", $0) }, moved = easy("m", 12)
+        XCTAssertEqual(planner.advice(moving: moved, to: key(10), in: six + [moved]), "Il ne te resterait plus de jour de repos cette semaine-là.")
+        XCTAssertNil(planner.advice(moving: moved, to: key(10), in: Array(six.dropLast()) + [moved]))
     }
 }

@@ -1,6 +1,5 @@
 // SegmentedChoice.swift — choix en onglets au style de Coach (maquette #45, retour du propriétaire) :
-// cadre gris fin ; option choisie sur fond Theme.card2, contour citron vert et texte blanc semi-gras,
-// comme un jour choisi (#74 : le fond seul ne se voyait pas sur une ligne grise) ; les autres en gris.
+// cadre gris ; option choisie en blanc avec un texte noir, les autres en gris clair.
 // Remplace le Picker segmenté natif partout sur l'iPhone (DESIGN.md).
 
 import SwiftUI
@@ -12,16 +11,21 @@ struct SegmentedChoice<Value: Hashable>: View {
     let options: [(value: Value, label: String)]
     /// Petite ligne grise sous une option (« Prévue », #1). Dite aussi à VoiceOver.
     let details: [Value: String]
+    /// À côté d'un titre : juste la largeur des mots, au lieu de toute la ligne.
+    let fitsText: Bool
 
     init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)],
-         details: [Value: String] = [:]) {
+         details: [Value: String] = [:], fitsText: Bool = false) {
         self.title = title
         self._selection = selection
         self.options = options
         self.details = details
+        self.fitsText = fitsText
     }
 
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var width: CGFloat? { fitsText && !typeSize.isAccessibilitySize ? nil : .infinity }
 
     var body: some View {
         // Très grand texte : options empilées, pour garder des libellés entiers (#44).
@@ -40,27 +44,23 @@ struct SegmentedChoice<Value: Hashable>: View {
                         : AnyLayout(VStackLayout(spacing: Space.hairline))
                     stack {
                         Text(option.label)
-                            .font(.coach(.subheadline, weight: on ? .semibold : .medium))
-                            .foregroundStyle(on ? Theme.text : Theme.muted)
+                            .font(on ? .detailStrong : .detail)
+                            .foregroundStyle(on ? Theme.onAccent : Theme.muted)
                         if let detail = details[option.value] {
                             Text(detail)
                                 .font(.label)
-                                .foregroundStyle(Theme.muted)
+                                .foregroundStyle(on ? Theme.onAccent : Theme.muted)
                         }
                     }
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.8)
                         .padding(.vertical, details.isEmpty || typeSize.isAccessibilitySize ? 0 : Space.xs)
-                        .frame(maxWidth: .infinity, minHeight: Theme.minTap)
-                        .background(on ? Theme.card2 : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: Theme.segmentRadius, style: .continuous))
-                        .overlay {
-                            if on {
-                                RoundedRectangle(cornerRadius: Theme.segmentRadius, style: .continuous)
-                                    .strokeBorder(Theme.accent, lineWidth: Theme.selectionStroke)
-                            }
-                        }
-                        .contentShape(Rectangle())
+                        .padding(.horizontal, fitsText ? Space.m : 0)
+                        .frame(maxWidth: width, minHeight: Theme.segmentHeight)
+                        .background(on ? Theme.text : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: Theme.segmentHeight / 2, style: .continuous))
+                        // Le cadre compte aussi : on touche sur toute sa hauteur (44).
+                        .contentShape(Rectangle().inset(by: -Theme.segmentSpacing))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(details[option.value].map { "\(option.label), \($0)" } ?? option.label)
@@ -68,8 +68,7 @@ struct SegmentedChoice<Value: Hashable>: View {
             }
         }
         .padding(Theme.segmentSpacing)
-        .overlay(RoundedRectangle(cornerRadius: Theme.smallButtonRadius, style: .continuous)
-            .stroke(Theme.line, lineWidth: Theme.quietStroke))
+        .background(Theme.card2, in: RoundedRectangle(cornerRadius: Theme.minTap / 2, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }

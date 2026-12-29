@@ -32,7 +32,30 @@ enum DemoMode {
     static let showsRunTestResult: Bool = ProcessInfo.processInfo.arguments.contains("-runTestResult")
     /// Mini-séances des jours de repos activées (#205).
     static let restDayMini: Bool = ProcessInfo.processInfo.arguments.contains("-restDayMini")
+    /// Fête d'un nouveau badge au lancement (#220).
+    static let badgeParty: Bool = ProcessInfo.processInfo.arguments.contains("-badgeParty")
+    /// Fenêtre « Ton plan est à jour » au lancement.
+    static let planNews: Bool = ProcessInfo.processInfo.arguments.contains("-planNews")
+    /// Le coach poste ses messages (« C'était comment ? », mot du lundi) comme dans la vraie app (#286).
+    static let coachTalks: Bool = ProcessInfo.processInfo.arguments.contains("-coachTalks")
+    /// Le coach propose le bloc course (#293), avec des chiffres fictifs.
+    static let raceFocus: Bool = ProcessInfo.processInfo.arguments.contains("-raceFocus")
+    /// Sans montre jumelée : l'iPhone mène la séance.
+    static let hasWatch: Bool = !ProcessInfo.processInfo.arguments.contains("-coachNoWatch")
+    /// Montre : la course menée par Coach (#244), et une question du coach (#290).
+    static var watchExtras: WatchExtras {
+        let arguments = ProcessInfo.processInfo.arguments
+        return WatchExtras(coachLeadsRuns: arguments.contains("-coachLeadsRuns"), maxHeartRate: 185,
+                           ask: arguments.contains("-coachAsk")
+                               ? CoachAsk(id: "demo", text: "Course hier : pas faite. On la remet ?", replies: ["Jeudi", "On la saute"]) : nil,
+                           minutes: Dictionary(uniqueKeysWithValues: (plan?.sessions ?? []).map { ($0.id, 30) }))
+    }
     #else
+    static let watchExtras = WatchExtras()
+    static let coachTalks = false
+    static let badgeParty = false
+    static let planNews = false
+    static let hasWatch = true
     static let restDayMini = false
     static let planJSON: String? = nil
     static let isOn = false
@@ -48,6 +71,11 @@ enum DemoMode {
 
     static var plan: TrainingPlan? {
         guard let planJSON else { return nil }
-        return try? Coding.decoder.decode(TrainingPlan.self, from: Data(planJSON.utf8))
+        var plan = try? Coding.decoder.decode(TrainingPlan.self, from: Data(planJSON.utf8))
+        // Comme un vrai plan : le déroulé guidé vient des trois parties du renfo.
+        for i in plan?.sessions.indices ?? 0..<0 {
+            if let renfo = plan?.sessions[i].renfo { plan?.sessions[i].strength = renfo.flattened }
+        }
+        return plan
     }
 }

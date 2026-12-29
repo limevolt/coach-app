@@ -12,7 +12,7 @@ enum RunScheduler {
     static func sync(plan: TrainingPlan) async -> String {
         let strengthCount = plan.sessions.filter { $0.type != .run }.count
         guard WorkoutScheduler.isSupported else {
-            return "La programmation de séances n'est pas disponible sur cet iPhone."
+            return "⚠️ La programmation de séances n'est pas disponible sur cet iPhone."
         }
         let scheduler = WorkoutScheduler.shared
         var state = await scheduler.authorizationState
@@ -20,7 +20,7 @@ enum RunScheduler {
             state = await scheduler.requestAuthorization()
         }
         guard state == .authorized else {
-            return "Course : autorisation refusée. Active-la dans Réglages > Apps > Coach."
+            return "⚠️ Course : autorisation refusée. Active-la dans Réglages > Apps > Coach."
         }
         // Mise à jour abandonnée (délai dépassé ou remplacée par une plus récente, #67) : on s'arrête là.
         if Task.isCancelled { return "" }

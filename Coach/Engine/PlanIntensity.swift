@@ -61,6 +61,13 @@ enum PlanIntensity: String, Codable, CaseIterable, Comparable, Hashable {
     /// Hausse de volume de course par semaine, au plus (jamais au-dessus de `CoachMemory.maxWeeklyIncrease`).
     var maxWeeklyIncrease: Double { self == .gentle ? 0.05 : CoachMemory.maxWeeklyIncrease }
 
+    /// Un footing plus court fait surtout récupérer : à partir de « Soutenu », moins de courses, mais de vraies (#295).
+    /// Semaines allégées, affûtage, reprise et courses officielles autour : `PlanGenerator.minRunMinutes`.
+    var minEasyRunMinutes: Int { self >= .firm ? 30 : PlanGenerator.minRunMinutes }
+
+    /// Sous ce volume par course, la semaine compte moins de courses.
+    var minVolumePerRun: Double { max(PlanGenerator.minVolumePerRun, Double(minEasyRunMinutes)) }
+
     /// Une semaine allégée toutes les `deloadEvery` semaines.
     var deloadEvery: Int { self == .gentle ? 3 : PlanCalendar.cycleLength }
 
@@ -72,9 +79,9 @@ enum PlanIntensity: String, Codable, CaseIterable, Comparable, Hashable {
         case .moderate:
             return phase == .base ? 1 : (n >= 4 ? 2 : 1)
         case .firm:
-            return phase == .base ? 1 : (n >= 3 ? 2 : 1)
+            return n >= (phase == .base ? 4 : 3) ? 2 : 1
         case .intense:
-            return phase == .base ? (n >= 4 ? 2 : 1) : (n >= 3 ? 2 : 1)
+            return n >= (phase == .base ? 4 : 3) ? 2 : 1
         }
     }
 

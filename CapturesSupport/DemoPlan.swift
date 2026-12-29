@@ -23,7 +23,8 @@ enum DemoPlan {
     /// Le plan d'exemple en JSON. `firstOffset` : nombre de jours entre aujourd'hui et la 1re séance
     /// (0 = la 1re séance est aujourd'hui, -2 = elle était avant-hier).
     /// `edit` : retouche des séances (données fictives) pour une capture précise.
-    static func json(firstOffset: Int = 0, edit: (inout [[String: Any]]) -> Void = { _ in }) -> String {
+    /// `races` : courses officielles fictives (jours à partir d'aujourd'hui, km, courue tranquille).
+    static func json(firstOffset: Int = 0, races: [(offset: Int, km: Double, relaxed: Bool)] = [], edit: (inout [[String: Any]]) -> Void = { _ in }) -> String {
         guard let url = Bundle(for: BundleToken.self).url(forResource: "exemple-plan", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -53,6 +54,13 @@ enum DemoPlan {
         }
         edit(&sessions)
         root["sessions"] = sessions
+        if !races.isEmpty {
+            root["races"] = races.map { race -> [String: Any] in
+                let date = calendar.date(byAdding: .day, value: race.offset, to: today) ?? today
+                return ["id": "course-\(race.offset)", "date": format.string(from: date), "km": race.km, "relief": "flat",
+                        "relaxed": race.relaxed, "isNextGoal": false]
+            }
+        }
         if var goals = root["goals"] as? [[String: Any]] {
             for i in goals.indices {
                 if let new = moved(goals[i]["date"]) { goals[i]["date"] = new }
@@ -68,7 +76,7 @@ enum DemoPlan {
 private final class BundleToken {}
 
 extension XCTestCase {
-    /// Lance l'app en mode démo. `plan == nil` : aucun plan (écran vide).
+    /// Lance l'app en mode démo ; `plan == nil` : aucun plan (écran vide).
     @MainActor
     func launchDemo(plan: String?, done: [String] = [], activities: [String] = [], pain: String? = nil,
                     watchSession: String? = nil, recovery: String? = nil, runTests: [Double] = [],

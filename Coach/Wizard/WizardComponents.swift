@@ -1,5 +1,5 @@
 // WizardComponents.swift — éléments de l'assistant de création d'un plan (#45), selon la maquette validée :
-// sélection = fond Theme.card2 + contour citron vert + coche (le citron vert plein reste pour « Continuer »),
+// sélection = fond Theme.card2 + contour mangue + coche (la mangue pleine reste pour « Continuer »),
 // jours en 2 lettres, titres courts sur une ligne (DESIGN.md).
 
 import SwiftUI
@@ -21,7 +21,7 @@ struct SelectChip: View {
                         .accessibilityHidden(true)
                 }
                 Text(title)
-                    .font(.coach(.subheadline, weight: isOn ? .semibold : .medium))
+                    .font(isOn ? .detailStrong : .detail)
                     .foregroundStyle(Theme.text)
             }
             .padding(.horizontal, Theme.chipPadding)
@@ -88,7 +88,7 @@ struct DayGrid: View {
                     if on { selection.remove(day) } else { selection.insert(day) }
                 } label: {
                     Text(Self.short[day - 1])
-                        .font(.coach(.subheadline, weight: on ? .bold : .medium))
+                        .font(on ? .detailStrong : .detail)
                         .foregroundStyle(on ? Theme.text : Theme.muted)
                         .frame(maxWidth: .infinity, minHeight: Theme.minTap)
                         .selectableStyle(isOn: on)
@@ -100,26 +100,6 @@ struct DayGrid: View {
         }
     }
 }
-
-// MARK: - Progression (un segment par étape)
-
-struct WizardProgress: View {
-    let step: WizardStep
-
-    var body: some View {
-        HStack(spacing: Space.s) {
-            ForEach(WizardStep.allCases, id: \.self) { s in
-                Capsule()
-                    .fill(s.rawValue <= step.rawValue ? Theme.accent : Theme.line)
-                    .frame(height: Theme.progressHeight)
-            }
-        }
-        // Annoncée avec le titre de l'étape ; la barre elle-même est décorative.
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Section
 
 struct WizardSection<Content: View>: View {
     let title: String
@@ -138,7 +118,7 @@ struct WizardSection<Content: View>: View {
     }
 }
 
-/// Ligne de choix exclusif (rond plein quand choisi).
+/// Ligne de choix exclusif (carte au contour mangue, rond plein quand choisi).
 struct RadioRow: View {
     let title: String
     let detail: String
@@ -170,9 +150,11 @@ struct RadioRow: View {
     var body: some View {
         Button(action: action) {
             HStack(alignment: .top, spacing: Space.l) {
-                Image(systemName: isOn ? "largecircle.fill.circle" : "circle")
-                    .font(Theme.iconFont)
-                    .foregroundStyle(isOn ? Theme.accent : Theme.muted)
+                Circle().fill(isOn ? Theme.accent : Color.clear)
+                    .overlay(Circle().strokeBorder(isOn ? Theme.accent : Theme.controlStroke,
+                                                   lineWidth: Theme.controlStrokeWidth))
+                    .overlay { if isOn { Circle().fill(Theme.onAccent).padding(Theme.radioInset) } }
+                    .frame(width: Theme.radioSize, height: Theme.radioSize)
                     .opacity(dimmed)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Space.xs) {
@@ -202,8 +184,8 @@ struct RadioRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, Space.l)
-            .contentShape(Rectangle())
+            .padding(Space.l)
+            .selectableStyle(isOn: isOn)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -214,7 +196,7 @@ struct RadioRow: View {
 
     private var titleLine: some View {
         HStack(spacing: Space.s) {
-            Text(title).font(.coach(.body, weight: .semibold)).foregroundStyle(Theme.text)
+            Text(title).font(.strong).foregroundStyle(Theme.text)
             if let tag { OutlineTag(text: tag) }
         }
     }
@@ -223,18 +205,17 @@ struct RadioRow: View {
 /// Étiquette discrète au contour gris (« Conseillé », « Actuel », « Nouveau »).
 struct OutlineTag: View {
     let text: String
-    /// Contour (citron vert : un record, #168) et icône devant le texte, de la couleur du contour.
-    var stroke: Color = Theme.line
+    /// Icône devant le texte (trophée : un record, #168).
     var symbol: String? = nil
 
     var body: some View {
         HStack(spacing: Space.xs) {
-            if let symbol { Image(systemName: symbol).foregroundStyle(stroke).accessibilityHidden(true) }
+            if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
             Text(text)
         }
         .font(.label).foregroundStyle(Theme.text)
         .padding(.horizontal, Space.s).padding(.vertical, Space.hairline)
-        .overlay(RoundedRectangle(cornerRadius: Theme.tagRadius).strokeBorder(stroke, lineWidth: Theme.quietStroke))
+        .overlay(RoundedRectangle(cornerRadius: Theme.tagRadius).strokeBorder(Theme.controlStroke, lineWidth: Theme.quietStroke))
     }
 }
 
@@ -246,7 +227,7 @@ struct IntensityBars: View {
         HStack(alignment: .bottom, spacing: Theme.intensityBarSpacing) {
             ForEach(0..<4, id: \.self) { i in
                 RoundedRectangle(cornerRadius: Theme.intensityBarWidth / 2)
-                    .fill(i < level ? Theme.text : Theme.line)
+                    .fill(i < level ? Theme.text : Theme.track)
                     .frame(width: Theme.intensityBarWidth,
                            height: Theme.intensityBarBase + CGFloat(i) * Theme.intensityBarStep)
             }

@@ -3,6 +3,7 @@
 # - Secrets GitHub : clé App Store Connect (ASC_ISSUER_ID, ASC_KEY_ID, ASC_KEY_P8) et certificat
 #   « Apple Distribution » (BUILD_CERT_P12 en base64, BUILD_CERT_PASSWORD).
 # - Identifiants, HealthKit et profils App Store sont préparés par .github/scripts/asc_profiles.py.
+# - Aucune machine Mac libre chez GitHub : le job « relance » redemande l'envoi après 15 minutes, 16 essais au plus.
 # - Le journal public (branche ci-logs) ne contient que les erreurs, jamais les identifiants de la clé.
 
 name: TestFlight
@@ -16,6 +17,10 @@ on:
       - "!**.md"
       - "docs/PLAN_FORMAT.md"
   workflow_dispatch:
+    inputs:
+      essai:
+        description: "Numéro d'essai (rempli par la relance automatique)"
+        default: "1"
 
 # Une seule file pour toutes les branches : les envois partagent les profils de signature et le journal, donc un
 # seul à la fois. « queue: max » : les envois en attente passent chacun leur tour, aucun n'est annulé.
@@ -192,3 +197,27 @@ jobs:
           git -C /tmp/ci-logs add -A
           git -C /tmp/ci-logs commit -m "Journal TestFlight ${GITHUB_SHA::7}" || true
           git -C /tmp/ci-logs push origin ci-logs || true
+
+  # GitHub abandonne après environ 15 minutes sans machine Mac : la demande repart toute seule.
+  relance:
+    needs: testflight
+    if: always() && needs.testflight.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Redemander l'envoi si aucune machine n'était libre
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUN_NUMBER: ${{ github.run_number }}
+          BRANCH: ${{ github.ref_name }}
+          ESSAI: ${{ inputs.essai || '1' }}
+        run: .github/scripts/relancer_testflight.sh

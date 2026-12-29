@@ -7,9 +7,11 @@ import WatchConnectivity
 /// Résultat de « Démarrer l'entraînement ».
 enum WatchStartResult: Equatable {
     case sent                 // Coach est ouvert sur la montre, la séance y démarre
-    case failed(String)       // raison affichée à l'utilisateur
+    case failed(String)       // la montre n'a rien reçu ; raison affichée à l'utilisateur
+    case unanswered(String)   // jointe, mais sans réponse : elle démarre peut-être
 
     var isSent: Bool { self == .sent }
+    var isImpossible: Bool { if case .failed = self { true } else { false } }
 }
 
 /// Reprend une attente une seule fois (réponse, erreur ou délai dépassé).
@@ -30,17 +32,17 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
 
     /// Journal de séance envoyé par la montre (JSON d'un SessionLog).
     var onLog: ((Data) -> Void)?
-    /// Minuteur favori créé sur la montre (JSON d'un IntervalTemplate).
-    var onTemplate: ((Data) -> Void)?
     /// La montre a besoin du plan (app ouverte, réinstallée, de nouveau joignable) : l'iPhone le renvoie (#107).
     var onNeedsData: (() -> Void)?
     /// « Commencer » d'une course touché sur la montre (JSON d'un RunStart) : séance lancée depuis Coach (#236).
     var onRunStart: ((Data) -> Void)?
+    /// Réponse touchée sur la montre à une question du coach (#290).
+    var onAnswer: ((CoachAsk.Answer) -> Void)?
 
     /// Une montre avec Coach est jumelée : « Démarrer » lance la séance sur la montre ; sinon l'iPhone la
     /// mène seul (séance guidée, #130). Mode démo (captures) : comme avec une montre.
     var hasWatch: Bool {
-        if DemoMode.isOn { return true }
+        if DemoMode.isOn { return DemoMode.hasWatch }
         guard WCSession.isSupported() else { return false }
         let session = WCSession.default
         return session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
@@ -71,21 +73,22 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
-    /// Envoie les séances, les minuteurs libres et la liste des séances faites à la montre.
+    /// Envoie les séances et la liste des séances faites à la montre.
     /// Le contexte remplace entièrement le précédent : tout part à chaque fois.
-    func sendWatchData(sessions: Data, timers: Data, doneIds: [String], resetAt: Date?) {
-        pending = Self.context(sessions: sessions, timers: timers, doneIds: doneIds, resetAt: resetAt,
+    func sendWatchData(sessions: Data, doneIds: [String], resetAt: Date?, extras: WatchExtras = WatchExtras()) {
+        pending = Self.context(sessions: sessions, doneIds: doneIds, resetAt: resetAt, extras: extras,
                                start: startRequest, now: .now)
         flush()
     }
 
     /// Contenu envoyé à la montre. `sentAt` : chaque envoi est nouveau, même si le plan n'a pas changé
     /// (montre réinstallée, #107). La demande « Démarrer » reste tant qu'elle est récente.
-    static func context(sessions: Data, timers: Data, doneIds: [String], resetAt: Date?,
+    static func context(sessions: Data, doneIds: [String], resetAt: Date?, extras: WatchExtras = WatchExtras(),
                         start: StartRequest?, now: Date) -> [String: Any] {
         // Séances compressées (#190) : `sessions` vient de `PlanStore.watchSessionsPayload`.
-        var context: [String: Any] = [WatchPayload.sessionsKey: sessions, "timers": timers, "done": doneIds,
+        var context: [String: Any] = [WatchPayload.sessionsKey: sessions, "done": doneIds,
                                       "sentAt": now.timeIntervalSince1970]
+        context[WatchExtras.messageKey] = try? Coding.compactEncoder.encode(extras)
         if let resetAt { context["resetAt"] = resetAt.timeIntervalSince1970 }
         if let start, start.isFresh(now: now), let data = try? Coding.compactEncoder.encode(start) {
             context["start"] = data
@@ -136,7 +139,9 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         if lastSendFailed {
             return .failed("Le plan n'a pas pu être envoyé à la montre. Ouvre Coach sur la montre, puis réessaie.")
         }
-        return .failed("La montre ne répond pas. Vérifie qu'elle est au poignet, déverrouillée et près de l'iPhone, ou ouvre Coach dessus : la séance sera en haut.")
+        let silent = "La montre ne répond pas. Vérifie qu'elle est au poignet, déverrouillée et près de l'iPhone, ou ouvre Coach dessus : la séance sera en haut."
+        // Jointe sans réponse : elle a pu recevoir la demande.
+        return reachable ? .unanswered(silent) : .failed(silent)
     }
 
     /// « Continuer sur l'iPhone seul » : la demande de départ est retirée du contexte de la montre,
@@ -209,6 +214,12 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Derniers chiffres de la course, gardés par le système quand le message direct n'est pas passé.
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        guard let live = applicationContext[RunLive.messageKey] as? Data else { return }
+        Task { @MainActor in RunInProgress.shared.receiveLive(live) }
+    }
+
     /// Demande « needData » de la montre (à son ouverture, #107), ou état de la séance guidée (#130).
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         if let guided = message[GuidedSync.messageKey] as? Data {
@@ -226,8 +237,43 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
             }
             return
         }
+        if let live = message[RunLive.messageKey] as? Data {
+            Task { @MainActor in RunInProgress.shared.receiveLive(live) }
+            return
+        }
+        if let answer = Self.answer(message) {
+            Task { @MainActor in self.onAnswer?(answer) }
+            return
+        }
         guard message["needData"] != nil else { return }
         Task { @MainActor in self.onNeedsData?() }
+    }
+
+    private nonisolated static func answer(_ info: [String: Any]) -> CoachAsk.Answer? {
+        (info[CoachAsk.answerKey] as? Data).flatMap { try? JSONDecoder().decode(CoachAsk.Answer.self, from: $0) }
+    }
+
+    /// La page de la course est affichée : la montre envoie ses chiffres en continu (à répéter).
+    func sendRunWatching() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage([RunLive.watchingKey: true], replyHandler: nil, errorHandler: nil)
+    }
+
+    /// Arrête la course menée par la montre. Vrai seulement quand elle a dit que la course est finie.
+    func stopRun(_ sessionId: String) async -> Bool {
+        guard WCSession.isSupported() else { return false }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable,
+              let data = try? JSONEncoder().encode(RunStop(sessionId: sessionId, askedAt: .now)) else { return false }
+        session.sendMessage([RunStop.messageKey: data], replyHandler: nil, errorHandler: nil)
+        let limit = Date.now.addingTimeInterval(RunStop.lifetime + 2)
+        while Date.now < limit {
+            if RunInProgress.shared.sessionId() != sessionId { return true }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return false
     }
 
     /// Bouton de la séance guidée sur l'iPhone (pause, passer…) : envoyé à la montre, qui mène la séance.
@@ -247,15 +293,18 @@ final class PhoneConnectivity: NSObject, WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         let log = userInfo["log"] as? Data
-        let template = userInfo["template"] as? Data
         let run = userInfo[RunStart.messageKey] as? Data
+        let answer = Self.answer(userInfo)
+        let live = userInfo[RunLive.messageKey] as? Data
         Task { @MainActor in
             if let log { self.onLog?(log) }
-            if let template { self.onTemplate?(template) }
+            if let answer { self.onAnswer?(answer) }
             if let run {
                 RunInProgress.shared.receive(run)
                 self.onRunStart?(run)
             }
+            // La fin d'une course, reçue après son départ.
+            if let live { RunInProgress.shared.receiveLive(live) }
         }
     }
 }

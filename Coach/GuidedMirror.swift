@@ -36,19 +36,26 @@ final class GuidedMirror {
 
     /// L'envoi à la montre a échoué : l'écran d'attente propose tout de suite l'iPhone seul.
     private(set) var startFailed = false
+    /// La montre n'a sûrement rien reçu : l'iPhone peut prendre la séance sans risque de la lancer deux fois.
+    private(set) var startImpossible = false
 
     func expect(_ sessionId: String, at now: Date = .now) {
         expectedId = sessionId
         expectedAt = now
         startFailed = false
+        startImpossible = false
         messages += 1   // la racine ouvre l'écran de suivi
     }
 
-    func markStartFailed() { startFailed = true }
+    func markStartFailed(certain: Bool = false) {
+        startFailed = true
+        startImpossible = certain
+    }
 
     func clearExpected() {
         expectedId = nil
         startFailed = false
+        startImpossible = false
     }
 
     /// Séance à afficher : celle en cours sur la montre, sinon celle qu'on vient de lancer depuis l'iPhone.

@@ -1,6 +1,5 @@
 // CoachControls.swift — interrupteur et case à cocher au style de Coach (#45, maquette validée) :
-// fond gris (card2) ; activé ou coché = contour et marque citron vert ; désactivé = contour gris lisible.
-// Le citron vert plein reste réservé à l'action principale (DESIGN.md).
+// activé ou coché = mangue pleine et coche ; désactivé = contour gris lisible.
 
 import SwiftUI
 
@@ -53,17 +52,17 @@ struct CoachSwitch: View {
     var body: some View {
         ZStack(alignment: isOn ? .trailing : .leading) {
             Capsule()
-                .fill(Theme.card2)
+                .fill(isOn ? Theme.accent : Color.clear)
             Capsule()
-                .strokeBorder(isOn ? Theme.accent : Theme.controlStroke, lineWidth: Theme.selectionStroke)
+                .strokeBorder(isOn ? Theme.accent : Theme.controlStroke, lineWidth: Theme.controlStrokeWidth)
             Circle()
-                .fill(isOn ? Theme.accent : Theme.muted)
+                .fill(isOn ? Theme.onAccent : Theme.muted)
                 .frame(width: Theme.switchThumb, height: Theme.switchThumb)
                 .overlay {
                     if isOn {
                         Image(systemName: "checkmark")
                             .font(Theme.controlMarkFont)
-                            .foregroundStyle(Theme.accentDark)
+                            .foregroundStyle(Theme.accent)
                     }
                 }
                 .padding(.horizontal, (Theme.switchHeight - Theme.switchThumb) / 2)
@@ -75,23 +74,23 @@ struct CoachSwitch: View {
 
 // MARK: - Case à cocher (choix multiple)
 
-/// Carré arrondi : gris clair non coché ; coché = fond gris, contour et coche citron vert.
+/// Carré arrondi : contour gris non coché ; coché = mangue pleine, coche noire.
 /// Les ronds restent pour les choix uniques (RadioRow).
 struct CoachCheckbox: View {
     let isOn: Bool
 
     var body: some View {
         RoundedRectangle(cornerRadius: Theme.checkboxRadius, style: .continuous)
-            .fill(isOn ? Theme.card2 : Color.clear)
+            .fill(isOn ? Theme.accent : Color.clear)
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.checkboxRadius, style: .continuous)
-                    .strokeBorder(isOn ? Theme.accent : Theme.controlStroke, lineWidth: Theme.selectionStroke)
+                    .strokeBorder(isOn ? Theme.accent : Theme.controlStroke, lineWidth: Theme.controlStrokeWidth)
             )
             .overlay {
                 if isOn {
                     Image(systemName: "checkmark")
                         .font(Theme.controlMarkFont)
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.onAccent)
                 }
             }
             .frame(width: Theme.checkboxSize, height: Theme.checkboxSize)
@@ -106,7 +105,7 @@ struct CoachCheckbox: View {
 struct IconBadge: View {
     let symbol: String
     let tint: Color
-    var foreground: Color = Theme.onTint
+    var foreground: Color = Theme.onAccent
 
     var body: some View {
         Image(systemName: symbol)

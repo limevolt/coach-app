@@ -37,7 +37,7 @@ struct TimedSegment: Hashable {
 struct IntervalRunConfig: Hashable {
     var title: String
     var sessionId: String
-    var kind: String?                     // nil = plan, "libre" = minuteur libre
+    var kind: String?                     // nil = séance du plan
     var activity: HKWorkoutActivityType
     var location: HKWorkoutSessionLocationType
     var segments: [TimedSegment]
@@ -74,27 +74,6 @@ struct IntervalRunConfig: Hashable {
         }
         return IntervalRunConfig(title: session.title, sessionId: session.id, kind: nil,
                                  activity: session.workoutActivity, location: session.workoutLocation, segments: s)
-    }
-
-    static func template(_ t: IntervalTemplate) -> IntervalRunConfig {
-        var s: [TimedSegment] = [
-            TimedSegment(kind: .prepare, seconds: StartCountdown.seconds, title: "Prêt ?",
-                         subtitle: t.segments.first(where: { $0.seconds > 0 }).map { ($0.label?.isEmpty == false) ? $0.label! : ($0.kind == "work" ? "Travail" : "Repos") },
-                         exercise: nil, round: 0)
-        ]
-        let repeats = max(1, t.repeats)
-        for r in 1...repeats {
-            for (i, seg) in t.segments.enumerated() where seg.seconds > 0 {
-                let isWork = seg.kind == "work"
-                let defaultTitle = isWork ? "Travail" : "Repos"
-                let label = (seg.label?.isEmpty == false) ? seg.label! : defaultTitle
-                let subtitle = repeats > 1 ? "Série \(r)/\(repeats)" : "Étape \(i + 1)/\(t.segments.count)"
-                s.append(TimedSegment(kind: isWork ? .work : .rest, seconds: seg.seconds, title: label,
-                                      subtitle: subtitle, exercise: nil, round: r))
-            }
-        }
-        return IntervalRunConfig(title: t.name, sessionId: "libre-\(t.id.uuidString)", kind: "libre",
-                                 activity: t.workoutActivity, location: t.workoutLocation, segments: s)
     }
 }
 

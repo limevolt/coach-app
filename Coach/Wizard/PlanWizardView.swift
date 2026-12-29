@@ -1,28 +1,47 @@
-// PlanWizardView.swift — assistant de création d'un plan, 100 % local (#45, maquette validée).
-// Une question par écran, « Continuer » en bas, « Annuler » sur chaque étape. Le plan est créé par le
-// moteur du coach (PlanGenerator), puis remplace le plan actuel comme un import.
+// PlanWizardView.swift — créer un plan, 100 % local (#45, #289) : les questions du coach (FirstTalk), un résumé dont
+// chaque ligne s'ouvre pour corriger, puis le moteur (PlanGenerator) crée le plan, qui remplace le plan actuel.
 
 import SwiftUI
 
 struct PlanWizardView: View {
+    /// Tout premier lancement : les sports qui s'enchaînent, puis « Moi, c'est Coach. »
+    var hello = false
     @Environment(PlanStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var draft: PlanDraft
+    @State private var talk: FirstTalk
+    @State private var helloDone = false
     @State private var path: [WizardStep] = []
     @State private var confirmCancel = false
+    @State private var showRestore = false
 
-    init(previous: PlanSettings? = nil) {
-        _draft = State(initialValue: PlanDraft(previous: previous))
+    init(hello: Bool = false) {
+        self.hello = hello
+        let draft = PlanDraft()
+        _draft = State(initialValue: draft)
+        _talk = State(initialValue: FirstTalk(draft: draft))
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            WizardStepView(step: .objective, draft: draft, path: $path, cancel: cancel)
-                .navigationDestination(for: WizardStep.self) { step in
-                    WizardStepView(step: step, draft: draft, path: $path, cancel: cancel, finish: { dismiss() })
+        Group {
+            if hello && !helloDone {
+                FirstHello(start: { withAnimation { helloDone = true } }, restore: store.plan == nil ? { showRestore = true } : nil)
+            } else if !talk.isFinished {
+                FirstTalkView(talk: talk, cancel: cancel)
+            } else {
+                NavigationStack(path: $path) {
+                    WizardStepView(step: .summary, draft: draft, path: $path, cancel: cancel, back: { withAnimation { talk.back() } },
+                                   sports: orderedSports, goals: max(1, talk.goals.count), editRaces: { withAnimation { talk.reopenRaces() } },
+                                   finish: { dismiss() })
+                        .navigationDestination(for: WizardStep.self) { step in
+                            WizardStepView(step: step, draft: draft, path: $path, cancel: cancel)
+                        }
                 }
+            }
         }
         .environment(store)
+        .task { await draft.prefillLevel() }
+        .sheet(isPresented: $showRestore) { BackupRestoreSheet() }
         .confirmationDialog("Abandonner la création du plan ?", isPresented: $confirmCancel, titleVisibility: .visible) {
             Button("Abandonner", role: .destructive) { dismiss() }
             Button("Continuer la création", role: .cancel) {}
@@ -31,40 +50,42 @@ struct PlanWizardView: View {
         }
     }
 
+    private var orderedSports: [Sport] { [Sport.run, .stairs, .cross, .strength].filter(talk.sports.contains) }
+
     private func cancel() {
-        if !draft.hasChanges {
-            dismiss()
-        } else {
-            confirmCancel = true
-        }
+        if talk.goals.isEmpty && !talk.canGoBack { dismiss() } else { confirmCancel = true }
     }
 }
 
-// MARK: - Une étape
+// MARK: - Résumé et corrections
 
 private struct WizardStepView: View {
     let step: WizardStep
     @Bindable var draft: PlanDraft
     @Binding var path: [WizardStep]
     let cancel: () -> Void
+    var back: () -> Void = {}
+    var sports: [Sport] = []
+    var goals = 1
+    var editRaces: () -> Void = {}
     var finish: () -> Void = {}
 
     @Environment(PlanStore.self) private var store
     @State private var creating = false
     @State private var creationState: PlanCreationState = .working
+    @State private var created: TrainingPlan?
     @State private var createError: String?
     @State private var confirmReplace = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        ScrollViewReader { proxy in
+    var body: some View {        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.blockSpacing) {
                 VStack(alignment: .leading, spacing: Space.s) {
                     Text(step.title)
                         .font(.screenTitle)
                         .foregroundStyle(Theme.text)
-                        .accessibilityLabel("\(step.title), étape \(step.rawValue) sur \(WizardStep.count)")
+                        .accessibilityLabel(step.title)
                         .accessibilityAddTraits(.isHeader)
                     if let subtitle = step.subtitle {
                         Text(subtitle).font(.detail).foregroundStyle(Theme.muted)
@@ -87,17 +108,14 @@ private struct WizardStepView: View {
         }
         }
         .background(Theme.bg.ignoresSafeArea())
-        // Barre de progression fixe ; le contenu qui défile ne passe jamais sous les boutons du haut.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            WizardProgress(step: step)
-                .padding(.horizontal, Theme.screenMargin)
-                .padding(.vertical, Space.s)
-                .frame(maxWidth: .infinity)
-                .background(Theme.bg)
-        }
         .wizardTopBar()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if step == .summary {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: back) { Image(systemName: "chevron.left") }.accessibilityLabel("Dernière question").disabled(creating)
+                }
+            }
             // « Annuler » toujours à droite, en blanc (maquette validée).
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: cancel) {
@@ -113,8 +131,8 @@ private struct WizardStepView: View {
         // Écran d'attente « Le coach prépare ton plan » par-dessus l'étape, barres du haut cachées.
         .overlay {
             if creating {
-                PlanCreationView(state: creationState, hasEvent: draft.hasEvent, retry: create,
-                                 edit: { creating = false })
+                PlanCreationView(state: creationState, sports: sports, sessions: created?.sessions.count,
+                                 weeks: created.map(Self.weeks), goals: goals, retry: create, edit: { creating = false }, start: finish)
                     .transition(.opacity)
             }
         }
@@ -134,7 +152,7 @@ private struct WizardStepView: View {
         let issue = draft.blockingIssue(at: step)
         return VStack(spacing: Space.m) {
             if let createError {
-                Text(createError).font(.detail).foregroundStyle(Theme.danger)
+                InfoLine(text: createError, isAlert: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if let issue {
                 Text(issue.message).font(.detail).foregroundStyle(Theme.muted)
@@ -142,12 +160,12 @@ private struct WizardStepView: View {
             Button {
                 if step == .summary {
                     if store.plan != nil { confirmReplace = true } else { create() }
-                } else if let next = step.next {
-                    path.append(next)
+                } else {
+                    path.removeAll()
                 }
             } label: {
                 // Pendant la création, l'écran d'attente recouvre ce bouton (#68).
-                Text(step == .summary ? (store.plan == nil ? "Créer le plan" : "Remplacer mon plan") : "Continuer")
+                Text(step == .summary ? (store.plan == nil ? "Crée mon plan" : "Remplacer mon plan") : "C'est bon")
             }
             .buttonStyle(.coachPrimary(enabled: issue == nil))
             .disabled(issue != nil || creating)
@@ -174,7 +192,7 @@ private struct WizardStepView: View {
         case .equipment: EquipmentStep(draft: draft)
         case .level: LevelStep(draft: draft)
         case .intensity: IntensityStep(draft: draft)
-        case .summary: SummaryStep(draft: draft, path: $path)
+        case .summary: SummaryStep(draft: draft, path: $path, editRaces: editRaces)
         }
     }
 
@@ -182,16 +200,23 @@ private struct WizardStepView: View {
 
     /// Attente maximale du calcul du plan (normalement moins d'une seconde).
     static let generationTimeout: Duration = .seconds(10)
-    /// Durée minimale de l'écran d'attente (choix du propriétaire) : le coach « travaille », sans clignotement.
-    static let minimumWaiting: Duration = .seconds(10)
-    /// « Ton plan est prêt » reste affiché un instant avant l'ouverture du plan.
-    static let readyPause: Duration = .milliseconds(600)
+    /// Durée minimale de l'écran d'attente : le temps de l'anneau de la maquette.
+    static let minimumWaiting: Duration = .seconds(PlanCreationView.duration + 0.6)
+
+    /// Semaines couvertes par le plan, de sa première à sa dernière séance.
+    static func weeks(_ plan: TrainingPlan) -> Int {
+        let cal = PlanWeeks.calendar()
+        let days = plan.sessions.compactMap(\.dayStart)
+        guard let first = days.min(), let last = days.max() else { return 0 }
+        return (cal.dateComponents([.weekOfYear], from: PlanWeeks.start(of: first, calendar: cal), to: PlanWeeks.start(of: last, calendar: cal)).weekOfYear ?? 0) + 1
+    }
 
     private func create() {
         if creating && creationState == .working { return }
         creating = true
         creationState = .working
         createError = nil
+        created = nil
         let settings = draft.settings()
         var newProfile = draft.profile
         newProfile.ageBandFrom = nil   // nouveau plan : l'âge compte dès le début
@@ -212,6 +237,7 @@ private struct WizardStepView: View {
                     return
                 }
                 let generated = try result.get()
+                created = generated.plan
                 // Réglages et profil d'abord : en cas d'échec, le plan actuel n'est pas remplacé.
                 try CoachStorage.save(settings: settings, profile: profile)
                 // Réglages › Mes jours d'entraînement affiche les jours choisis ici (#106).
@@ -221,9 +247,7 @@ private struct WizardStepView: View {
                 // La montre est mise à jour en arrière-plan : on n'attend pas sa réponse ici.
                 try await store.apply(generated.plan)
                 store.markEngineVersion(planId: generated.plan.planId)
-                creationState = .ready
-                try? await Task.sleep(for: Self.readyPause)
-                finish()
+                withAnimation(.easeInOut(duration: 0.4)) { creationState = .ready }
             } catch PlanGeneratorError.invalidSettings(let issues) {
                 // Réglage à corriger : retour à l'étape, message au-dessus du bouton.
                 createError = issues.first?.message ?? "Réglages incomplets."
@@ -357,8 +381,10 @@ struct DisciplinesStep: View {
                 }
             } label: {
                 HStack(spacing: Space.m) {
-                    IconBadge(symbol: Theme.icon(for: module.sessionType), tint: Theme.color(for: module.sessionType))
-                    Text(module.label).font(.coach(.body, weight: .semibold)).foregroundStyle(Theme.text)
+                    SportSymbol(Sport(module.sessionType), size: Theme.tileSymbol)
+                        .foregroundStyle(Theme.text)
+                        .frame(width: Space.xxl)
+                    Text(module.label).font(.strong).foregroundStyle(Theme.text)
                     Spacer()
                     CoachCheckbox(isOn: on)
                 }
@@ -635,7 +661,7 @@ struct StaircasesSection: View {
                 .buttonStyle(.plain)
             }
         }
-        .sheet(isPresented: $addingStairs) {
+        .pageOrSheet(isPresented: $addingStairs) {
             StaircaseEditor { draft.profile.staircases.append($0) }
         }
     }
@@ -643,50 +669,52 @@ struct StaircasesSection: View {
     static func describe(_ s: Staircase) -> String { EquipmentStep.describe(s) }
 }
 
-/// Feuille « Nouvel escalier » : Annuler / Ajouter en haut (le clavier ne cache rien).
+/// Feuille « Nouvel escalier » : Annuler / Ajouter en haut (le clavier ne cache rien). Une page dans les Réglages.
 private struct StaircaseEditor: View {
     let add: (Staircase) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.opensAsPage) private var asPage
     @State private var name = ""
     @State private var byTime = false
     @State private var value = ""
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Nom") {
-                    TextField("Escalier du parc", text: $name)
-                }
-                Section {
-                    SegmentedChoice("Je connais", selection: $byTime,
-                                    options: [(false, "Marches"), (true, "Temps de montée")])
-                    HStack {
-                        TextField(byTime ? "Secondes" : "Nombre de marches", text: $value)
-                            .keyboardType(.numberPad)
-                            .font(.number)
-                        Text(byTime ? "s" : "marches").font(.detail).foregroundStyle(Theme.muted)
-                    }
-                } footer: {
-                    Text(byTime ? "Le temps pour le monter tranquillement, sans t'arrêter." : "")
-                }
+        if asPage { page } else { NavigationStack { page }.presentationDetents([.medium]) }
+    }
+
+    private var page: some View {
+        Form {
+            Section("Nom") {
+                TextField("Escalier du parc", text: $name)
             }
-            .themedForm()
-            .navigationTitle("Nouvel escalier")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Ajouter") {
-                        let n = Int(value)
-                        add(Staircase(id: UUID().uuidString, name: name.trimmingCharacters(in: .whitespaces),
-                                      steps: byTime ? nil : n, climbSec: byTime ? n : nil))
-                        dismiss()
-                    }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || (Int(value) ?? 0) <= 0)
+            Section {
+                SegmentedChoice("Je connais", selection: $byTime,
+                                options: [(false, "Marches"), (true, "Temps de montée")])
+                HStack {
+                    TextField(byTime ? "Secondes" : "Nombre de marches", text: $value)
+                        .keyboardType(.numberPad)
+                        .font(.number)
+                    Text(byTime ? "s" : "marches").font(.detail).foregroundStyle(Theme.muted)
                 }
+            } footer: {
+                Text(byTime ? "Le temps pour le monter tranquillement, sans t'arrêter." : "")
             }
         }
-        .presentationDetents([.medium])
+        .themedForm()
+        .navigationTitle("Nouvel escalier")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !asPage { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Ajouter") {
+                    let n = Int(value)
+                    add(Staircase(id: UUID().uuidString, name: name.trimmingCharacters(in: .whitespaces),
+                                  steps: byTime ? nil : n, climbSec: byTime ? n : nil))
+                    dismiss()
+                }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || (Int(value) ?? 0) <= 0)
+            }
+        }
     }
 }
 
@@ -697,12 +725,11 @@ private struct LevelStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-            VStack(spacing: 0) {
+            VStack(spacing: Space.m) {
                 RadioRow(title: "Mes séances dans Santé", detail: healthDetail, isOn: draft.startLevel == .health) {
                     draft.startLevel = .health
                     readHealth()
                 }
-                Divider().overlay(Theme.separator)
                 RadioRow(title: "Une séance test",
                          detail: "Placée la première semaine : 6 minutes à fond après l'échauffement. Le coach en déduit ton niveau.",
                          isOn: draft.startLevel == .test) {
@@ -729,22 +756,34 @@ private struct LevelStep: View {
         }
     }
 
-    private func readHealth() {
-        guard draft.healthState != .reading else { return }
+    private func readHealth() { Task { await draft.readHealth() } }
+}
+
+extension PlanDraft {
+    /// Séances des 8 dernières semaines. `asking` : demande l'accès s'il ne l'a jamais été.
+    func readHealth(asking: Bool = true) async {
+        guard healthState != .reading else { return }
         // Captures (mode démo) : jamais de Santé.
-        guard !DemoMode.isOn else { draft.healthState = .nothing; return }
-        draft.healthState = .reading
-        Task {
-            let reader = HealthReader()
-            try? await reader.requestAuthorization()
-            // Les deux lectures avant de les afficher : le niveau conseillé ne bouge pas sous les yeux.
-            async let runMinutes = reader.averageRunMinutesPerWeek()
-            async let sessions = reader.averageSessionsPerWeek()
-            let (minutes, perWeek) = await (runMinutes, sessions)
-            draft.healthSessions = perWeek
-            draft.healthRunMinutes = minutes
-            draft.healthState = minutes == nil ? .nothing : .found
-        }
+        guard !DemoMode.isOn else { healthState = .nothing; return }
+        healthState = .reading
+        let reader = HealthReader()
+        if asking { try? await reader.requestAuthorization() }
+        // Les deux lectures avant de les afficher : le niveau conseillé ne bouge pas sous les yeux.
+        async let runMinutes = reader.averageRunMinutesPerWeek()
+        async let sessions = reader.averageSessionsPerWeek()
+        async let longest = reader.longestRunMinutes()
+        let (minutes, perWeek, longestRun) = await (runMinutes, sessions, longest)
+        healthLongestRun = longestRun
+        healthSessions = perWeek
+        healthRunMinutes = minutes
+        healthState = minutes == nil ? .nothing : .found
+    }
+
+    /// Accès à Santé déjà donné : le niveau vient de tes séances, sans rien demander ; sinon la séance test.
+    func prefillLevel() async {
+        guard !DemoMode.isOn, healthState == .notAsked, await HealthReader().wasReadRequested() else { return }
+        await readHealth(asking: false)
+        if healthState == .found { startLevel = .health }
     }
 }
 
@@ -755,9 +794,8 @@ private struct IntensityStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.blockSpacing) {
-            VStack(spacing: 0) {
+            VStack(spacing: Space.m) {
                 ForEach(PlanIntensity.allCases, id: \.self) { level in
-                    if level != PlanIntensity.allCases.first { Divider().overlay(Theme.separator) }
                     RadioRow(title: level.label, detail: level.summary, isOn: draft.intensity == level,
                              tag: level == draft.recommendedIntensity ? "Conseillé" : nil,
                              bars: level.level,
@@ -767,7 +805,6 @@ private struct IntensityStep: View {
                     .id(level)
                 }
             }
-            .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
             Text("Tu pourras la changer en cours de plan.")
                 .font(.detail).foregroundStyle(Theme.muted)
         }
@@ -782,6 +819,7 @@ private struct IntensityStep: View {
 private struct SummaryStep: View {
     @Bindable var draft: PlanDraft
     @Binding var path: [WizardStep]
+    let editRaces: () -> Void
 
     var body: some View {
         let s = draft.settings()
@@ -794,9 +832,21 @@ private struct SummaryStep: View {
                 }
                 .accessibilityElement(children: .combine)
                 Text(phases(s)).font(.detail).foregroundStyle(Theme.muted)
+                if let conflict = RaceTalk.conflict(in: s, inPlan: false) {
+                    Label(conflict, systemImage: "info.circle").font(.detail).foregroundStyle(Theme.muted)
+                }
                 ForEach(s.warnings(), id: \.message) { w in
                     Label(w.message, systemImage: "info.circle").font(.detail).foregroundStyle(Theme.muted)
                 }
+            }
+            VStack(spacing: 0) {
+                row("Objectif", value: objectiveLabel(s), step: .objective)
+                if s.goalRace != nil { row("Courses officielles", value: racesLabel, action: editRaces) }
+                row("Disciplines", value: s.activeModules.map(\.label).joined(separator: ", "), step: .disciplines)
+                row("Jours", value: "\(s.effectiveTrainingDays.count) par semaine · \(AvailabilityStep.label(s.sessionMinutes))", step: .availability)
+                row("Matériel", value: equipmentLabel, step: .equipment)
+                row("Niveau de départ", value: levelLabel, step: .level)
+                row("Intensité", value: intensityLabel, step: .intensity)
             }
             WizardSection(title: "Nom du plan") {
                 TextField(draft.suggestedName, text: Binding(
@@ -809,14 +859,6 @@ private struct SummaryStep: View {
                     .lineLimit(3...6)
                     .padding(.vertical, Theme.fieldPadding)
                     .fieldStyle()
-            }
-            VStack(spacing: 0) {
-                row("Objectif", value: objectiveLabel(s), step: .objective)
-                row("Disciplines", value: s.activeModules.map(\.label).joined(separator: ", "), step: .disciplines)
-                row("Jours", value: "\(s.trainingDays.count) par semaine · \(AvailabilityStep.label(s.sessionMinutes))", step: .availability)
-                row("Matériel", value: equipmentLabel, step: .equipment)
-                row("Niveau de départ", value: levelLabel, step: .level)
-                row("Intensité", value: intensityLabel, step: .intensity)
             }
         }
     }
@@ -870,11 +912,18 @@ private struct SummaryStep: View {
         return parts.isEmpty ? "Sans matériel" : parts.joined(separator: " · ").capitalizingFirst
     }
 
-    private func row(_ title: String, value: String, step: WizardStep) -> some View {
-        Button {
-            // Revient à l'étape choisie ; « Continuer » ramène ensuite jusqu'ici.
-            path = WizardStep.allCases.filter { $0.rawValue > WizardStep.objective.rawValue && $0.rawValue <= step.rawValue }
-        } label: {
+    private var racesLabel: String {
+        switch draft.races.count {
+        case 0: "Aucune"
+        case 1: draft.races[0].title
+        default: "\(draft.races.count) courses"
+        }
+    }
+
+    private func row(_ title: String, value: String, step: WizardStep) -> some View { row(title, value: value) { path = [step] } }
+
+    private func row(_ title: String, value: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: Space.m) {
                 Text(title).font(.text).foregroundStyle(Theme.text)
                 Spacer(minLength: Space.s)

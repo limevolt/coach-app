@@ -82,7 +82,7 @@ chacune avec ses propres réglages et son propre plan.
 
 - **Composants partagés d'abord.** Avant de créer un élément visuel (bouton, carte, ligne,
   pastille, titre de section), chercher s'il existe déjà (`Shared/Theme.swift`,
-  `Coach/Collapsible.swift`, `CoachWatch/WatchButtons.swift`…) et le réutiliser.
+  `Coach/FormattedNotes.swift`, `CoachWatch/WatchButtons.swift`…) et le réutiliser.
 - Un élément utilisé à deux endroits devient un composant commun, au lieu d'être recopié.
 - Jamais de couleur, de taille de police, de rayon, de marge ou d'espace en dur dans une vue :
   passer par les jetons (`Space`, `Radius`, `Theme`) et les rôles de texte (`Font.text`, `.detail`…),

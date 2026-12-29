@@ -242,6 +242,9 @@ struct RenfoBuilder {
     var hardSameDay = false
     /// Douleur récente (#203) : aussi sans les exercices de `SessionDuration.painExtraWords`.
     var acuteZones: Set<BodyZone> = []
+    /// Version calme voulue par le plan pour laisser la place à deux séances rapides (#168, A) : la Force reste entière
+    /// (3 séries, charge normale), seuls le WOD et le Finisher partent. Forme en baisse ou douleur : Force réduite aussi.
+    var keepsForce = false
 
     static let pyramid = [10, 8, 6, 8, 10]
     static let amrapSec = 12 * 60
@@ -271,7 +274,7 @@ struct RenfoBuilder {
     /// Trop long : le Finisher saute d'abord, puis une série de Force (jusqu'à 2), puis un exercice de Force (il en
     /// reste au moins un). Le WOD n'est jamais raccourci : son record doit rester comparable.
     private func trim(_ s: inout RenfoSession) {
-        let limit = length.targetMinutes * 60
+        let limit = (keepsForce ? RenfoLength.short : length).targetMinutes * 60
         if RenfoDuration.estimate(s) > limit, let i = s.blocks.firstIndex(where: { $0.kind == .finisher }) {
             s.blocks.remove(at: i)
         }
@@ -436,7 +439,7 @@ struct RenfoBuilder {
         var reps = [8, 10, 12, 8][abs(weekIndex) % 4]
         if goals.contains(.strength) { (sets, rest, reps) = (4, 120, weights ? 5 : 6) }
         else if goals.contains(.muscle) { (sets, rest, reps) = (3, 90, 10) }
-        if length == .calm { sets = 2; reps = max(5, reps - 2) }
+        if length == .calm, !keepsForce { sets = 2; reps = max(5, reps - 2) }
         let exercises = forcePool().filter(allowed).prefix(count).map { name -> Exercise in
             let n = SessionBuilder.folded(name)
             if n.contains("gainage") { return Self.ex(name, sets: sets, sec: 40, rest: rest) }

@@ -12,7 +12,67 @@ struct TrainingPlan: Codable, Equatable {
     var title: String
     var notes: String?
     var goals: [PlanGoal]?
+    /// Courses officielles en plus de l'objectif (#177).
+    var races: [PlanRace]? = nil
     var sessions: [PlannedSession]
+}
+
+/// Une course officielle en plus de l'objectif (#177) : elle a une date, mais le plan ne la vise pas.
+struct PlanRace: Codable, Hashable, Identifiable {
+    var id: String
+    var date: String          // "AAAA-MM-JJ"
+    var km: Double
+    /// « flat », « hilly », « mountain ».
+    var relief: String?
+    /// Courue pour le plaisir, sans forcer.
+    var relaxed = false
+    /// Après l'objectif : le prochain à préparer.
+    var isNextGoal = false
+
+    static let halfKm = 21.0, marathonKm = 42.0
+
+    /// « 10 km », « Semi », « Marathon »
+    var title: String {
+        if (21...21.2).contains(km) { return "Semi" }
+        if (42...42.3).contains(km) { return "Marathon" }
+        return km.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "fr_FR"))) + " km"
+    }
+}
+
+extension PlanRace {
+    /// Lecture tolérante : un plan importé peut ne donner que l'essentiel ; une distance impossible est refusée.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        km = try c.decode(Double.self, forKey: .km)
+        guard km > 0, km <= 300 else {
+            throw DecodingError.dataCorruptedError(forKey: .km, in: c, debugDescription: "Distance impossible")
+        }
+        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? "course-\(date)"
+        relief = try? c.decodeIfPresent(String.self, forKey: .relief)
+        relaxed = (try? c.decodeIfPresent(Bool.self, forKey: .relaxed)) ?? false
+        isNextGoal = (try? c.decodeIfPresent(Bool.self, forKey: .isNextGoal)) ?? false
+    }
+
+    /// Une course illisible est laissée de côté, pas les autres ni le plan.
+    struct Lossy: Decodable {
+        let race: PlanRace?
+        init(from decoder: Decoder) throws { race = try? PlanRace(from: decoder) }
+    }
+}
+
+extension TrainingPlan {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        planId = try c.decode(String.self, forKey: .planId)
+        version = try c.decode(Int.self, forKey: .version)
+        title = try c.decode(String.self, forKey: .title)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes)
+        goals = try c.decodeIfPresent([PlanGoal].self, forKey: .goals)
+        races = (try? c.decodeIfPresent([PlanRace.Lossy].self, forKey: .races))?.compactMap(\.race)
+        sessions = try c.decode([PlannedSession].self, forKey: .sessions)
+    }
 }
 
 struct PlanGoal: Codable, Hashable, Identifiable {
@@ -148,7 +208,7 @@ struct CircuitWorkout: Codable, Hashable {
     var exercises: [Exercise]
 }
 
-// MARK: - Minuteurs libres (créés par toi)
+// MARK: - Anciens minuteurs libres (#285) : plus d'écran, mais leur fichier reste dans la sauvegarde
 
 struct TimerSegment: Codable, Hashable, Identifiable {
     var id: UUID
@@ -178,56 +238,6 @@ struct IntervalTemplate: Codable, Hashable, Identifiable {
         self.repeats = repeats
         self.segments = segments
     }
-
-    var totalSeconds: Int { segments.reduce(0) { $0 + $1.seconds } * Swift.max(1, repeats) }
-
-    var summary: String {
-        let total = Durations.label(totalSeconds)
-        if segments.count == 2, segments[0].kind == "work", segments[1].kind == "rest" {
-            return "\(repeats) × (\(Durations.label(segments[0].seconds)) / \(Durations.label(segments[1].seconds)) repos) · \(total)"
-        }
-        let times = repeats > 1 ? " × \(repeats)" : ""
-        return "\(segments.count) étapes\(times) · \(total)"
-    }
-
-    struct ActivityOption: Hashable, Identifiable {
-        var id: String
-        var label: String
-    }
-
-    static var activities: [ActivityOption] {
-        [
-            ActivityOption(id: "hiit", label: "Fractionné / HIIT"),
-            ActivityOption(id: "run", label: "Course"),
-            ActivityOption(id: "strength", label: "Renfo"),
-            ActivityOption(id: "other", label: "Autre")
-        ]
-    }
-
-    static func activityLabel(_ id: String) -> String {
-        activities.first { $0.id == id }?.label ?? id
-    }
-
-    static var defaults: [IntervalTemplate] {
-        [
-            IntervalTemplate(name: "Tabata 20/10", activity: "hiit", repeats: 8, segments: [
-                TimerSegment(kind: "work", seconds: 20),
-                TimerSegment(kind: "rest", seconds: 10)
-            ]),
-            IntervalTemplate(name: "5 × 5 min / 2 min", activity: "run", repeats: 5, segments: [
-                TimerSegment(kind: "work", seconds: 300),
-                TimerSegment(kind: "rest", seconds: 120)
-            ]),
-            IntervalTemplate(name: "Pyramide 2-3-4", activity: "run", repeats: 1, segments: [
-                TimerSegment(kind: "work", seconds: 120),
-                TimerSegment(kind: "rest", seconds: 120),
-                TimerSegment(kind: "work", seconds: 180),
-                TimerSegment(kind: "rest", seconds: 180),
-                TimerSegment(kind: "work", seconds: 240),
-                TimerSegment(kind: "rest", seconds: 240)
-            ])
-        ]
-    }
 }
 
 // MARK: - Journal (ce que tu as réellement fait)
@@ -248,7 +258,7 @@ struct SessionLog: Codable, Identifiable, Hashable {
     var note: String?
     var sets: [SetLog]?
     var title: String?
-    var kind: String?         // nil = séance du plan, "libre" = minuteur libre, `replacedKind` = voir ci-dessous
+    var kind: String?         // nil = séance du plan, "libre" = ancien minuteur libre, `replacedKind` = voir ci-dessous
     /// Retour d'une séance dont l'activité était en fait un autre sport (« C'était quoi ? », #221) : il ne rend plus
     /// la séance faite, mais il est gardé (la douleur notée compte toujours, et on peut revenir en arrière).
     static let replacedKind = "remplacee"

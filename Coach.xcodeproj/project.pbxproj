@@ -7,8 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		00E274653B36D3C1E04B0861 /* BusyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4415AD572B9C9CA1090038DD /* BusyButton.swift */; };
-		018934F7908934CD5C6F0E0F /* TimersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618410EA6899CC3F7508C627 /* TimersView.swift */; };
 		0235F4B638E3293941501F80 /* DemoPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A605DA9E42746D6AAD11D4 /* DemoPlan.swift */; };
 		05103772951E112E544BA1DB /* LiveRunDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF6B9B6EFBA79DC83AE9B433 /* LiveRunDisplay.swift */; };
 		052D3D60ECA330C3AEEB2872 /* CoachWhy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8A186EB5EEA4744D0389908 /* CoachWhy.swift */; };
@@ -16,99 +14,147 @@
 		05E3D58E19841F900E6F7EEA /* RisqueBlessure3.mlmodel in Sources */ = {isa = PBXBuildFile; fileRef = BC02E32DF2B82C257A455882 /* RisqueBlessure3.mlmodel */; };
 		069F943756E941F62F9B6805 /* PlanEdit.swift in Sources */ = {isa = PBXBuildFile; fileRef = B95261AB06E3AC9F414BB619 /* PlanEdit.swift */; };
 		06D0E64B2BBA9F2381C1FEF1 /* Achievements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F6F6BDB8EB588EA205AA383 /* Achievements.swift */; };
+		06F74EE16702992C22368C87 /* SessionStages.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD0CE4BD01536837F4AB4BE /* SessionStages.swift */; };
+		079B8EA860B31E71B4F84E30 /* PlanStoreBadges.swift in Sources */ = {isa = PBXBuildFile; fileRef = B45507A1ED106B1FD5F09990 /* PlanStoreBadges.swift */; };
+		08B69873B272911D98BF9B1C /* Figtree-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C2FCEC711A00F72AE985E27C /* Figtree-SemiBold.ttf */; };
+		08F5260F39642881131E4A37 /* OFL-BarlowCondensed.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4053D9E01ED473DAC417742F /* OFL-BarlowCondensed.txt */; };
+		09389BCA6C1B194CB633F304 /* SportSymbol.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFADED11A036EEB5F7352C7A /* SportSymbol.swift */; };
 		099A12B24B05C64530121F9E /* StrengthRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95C1E1137B23D458513FDF5B /* StrengthRun.swift */; };
 		0A19D81E6B9F0509D91791C6 /* ProgressionModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D635AFBCA10DAE6CF587EE59 /* ProgressionModelTests.swift */; };
 		0B6016E70A86E39AEB9CEDEA /* RunInProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8F9FBA1D8CE7F5F822CDEF9 /* RunInProgress.swift */; };
-		0BFD62670971DC88E1836D4D /* Outfit-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3A94A8554D3534DDA5A5B299 /* Outfit-Regular.ttf */; };
+		0C05B1617C92314C486A4C88 /* CoachRunView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44645B489865212DAB29448D /* CoachRunView.swift */; };
+		0CC5A2F44A0D0E5D8244ADB0 /* PlanPath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2795C4A24267B5481AA91974 /* PlanPath.swift */; };
 		0D1F14E3B331AC543AC57BE3 /* RestDayMiniTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B51C50851D8838F186BB48A4 /* RestDayMiniTests.swift */; };
 		0D447761808B2C3A8146C916 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10CC75E5364452A24F61B34 /* DesignTokens.swift */; };
 		0FDCF73FFBF86A9C417BF2F1 /* RenfoModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7403F26FD6453F78104B5FF0 /* RenfoModels.swift */; };
 		10A31A001DA57AE1B0B5AB33 /* ActivityDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D190944DFF559848C7487069 /* ActivityDetailView.swift */; };
 		11CAA3043B9E9F9491383EB9 /* LiveRunDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1BB177E7C87E1ACC3C64490 /* LiveRunDisplayTests.swift */; };
+		123F1E6C72429D622C1E783C /* WeekPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CD9576729454DC9A41B1C40 /* WeekPage.swift */; };
 		1276768457E7F687DF33671E /* RestDayMini.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06C01EE30037F9E5C4800F85 /* RestDayMini.swift */; };
 		1446A63A9BBC4E9DA57186A7 /* PlanGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62A1A0756297FC10211EEB95 /* PlanGenerator.swift */; };
 		14A24395149617D03AB9F64A /* SessionBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27D8F44A98303FEE3588914E /* SessionBuilder.swift */; };
-		15D36AEE6B62C1339AED0189 /* PlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D9DF1F858DC7BA1C579113 /* PlanView.swift */; };
+		15A44F5C308933ECFA03E19A /* Figtree-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B526F288D40EB8BA98C40498 /* Figtree-Medium.ttf */; };
+		15EDBC183F9807CDCD9085B1 /* Figtree-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B42611D57B727CBE7763A5D2 /* Figtree-Bold.ttf */; };
+		16383759E86517E445123265 /* PlanPathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168B0F205327766F9360C9A1 /* PlanPathTests.swift */; };
 		17E36E734EA4761F0B3FBADD /* SessionDetailTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCC82D54E9C04B8E3B043087 /* SessionDetailTests.swift */; };
 		1840EC39007B41B7A9DA84B5 /* RunWorkoutFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7716DB0E34571C6D3F93627D /* RunWorkoutFactory.swift */; };
 		192C11FE14950BD17220B8B3 /* TrainingDaysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD08213E28A7BA60061A2A2 /* TrainingDaysTests.swift */; };
 		19D5964FCB4FBAA25413AD6B /* StrengthGuidedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5055CE44BD448E02491CE004 /* StrengthGuidedView.swift */; };
+		19EAF9A08EB69174157EDF48 /* ChronoEffort.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06F40DBF3EDE9A595348EC25 /* ChronoEffort.swift */; };
 		1A990F24E0EBA8DC5A592BA3 /* IntervalPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CB39725F9C911F3E8EB18A /* IntervalPlannerTests.swift */; };
 		1B0C5695EB182A024832026B /* WorkoutKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1321A0C4A4FA8CAB6096AC8D /* WorkoutKind.swift */; };
+		1B7A74C69853853A67E7507D /* SessionOutline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06F31B649E1C7FE98F2E909C /* SessionOutline.swift */; };
+		1C81205B63EDBF57199B3C48 /* RunTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A7969221973EDDC5C8FB67C /* RunTracker.swift */; };
 		1D7348259D85B79A1CAD1826 /* RunTestViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 828BFCA5524A7DC0A035F3DE /* RunTestViews.swift */; };
 		1DA08F23EF8FB6BC47D2241D /* DayOffPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8A098D0C1F46B2A20F9A9D9 /* DayOffPlannerTests.swift */; };
-		1DD64E517674D6B442D43E61 /* Outfit-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EFCD52B3FF61A80EF853190A /* Outfit-Bold.ttf */; };
 		1E20496EC9E94FA4A73CAD8F /* ExerciseGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3819F510E1AE826C638EB6F3 /* ExerciseGuideView.swift */; };
 		20BC221B3BE4F9DA12F0EBC5 /* RisqueBlessure4.mlmodel in Sources */ = {isa = PBXBuildFile; fileRef = 9A525F9E43197A89A01A5EC3 /* RisqueBlessure4.mlmodel */; };
 		20E617C35C996149E0CADEBE /* RenfoWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30A9807BC6554CA44DDAB68F /* RenfoWiringTests.swift */; };
+		21AA71722A3A098202C5C383 /* YourDaysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3451B0347D62DE6D04F2E83 /* YourDaysView.swift */; };
 		22DF36792110D5CBDFABFA51 /* CircuitPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 583039B925C12FF97DF363A5 /* CircuitPlannerTests.swift */; };
+		24F5E8209F358295FE544071 /* DemoCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 237684209564CB435EA9FAC6 /* DemoCoach.swift */; };
 		26E2466C37150EDF5A9B2B4A /* LegacySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6535819649A52831F59E1B7 /* LegacySettings.swift */; };
 		26F64655FC5491630F1F26D0 /* exemple-plan.json in Resources */ = {isa = PBXBuildFile; fileRef = C4C696570245BF16A3413FEB /* exemple-plan.json */; };
-		27E0873184F27FD11300FE3D /* Outfit-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2ED3110F4831A88C21CB891 /* Outfit-SemiBold.ttf */; };
+		271D37F4825673CA0BE715CA /* DoneItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330FA2C1B1B7FC194D8A192A /* DoneItemView.swift */; };
+		284BC443D0B192B097C6493A /* Figtree-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B42611D57B727CBE7763A5D2 /* Figtree-Bold.ttf */; };
 		28CF63EFBD4C0E308E310771 /* LoadPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 508C84681B4154274EE8C62F /* LoadPlannerTests.swift */; };
 		28E02D97C62AAF07894774FE /* SessionGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CA4E9E34F5493DD0AE603B6 /* SessionGenerator.swift */; };
 		294F0DEA3F6FF74A5BD4EC75 /* DoneState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1918A0774BE3786CD7BA18EA /* DoneState.swift */; };
+		29731CAD524D4CCA6B8EBC9B /* BarlowCondensed-ExtraBoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F06A5C643F0754355238D302 /* BarlowCondensed-ExtraBoldItalic.ttf */; };
 		29F5E25112DCAEDF6319B32F /* DoneState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1918A0774BE3786CD7BA18EA /* DoneState.swift */; };
 		2AC214B24E8F9170F7397EE8 /* WorkoutKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1321A0C4A4FA8CAB6096AC8D /* WorkoutKind.swift */; };
-		2AEAC769B82B18D9D833027F /* Outfit-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 115586EA3063303368467DC1 /* Outfit-ExtraBold.ttf */; };
 		2B35347C6181C3779F801319 /* ReplacementPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBB48E70F03A457B66D6E38F /* ReplacementPlanner.swift */; };
+		2BE36763E2015952B327D73F /* BadgeParty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7960FEB92BE5BE6A30D42836 /* BadgeParty.swift */; };
 		2E0BB307FBC1F0B713414A52 /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE9B13CEEDBF92FBEAEC23A /* Typography.swift */; };
 		2E1144022454E7717EB8AE43 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 276E7638F419A5D3A0590E11 /* SettingsView.swift */; };
 		2E2F80F454BE69994307A352 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469890DB7F1BA9D23EB804D4 /* Theme.swift */; };
+		2E6EF9DF9180C5B30ED16D63 /* BadgesPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EA09622241E4DAFDFA2738E /* BadgesPage.swift */; };
+		2F2EE89A6AAF37F7A4C2C693 /* PlanRaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = A570832E733D92832FC8B385 /* PlanRaces.swift */; };
+		312B2E86A747BF47A2CEF7F2 /* YourDaysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 535004463527860D8DA89CA8 /* YourDaysTests.swift */; };
 		31441E9FD1CB64418483BE96 /* PlanEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0C77A15521AC5DF2E2C5DE /* PlanEditView.swift */; };
 		31C8C476F1DF6AF1317FB7C8 /* LoadPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200F4B786F75BE43FAC7929B /* LoadPlanner.swift */; };
 		323273B63571A108DFB0959B /* PlanTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4F7CC45AA5631D89F50FAE4 /* PlanTools.swift */; };
 		32858CFBD77803091E3ECDBD /* PlanDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15D0FFCC8C4ABBBBAE1C1CC4 /* PlanDraft.swift */; };
+		3366F31676D645975C93C838 /* DistancePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBC0ADA88395468CCE2253CF /* DistancePicker.swift */; };
 		33F045FDCE978E53CF523BAC /* PhoneWorkoutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E68AE058198514E36DB1D5E /* PhoneWorkoutRecorder.swift */; };
 		34D490917ADCECB31226691D /* StrengthRunView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06DC198093FF72A80A0765C0 /* StrengthRunView.swift */; };
+		35722423D99B3F326A93C4C6 /* CoachMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8DBC43302EF94D00DA31204 /* CoachMark.swift */; };
 		3661AF31B033792E6848E325 /* RunTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D93C8E5D62DA8B9C0C5C740D /* RunTest.swift */; };
 		36A5207C2B807FB47BB68F36 /* MartialHomeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F154AED1E96A3DB3AFD2FC07 /* MartialHomeTests.swift */; };
 		386AB2FD1315A371788C6D4B /* LiveRunDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF6B9B6EFBA79DC83AE9B433 /* LiveRunDisplay.swift */; };
 		388899C7A5A6A273BE48F330 /* RenfoRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7613A68FAEB9360745E5040A /* RenfoRecords.swift */; };
+		3910793C36AEF6E36C066419 /* PlanExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D673013FC7AB76529E7C89B1 /* PlanExport.swift */; };
+		3A343CB19941C299E513E884 /* FlameShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF8B81E4B88F561656F079E /* FlameShape.swift */; };
 		3B1B88D7CB6ABAC1DFAD6330 /* HomeWeek.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F7A31251C7C102888E383FC /* HomeWeek.swift */; };
 		3BBEDC71D00F1CD8C1951D6D /* PlanModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E1EC1613EDFBF0429687AC5 /* PlanModels.swift */; };
+		3CB18FC9448535AE0AE8C6DE /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07AFC624C573EE2A7F37EF1B /* Motion.swift */; };
 		3D3675CB7396E7C5BBB0BE7F /* EasyRunWarmupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B47DB2C2D165F7B8081F202A /* EasyRunWarmupTests.swift */; };
 		3D523E36DA2D768BBD257055 /* SegmentedChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = E56466260B3F81B7EF2535F3 /* SegmentedChoice.swift */; };
+		3E2EE7BA729685CDF908748B /* OFL-Figtree.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5D7B45DBC0103AAFB8555C49 /* OFL-Figtree.txt */; };
 		3F6CC9E499FC5CAF6599E731 /* PlanDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9945A4A769C10E083F4822CB /* PlanDraftTests.swift */; };
+		40978A6FD489A66B7367F696 /* AthleteLife.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC3449CC0B0D88A24DAC5E13 /* AthleteLife.swift */; };
 		409A0307919FCEEA9C15A517 /* WatchButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFB32011DD22151450EEEB28 /* WatchButtons.swift */; };
 		411B948974297B5F628405D6 /* CoachStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E56D00CF919BDFFFD3935AD2 /* CoachStorage.swift */; };
+		4279D858DD89907F7B60CBA6 /* CoachNewsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54810EA70C31928DB37E08DB /* CoachNewsTests.swift */; };
+		431C25598781AD9EE6F66A3E /* WatchTalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C3E634332DA52354909F3B0 /* WatchTalk.swift */; };
+		43BA88CED3F5FD07FCC0583B /* PlanUndoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0E5231B3EC41C220707D7E /* PlanUndoTests.swift */; };
 		43F18FB2DCD8D19787D3F09F /* CoachMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B3EB494C46C4402E73C0E32 /* CoachMemory.swift */; };
 		45B083FFD5F8E87FB6F5D2CE /* PlanRecalc.swift in Sources */ = {isa = PBXBuildFile; fileRef = C74C1E98985D02967B6A5F03 /* PlanRecalc.swift */; };
 		45D2EA33D7B1FA5088557310 /* LegacySettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC3901BC32E255487A17210E /* LegacySettingsTests.swift */; };
+		46E8783F6EA8C6B839FA00E7 /* RaceFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7249C6A2C9102237175BC740 /* RaceFocus.swift */; };
 		48CB0B3922F84D7454E7B3CF /* SessionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBAAFE8345EE6AA42B016057 /* SessionListView.swift */; };
+		490DAE3D53B620C27D7D323E /* BadgeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 851316974E7F98FE1B6D7CAA /* BadgeView.swift */; };
 		4A115F236F411E3699373BA2 /* TrainingDays.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDB438F4240531354BF3015C /* TrainingDays.swift */; };
+		4AD6CA622F031C4B922E8F30 /* RaceFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FF01A71F9F14D3531692DA /* RaceFocusTests.swift */; };
 		4BAD1EF3BB3D5C549DFAD151 /* CoachWhyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47FA4A8676A172FB84BF3BD8 /* CoachWhyTests.swift */; };
 		4BB5B6D42C271A74F444F734 /* ExerciseLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5A6F77FC2EA09B7D407281 /* ExerciseLibrary.swift */; };
+		4C89D2506DE7CCF83F8038D1 /* RaceTalkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83AEFFD4EC2A83AB9714CA66 /* RaceTalkTests.swift */; };
 		4D3B119413D5EA9763F8942F /* AchievementsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 073C36E53988C248008FDC61 /* AchievementsTests.swift */; };
 		4E4412D35E996BE39AA5F4BB /* PlanIntensity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FFC5675FEFBC94118CE135 /* PlanIntensity.swift */; };
+		4E9AF62518AD0D6528EC5B33 /* SessionBlocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3626327BECBD1E08CC6A4561 /* SessionBlocks.swift */; };
 		4F7F79FEF1450AA7D96D4FBD /* PlanSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73F64AF60B5707465F757F75 /* PlanSettingsTests.swift */; };
 		50CC11C9DC4664B4E196F17A /* ExerciseSteps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52A0C3D6C603370220CB9749 /* ExerciseSteps.swift */; };
 		5122F34F87AEE73CA3FE20B0 /* RunWorkoutFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7716DB0E34571C6D3F93627D /* RunWorkoutFactory.swift */; };
+		519D628C4297B49DCE8FBB92 /* PlanStoreChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2739E5BD49DE7E63A47B1574 /* PlanStoreChat.swift */; };
+		532AAD06E2AA505CBA3246E6 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 127591EBE438BD7E768BFCA2 /* HomeView.swift */; };
 		53C27C4C772AE23BDC8C436A /* HeartRateZonesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09136712022191CED8CC7A78 /* HeartRateZonesTests.swift */; };
+		53C93605B1B8EF56166FE771 /* PageOrSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B16F4B01F8F1716A1D16B3D3 /* PageOrSheet.swift */; };
 		5500DDCC67021829BC7F6655 /* PlanChangeSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B47CC4BE644A7A75DBD0F51 /* PlanChangeSheets.swift */; };
 		56952804860E6F6109693D28 /* IntervalPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEDE7613B1982C06F2A84EEB /* IntervalPlanner.swift */; };
+		5842F602548416C217499A55 /* ClimbMeterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58FBF1F6069C8E33680C62E4 /* ClimbMeterTests.swift */; };
 		5A9CD021F0A4D707B5532715 /* StartOnWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E2BDDF89704716BC45D9B3 /* StartOnWatch.swift */; };
+		5B97B73F68C681C81E7811BC /* RaceForecast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59B14774D6BFEC99BC154C74 /* RaceForecast.swift */; };
 		5BBA3D4EA705C219202B2C5E /* PlanEditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0216341698DA2C8E017B29 /* PlanEditTests.swift */; };
 		5C07E14D5BC734777280D6A6 /* WizardComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ACCCB90170FD61195AF4A60 /* WizardComponents.swift */; };
 		5C0EB3C81D28EA5B80BC1E69 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10CC75E5364452A24F61B34 /* DesignTokens.swift */; };
 		5CD4CDD782D9C2E84E5FB1BF /* SessionAdjust.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13CE692C78AF6FE152D49881 /* SessionAdjust.swift */; };
+		5D0F8F3806A30D74DCA95245 /* BarlowCondensed-ExtraBoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F06A5C643F0754355238D302 /* BarlowCondensed-ExtraBoldItalic.ttf */; };
+		5E7606EB6AA28C12CCA91E69 /* SportCurvesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71DF043F90C661F8DA66734C /* SportCurvesTests.swift */; };
 		5ED922B6D4F1954261DE2B75 /* PlanCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7243736ADAC582E44CBEB46D /* PlanCalendar.swift */; };
 		62AB6368CBD9755740382A47 /* PlanStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99C07CEB41DF40D00D6B5767 /* PlanStore.swift */; };
+		62E0CE5A60F9B4519C1E25E3 /* TrendLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAB6F02475E9C2736354EE70 /* TrendLine.swift */; };
 		63851E5726409024D24A042C /* WatchCaptures.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8267B20E1E74B1EB1864AF5 /* WatchCaptures.swift */; };
 		64FD0625C957C2647AC61A59 /* LiveRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 344555363022BC58F994704C /* LiveRun.swift */; };
 		6610A7D9E7FF0DB294A96539 /* PlanRampTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9396D91F246473C23A1CB2AD /* PlanRampTests.swift */; };
 		66628B8ECA6051B40DA2C1C9 /* GuidedClockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17411664D0EEB72BE1B45AE /* GuidedClockTests.swift */; };
 		67B4BAF34714710069B10CF1 /* GuidedMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CA4EDBCD0868030C7498689 /* GuidedMirror.swift */; };
 		67F5FB0946201DBC784B9941 /* IntervalRunView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 720370AB747C8CF84F1B287C /* IntervalRunView.swift */; };
+		69026EB2BB14ACE57C7CD286 /* HeartCurveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46070C59846BE342548E0851 /* HeartCurveView.swift */; };
 		6931F53CCAD79CF665614FAF /* HeartRateZones.swift in Sources */ = {isa = PBXBuildFile; fileRef = E476905BAE15183B05FC6FAB /* HeartRateZones.swift */; };
 		6AE297B4AC00AB99D01A5B9A /* RisqueBlessure1.mlmodel in Sources */ = {isa = PBXBuildFile; fileRef = ACC3CEE72BA6146F08B81DC2 /* RisqueBlessure1.mlmodel */; };
+		6B977D429A789EC527F43886 /* DoneElsewhereTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9853F5ADD8C6FA180766275 /* DoneElsewhereTests.swift */; };
 		6BAFF1E2B39DF83640533801 /* CoachDebrief.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8157CB03D0044B8872D100BA /* CoachDebrief.swift */; };
 		6C0AD4B38F01A4E58A039DFB /* ProgressionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2721746462ACEF50A0DF65 /* ProgressionModel.swift */; };
+		6C87182B7C602A8189080599 /* GuardsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C6A6C95A9E97A7FD7AAC8F9 /* GuardsSheet.swift */; };
 		6CBE685E60DD76B7228464BD /* CoachChatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9125ACB3E7B0F3A60DF6B370 /* CoachChatTests.swift */; };
 		6DA58566B452EF5C798AA72E /* DestructiveButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAEAC8B7EFE1AEA3EEB3B30A /* DestructiveButton.swift */; };
+		6DB8299AA7C9EC0B03BE25A9 /* ClimbMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C664A38302BA92F3879AB2D4 /* ClimbMeter.swift */; };
+		6EC3E5690D485A78889384A6 /* CoachMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8DBC43302EF94D00DA31204 /* CoachMark.swift */; };
 		6F235773CE077969E3442D8A /* HealthHeartRate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A307095AFEE3FD46FDF10110 /* HealthHeartRate.swift */; };
-		717CC985D3C28FA95D2714C0 /* Outfit-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9065AE64029D887414A302BC /* Outfit-Medium.ttf */; };
+		71A6F9BC0F23C0E5DD19A9B0 /* FormattedNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F78012B7A387EF1794F661C0 /* FormattedNotes.swift */; };
 		71C78F6391EE995302756648 /* ExerciseLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5A6F77FC2EA09B7D407281 /* ExerciseLibrary.swift */; };
+		7218195F0F2BD89A3E832FDD /* AthleteLifeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87582C88E76AAEDF37669E30 /* AthleteLifeTests.swift */; };
+		722038E1F4FA6D5C3DED3CFD /* BadgeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4313E46D9845D1BFBBFF301B /* BadgeEngine.swift */; };
 		72CA453B9DEF66AEEE4851BB /* CoachButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD1FAEC2DEACF2FC8226ED6 /* CoachButtons.swift */; };
 		7434CFD4D220169FEB62F61B /* LiveRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 344555363022BC58F994704C /* LiveRun.swift */; };
 		757442836AE9F885E8AB490A /* ClimbCounterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D07617B5E2E61F5866F6B1C /* ClimbCounterTests.swift */; };
@@ -116,26 +162,28 @@
 		79581B73200E8E87AD7FAE59 /* InjuryRiskTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B606C06E812E819DAFB88C2A /* InjuryRiskTests.swift */; };
 		79E5E62F170FCBBA3278521B /* BackupViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F785CCA27E4D0704992DB642 /* BackupViews.swift */; };
 		79EDDA1211FD2C5DDF7CC9B4 /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6097D8724285314AF6D5C949 /* DemoMode.swift */; };
+		7A13FA59F1C225A417FF8329 /* PlanRacesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7238BB3AE7ED7776D5457998 /* PlanRacesTests.swift */; };
 		7A8243231ABA8AE95DE5175B /* AdaptSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65672ED6E3738AAB9E7493A0 /* AdaptSessionView.swift */; };
 		7B87EB4641615C0C5E068564 /* HealthRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91F80AA73CA280B3A1D1D9CA /* HealthRecovery.swift */; };
 		7CA35F8C2CB3663BBD00F683 /* PlanChange.swift in Sources */ = {isa = PBXBuildFile; fileRef = 177391D6477F2272A627C052 /* PlanChange.swift */; };
-		7D57B6982F5273FB3BEAE8C4 /* Outfit-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2ED3110F4831A88C21CB891 /* Outfit-SemiBold.ttf */; };
+		7D2750053F56D29557424236 /* CurveCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 610616FFD3B9EB69C092A4CA /* CurveCard.swift */; };
 		7F240FBB125630B4B79B89B5 /* PhoneConnectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BFF2B6DE85353BC2F5E9726 /* PhoneConnectivity.swift */; };
 		7F2A1FD7C7F9E547512CE23A /* PlanModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E1EC1613EDFBF0429687AC5 /* PlanModels.swift */; };
 		7F2DE6131F6EA60C8AE65BBC /* WeekComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6662F31E20824D39EED8074E /* WeekComposer.swift */; };
+		7F884623FA084074A46389EF /* SessionStagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF70D2236C103F997BFE7062 /* SessionStagesTests.swift */; };
 		80146B299CFAC8BDBC5EAD55 /* HealthPermissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CF7AC31F6D6F52356127F2 /* HealthPermissions.swift */; };
 		801C62B7D0E42C0843D23D1C /* RunScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99BD1ECD404DB2315F4CB7D8 /* RunScheduler.swift */; };
 		808A9DB1C62B902AE304D85A /* GuidedSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4429CC5D1F4AC1DA6F5ED8E2 /* GuidedSessionView.swift */; };
 		80F341FDEBEBDE36145F0416 /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6097D8724285314AF6D5C949 /* DemoMode.swift */; };
 		8114A82FDF9E0E45EE1F6E6B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 36ED7C29460F89A7A9A816B1 /* Assets.xcassets */; };
 		8118CA7306E3723EE11F4722 /* NavigationBarStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 274FB8C9CA43AFA77F3E3430 /* NavigationBarStyle.swift */; };
-		816A05FD7B69A6E08F79DA15 /* Outfit-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3A94A8554D3534DDA5A5B299 /* Outfit-Regular.ttf */; };
-		818C210E3213408061381F1F /* OFL-Outfit.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6E3BD735048A1D2577516BA2 /* OFL-Outfit.txt */; };
+		82429035BFEBC584E95F1A06 /* FlameShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF8B81E4B88F561656F079E /* FlameShape.swift */; };
+		83B44225B000B3FCA4A5EB48 /* HomeDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA16F0C08513D8CFB328EB5 /* HomeDay.swift */; };
 		85C22B8E193F58C1E1D8C77A /* RenfoModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7403F26FD6453F78104B5FF0 /* RenfoModels.swift */; };
 		85F5E5B8D6CC550C96E2E5A3 /* FeedbackPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A535570E01A094C3E524720 /* FeedbackPlanner.swift */; };
 		87993750DF9FB3D9A8CD62CB /* CoachApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 912D6F261042F3CACC531D2D /* CoachApp.swift */; };
+		87ABDA75311E94E17234BA22 /* PlanChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36D30D9942F1BFBCAA9BD363 /* PlanChecks.swift */; };
 		87D75285178084716F02B459 /* WorkoutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A98D9EE13E10A332EC287DF /* WorkoutManager.swift */; };
-		8823366D3A52E0B2A7D52DD5 /* Outfit-Black.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3D495D87289FD2F14C06D471 /* Outfit-Black.ttf */; };
 		8851917B14F114D557C2BADC /* Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9056F5D04264F46981160C72 /* Backup.swift */; };
 		88E924B9C40EFF83008D24D4 /* GeneratedSessionProtectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A45A97981AC85BC49BA284F8 /* GeneratedSessionProtectionTests.swift */; };
 		8BD894B81610F0D53763C40E /* CoachWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 4D3E65D02A73AC0CA8236C13 /* CoachWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -144,32 +192,50 @@
 		8DB983CCDB16DB0779DA5E03 /* WorkoutScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56FEFFD9C39F28F9938C9D07 /* WorkoutScreens.swift */; };
 		8DE874F8DCB8B0E239EAC707 /* WeekOverviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A301BB9FE8C56AB22A4AD2BC /* WeekOverviewTests.swift */; };
 		8E4351C368E6F423D0DB1415 /* DemoPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A605DA9E42746D6AAD11D4 /* DemoPlan.swift */; };
+		8E97BB4EDF471C492A8569C6 /* FirstTalkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4376DB10D9C2CBF2AE236E89 /* FirstTalkView.swift */; };
 		8F148A94BA426F56B6317A92 /* CoachModules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D82669D91ECEDFA1646C365 /* CoachModules.swift */; };
+		8F680C86C4748AB7930A44A0 /* CoachDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86FA5C84B25C211B4B8FB348 /* CoachDesk.swift */; };
 		8F8F64CAE53D0E81E5F37EE1 /* DayOffPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39A060093F41D77C48CA24F7 /* DayOffPlanner.swift */; };
+		8F93259116091309751293C5 /* CoachNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 744AE8E5B1E91A362904213E /* CoachNotice.swift */; };
 		8FC240EDCFC733F308904E55 /* PlanIntensityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C2AF906766BFC74E40B5658 /* PlanIntensityTests.swift */; };
 		8FFC3B6BAE2FDB27CC68A514 /* ExtraActivityPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C97289243940E2B96242B26A /* ExtraActivityPlannerTests.swift */; };
 		905EE1E54683208A4CFDF3E8 /* Deadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DA20173CFDA2D84BE4F9D1C /* Deadline.swift */; };
 		9161B4E2AA2D3B4A7293D7BD /* WatchSyncQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5D2E14E9042E95E3A6888B /* WatchSyncQueueTests.swift */; };
-		92D6FC9D3DE1C63A6C0B238F /* CoachDebriefView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAAC901115FA516DFA5FF2FF /* CoachDebriefView.swift */; };
-		93B36E4537D6BA45FD7E6B60 /* Outfit-Black.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3D495D87289FD2F14C06D471 /* Outfit-Black.ttf */; };
+		91A55633AB8F2D5349B853E9 /* OFL-BarlowCondensed.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4053D9E01ED473DAC417742F /* OFL-BarlowCondensed.txt */; };
+		91D0810CDC28B9A21F3C6C8B /* GoalCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB8F39FB3D7B877B430F3B58 /* GoalCard.swift */; };
+		923116A586836A83E1134B64 /* ShareFileSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F896CB047F4B1FBF2F850DFB /* ShareFileSheet.swift */; };
 		94049BE33654FC92EA26875D /* RecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BD082806FAFAB0E7EDEDAD0 /* RecoveryTests.swift */; };
+		95C8B8E99BA8D9F2DDA85867 /* StartSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A41E21DF78E3A25AE8989016 /* StartSession.swift */; };
+		967C07C40A7B5B23C2C51B35 /* PlanTalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73535EB7EB072DD87A7FA25B /* PlanTalk.swift */; };
 		9684268B64EB4275BEC6D8B1 /* GuidedMirrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 008E0BC08E7B7EB1E9B7F3FF /* GuidedMirrorTests.swift */; };
+		973DDEAA5DD3A8713747DA41 /* SportSymbol.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFADED11A036EEB5F7352C7A /* SportSymbol.swift */; };
 		975C8C30485A926452CC6908 /* SessionRunningBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C67EFF86ED685B3EBC6559ED /* SessionRunningBanner.swift */; };
+		982AE05A4266E0ED2D0EED1B /* SportCurves.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4ED3AB251DF5B8B857B88A /* SportCurves.swift */; };
 		9864820B0A6A6402059B7934 /* SessionDurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCCC80F611E495D0E71AC04F /* SessionDurationTests.swift */; };
 		99CE6B35C6264F93191CAA51 /* ClimbCounter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 116379D33C4E3A6E07EB2FE3 /* ClimbCounter.swift */; };
+		9A3BB54D96EEF017A990A037 /* Figtree-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C2FCEC711A00F72AE985E27C /* Figtree-SemiBold.ttf */; };
 		9B9B5785F591A665D43AFE14 /* GuidedRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA946F497AD7F3C9D3F61907 /* GuidedRun.swift */; };
 		9C084966137E69EA9BBB0511 /* CircuitRoundsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099ACA6C049EF9DB1625C1F7 /* CircuitRoundsTests.swift */; };
+		9CA7E4CC8F5B7FA0B79D2A81 /* FirstTalkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C7A767648E6593FDEBB17DB /* FirstTalkTests.swift */; };
 		9D4862496CFA2F89246CD238 /* CoachCaptures.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5087627E360F0D4D6FD9FC7 /* CoachCaptures.swift */; };
 		9DE8E796EC1E88D558090CEF /* HealthReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BC2FE5D6D5989A6C962A7D0 /* HealthReader.swift */; };
 		9E803EBBAB40697186466CCC /* HomeVariantTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55A7998B8FBD6B86ADC046BF /* HomeVariantTests.swift */; };
 		9F2D3CC69982EC70C86037EA /* Recovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43FD26E8565A6D7919FE85CB /* Recovery.swift */; };
 		9F6CFA43E07CB452A9CEFB25 /* SwapFollowDayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72C35E1E2D5D4F2F3C3D9DCE /* SwapFollowDayTests.swift */; };
-		A3E9CE26E226C5C20E9EA39E /* OFL-Outfit.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6E3BD735048A1D2577516BA2 /* OFL-Outfit.txt */; };
+		A0FE1A8CC6DF8481F81C4521 /* WeekText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DB02DA5E33CEB581F383A1A /* WeekText.swift */; };
 		A41A857D9F52EA38B636BA77 /* GuidedParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BBD304FF18A82D09AB13418 /* GuidedParts.swift */; };
-		A61F07ADD1A3211330292A7A /* Collapsible.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEE5665EC92A631AFA09DBCE /* Collapsible.swift */; };
+		A543B8FBCCB6E7AC78A1A3A2 /* BadgeCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C21A9ED692145C3C6F972FB /* BadgeCatalog.swift */; };
+		A87B48639CFFAA9218763F1C /* HealthClimb.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42B7C49CF8F42F6DD073BF5 /* HealthClimb.swift */; };
+		AA24BB5C9A393EF0E16B8D3B /* ProgressPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9662ECB402359F1B332D5CE8 /* ProgressPage.swift */; };
 		AA8E9E08A816D2DE1F2795BD /* CircuitRounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B25DB54E691BBB8B3C32CE9 /* CircuitRounds.swift */; };
+		AD352031776134AADBE045F0 /* WatchTalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C3E634332DA52354909F3B0 /* WatchTalk.swift */; };
+		AFED0FAA15A5F50C2451C843 /* CoachWord.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2033D98460984AF71740C50 /* CoachWord.swift */; };
+		B04B6FB8398194F6E8DB2582 /* BadgesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55243D604F10A3CB3D34B7E0 /* BadgesTests.swift */; };
+		B11D6A40C70E8837138E82B9 /* CoachNews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C355EBC2B2441B8DA3471C1 /* CoachNews.swift */; };
 		B13AD6ACE9B0441EB55CB474 /* IsolatedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2387D0711A96968259E2BAB7 /* IsolatedStore.swift */; };
-		B1C0939FA557A98D6EB63BC2 /* DayOffSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F6DAA0AB8197B95DCDAE0E0 /* DayOffSheet.swift */; };
+		B55057C06562948CEB5C40EA /* CurveStory.swift in Sources */ = {isa = PBXBuildFile; fileRef = E29DA3BD009223F2ACFF76DD /* CurveStory.swift */; };
+		B55ADAB59F8EBA6B8B5CED1D /* CoachBubble.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7BFDFCB053E98CCFE7650D9 /* CoachBubble.swift */; };
+		B6C4C941CAC6EF416AFF40B1 /* RaceTalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84B7218CEB0CCE51423E9575 /* RaceTalk.swift */; };
 		B6CC064B9B28308E11B01DCE /* GuidedRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA946F497AD7F3C9D3F61907 /* GuidedRun.swift */; };
 		B7A22FB8EFF435CC589FFC6D /* StrengthRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95C1E1137B23D458513FDF5B /* StrengthRun.swift */; };
 		B87CBD91CC00DFED611F137B /* SessionGeneratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2055FF5F3E0060DCC923190D /* SessionGeneratorTests.swift */; };
@@ -178,70 +244,88 @@
 		B992C5D1E3BC1E862FE8B5B3 /* HealthDistance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53C443B5E3CF8CDD9C2986DF /* HealthDistance.swift */; };
 		BB3AC28BCDB75BB5698400E1 /* RunInProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36D1E77B6BCF170C51852F72 /* RunInProgressTests.swift */; };
 		BC5EF199242F3CD6B4BC4119 /* PlanGeneratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91216996909C0C840A8EA989 /* PlanGeneratorTests.swift */; };
+		BC744FAC887CCE1BF64345CC /* PlanUndo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 640B9983B9ABF4D3A0FDC488 /* PlanUndo.swift */; };
 		BE3D26ECA8C34216B129D4FE /* GoalProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE1399E68528CA28B8C7068A /* GoalProfile.swift */; };
 		BE7EC8AF037D7BD40CE6241E /* RunProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 378AA28A2580071F7F3FC9D6 /* RunProgressTests.swift */; };
 		BFBDCAAB77CFDB63E71E25ED /* InjuryRisk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E9846D10CE2561660401790 /* InjuryRisk.swift */; };
 		C0796FE36069266D3A8FCC68 /* LiveRunTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54E902F2E97ACF976048816F /* LiveRunTests.swift */; };
+		C0EF3B70808D8AF0202B3FEF /* SafetyMarginsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EF5B178040D9AB7F220981F /* SafetyMarginsTests.swift */; };
 		C2C5592EDC3C922F578266F2 /* CoachWhyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A66841234EE58A73C42D591 /* CoachWhyView.swift */; };
+		C2FDA642CED4898D7ABC5C8D /* FirstHello.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCC6CFD857BDC3DE6E1AD53B /* FirstHello.swift */; };
+		C37A14A38AAA05DE6A0B7325 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3973C1D1EA95A152C6EAA5B /* ChatView.swift */; };
 		C3DBDD053EA1A947866AA7A1 /* AdaptRunKindTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19AAA7125E9D98CC586824A9 /* AdaptRunKindTests.swift */; };
 		C41EB81B2413AEF3EC2FF805 /* DoneStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 734F29FDA42962E3833F9726 /* DoneStateTests.swift */; };
 		C4A73D7260153227C62B04D4 /* CoachDebriefTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C80D13C51B6EC94C7878F23F /* CoachDebriefTests.swift */; };
 		C52FB31B1C8E303332E037DD /* MartialRoundsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89507D7418D9791A7BB6AFC7 /* MartialRoundsTests.swift */; };
 		C61AF41F4D2C715D8A8F1CA0 /* RunInProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C57232BE26FC3EC5934D998 /* RunInProgressView.swift */; };
+		C7448F33575EB6CD82527937 /* Figtree-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B526F288D40EB8BA98C40498 /* Figtree-Medium.ttf */; };
+		C745A508D102646037807DD8 /* MonthOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD4E6CB91A59C65C11C4612A /* MonthOverview.swift */; };
 		C78B50FEB9B9AC274A641ADE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0AB28854C9073EAF6FBA2CB9 /* Assets.xcassets */; };
 		C7DB696C1623C0510679999D /* PlanCreationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CBBE74A5A6A108C9C746171 /* PlanCreationView.swift */; };
-		C83AEF6EF26B194CEC549EAC /* ProgressPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BF09038D678D4DAA2EF2A80 /* ProgressPage.swift */; };
 		C86948CD510D86551AF7424F /* RateActivityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CBA8F6FC1FAEFCDDB3D7E04 /* RateActivityTests.swift */; };
 		C8D35C24AAB2FDF411C94373 /* LongestRunSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A531C92C09FDEE059AE77BBC /* LongestRunSafetyTests.swift */; };
 		CC33DBD21639F3450473B331 /* RestDayMiniViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1749A16F63AAE02637C69AFC /* RestDayMiniViews.swift */; };
+		CDA6B1291446C726322992A0 /* YourDays.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51BE82688337CB9BBE000278 /* YourDays.swift */; };
+		CF319AD4B48565234DC28134 /* FictionalAthletes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A29F371B259FEFF1C5660992 /* FictionalAthletes.swift */; };
 		CF888617DC2B3D50A255430A /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE9B13CEEDBF92FBEAEC23A /* Typography.swift */; };
 		CFD34CC41916E1323A375525 /* GoalProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11E643EE4D3A3D046CC8EC63 /* GoalProfileTests.swift */; };
 		D0A89CAF948B13E4DDCA9020 /* ReplacementPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6A4697715F38F491E76EB29 /* ReplacementPlannerTests.swift */; };
 		D39082235DCC2D4010934231 /* BackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BAB12D1061C76DA04C26880 /* BackupTests.swift */; };
 		D4C510074E0F94BBDB7AFC3E /* GoalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD6A5D16FE8681B83CCD48BE /* GoalViews.swift */; };
+		D4CA3A0A38588566B8AB1A96 /* WatchTalkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47E4C49AEF32D36F436B4308 /* WatchTalkTests.swift */; };
 		D4F7CA99EA1B2F9FD683C513 /* RenfoRecordsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABE0507812763CFED1A67760 /* RenfoRecordsTests.swift */; };
 		D5A7F2B738731E74D199738F /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469890DB7F1BA9D23EB804D4 /* Theme.swift */; };
 		D5AB0F7473994D10B4ACBB1B /* CircuitPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9E304D13C73A6EEE2794EDD /* CircuitPlanner.swift */; };
 		D654AADCABA1DD7034905752 /* ExerciseSheetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 713B023C5B8E21E22FAB50E3 /* ExerciseSheetTests.swift */; };
 		D850C7ADB4742224D28B4E7C /* DeadlineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66DFA61A687F2307C03169AA /* DeadlineTests.swift */; };
+		D872016C425F93DCE9AE52D4 /* DoneItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BE85C093659DA2EE1AEC4F4 /* DoneItem.swift */; };
 		D944B1D716EA7D225C425484 /* WatchPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D918AB6B1BDD554C77ACA4B /* WatchPayload.swift */; };
 		D9FB553C937BC7C3890514F8 /* GoalDetailsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7E0C2F99B88BF3C787D961 /* GoalDetailsTests.swift */; };
 		DA18A4473316783383939824 /* SessionDuration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BF15AF088A1D4EC91B739DA /* SessionDuration.swift */; };
 		DA461C2AC9A24A5958F3D3E6 /* CoachWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05EED4368A1C5978F355FC97 /* CoachWatchApp.swift */; };
 		DAE65D39F461804CB13DF615 /* StrengthClockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE9C1B9FB0E9FE5572FF9F45 /* StrengthClockTests.swift */; };
+		DB4C247171A3374F46A09F9C /* CoachNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E8FDB0846CAFA7E9FBE3D6 /* CoachNotifier.swift */; };
 		DBFF532471658F0498ED131D /* ClimbCounter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 116379D33C4E3A6E07EB2FE3 /* ClimbCounter.swift */; };
 		DC1A7431F21498BDEDE51F96 /* PlanWizardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7036F3629CF7F334C43828FE /* PlanWizardView.swift */; };
 		DD164B74B9D4B53CA1728B62 /* ExerciseAnimation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD7181E658FD44CEBD338B0 /* ExerciseAnimation.swift */; };
 		DD3F4BAB78B17B131A286CC5 /* DayPlacer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43E9868B60F306D446C6E70 /* DayPlacer.swift */; };
 		DEE2B910815A3E65104EC27F /* RenfoBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB67CBA0EED5739DA74BEE88 /* RenfoBuilderTests.swift */; };
-		DEF840ACDE27552F96B25523 /* Outfit-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EFCD52B3FF61A80EF853190A /* Outfit-Bold.ttf */; };
 		DF0318C29903F6EB4EED560B /* CoachControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE78CB53888BAF0BF09DB385 /* CoachControls.swift */; };
 		DF6534218BC50D6ADDA37004 /* ExerciseTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A00B39FFE3E7F72A3802B3 /* ExerciseTile.swift */; };
 		E03F482288B9F4D4923EF730 /* SessionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BCEB04270CDBFAB907B3042 /* SessionDetailView.swift */; };
 		E0688256DBC2C973BAF97707 /* CoachTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59CBCEC04B1895240D53C3F1 /* CoachTabBar.swift */; };
-		E1DF8F935A11ECB154242625 /* Outfit-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9065AE64029D887414A302BC /* Outfit-Medium.ttf */; };
+		E1287A545A958E2381B6AB1F /* SafetyMargins.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AF8B16490C75DA28AEC9963 /* SafetyMargins.swift */; };
+		E235B5E9D8AB83FDDC4E224D /* FirstTalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C859FFD3944FEC76737DEE /* FirstTalk.swift */; };
 		E3103C081436E616F14A08DB /* HealthPermissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CF7AC31F6D6F52356127F2 /* HealthPermissions.swift */; };
-		E3943782B9AA5E600207B067 /* RenfoDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 456E0FA5ACCE12D4BA420821 /* RenfoDetail.swift */; };
 		E40098F7E50B53627A343BEE /* ExerciseAnimation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD7181E658FD44CEBD338B0 /* ExerciseAnimation.swift */; };
 		E41992555F3D17F143761864 /* FeedbackPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CCD9F7E305075A4B543DCC4 /* FeedbackPlannerTests.swift */; };
 		E4965B90754878E6A95DB204 /* WatchPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D918AB6B1BDD554C77ACA4B /* WatchPayload.swift */; };
-		E56D2B9803568A6E1D2CE105 /* GenerateSessionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 711D74183ADB40DB8A9A998F /* GenerateSessionSheet.swift */; };
 		E574C4E7B971A0D3C90EDB50 /* PlanRecalcTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA49967068E737A5E6662AEB /* PlanRecalcTests.swift */; };
+		E7DEFD1F53F6E5DB6EA409B7 /* DayOffLines.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EEA712DDD5943089ABB05AC /* DayOffLines.swift */; };
 		E842BDB6B46A0E36F8BE8955 /* RenfoBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5892AB977D256C2F60A00FBB /* RenfoBuilder.swift */; };
 		E915F27540B42C0C3B7AE1AC /* PlanChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E865AC8599C975036BBB8C42 /* PlanChangeTests.swift */; };
+		EA8265F277D639040BDA581A /* FictionalAthletesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC74BE9D6F230DB0DE364FB9 /* FictionalAthletesTests.swift */; };
 		EAB38D0088BB53BA8F2F5CCD /* RisqueBlessure5.mlmodel in Sources */ = {isa = PBXBuildFile; fileRef = 5882F6E03FC13D45929EC377 /* RisqueBlessure5.mlmodel */; };
+		EAF9BA1436CF2C25213E9CBF /* GuidedScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35DFD099CCA69E67654F466E /* GuidedScreens.swift */; };
 		EBB1A3D5F4A480FF807A67FF /* HealthActivities.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC05BD771777D8DD2D41A190 /* HealthActivities.swift */; };
 		EBFFD90A0182F9F90E8671A1 /* HealthPermissionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75D32B2E1AE803293D894E70 /* HealthPermissionsTests.swift */; };
-		EDAA025B818798B406B38923 /* Outfit-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 115586EA3063303368467DC1 /* Outfit-ExtraBold.ttf */; };
+		EC73F985250DCDEB8466552A /* MonthCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3A186C88B30C518B872B0E /* MonthCalendar.swift */; };
+		F08D53540B6156D89CFBE74C /* OFL-Figtree.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5D7B45DBC0103AAFB8555C49 /* OFL-Figtree.txt */; };
+		F3894989FDF4654E1E96A6FA /* PlanPathPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DC9EC1747591C352E7C5F77 /* PlanPathPage.swift */; };
 		F467BCB7E0A11950097F8ADE /* WatchSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE47BC020D48C59C20C4FAAA /* WatchSyncTests.swift */; };
 		F4857AADC0A38152D6C1E8CD /* RunSteps.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20BB4658E3E77AC61748850 /* RunSteps.swift */; };
 		F533457EF39F3BE7E1DE96C1 /* SessionDoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31857B518B57159858C98E18 /* SessionDoneView.swift */; };
+		F57E39F7B147085DE6CB366F /* MonthOverviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD44FC97A5F5DEEE0B14F66 /* MonthOverviewTests.swift */; };
 		F5A2AE37FD052F65299898C6 /* WatchStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA085961E84987A69F4FA339 /* WatchStore.swift */; };
+		F681E97DE18F2BC82120C1D5 /* DoneElsewhere.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CD46D011844896D2124526A /* DoneElsewhere.swift */; };
 		FA22CF1DFF78FBC0648C30C4 /* ExtraActivityPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0297432F0DC3AE501B127968 /* ExtraActivityPlanner.swift */; };
 		FB0D2D64C67351495CB834FF /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE446A4EDFE26F62C24A7DEF /* Haptics.swift */; };
+		FCA7D6926563D0DD70369684 /* HardDose.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5F31F38C628F0C687773DB5 /* HardDose.swift */; };
 		FCC04B15F68D6F665D314BE2 /* exemple-plan.json in Resources */ = {isa = PBXBuildFile; fileRef = C4C696570245BF16A3413FEB /* exemple-plan.json */; };
+		FD179639996C20EFF90D6AB1 /* RaceForecastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191A1DF3BF3DAC7C610AEFEB /* RaceForecastTests.swift */; };
 		FDDF396DBD9E39EEBED99B47 /* ExerciseSteps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52A0C3D6C603370220CB9749 /* ExerciseSteps.swift */; };
 		FDE3D875C107FD568B80F574 /* HealthLinkingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04294D002204A3F5456A6755 /* HealthLinkingTests.swift */; };
+		FE43740AE5292000FAA49A82 /* ClimbMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C664A38302BA92F3879AB2D4 /* ClimbMeter.swift */; };
 		FF98D86364665086704C60E3 /* RunTestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB1B8633D7F3B96D876CE0B4 /* RunTestTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -297,66 +381,99 @@
 		05EED4368A1C5978F355FC97 /* CoachWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachWatchApp.swift; sourceTree = "<group>"; };
 		06C01EE30037F9E5C4800F85 /* RestDayMini.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestDayMini.swift; sourceTree = "<group>"; };
 		06DC198093FF72A80A0765C0 /* StrengthRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrengthRunView.swift; sourceTree = "<group>"; };
+		06F31B649E1C7FE98F2E909C /* SessionOutline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionOutline.swift; sourceTree = "<group>"; };
+		06F40DBF3EDE9A595348EC25 /* ChronoEffort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChronoEffort.swift; sourceTree = "<group>"; };
 		073C36E53988C248008FDC61 /* AchievementsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AchievementsTests.swift; sourceTree = "<group>"; };
+		07AFC624C573EE2A7F37EF1B /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		09136712022191CED8CC7A78 /* HeartRateZonesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartRateZonesTests.swift; sourceTree = "<group>"; };
 		099ACA6C049EF9DB1625C1F7 /* CircuitRoundsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircuitRoundsTests.swift; sourceTree = "<group>"; };
 		0AB28854C9073EAF6FBA2CB9 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		0B3EB494C46C4402E73C0E32 /* CoachMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachMemory.swift; sourceTree = "<group>"; };
+		0BF8B81E4B88F561656F079E /* FlameShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlameShape.swift; sourceTree = "<group>"; };
 		0CA4E9E34F5493DD0AE603B6 /* SessionGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionGenerator.swift; sourceTree = "<group>"; };
 		0CA4EDBCD0868030C7498689 /* GuidedMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedMirror.swift; sourceTree = "<group>"; };
+		0CD46D011844896D2124526A /* DoneElsewhere.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoneElsewhere.swift; sourceTree = "<group>"; };
+		0CD9576729454DC9A41B1C40 /* WeekPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekPage.swift; sourceTree = "<group>"; };
 		0D07617B5E2E61F5866F6B1C /* ClimbCounterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClimbCounterTests.swift; sourceTree = "<group>"; };
+		0D4ED3AB251DF5B8B857B88A /* SportCurves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportCurves.swift; sourceTree = "<group>"; };
+		0DC9EC1747591C352E7C5F77 /* PlanPathPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanPathPage.swift; sourceTree = "<group>"; };
 		0F5D2E14E9042E95E3A6888B /* WatchSyncQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSyncQueueTests.swift; sourceTree = "<group>"; };
-		115586EA3063303368467DC1 /* Outfit-ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Outfit-ExtraBold.ttf"; sourceTree = "<group>"; };
 		116379D33C4E3A6E07EB2FE3 /* ClimbCounter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClimbCounter.swift; sourceTree = "<group>"; };
 		11E643EE4D3A3D046CC8EC63 /* GoalProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalProfileTests.swift; sourceTree = "<group>"; };
+		127591EBE438BD7E768BFCA2 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		1321A0C4A4FA8CAB6096AC8D /* WorkoutKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutKind.swift; sourceTree = "<group>"; };
 		13CE692C78AF6FE152D49881 /* SessionAdjust.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionAdjust.swift; sourceTree = "<group>"; };
 		15D0FFCC8C4ABBBBAE1C1CC4 /* PlanDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanDraft.swift; sourceTree = "<group>"; };
+		168B0F205327766F9360C9A1 /* PlanPathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanPathTests.swift; sourceTree = "<group>"; };
 		1749A16F63AAE02637C69AFC /* RestDayMiniViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestDayMiniViews.swift; sourceTree = "<group>"; };
 		177391D6477F2272A627C052 /* PlanChange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanChange.swift; sourceTree = "<group>"; };
 		1918A0774BE3786CD7BA18EA /* DoneState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoneState.swift; sourceTree = "<group>"; };
+		191A1DF3BF3DAC7C610AEFEB /* RaceForecastTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceForecastTests.swift; sourceTree = "<group>"; };
 		19AAA7125E9D98CC586824A9 /* AdaptRunKindTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptRunKindTests.swift; sourceTree = "<group>"; };
 		1A98D9EE13E10A332EC287DF /* WorkoutManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutManager.swift; sourceTree = "<group>"; };
 		1C2AF906766BFC74E40B5658 /* PlanIntensityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanIntensityTests.swift; sourceTree = "<group>"; };
 		1F5A6F77FC2EA09B7D407281 /* ExerciseLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseLibrary.swift; sourceTree = "<group>"; };
 		200F4B786F75BE43FAC7929B /* LoadPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadPlanner.swift; sourceTree = "<group>"; };
 		2055FF5F3E0060DCC923190D /* SessionGeneratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionGeneratorTests.swift; sourceTree = "<group>"; };
+		21C859FFD3944FEC76737DEE /* FirstTalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstTalk.swift; sourceTree = "<group>"; };
+		237684209564CB435EA9FAC6 /* DemoCoach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoCoach.swift; sourceTree = "<group>"; };
 		2387D0711A96968259E2BAB7 /* IsolatedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IsolatedStore.swift; sourceTree = "<group>"; };
+		2739E5BD49DE7E63A47B1574 /* PlanStoreChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanStoreChat.swift; sourceTree = "<group>"; };
 		274FB8C9CA43AFA77F3E3430 /* NavigationBarStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationBarStyle.swift; sourceTree = "<group>"; };
 		276E7638F419A5D3A0590E11 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		2795C4A24267B5481AA91974 /* PlanPath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanPath.swift; sourceTree = "<group>"; };
 		27D8F44A98303FEE3588914E /* SessionBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBuilder.swift; sourceTree = "<group>"; };
+		2A7969221973EDDC5C8FB67C /* RunTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunTracker.swift; sourceTree = "<group>"; };
 		2ACCCB90170FD61195AF4A60 /* WizardComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WizardComponents.swift; sourceTree = "<group>"; };
 		2BC6AEB5FB524331F059A1AD /* Coach.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Coach.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2C21A9ED692145C3C6F972FB /* BadgeCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BadgeCatalog.swift; sourceTree = "<group>"; };
 		2D82669D91ECEDFA1646C365 /* CoachModules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachModules.swift; sourceTree = "<group>"; };
+		2EA09622241E4DAFDFA2738E /* BadgesPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BadgesPage.swift; sourceTree = "<group>"; };
+		2EF5B178040D9AB7F220981F /* SafetyMarginsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafetyMarginsTests.swift; sourceTree = "<group>"; };
 		30A9807BC6554CA44DDAB68F /* RenfoWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenfoWiringTests.swift; sourceTree = "<group>"; };
 		31857B518B57159858C98E18 /* SessionDoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDoneView.swift; sourceTree = "<group>"; };
+		330FA2C1B1B7FC194D8A192A /* DoneItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoneItemView.swift; sourceTree = "<group>"; };
 		344555363022BC58F994704C /* LiveRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRun.swift; sourceTree = "<group>"; };
+		35DFD099CCA69E67654F466E /* GuidedScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedScreens.swift; sourceTree = "<group>"; };
+		3626327BECBD1E08CC6A4561 /* SessionBlocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBlocks.swift; sourceTree = "<group>"; };
 		36D1E77B6BCF170C51852F72 /* RunInProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunInProgressTests.swift; sourceTree = "<group>"; };
+		36D30D9942F1BFBCAA9BD363 /* PlanChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanChecks.swift; sourceTree = "<group>"; };
 		36ED7C29460F89A7A9A816B1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		378AA28A2580071F7F3FC9D6 /* RunProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunProgressTests.swift; sourceTree = "<group>"; };
 		3819F510E1AE826C638EB6F3 /* ExerciseGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseGuideView.swift; sourceTree = "<group>"; };
 		39A060093F41D77C48CA24F7 /* DayOffPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOffPlanner.swift; sourceTree = "<group>"; };
 		3A66841234EE58A73C42D591 /* CoachWhyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachWhyView.swift; sourceTree = "<group>"; };
-		3A94A8554D3534DDA5A5B299 /* Outfit-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Outfit-Regular.ttf"; sourceTree = "<group>"; };
-		3D495D87289FD2F14C06D471 /* Outfit-Black.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Outfit-Black.ttf"; sourceTree = "<group>"; };
+		3C7A767648E6593FDEBB17DB /* FirstTalkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstTalkTests.swift; sourceTree = "<group>"; };
 		3F6F6BDB8EB588EA205AA383 /* Achievements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Achievements.swift; sourceTree = "<group>"; };
+		4053D9E01ED473DAC417742F /* OFL-BarlowCondensed.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-BarlowCondensed.txt"; sourceTree = "<group>"; };
+		4313E46D9845D1BFBBFF301B /* BadgeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BadgeEngine.swift; sourceTree = "<group>"; };
+		4376DB10D9C2CBF2AE236E89 /* FirstTalkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstTalkView.swift; sourceTree = "<group>"; };
 		43FD26E8565A6D7919FE85CB /* Recovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recovery.swift; sourceTree = "<group>"; };
-		4415AD572B9C9CA1090038DD /* BusyButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusyButton.swift; sourceTree = "<group>"; };
 		4429CC5D1F4AC1DA6F5ED8E2 /* GuidedSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedSessionView.swift; sourceTree = "<group>"; };
-		456E0FA5ACCE12D4BA420821 /* RenfoDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenfoDetail.swift; sourceTree = "<group>"; };
+		44645B489865212DAB29448D /* CoachRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachRunView.swift; sourceTree = "<group>"; };
+		46070C59846BE342548E0851 /* HeartCurveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartCurveView.swift; sourceTree = "<group>"; };
 		469890DB7F1BA9D23EB804D4 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		47E4C49AEF32D36F436B4308 /* WatchTalkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchTalkTests.swift; sourceTree = "<group>"; };
 		47FA4A8676A172FB84BF3BD8 /* CoachWhyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachWhyTests.swift; sourceTree = "<group>"; };
 		4A535570E01A094C3E524720 /* FeedbackPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackPlanner.swift; sourceTree = "<group>"; };
+		4AF8B16490C75DA28AEC9963 /* SafetyMargins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafetyMargins.swift; sourceTree = "<group>"; };
 		4BF15AF088A1D4EC91B739DA /* SessionDuration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDuration.swift; sourceTree = "<group>"; };
+		4C3E634332DA52354909F3B0 /* WatchTalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchTalk.swift; sourceTree = "<group>"; };
 		4D3E65D02A73AC0CA8236C13 /* CoachWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoachWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4DB02DA5E33CEB581F383A1A /* WeekText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekText.swift; sourceTree = "<group>"; };
 		4E54238CA3796A3D428E0F5B /* WeekOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekOverview.swift; sourceTree = "<group>"; };
 		4E6C06F91F59B047799297AF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		4EEA712DDD5943089ABB05AC /* DayOffLines.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOffLines.swift; sourceTree = "<group>"; };
 		4F0216341698DA2C8E017B29 /* PlanEditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanEditTests.swift; sourceTree = "<group>"; };
 		5055CE44BD448E02491CE004 /* StrengthGuidedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrengthGuidedView.swift; sourceTree = "<group>"; };
 		508C84681B4154274EE8C62F /* LoadPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadPlannerTests.swift; sourceTree = "<group>"; };
+		51BE82688337CB9BBE000278 /* YourDays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YourDays.swift; sourceTree = "<group>"; };
 		52A0C3D6C603370220CB9749 /* ExerciseSteps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseSteps.swift; sourceTree = "<group>"; };
+		535004463527860D8DA89CA8 /* YourDaysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YourDaysTests.swift; sourceTree = "<group>"; };
 		53C443B5E3CF8CDD9C2986DF /* HealthDistance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthDistance.swift; sourceTree = "<group>"; };
+		54810EA70C31928DB37E08DB /* CoachNewsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachNewsTests.swift; sourceTree = "<group>"; };
 		54E902F2E97ACF976048816F /* LiveRunTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRunTests.swift; sourceTree = "<group>"; };
+		55243D604F10A3CB3D34B7E0 /* BadgesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BadgesTests.swift; sourceTree = "<group>"; };
 		55A7998B8FBD6B86ADC046BF /* HomeVariantTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeVariantTests.swift; sourceTree = "<group>"; };
 		55CC634D74040B9A1862DFB4 /* Coach.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Coach.entitlements; sourceTree = "<group>"; };
 		56CB39725F9C911F3E8EB18A /* IntervalPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalPlannerTests.swift; sourceTree = "<group>"; };
@@ -364,40 +481,53 @@
 		583039B925C12FF97DF363A5 /* CircuitPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircuitPlannerTests.swift; sourceTree = "<group>"; };
 		5882F6E03FC13D45929EC377 /* RisqueBlessure5.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = RisqueBlessure5.mlmodel; sourceTree = "<group>"; };
 		5892AB977D256C2F60A00FBB /* RenfoBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenfoBuilder.swift; sourceTree = "<group>"; };
+		58FBF1F6069C8E33680C62E4 /* ClimbMeterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClimbMeterTests.swift; sourceTree = "<group>"; };
+		59B14774D6BFEC99BC154C74 /* RaceForecast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceForecast.swift; sourceTree = "<group>"; };
 		59CBCEC04B1895240D53C3F1 /* CoachTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachTabBar.swift; sourceTree = "<group>"; };
+		5A0E5231B3EC41C220707D7E /* PlanUndoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanUndoTests.swift; sourceTree = "<group>"; };
 		5B25DB54E691BBB8B3C32CE9 /* CircuitRounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircuitRounds.swift; sourceTree = "<group>"; };
 		5BC2FE5D6D5989A6C962A7D0 /* HealthReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthReader.swift; sourceTree = "<group>"; };
 		5CCD9F7E305075A4B543DCC4 /* FeedbackPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackPlannerTests.swift; sourceTree = "<group>"; };
+		5D7B45DBC0103AAFB8555C49 /* OFL-Figtree.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Figtree.txt"; sourceTree = "<group>"; };
 		5E68AE058198514E36DB1D5E /* PhoneWorkoutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneWorkoutRecorder.swift; sourceTree = "<group>"; };
 		5E9846D10CE2561660401790 /* InjuryRisk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InjuryRisk.swift; sourceTree = "<group>"; };
 		6097D8724285314AF6D5C949 /* DemoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoMode.swift; sourceTree = "<group>"; };
-		618410EA6899CC3F7508C627 /* TimersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimersView.swift; sourceTree = "<group>"; };
+		610616FFD3B9EB69C092A4CA /* CurveCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurveCard.swift; sourceTree = "<group>"; };
 		62A1A0756297FC10211EEB95 /* PlanGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanGenerator.swift; sourceTree = "<group>"; };
+		640B9983B9ABF4D3A0FDC488 /* PlanUndo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanUndo.swift; sourceTree = "<group>"; };
 		65672ED6E3738AAB9E7493A0 /* AdaptSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptSessionView.swift; sourceTree = "<group>"; };
 		6662F31E20824D39EED8074E /* WeekComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekComposer.swift; sourceTree = "<group>"; };
 		66DFA61A687F2307C03169AA /* DeadlineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeadlineTests.swift; sourceTree = "<group>"; };
+		67E8FDB0846CAFA7E9FBE3D6 /* CoachNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachNotifier.swift; sourceTree = "<group>"; };
 		69B2121D267F6AE8605E04E9 /* InjuryRiskModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InjuryRiskModel.swift; sourceTree = "<group>"; };
 		6C57232BE26FC3EC5934D998 /* RunInProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunInProgressView.swift; sourceTree = "<group>"; };
-		6E3BD735048A1D2577516BA2 /* OFL-Outfit.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Outfit.txt"; sourceTree = "<group>"; };
 		6EB0CCD4F248DF44D9D77BE2 /* CoachWatchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoachWatchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		6FA16F0C08513D8CFB328EB5 /* HomeDay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeDay.swift; sourceTree = "<group>"; };
 		7036F3629CF7F334C43828FE /* PlanWizardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanWizardView.swift; sourceTree = "<group>"; };
-		711D74183ADB40DB8A9A998F /* GenerateSessionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenerateSessionSheet.swift; sourceTree = "<group>"; };
 		713B023C5B8E21E22FAB50E3 /* ExerciseSheetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseSheetTests.swift; sourceTree = "<group>"; };
+		71DF043F90C661F8DA66734C /* SportCurvesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportCurvesTests.swift; sourceTree = "<group>"; };
 		720370AB747C8CF84F1B287C /* IntervalRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalRunView.swift; sourceTree = "<group>"; };
+		7238BB3AE7ED7776D5457998 /* PlanRacesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanRacesTests.swift; sourceTree = "<group>"; };
 		7243736ADAC582E44CBEB46D /* PlanCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanCalendar.swift; sourceTree = "<group>"; };
+		7249C6A2C9102237175BC740 /* RaceFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceFocus.swift; sourceTree = "<group>"; };
 		72C35E1E2D5D4F2F3C3D9DCE /* SwapFollowDayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwapFollowDayTests.swift; sourceTree = "<group>"; };
 		734F29FDA42962E3833F9726 /* DoneStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoneStateTests.swift; sourceTree = "<group>"; };
+		73535EB7EB072DD87A7FA25B /* PlanTalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanTalk.swift; sourceTree = "<group>"; };
 		73F64AF60B5707465F757F75 /* PlanSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanSettingsTests.swift; sourceTree = "<group>"; };
 		7403F26FD6453F78104B5FF0 /* RenfoModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenfoModels.swift; sourceTree = "<group>"; };
+		744AE8E5B1E91A362904213E /* CoachNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachNotice.swift; sourceTree = "<group>"; };
 		7585BA0E9083419B4CDE420A /* CoachChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachChat.swift; sourceTree = "<group>"; };
 		75D32B2E1AE803293D894E70 /* HealthPermissionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthPermissionsTests.swift; sourceTree = "<group>"; };
 		7613A68FAEB9360745E5040A /* RenfoRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenfoRecords.swift; sourceTree = "<group>"; };
 		7716DB0E34571C6D3F93627D /* RunWorkoutFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunWorkoutFactory.swift; sourceTree = "<group>"; };
 		7939F7406A8D78D28457C11E /* HomeDoneCardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeDoneCardTests.swift; sourceTree = "<group>"; };
+		7960FEB92BE5BE6A30D42836 /* BadgeParty.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BadgeParty.swift; sourceTree = "<group>"; };
+		7A3A186C88B30C518B872B0E /* MonthCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonthCalendar.swift; sourceTree = "<group>"; };
 		7B2721746462ACEF50A0DF65 /* ProgressionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressionModel.swift; sourceTree = "<group>"; };
 		7BAB12D1061C76DA04C26880 /* BackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupTests.swift; sourceTree = "<group>"; };
 		7BBD304FF18A82D09AB13418 /* GuidedParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedParts.swift; sourceTree = "<group>"; };
 		7BD08213E28A7BA60061A2A2 /* TrainingDaysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingDaysTests.swift; sourceTree = "<group>"; };
+		7BE85C093659DA2EE1AEC4F4 /* DoneItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoneItem.swift; sourceTree = "<group>"; };
 		7BFF2B6DE85353BC2F5E9726 /* PhoneConnectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneConnectivity.swift; sourceTree = "<group>"; };
 		7CBA8F6FC1FAEFCDDB3D7E04 /* RateActivityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RateActivityTests.swift; sourceTree = "<group>"; };
 		7CBBE74A5A6A108C9C746171 /* PlanCreationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanCreationView.swift; sourceTree = "<group>"; };
@@ -405,57 +535,79 @@
 		7F7A31251C7C102888E383FC /* HomeWeek.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWeek.swift; sourceTree = "<group>"; };
 		8157CB03D0044B8872D100BA /* CoachDebrief.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachDebrief.swift; sourceTree = "<group>"; };
 		828BFCA5524A7DC0A035F3DE /* RunTestViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunTestViews.swift; sourceTree = "<group>"; };
+		83AEFFD4EC2A83AB9714CA66 /* RaceTalkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceTalkTests.swift; sourceTree = "<group>"; };
+		84B7218CEB0CCE51423E9575 /* RaceTalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceTalk.swift; sourceTree = "<group>"; };
+		851316974E7F98FE1B6D7CAA /* BadgeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BadgeView.swift; sourceTree = "<group>"; };
+		86FA5C84B25C211B4B8FB348 /* CoachDesk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachDesk.swift; sourceTree = "<group>"; };
+		87582C88E76AAEDF37669E30 /* AthleteLifeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AthleteLifeTests.swift; sourceTree = "<group>"; };
 		878695E8F5702F5BAD5B8D8D /* CoachUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CoachUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		89507D7418D9791A7BB6AFC7 /* MartialRoundsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MartialRoundsTests.swift; sourceTree = "<group>"; };
 		8B47CC4BE644A7A75DBD0F51 /* PlanChangeSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanChangeSheets.swift; sourceTree = "<group>"; };
 		8BCEB04270CDBFAB907B3042 /* SessionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDetailView.swift; sourceTree = "<group>"; };
 		8BD082806FAFAB0E7EDEDAD0 /* RecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryTests.swift; sourceTree = "<group>"; };
+		8C355EBC2B2441B8DA3471C1 /* CoachNews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachNews.swift; sourceTree = "<group>"; };
 		8E1EC1613EDFBF0429687AC5 /* PlanModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanModels.swift; sourceTree = "<group>"; };
-		8F6DAA0AB8197B95DCDAE0E0 /* DayOffSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOffSheet.swift; sourceTree = "<group>"; };
 		8FE9B13CEEDBF92FBEAEC23A /* Typography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Typography.swift; sourceTree = "<group>"; };
 		9056F5D04264F46981160C72 /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
-		9065AE64029D887414A302BC /* Outfit-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Outfit-Medium.ttf"; sourceTree = "<group>"; };
 		91216996909C0C840A8EA989 /* PlanGeneratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanGeneratorTests.swift; sourceTree = "<group>"; };
 		9125ACB3E7B0F3A60DF6B370 /* CoachChatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachChatTests.swift; sourceTree = "<group>"; };
 		912D6F261042F3CACC531D2D /* CoachApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachApp.swift; sourceTree = "<group>"; };
 		91F80AA73CA280B3A1D1D9CA /* HealthRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthRecovery.swift; sourceTree = "<group>"; };
 		9396D91F246473C23A1CB2AD /* PlanRampTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanRampTests.swift; sourceTree = "<group>"; };
 		95C1E1137B23D458513FDF5B /* StrengthRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrengthRun.swift; sourceTree = "<group>"; };
+		9662ECB402359F1B332D5CE8 /* ProgressPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressPage.swift; sourceTree = "<group>"; };
 		9945A4A769C10E083F4822CB /* PlanDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanDraftTests.swift; sourceTree = "<group>"; };
 		99BD1ECD404DB2315F4CB7D8 /* RunScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunScheduler.swift; sourceTree = "<group>"; };
 		99C07CEB41DF40D00D6B5767 /* PlanStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanStore.swift; sourceTree = "<group>"; };
 		9A525F9E43197A89A01A5EC3 /* RisqueBlessure4.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = RisqueBlessure4.mlmodel; sourceTree = "<group>"; };
 		9AD7181E658FD44CEBD338B0 /* ExerciseAnimation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseAnimation.swift; sourceTree = "<group>"; };
-		9BF09038D678D4DAA2EF2A80 /* ProgressPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressPage.swift; sourceTree = "<group>"; };
+		9C6A6C95A9E97A7FD7AAC8F9 /* GuardsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardsSheet.swift; sourceTree = "<group>"; };
 		9D918AB6B1BDD554C77ACA4B /* WatchPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPayload.swift; sourceTree = "<group>"; };
 		A13603C0A941B0E4D054A767 /* CoachTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CoachTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A2033D98460984AF71740C50 /* CoachWord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachWord.swift; sourceTree = "<group>"; };
+		A29F371B259FEFF1C5660992 /* FictionalAthletes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FictionalAthletes.swift; sourceTree = "<group>"; };
 		A301BB9FE8C56AB22A4AD2BC /* WeekOverviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekOverviewTests.swift; sourceTree = "<group>"; };
 		A307095AFEE3FD46FDF10110 /* HealthHeartRate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthHeartRate.swift; sourceTree = "<group>"; };
+		A41E21DF78E3A25AE8989016 /* StartSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartSession.swift; sourceTree = "<group>"; };
+		A42B7C49CF8F42F6DD073BF5 /* HealthClimb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthClimb.swift; sourceTree = "<group>"; };
 		A45A97981AC85BC49BA284F8 /* GeneratedSessionProtectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedSessionProtectionTests.swift; sourceTree = "<group>"; };
 		A4F7CC45AA5631D89F50FAE4 /* PlanTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanTools.swift; sourceTree = "<group>"; };
 		A531C92C09FDEE059AE77BBC /* LongestRunSafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongestRunSafetyTests.swift; sourceTree = "<group>"; };
-		A5D9DF1F858DC7BA1C579113 /* PlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanView.swift; sourceTree = "<group>"; };
+		A570832E733D92832FC8B385 /* PlanRaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanRaces.swift; sourceTree = "<group>"; };
 		A6535819649A52831F59E1B7 /* LegacySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacySettings.swift; sourceTree = "<group>"; };
 		A7E2BDDF89704716BC45D9B3 /* StartOnWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartOnWatch.swift; sourceTree = "<group>"; };
 		A8A186EB5EEA4744D0389908 /* CoachWhy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachWhy.swift; sourceTree = "<group>"; };
 		AA49967068E737A5E6662AEB /* PlanRecalcTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanRecalcTests.swift; sourceTree = "<group>"; };
 		ABE0507812763CFED1A67760 /* RenfoRecordsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenfoRecordsTests.swift; sourceTree = "<group>"; };
 		ACC3CEE72BA6146F08B81DC2 /* RisqueBlessure1.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = RisqueBlessure1.mlmodel; sourceTree = "<group>"; };
+		AD4E6CB91A59C65C11C4612A /* MonthOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonthOverview.swift; sourceTree = "<group>"; };
 		AE446A4EDFE26F62C24A7DEF /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
 		AED266CE1CDFB0249DAA6BB1 /* PlanSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanSettings.swift; sourceTree = "<group>"; };
 		AF6B9B6EFBA79DC83AE9B433 /* LiveRunDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRunDisplay.swift; sourceTree = "<group>"; };
+		B16F4B01F8F1716A1D16B3D3 /* PageOrSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageOrSheet.swift; sourceTree = "<group>"; };
+		B42611D57B727CBE7763A5D2 /* Figtree-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Figtree-Bold.ttf"; sourceTree = "<group>"; };
+		B45507A1ED106B1FD5F09990 /* PlanStoreBadges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanStoreBadges.swift; sourceTree = "<group>"; };
 		B47DB2C2D165F7B8081F202A /* EasyRunWarmupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EasyRunWarmupTests.swift; sourceTree = "<group>"; };
 		B51C50851D8838F186BB48A4 /* RestDayMiniTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestDayMiniTests.swift; sourceTree = "<group>"; };
+		B526F288D40EB8BA98C40498 /* Figtree-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Figtree-Medium.ttf"; sourceTree = "<group>"; };
 		B606C06E812E819DAFB88C2A /* InjuryRiskTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InjuryRiskTests.swift; sourceTree = "<group>"; };
+		B8DBC43302EF94D00DA31204 /* CoachMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachMark.swift; sourceTree = "<group>"; };
 		B95261AB06E3AC9F414BB619 /* PlanEdit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanEdit.swift; sourceTree = "<group>"; };
+		BB8F39FB3D7B877B430F3B58 /* GoalCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalCard.swift; sourceTree = "<group>"; };
 		BC02E32DF2B82C257A455882 /* RisqueBlessure3.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = RisqueBlessure3.mlmodel; sourceTree = "<group>"; };
+		BC3449CC0B0D88A24DAC5E13 /* AthleteLife.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AthleteLife.swift; sourceTree = "<group>"; };
+		BCC6CFD857BDC3DE6E1AD53B /* FirstHello.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstHello.swift; sourceTree = "<group>"; };
 		BD0C77A15521AC5DF2E2C5DE /* PlanEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanEditView.swift; sourceTree = "<group>"; };
 		BDB438F4240531354BF3015C /* TrainingDays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingDays.swift; sourceTree = "<group>"; };
+		BF70D2236C103F997BFE7062 /* SessionStagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStagesTests.swift; sourceTree = "<group>"; };
 		BF9BD453693BD70F91A2F01D /* RisqueBlessure2.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = RisqueBlessure2.mlmodel; sourceTree = "<group>"; };
+		C0FF01A71F9F14D3531692DA /* RaceFocusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceFocusTests.swift; sourceTree = "<group>"; };
 		C20BB4658E3E77AC61748850 /* RunSteps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunSteps.swift; sourceTree = "<group>"; };
+		C2FCEC711A00F72AE985E27C /* Figtree-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Figtree-SemiBold.ttf"; sourceTree = "<group>"; };
 		C38A57DE47A7143F483FAF37 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C4C696570245BF16A3413FEB /* exemple-plan.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "exemple-plan.json"; sourceTree = "<group>"; };
 		C5CF7AC31F6D6F52356127F2 /* HealthPermissions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthPermissions.swift; sourceTree = "<group>"; };
+		C664A38302BA92F3879AB2D4 /* ClimbMeter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClimbMeter.swift; sourceTree = "<group>"; };
 		C67EFF86ED685B3EBC6559ED /* SessionRunningBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRunningBanner.swift; sourceTree = "<group>"; };
 		C74C1E98985D02967B6A5F03 /* PlanRecalc.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanRecalc.swift; sourceTree = "<group>"; };
 		C80D13C51B6EC94C7878F23F /* CoachDebriefTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachDebriefTests.swift; sourceTree = "<group>"; };
@@ -463,20 +615,27 @@
 		C97289243940E2B96242B26A /* ExtraActivityPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtraActivityPlannerTests.swift; sourceTree = "<group>"; };
 		C9E304D13C73A6EEE2794EDD /* CircuitPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircuitPlanner.swift; sourceTree = "<group>"; };
 		CA946F497AD7F3C9D3F61907 /* GuidedRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedRun.swift; sourceTree = "<group>"; };
+		CBC0ADA88395468CCE2253CF /* DistancePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DistancePicker.swift; sourceTree = "<group>"; };
 		CBD1FAEC2DEACF2FC8226ED6 /* CoachButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachButtons.swift; sourceTree = "<group>"; };
 		CCC82D54E9C04B8E3B043087 /* SessionDetailTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDetailTests.swift; sourceTree = "<group>"; };
+		CFADED11A036EEB5F7352C7A /* SportSymbol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportSymbol.swift; sourceTree = "<group>"; };
+		CFD0CE4BD01536837F4AB4BE /* SessionStages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStages.swift; sourceTree = "<group>"; };
 		D10CC75E5364452A24F61B34 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokens.swift; sourceTree = "<group>"; };
 		D190944DFF559848C7487069 /* ActivityDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityDetailView.swift; sourceTree = "<group>"; };
 		D1AC925D4774AE0F09DEF41D /* CoachWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CoachWatch.entitlements; sourceTree = "<group>"; };
 		D2FFC5675FEFBC94118CE135 /* PlanIntensity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanIntensity.swift; sourceTree = "<group>"; };
+		D3973C1D1EA95A152C6EAA5B /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		D635AFBCA10DAE6CF587EE59 /* ProgressionModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressionModelTests.swift; sourceTree = "<group>"; };
+		D673013FC7AB76529E7C89B1 /* PlanExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanExport.swift; sourceTree = "<group>"; };
 		D93C8E5D62DA8B9C0C5C740D /* RunTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunTest.swift; sourceTree = "<group>"; };
 		D9A00B39FFE3E7F72A3802B3 /* ExerciseTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseTile.swift; sourceTree = "<group>"; };
+		DAB6F02475E9C2736354EE70 /* TrendLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrendLine.swift; sourceTree = "<group>"; };
 		DBAAFE8345EE6AA42B016057 /* SessionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionListView.swift; sourceTree = "<group>"; };
+		DC74BE9D6F230DB0DE364FB9 /* FictionalAthletesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FictionalAthletesTests.swift; sourceTree = "<group>"; };
 		DE1399E68528CA28B8C7068A /* GoalProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalProfile.swift; sourceTree = "<group>"; };
 		E1A605DA9E42746D6AAD11D4 /* DemoPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoPlan.swift; sourceTree = "<group>"; };
 		E1BB177E7C87E1ACC3C64490 /* LiveRunDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRunDisplayTests.swift; sourceTree = "<group>"; };
-		E2ED3110F4831A88C21CB891 /* Outfit-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Outfit-SemiBold.ttf"; sourceTree = "<group>"; };
+		E29DA3BD009223F2ACFF76DD /* CurveStory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurveStory.swift; sourceTree = "<group>"; };
 		E43E9868B60F306D446C6E70 /* DayPlacer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayPlacer.swift; sourceTree = "<group>"; };
 		E476905BAE15183B05FC6FAB /* HeartRateZones.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartRateZones.swift; sourceTree = "<group>"; };
 		E5087627E360F0D4D6FD9FC7 /* CoachCaptures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachCaptures.swift; sourceTree = "<group>"; };
@@ -487,19 +646,24 @@
 		E8A098D0C1F46B2A20F9A9D9 /* DayOffPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOffPlannerTests.swift; sourceTree = "<group>"; };
 		E8F9FBA1D8CE7F5F822CDEF9 /* RunInProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunInProgress.swift; sourceTree = "<group>"; };
 		EA085961E84987A69F4FA339 /* WatchStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchStore.swift; sourceTree = "<group>"; };
-		EAAC901115FA516DFA5FF2FF /* CoachDebriefView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachDebriefView.swift; sourceTree = "<group>"; };
 		EAEAC8B7EFE1AEA3EEB3B30A /* DestructiveButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestructiveButton.swift; sourceTree = "<group>"; };
 		EC3901BC32E255487A17210E /* LegacySettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacySettingsTests.swift; sourceTree = "<group>"; };
 		EE47BC020D48C59C20C4FAAA /* WatchSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSyncTests.swift; sourceTree = "<group>"; };
 		EE7E0C2F99B88BF3C787D961 /* GoalDetailsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalDetailsTests.swift; sourceTree = "<group>"; };
 		EE9C1B9FB0E9FE5572FF9F45 /* StrengthClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrengthClockTests.swift; sourceTree = "<group>"; };
 		EEDE7613B1982C06F2A84EEB /* IntervalPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalPlanner.swift; sourceTree = "<group>"; };
-		EEE5665EC92A631AFA09DBCE /* Collapsible.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Collapsible.swift; sourceTree = "<group>"; };
 		EFB32011DD22151450EEEB28 /* WatchButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchButtons.swift; sourceTree = "<group>"; };
-		EFCD52B3FF61A80EF853190A /* Outfit-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Outfit-Bold.ttf"; sourceTree = "<group>"; };
+		EFD44FC97A5F5DEEE0B14F66 /* MonthOverviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonthOverviewTests.swift; sourceTree = "<group>"; };
+		F06A5C643F0754355238D302 /* BarlowCondensed-ExtraBoldItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "BarlowCondensed-ExtraBoldItalic.ttf"; sourceTree = "<group>"; };
 		F154AED1E96A3DB3AFD2FC07 /* MartialHomeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MartialHomeTests.swift; sourceTree = "<group>"; };
 		F17411664D0EEB72BE1B45AE /* GuidedClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidedClockTests.swift; sourceTree = "<group>"; };
+		F3451B0347D62DE6D04F2E83 /* YourDaysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YourDaysView.swift; sourceTree = "<group>"; };
+		F5F31F38C628F0C687773DB5 /* HardDose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardDose.swift; sourceTree = "<group>"; };
+		F78012B7A387EF1794F661C0 /* FormattedNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattedNotes.swift; sourceTree = "<group>"; };
 		F785CCA27E4D0704992DB642 /* BackupViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupViews.swift; sourceTree = "<group>"; };
+		F7BFDFCB053E98CCFE7650D9 /* CoachBubble.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachBubble.swift; sourceTree = "<group>"; };
+		F896CB047F4B1FBF2F850DFB /* ShareFileSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareFileSheet.swift; sourceTree = "<group>"; };
+		F9853F5ADD8C6FA180766275 /* DoneElsewhereTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoneElsewhereTests.swift; sourceTree = "<group>"; };
 		FB1B8633D7F3B96D876CE0B4 /* RunTestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunTestTests.swift; sourceTree = "<group>"; };
 		FB67CBA0EED5739DA74BEE88 /* RenfoBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenfoBuilderTests.swift; sourceTree = "<group>"; };
 		FBB48E70F03A457B66D6E38F /* ReplacementPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplacementPlanner.swift; sourceTree = "<group>"; };
@@ -514,12 +678,15 @@
 			isa = PBXGroup;
 			children = (
 				116379D33C4E3A6E07EB2FE3 /* ClimbCounter.swift */,
+				C664A38302BA92F3879AB2D4 /* ClimbMeter.swift */,
+				B8DBC43302EF94D00DA31204 /* CoachMark.swift */,
 				6097D8724285314AF6D5C949 /* DemoMode.swift */,
 				D10CC75E5364452A24F61B34 /* DesignTokens.swift */,
 				1918A0774BE3786CD7BA18EA /* DoneState.swift */,
 				9AD7181E658FD44CEBD338B0 /* ExerciseAnimation.swift */,
 				1F5A6F77FC2EA09B7D407281 /* ExerciseLibrary.swift */,
 				52A0C3D6C603370220CB9749 /* ExerciseSteps.swift */,
+				0BF8B81E4B88F561656F079E /* FlameShape.swift */,
 				CA946F497AD7F3C9D3F61907 /* GuidedRun.swift */,
 				C5CF7AC31F6D6F52356127F2 /* HealthPermissions.swift */,
 				344555363022BC58F994704C /* LiveRun.swift */,
@@ -527,10 +694,12 @@
 				8E1EC1613EDFBF0429687AC5 /* PlanModels.swift */,
 				7403F26FD6453F78104B5FF0 /* RenfoModels.swift */,
 				7716DB0E34571C6D3F93627D /* RunWorkoutFactory.swift */,
+				CFADED11A036EEB5F7352C7A /* SportSymbol.swift */,
 				95C1E1137B23D458513FDF5B /* StrengthRun.swift */,
 				469890DB7F1BA9D23EB804D4 /* Theme.swift */,
 				8FE9B13CEEDBF92FBEAEC23A /* Typography.swift */,
 				9D918AB6B1BDD554C77ACA4B /* WatchPayload.swift */,
+				4C3E634332DA52354909F3B0 /* WatchTalk.swift */,
 				1321A0C4A4FA8CAB6096AC8D /* WorkoutKind.swift */,
 				E649DB275FF9EB07FD8F36F3 /* Fonts */,
 			);
@@ -560,25 +729,61 @@
 			path = docs;
 			sourceTree = "<group>";
 		};
+		2CE6C8D26D63487F09076557 /* Path */ = {
+			isa = PBXGroup;
+			children = (
+				BB8F39FB3D7B877B430F3B58 /* GoalCard.swift */,
+				2795C4A24267B5481AA91974 /* PlanPath.swift */,
+				0DC9EC1747591C352E7C5F77 /* PlanPathPage.swift */,
+				73535EB7EB072DD87A7FA25B /* PlanTalk.swift */,
+				84B7218CEB0CCE51423E9575 /* RaceTalk.swift */,
+				0CD9576729454DC9A41B1C40 /* WeekPage.swift */,
+				4DB02DA5E33CEB581F383A1A /* WeekText.swift */,
+			);
+			path = Path;
+			sourceTree = "<group>";
+		};
+		3A58F3F686E7402B38FE5217 /* Chat */ = {
+			isa = PBXGroup;
+			children = (
+				D3973C1D1EA95A152C6EAA5B /* ChatView.swift */,
+				F7BFDFCB053E98CCFE7650D9 /* CoachBubble.swift */,
+				86FA5C84B25C211B4B8FB348 /* CoachDesk.swift */,
+				67E8FDB0846CAFA7E9FBE3D6 /* CoachNotifier.swift */,
+				A2033D98460984AF71740C50 /* CoachWord.swift */,
+				2739E5BD49DE7E63A47B1574 /* PlanStoreChat.swift */,
+			);
+			path = Chat;
+			sourceTree = "<group>";
+		};
 		7505100CBDA2A00408EDF26C /* CoachTests */ = {
 			isa = PBXGroup;
 			children = (
 				073C36E53988C248008FDC61 /* AchievementsTests.swift */,
 				19AAA7125E9D98CC586824A9 /* AdaptRunKindTests.swift */,
+				BC3449CC0B0D88A24DAC5E13 /* AthleteLife.swift */,
+				87582C88E76AAEDF37669E30 /* AthleteLifeTests.swift */,
 				7BAB12D1061C76DA04C26880 /* BackupTests.swift */,
+				55243D604F10A3CB3D34B7E0 /* BadgesTests.swift */,
 				583039B925C12FF97DF363A5 /* CircuitPlannerTests.swift */,
 				099ACA6C049EF9DB1625C1F7 /* CircuitRoundsTests.swift */,
 				0D07617B5E2E61F5866F6B1C /* ClimbCounterTests.swift */,
+				58FBF1F6069C8E33680C62E4 /* ClimbMeterTests.swift */,
 				9125ACB3E7B0F3A60DF6B370 /* CoachChatTests.swift */,
 				C80D13C51B6EC94C7878F23F /* CoachDebriefTests.swift */,
+				54810EA70C31928DB37E08DB /* CoachNewsTests.swift */,
 				47FA4A8676A172FB84BF3BD8 /* CoachWhyTests.swift */,
 				E8A098D0C1F46B2A20F9A9D9 /* DayOffPlannerTests.swift */,
 				66DFA61A687F2307C03169AA /* DeadlineTests.swift */,
+				F9853F5ADD8C6FA180766275 /* DoneElsewhereTests.swift */,
 				734F29FDA42962E3833F9726 /* DoneStateTests.swift */,
 				B47DB2C2D165F7B8081F202A /* EasyRunWarmupTests.swift */,
 				713B023C5B8E21E22FAB50E3 /* ExerciseSheetTests.swift */,
 				C97289243940E2B96242B26A /* ExtraActivityPlannerTests.swift */,
 				5CCD9F7E305075A4B543DCC4 /* FeedbackPlannerTests.swift */,
+				A29F371B259FEFF1C5660992 /* FictionalAthletes.swift */,
+				DC74BE9D6F230DB0DE364FB9 /* FictionalAthletesTests.swift */,
+				3C7A767648E6593FDEBB17DB /* FirstTalkTests.swift */,
 				A45A97981AC85BC49BA284F8 /* GeneratedSessionProtectionTests.swift */,
 				EE7E0C2F99B88BF3C787D961 /* GoalDetailsTests.swift */,
 				11E643EE4D3A3D046CC8EC63 /* GoalProfileTests.swift */,
@@ -599,15 +804,23 @@
 				A531C92C09FDEE059AE77BBC /* LongestRunSafetyTests.swift */,
 				F154AED1E96A3DB3AFD2FC07 /* MartialHomeTests.swift */,
 				89507D7418D9791A7BB6AFC7 /* MartialRoundsTests.swift */,
+				EFD44FC97A5F5DEEE0B14F66 /* MonthOverviewTests.swift */,
 				E865AC8599C975036BBB8C42 /* PlanChangeTests.swift */,
+				36D30D9942F1BFBCAA9BD363 /* PlanChecks.swift */,
 				9945A4A769C10E083F4822CB /* PlanDraftTests.swift */,
 				4F0216341698DA2C8E017B29 /* PlanEditTests.swift */,
 				91216996909C0C840A8EA989 /* PlanGeneratorTests.swift */,
 				1C2AF906766BFC74E40B5658 /* PlanIntensityTests.swift */,
+				168B0F205327766F9360C9A1 /* PlanPathTests.swift */,
+				7238BB3AE7ED7776D5457998 /* PlanRacesTests.swift */,
 				9396D91F246473C23A1CB2AD /* PlanRampTests.swift */,
 				AA49967068E737A5E6662AEB /* PlanRecalcTests.swift */,
 				73F64AF60B5707465F757F75 /* PlanSettingsTests.swift */,
+				5A0E5231B3EC41C220707D7E /* PlanUndoTests.swift */,
 				D635AFBCA10DAE6CF587EE59 /* ProgressionModelTests.swift */,
+				C0FF01A71F9F14D3531692DA /* RaceFocusTests.swift */,
+				191A1DF3BF3DAC7C610AEFEB /* RaceForecastTests.swift */,
+				83AEFFD4EC2A83AB9714CA66 /* RaceTalkTests.swift */,
 				7CBA8F6FC1FAEFCDDB3D7E04 /* RateActivityTests.swift */,
 				8BD082806FAFAB0E7EDEDAD0 /* RecoveryTests.swift */,
 				FB67CBA0EED5739DA74BEE88 /* RenfoBuilderTests.swift */,
@@ -618,17 +831,32 @@
 				36D1E77B6BCF170C51852F72 /* RunInProgressTests.swift */,
 				378AA28A2580071F7F3FC9D6 /* RunProgressTests.swift */,
 				FB1B8633D7F3B96D876CE0B4 /* RunTestTests.swift */,
+				2EF5B178040D9AB7F220981F /* SafetyMarginsTests.swift */,
 				CCC82D54E9C04B8E3B043087 /* SessionDetailTests.swift */,
 				FCCC80F611E495D0E71AC04F /* SessionDurationTests.swift */,
 				2055FF5F3E0060DCC923190D /* SessionGeneratorTests.swift */,
+				BF70D2236C103F997BFE7062 /* SessionStagesTests.swift */,
+				71DF043F90C661F8DA66734C /* SportCurvesTests.swift */,
 				EE9C1B9FB0E9FE5572FF9F45 /* StrengthClockTests.swift */,
 				72C35E1E2D5D4F2F3C3D9DCE /* SwapFollowDayTests.swift */,
 				7BD08213E28A7BA60061A2A2 /* TrainingDaysTests.swift */,
 				0F5D2E14E9042E95E3A6888B /* WatchSyncQueueTests.swift */,
 				EE47BC020D48C59C20C4FAAA /* WatchSyncTests.swift */,
+				47E4C49AEF32D36F436B4308 /* WatchTalkTests.swift */,
 				A301BB9FE8C56AB22A4AD2BC /* WeekOverviewTests.swift */,
+				535004463527860D8DA89CA8 /* YourDaysTests.swift */,
 			);
 			path = CoachTests;
+			sourceTree = "<group>";
+		};
+		76E2C56DE85D52AFAFB714D4 /* Home */ = {
+			isa = PBXGroup;
+			children = (
+				6FA16F0C08513D8CFB328EB5 /* HomeDay.swift */,
+				127591EBE438BD7E768BFCA2 /* HomeView.swift */,
+				06F31B649E1C7FE98F2E909C /* SessionOutline.swift */,
+			);
+			path = Home;
 			sourceTree = "<group>";
 		};
 		926F3D8922CAC1A336D77FDA /* CoachUITests */ = {
@@ -647,27 +875,28 @@
 				0AB28854C9073EAF6FBA2CB9 /* Assets.xcassets */,
 				9056F5D04264F46981160C72 /* Backup.swift */,
 				F785CCA27E4D0704992DB642 /* BackupViews.swift */,
-				4415AD572B9C9CA1090038DD /* BusyButton.swift */,
 				5B25DB54E691BBB8B3C32CE9 /* CircuitRounds.swift */,
 				55CC634D74040B9A1862DFB4 /* Coach.entitlements */,
 				912D6F261042F3CACC531D2D /* CoachApp.swift */,
 				CBD1FAEC2DEACF2FC8226ED6 /* CoachButtons.swift */,
 				FE78CB53888BAF0BF09DB385 /* CoachControls.swift */,
-				EAAC901115FA516DFA5FF2FF /* CoachDebriefView.swift */,
+				744AE8E5B1E91A362904213E /* CoachNotice.swift */,
 				59CBCEC04B1895240D53C3F1 /* CoachTabBar.swift */,
 				3A66841234EE58A73C42D591 /* CoachWhyView.swift */,
-				EEE5665EC92A631AFA09DBCE /* Collapsible.swift */,
-				8F6DAA0AB8197B95DCDAE0E0 /* DayOffSheet.swift */,
+				4EEA712DDD5943089ABB05AC /* DayOffLines.swift */,
 				7DA20173CFDA2D84BE4F9D1C /* Deadline.swift */,
+				237684209564CB435EA9FAC6 /* DemoCoach.swift */,
 				EAEAC8B7EFE1AEA3EEB3B30A /* DestructiveButton.swift */,
 				3819F510E1AE826C638EB6F3 /* ExerciseGuideView.swift */,
 				D9A00B39FFE3E7F72A3802B3 /* ExerciseTile.swift */,
-				711D74183ADB40DB8A9A998F /* GenerateSessionSheet.swift */,
+				F78012B7A387EF1794F661C0 /* FormattedNotes.swift */,
 				FD6A5D16FE8681B83CCD48BE /* GoalViews.swift */,
+				9C6A6C95A9E97A7FD7AAC8F9 /* GuardsSheet.swift */,
 				0CA4EDBCD0868030C7498689 /* GuidedMirror.swift */,
 				7BBD304FF18A82D09AB13418 /* GuidedParts.swift */,
 				4429CC5D1F4AC1DA6F5ED8E2 /* GuidedSessionView.swift */,
 				FC05BD771777D8DD2D41A190 /* HealthActivities.swift */,
+				A42B7C49CF8F42F6DD073BF5 /* HealthClimb.swift */,
 				53C443B5E3CF8CDD9C2986DF /* HealthDistance.swift */,
 				A307095AFEE3FD46FDF10110 /* HealthHeartRate.swift */,
 				5BC2FE5D6D5989A6C962A7D0 /* HealthReader.swift */,
@@ -676,16 +905,16 @@
 				4E6C06F91F59B047799297AF /* Info.plist */,
 				69B2121D267F6AE8605E04E9 /* InjuryRiskModel.swift */,
 				A6535819649A52831F59E1B7 /* LegacySettings.swift */,
+				07AFC624C573EE2A7F37EF1B /* Motion.swift */,
 				274FB8C9CA43AFA77F3E3430 /* NavigationBarStyle.swift */,
+				B16F4B01F8F1716A1D16B3D3 /* PageOrSheet.swift */,
 				7BFF2B6DE85353BC2F5E9726 /* PhoneConnectivity.swift */,
 				5E68AE058198514E36DB1D5E /* PhoneWorkoutRecorder.swift */,
 				8B47CC4BE644A7A75DBD0F51 /* PlanChangeSheets.swift */,
 				BD0C77A15521AC5DF2E2C5DE /* PlanEditView.swift */,
+				D673013FC7AB76529E7C89B1 /* PlanExport.swift */,
 				99C07CEB41DF40D00D6B5767 /* PlanStore.swift */,
 				A4F7CC45AA5631D89F50FAE4 /* PlanTools.swift */,
-				A5D9DF1F858DC7BA1C579113 /* PlanView.swift */,
-				9BF09038D678D4DAA2EF2A80 /* ProgressPage.swift */,
-				456E0FA5ACCE12D4BA420821 /* RenfoDetail.swift */,
 				1749A16F63AAE02637C69AFC /* RestDayMiniViews.swift */,
 				E8F9FBA1D8CE7F5F822CDEF9 /* RunInProgress.swift */,
 				6C57232BE26FC3EC5934D998 /* RunInProgressView.swift */,
@@ -697,27 +926,68 @@
 				8BCEB04270CDBFAB907B3042 /* SessionDetailView.swift */,
 				C67EFF86ED685B3EBC6559ED /* SessionRunningBanner.swift */,
 				276E7638F419A5D3A0590E11 /* SettingsView.swift */,
+				F896CB047F4B1FBF2F850DFB /* ShareFileSheet.swift */,
 				A7E2BDDF89704716BC45D9B3 /* StartOnWatch.swift */,
 				5055CE44BD448E02491CE004 /* StrengthGuidedView.swift */,
-				618410EA6899CC3F7508C627 /* TimersView.swift */,
 				BDB438F4240531354BF3015C /* TrainingDays.swift */,
 				4E54238CA3796A3D428E0F5B /* WeekOverview.swift */,
+				F3451B0347D62DE6D04F2E83 /* YourDaysView.swift */,
+				3A58F3F686E7402B38FE5217 /* Chat */,
 				D5BB07C683269676423438E6 /* Engine */,
+				76E2C56DE85D52AFAFB714D4 /* Home */,
 				DF7058F8EA370C2BA9F52CDD /* Models */,
+				2CE6C8D26D63487F09076557 /* Path */,
+				9BE0365D3EE8766EE247A0B8 /* Progress */,
+				A689FF5B5C5B0ACD3907F42C /* Session */,
 				F8CB109B323D39E749ADCD67 /* Wizard */,
 			);
 			path = Coach;
+			sourceTree = "<group>";
+		};
+		9BE0365D3EE8766EE247A0B8 /* Progress */ = {
+			isa = PBXGroup;
+			children = (
+				7960FEB92BE5BE6A30D42836 /* BadgeParty.swift */,
+				2EA09622241E4DAFDFA2738E /* BadgesPage.swift */,
+				851316974E7F98FE1B6D7CAA /* BadgeView.swift */,
+				610616FFD3B9EB69C092A4CA /* CurveCard.swift */,
+				E29DA3BD009223F2ACFF76DD /* CurveStory.swift */,
+				7BE85C093659DA2EE1AEC4F4 /* DoneItem.swift */,
+				330FA2C1B1B7FC194D8A192A /* DoneItemView.swift */,
+				46070C59846BE342548E0851 /* HeartCurveView.swift */,
+				7A3A186C88B30C518B872B0E /* MonthCalendar.swift */,
+				AD4E6CB91A59C65C11C4612A /* MonthOverview.swift */,
+				B45507A1ED106B1FD5F09990 /* PlanStoreBadges.swift */,
+				9662ECB402359F1B332D5CE8 /* ProgressPage.swift */,
+				0D4ED3AB251DF5B8B857B88A /* SportCurves.swift */,
+				DAB6F02475E9C2736354EE70 /* TrendLine.swift */,
+			);
+			path = Progress;
+			sourceTree = "<group>";
+		};
+		A689FF5B5C5B0ACD3907F42C /* Session */ = {
+			isa = PBXGroup;
+			children = (
+				06F40DBF3EDE9A595348EC25 /* ChronoEffort.swift */,
+				35DFD099CCA69E67654F466E /* GuidedScreens.swift */,
+				3626327BECBD1E08CC6A4561 /* SessionBlocks.swift */,
+				CFD0CE4BD01536837F4AB4BE /* SessionStages.swift */,
+				A41E21DF78E3A25AE8989016 /* StartSession.swift */,
+			);
+			path = Session;
 			sourceTree = "<group>";
 		};
 		B5F57E28FD80FF06F21C2D1B /* CoachWatch */ = {
 			isa = PBXGroup;
 			children = (
 				36ED7C29460F89A7A9A816B1 /* Assets.xcassets */,
+				44645B489865212DAB29448D /* CoachRunView.swift */,
 				D1AC925D4774AE0F09DEF41D /* CoachWatch.entitlements */,
 				05EED4368A1C5978F355FC97 /* CoachWatchApp.swift */,
 				AE446A4EDFE26F62C24A7DEF /* Haptics.swift */,
 				C38A57DE47A7143F483FAF37 /* Info.plist */,
 				720370AB747C8CF84F1B287C /* IntervalRunView.swift */,
+				2A7969221973EDDC5C8FB67C /* RunTracker.swift */,
 				31857B518B57159858C98E18 /* SessionDoneView.swift */,
 				DBAAFE8345EE6AA42B016057 /* SessionListView.swift */,
 				06DC198093FF72A80A0765C0 /* StrengthRunView.swift */,
@@ -749,18 +1019,23 @@
 			isa = PBXGroup;
 			children = (
 				3F6F6BDB8EB588EA205AA383 /* Achievements.swift */,
+				2C21A9ED692145C3C6F972FB /* BadgeCatalog.swift */,
+				4313E46D9845D1BFBBFF301B /* BadgeEngine.swift */,
 				C9E304D13C73A6EEE2794EDD /* CircuitPlanner.swift */,
 				7585BA0E9083419B4CDE420A /* CoachChat.swift */,
 				8157CB03D0044B8872D100BA /* CoachDebrief.swift */,
 				0B3EB494C46C4402E73C0E32 /* CoachMemory.swift */,
 				2D82669D91ECEDFA1646C365 /* CoachModules.swift */,
+				8C355EBC2B2441B8DA3471C1 /* CoachNews.swift */,
 				E56D00CF919BDFFFD3935AD2 /* CoachStorage.swift */,
 				A8A186EB5EEA4744D0389908 /* CoachWhy.swift */,
 				39A060093F41D77C48CA24F7 /* DayOffPlanner.swift */,
 				E43E9868B60F306D446C6E70 /* DayPlacer.swift */,
+				0CD46D011844896D2124526A /* DoneElsewhere.swift */,
 				0297432F0DC3AE501B127968 /* ExtraActivityPlanner.swift */,
 				4A535570E01A094C3E524720 /* FeedbackPlanner.swift */,
 				DE1399E68528CA28B8C7068A /* GoalProfile.swift */,
+				F5F31F38C628F0C687773DB5 /* HardDose.swift */,
 				E476905BAE15183B05FC6FAB /* HeartRateZones.swift */,
 				5E9846D10CE2561660401790 /* InjuryRisk.swift */,
 				EEDE7613B1982C06F2A84EEB /* IntervalPlanner.swift */,
@@ -770,19 +1045,25 @@
 				B95261AB06E3AC9F414BB619 /* PlanEdit.swift */,
 				62A1A0756297FC10211EEB95 /* PlanGenerator.swift */,
 				D2FFC5675FEFBC94118CE135 /* PlanIntensity.swift */,
+				A570832E733D92832FC8B385 /* PlanRaces.swift */,
 				C74C1E98985D02967B6A5F03 /* PlanRecalc.swift */,
 				AED266CE1CDFB0249DAA6BB1 /* PlanSettings.swift */,
+				640B9983B9ABF4D3A0FDC488 /* PlanUndo.swift */,
 				7B2721746462ACEF50A0DF65 /* ProgressionModel.swift */,
+				7249C6A2C9102237175BC740 /* RaceFocus.swift */,
+				59B14774D6BFEC99BC154C74 /* RaceForecast.swift */,
 				43FD26E8565A6D7919FE85CB /* Recovery.swift */,
 				5892AB977D256C2F60A00FBB /* RenfoBuilder.swift */,
 				7613A68FAEB9360745E5040A /* RenfoRecords.swift */,
 				FBB48E70F03A457B66D6E38F /* ReplacementPlanner.swift */,
 				06C01EE30037F9E5C4800F85 /* RestDayMini.swift */,
 				D93C8E5D62DA8B9C0C5C740D /* RunTest.swift */,
+				4AF8B16490C75DA28AEC9963 /* SafetyMargins.swift */,
 				27D8F44A98303FEE3588914E /* SessionBuilder.swift */,
 				4BF15AF088A1D4EC91B739DA /* SessionDuration.swift */,
 				0CA4E9E34F5493DD0AE603B6 /* SessionGenerator.swift */,
 				6662F31E20824D39EED8074E /* WeekComposer.swift */,
+				51BE82688337CB9BBE000278 /* YourDays.swift */,
 			);
 			path = Engine;
 			sourceTree = "<group>";
@@ -802,13 +1083,12 @@
 		E649DB275FF9EB07FD8F36F3 /* Fonts */ = {
 			isa = PBXGroup;
 			children = (
-				6E3BD735048A1D2577516BA2 /* OFL-Outfit.txt */,
-				3D495D87289FD2F14C06D471 /* Outfit-Black.ttf */,
-				EFCD52B3FF61A80EF853190A /* Outfit-Bold.ttf */,
-				115586EA3063303368467DC1 /* Outfit-ExtraBold.ttf */,
-				9065AE64029D887414A302BC /* Outfit-Medium.ttf */,
-				3A94A8554D3534DDA5A5B299 /* Outfit-Regular.ttf */,
-				E2ED3110F4831A88C21CB891 /* Outfit-SemiBold.ttf */,
+				F06A5C643F0754355238D302 /* BarlowCondensed-ExtraBoldItalic.ttf */,
+				B42611D57B727CBE7763A5D2 /* Figtree-Bold.ttf */,
+				B526F288D40EB8BA98C40498 /* Figtree-Medium.ttf */,
+				C2FCEC711A00F72AE985E27C /* Figtree-SemiBold.ttf */,
+				4053D9E01ED473DAC417742F /* OFL-BarlowCondensed.txt */,
+				5D7B45DBC0103AAFB8555C49 /* OFL-Figtree.txt */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -828,6 +1108,10 @@
 		F8CB109B323D39E749ADCD67 /* Wizard */ = {
 			isa = PBXGroup;
 			children = (
+				CBC0ADA88395468CCE2253CF /* DistancePicker.swift */,
+				BCC6CFD857BDC3DE6E1AD53B /* FirstHello.swift */,
+				21C859FFD3944FEC76737DEE /* FirstTalk.swift */,
+				4376DB10D9C2CBF2AE236E89 /* FirstTalkView.swift */,
 				7CBBE74A5A6A108C9C746171 /* PlanCreationView.swift */,
 				15D0FFCC8C4ABBBBAE1C1CC4 /* PlanDraft.swift */,
 				7036F3629CF7F334C43828FE /* PlanWizardView.swift */,
@@ -940,7 +1224,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1600;
+				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					34B5BC82ED07EEF47D7400E0 = {
 						DevelopmentTeam = QG4XL95P47;
@@ -1003,13 +1287,12 @@
 			buildActionMask = 2147483647;
 			files = (
 				8114A82FDF9E0E45EE1F6E6B /* Assets.xcassets in Resources */,
-				A3E9CE26E226C5C20E9EA39E /* OFL-Outfit.txt in Resources */,
-				8823366D3A52E0B2A7D52DD5 /* Outfit-Black.ttf in Resources */,
-				1DD64E517674D6B442D43E61 /* Outfit-Bold.ttf in Resources */,
-				EDAA025B818798B406B38923 /* Outfit-ExtraBold.ttf in Resources */,
-				E1DF8F935A11ECB154242625 /* Outfit-Medium.ttf in Resources */,
-				816A05FD7B69A6E08F79DA15 /* Outfit-Regular.ttf in Resources */,
-				7D57B6982F5273FB3BEAE8C4 /* Outfit-SemiBold.ttf in Resources */,
+				5D0F8F3806A30D74DCA95245 /* BarlowCondensed-ExtraBoldItalic.ttf in Resources */,
+				284BC443D0B192B097C6493A /* Figtree-Bold.ttf in Resources */,
+				15A44F5C308933ECFA03E19A /* Figtree-Medium.ttf in Resources */,
+				08B69873B272911D98BF9B1C /* Figtree-SemiBold.ttf in Resources */,
+				91A55633AB8F2D5349B853E9 /* OFL-BarlowCondensed.txt in Resources */,
+				3E2EE7BA729685CDF908748B /* OFL-Figtree.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1018,13 +1301,12 @@
 			buildActionMask = 2147483647;
 			files = (
 				C78B50FEB9B9AC274A641ADE /* Assets.xcassets in Resources */,
-				818C210E3213408061381F1F /* OFL-Outfit.txt in Resources */,
-				93B36E4537D6BA45FD7E6B60 /* Outfit-Black.ttf in Resources */,
-				DEF840ACDE27552F96B25523 /* Outfit-Bold.ttf in Resources */,
-				2AEAC769B82B18D9D833027F /* Outfit-ExtraBold.ttf in Resources */,
-				717CC985D3C28FA95D2714C0 /* Outfit-Medium.ttf in Resources */,
-				0BFD62670971DC88E1836D4D /* Outfit-Regular.ttf in Resources */,
-				27E0873184F27FD11300FE3D /* Outfit-SemiBold.ttf in Resources */,
+				29731CAD524D4CCA6B8EBC9B /* BarlowCondensed-ExtraBoldItalic.ttf in Resources */,
+				15EDBC183F9807CDCD9085B1 /* Figtree-Bold.ttf in Resources */,
+				C7448F33575EB6CD82527937 /* Figtree-Medium.ttf in Resources */,
+				9A3BB54D96EEF017A990A037 /* Figtree-SemiBold.ttf in Resources */,
+				08F5260F39642881131E4A37 /* OFL-BarlowCondensed.txt in Resources */,
+				F08D53540B6156D89CFBE74C /* OFL-Figtree.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1057,30 +1339,49 @@
 				7A8243231ABA8AE95DE5175B /* AdaptSessionView.swift in Sources */,
 				8851917B14F114D557C2BADC /* Backup.swift in Sources */,
 				79E5E62F170FCBBA3278521B /* BackupViews.swift in Sources */,
-				00E274653B36D3C1E04B0861 /* BusyButton.swift in Sources */,
+				A543B8FBCCB6E7AC78A1A3A2 /* BadgeCatalog.swift in Sources */,
+				722038E1F4FA6D5C3DED3CFD /* BadgeEngine.swift in Sources */,
+				2BE36763E2015952B327D73F /* BadgeParty.swift in Sources */,
+				490DAE3D53B620C27D7D323E /* BadgeView.swift in Sources */,
+				2E6EF9DF9180C5B30ED16D63 /* BadgesPage.swift in Sources */,
+				C37A14A38AAA05DE6A0B7325 /* ChatView.swift in Sources */,
+				19EAF9A08EB69174157EDF48 /* ChronoEffort.swift in Sources */,
 				D5AB0F7473994D10B4ACBB1B /* CircuitPlanner.swift in Sources */,
 				AA8E9E08A816D2DE1F2795BD /* CircuitRounds.swift in Sources */,
 				DBFF532471658F0498ED131D /* ClimbCounter.swift in Sources */,
+				6DB8299AA7C9EC0B03BE25A9 /* ClimbMeter.swift in Sources */,
 				87993750DF9FB3D9A8CD62CB /* CoachApp.swift in Sources */,
+				B55ADAB59F8EBA6B8B5CED1D /* CoachBubble.swift in Sources */,
 				72CA453B9DEF66AEEE4851BB /* CoachButtons.swift in Sources */,
 				8CD13C02C10189FCF23BD55A /* CoachChat.swift in Sources */,
 				DF0318C29903F6EB4EED560B /* CoachControls.swift in Sources */,
 				6BAFF1E2B39DF83640533801 /* CoachDebrief.swift in Sources */,
-				92D6FC9D3DE1C63A6C0B238F /* CoachDebriefView.swift in Sources */,
+				8F680C86C4748AB7930A44A0 /* CoachDesk.swift in Sources */,
+				35722423D99B3F326A93C4C6 /* CoachMark.swift in Sources */,
 				43F18FB2DCD8D19787D3F09F /* CoachMemory.swift in Sources */,
 				8F148A94BA426F56B6317A92 /* CoachModules.swift in Sources */,
+				B11D6A40C70E8837138E82B9 /* CoachNews.swift in Sources */,
+				8F93259116091309751293C5 /* CoachNotice.swift in Sources */,
+				DB4C247171A3374F46A09F9C /* CoachNotifier.swift in Sources */,
 				411B948974297B5F628405D6 /* CoachStorage.swift in Sources */,
 				E0688256DBC2C973BAF97707 /* CoachTabBar.swift in Sources */,
 				052D3D60ECA330C3AEEB2872 /* CoachWhy.swift in Sources */,
 				C2C5592EDC3C922F578266F2 /* CoachWhyView.swift in Sources */,
-				A61F07ADD1A3211330292A7A /* Collapsible.swift in Sources */,
+				AFED0FAA15A5F50C2451C843 /* CoachWord.swift in Sources */,
+				7D2750053F56D29557424236 /* CurveCard.swift in Sources */,
+				B55057C06562948CEB5C40EA /* CurveStory.swift in Sources */,
+				E7DEFD1F53F6E5DB6EA409B7 /* DayOffLines.swift in Sources */,
 				8F8F64CAE53D0E81E5F37EE1 /* DayOffPlanner.swift in Sources */,
-				B1C0939FA557A98D6EB63BC2 /* DayOffSheet.swift in Sources */,
 				DD3F4BAB78B17B131A286CC5 /* DayPlacer.swift in Sources */,
 				905EE1E54683208A4CFDF3E8 /* Deadline.swift in Sources */,
+				24F5E8209F358295FE544071 /* DemoCoach.swift in Sources */,
 				79EDDA1211FD2C5DDF7CC9B4 /* DemoMode.swift in Sources */,
 				5C0EB3C81D28EA5B80BC1E69 /* DesignTokens.swift in Sources */,
 				6DA58566B452EF5C798AA72E /* DestructiveButton.swift in Sources */,
+				3366F31676D645975C93C838 /* DistancePicker.swift in Sources */,
+				F681E97DE18F2BC82120C1D5 /* DoneElsewhere.swift in Sources */,
+				D872016C425F93DCE9AE52D4 /* DoneItem.swift in Sources */,
+				271D37F4825673CA0BE715CA /* DoneItemView.swift in Sources */,
 				294F0DEA3F6FF74A5BD4EC75 /* DoneState.swift in Sources */,
 				DD164B74B9D4B53CA1728B62 /* ExerciseAnimation.swift in Sources */,
 				1E20496EC9E94FA4A73CAD8F /* ExerciseGuideView.swift in Sources */,
@@ -1089,20 +1390,32 @@
 				DF6534218BC50D6ADDA37004 /* ExerciseTile.swift in Sources */,
 				FA22CF1DFF78FBC0648C30C4 /* ExtraActivityPlanner.swift in Sources */,
 				85F5E5B8D6CC550C96E2E5A3 /* FeedbackPlanner.swift in Sources */,
-				E56D2B9803568A6E1D2CE105 /* GenerateSessionSheet.swift in Sources */,
+				C2FDA642CED4898D7ABC5C8D /* FirstHello.swift in Sources */,
+				E235B5E9D8AB83FDDC4E224D /* FirstTalk.swift in Sources */,
+				8E97BB4EDF471C492A8569C6 /* FirstTalkView.swift in Sources */,
+				3A343CB19941C299E513E884 /* FlameShape.swift in Sources */,
+				71A6F9BC0F23C0E5DD19A9B0 /* FormattedNotes.swift in Sources */,
+				91D0810CDC28B9A21F3C6C8B /* GoalCard.swift in Sources */,
 				BE3D26ECA8C34216B129D4FE /* GoalProfile.swift in Sources */,
 				D4C510074E0F94BBDB7AFC3E /* GoalViews.swift in Sources */,
+				6C87182B7C602A8189080599 /* GuardsSheet.swift in Sources */,
 				67B4BAF34714710069B10CF1 /* GuidedMirror.swift in Sources */,
 				A41A857D9F52EA38B636BA77 /* GuidedParts.swift in Sources */,
 				9B9B5785F591A665D43AFE14 /* GuidedRun.swift in Sources */,
+				EAF9BA1436CF2C25213E9CBF /* GuidedScreens.swift in Sources */,
 				808A9DB1C62B902AE304D85A /* GuidedSessionView.swift in Sources */,
+				FCA7D6926563D0DD70369684 /* HardDose.swift in Sources */,
 				EBB1A3D5F4A480FF807A67FF /* HealthActivities.swift in Sources */,
+				A87B48639CFFAA9218763F1C /* HealthClimb.swift in Sources */,
 				B992C5D1E3BC1E862FE8B5B3 /* HealthDistance.swift in Sources */,
 				6F235773CE077969E3442D8A /* HealthHeartRate.swift in Sources */,
 				80146B299CFAC8BDBC5EAD55 /* HealthPermissions.swift in Sources */,
 				9DE8E796EC1E88D558090CEF /* HealthReader.swift in Sources */,
 				7B87EB4641615C0C5E068564 /* HealthRecovery.swift in Sources */,
+				69026EB2BB14ACE57C7CD286 /* HeartCurveView.swift in Sources */,
 				6931F53CCAD79CF665614FAF /* HeartRateZones.swift in Sources */,
+				83B44225B000B3FCA4A5EB48 /* HomeDay.swift in Sources */,
+				532AAD06E2AA505CBA3246E6 /* HomeView.swift in Sources */,
 				3B1B88D7CB6ABAC1DFAD6330 /* HomeWeek.swift in Sources */,
 				BFBDCAAB77CFDB63E71E25ED /* InjuryRisk.swift in Sources */,
 				058B0C9F951335B49237B485 /* InjuryRiskModel.swift in Sources */,
@@ -1111,7 +1424,11 @@
 				64FD0625C957C2647AC61A59 /* LiveRun.swift in Sources */,
 				386AB2FD1315A371788C6D4B /* LiveRunDisplay.swift in Sources */,
 				31C8C476F1DF6AF1317FB7C8 /* LoadPlanner.swift in Sources */,
+				EC73F985250DCDEB8466552A /* MonthCalendar.swift in Sources */,
+				C745A508D102646037807DD8 /* MonthOverview.swift in Sources */,
+				3CB18FC9448535AE0AE8C6DE /* Motion.swift in Sources */,
 				8118CA7306E3723EE11F4722 /* NavigationBarStyle.swift in Sources */,
+				53C93605B1B8EF56166FE771 /* PageOrSheet.swift in Sources */,
 				7F240FBB125630B4B79B89B5 /* PhoneConnectivity.swift in Sources */,
 				33F045FDCE978E53CF523BAC /* PhoneWorkoutRecorder.swift in Sources */,
 				5ED922B6D4F1954261DE2B75 /* PlanCalendar.swift in Sources */,
@@ -1121,20 +1438,29 @@
 				32858CFBD77803091E3ECDBD /* PlanDraft.swift in Sources */,
 				069F943756E941F62F9B6805 /* PlanEdit.swift in Sources */,
 				31441E9FD1CB64418483BE96 /* PlanEditView.swift in Sources */,
+				3910793C36AEF6E36C066419 /* PlanExport.swift in Sources */,
 				1446A63A9BBC4E9DA57186A7 /* PlanGenerator.swift in Sources */,
 				4E4412D35E996BE39AA5F4BB /* PlanIntensity.swift in Sources */,
 				3BBEDC71D00F1CD8C1951D6D /* PlanModels.swift in Sources */,
+				0CC5A2F44A0D0E5D8244ADB0 /* PlanPath.swift in Sources */,
+				F3894989FDF4654E1E96A6FA /* PlanPathPage.swift in Sources */,
+				2F2EE89A6AAF37F7A4C2C693 /* PlanRaces.swift in Sources */,
 				45B083FFD5F8E87FB6F5D2CE /* PlanRecalc.swift in Sources */,
 				B8C62810B0B39EB6184F3502 /* PlanSettings.swift in Sources */,
 				62AB6368CBD9755740382A47 /* PlanStore.swift in Sources */,
+				079B8EA860B31E71B4F84E30 /* PlanStoreBadges.swift in Sources */,
+				519D628C4297B49DCE8FBB92 /* PlanStoreChat.swift in Sources */,
+				967C07C40A7B5B23C2C51B35 /* PlanTalk.swift in Sources */,
 				323273B63571A108DFB0959B /* PlanTools.swift in Sources */,
-				15D36AEE6B62C1339AED0189 /* PlanView.swift in Sources */,
+				BC744FAC887CCE1BF64345CC /* PlanUndo.swift in Sources */,
 				DC1A7431F21498BDEDE51F96 /* PlanWizardView.swift in Sources */,
-				C83AEF6EF26B194CEC549EAC /* ProgressPage.swift in Sources */,
+				AA24BB5C9A393EF0E16B8D3B /* ProgressPage.swift in Sources */,
 				6C0AD4B38F01A4E58A039DFB /* ProgressionModel.swift in Sources */,
+				46E8783F6EA8C6B839FA00E7 /* RaceFocus.swift in Sources */,
+				5B97B73F68C681C81E7811BC /* RaceForecast.swift in Sources */,
+				B6C4C941CAC6EF416AFF40B1 /* RaceTalk.swift in Sources */,
 				9F2D3CC69982EC70C86037EA /* Recovery.swift in Sources */,
 				E842BDB6B46A0E36F8BE8955 /* RenfoBuilder.swift in Sources */,
-				E3943782B9AA5E600207B067 /* RenfoDetail.swift in Sources */,
 				0FDCF73FFBF86A9C417BF2F1 /* RenfoModels.swift in Sources */,
 				388899C7A5A6A273BE48F330 /* RenfoRecords.swift in Sources */,
 				2B35347C6181C3779F801319 /* ReplacementPlanner.swift in Sources */,
@@ -1152,26 +1478,39 @@
 				3661AF31B033792E6848E325 /* RunTest.swift in Sources */,
 				1D7348259D85B79A1CAD1826 /* RunTestViews.swift in Sources */,
 				5122F34F87AEE73CA3FE20B0 /* RunWorkoutFactory.swift in Sources */,
+				E1287A545A958E2381B6AB1F /* SafetyMargins.swift in Sources */,
 				3D523E36DA2D768BBD257055 /* SegmentedChoice.swift in Sources */,
 				5CD4CDD782D9C2E84E5FB1BF /* SessionAdjust.swift in Sources */,
+				4E9AF62518AD0D6528EC5B33 /* SessionBlocks.swift in Sources */,
 				14A24395149617D03AB9F64A /* SessionBuilder.swift in Sources */,
 				E03F482288B9F4D4923EF730 /* SessionDetailView.swift in Sources */,
 				DA18A4473316783383939824 /* SessionDuration.swift in Sources */,
 				28E02D97C62AAF07894774FE /* SessionGenerator.swift in Sources */,
+				1B7A74C69853853A67E7507D /* SessionOutline.swift in Sources */,
 				975C8C30485A926452CC6908 /* SessionRunningBanner.swift in Sources */,
+				06F74EE16702992C22368C87 /* SessionStages.swift in Sources */,
 				2E1144022454E7717EB8AE43 /* SettingsView.swift in Sources */,
+				923116A586836A83E1134B64 /* ShareFileSheet.swift in Sources */,
+				982AE05A4266E0ED2D0EED1B /* SportCurves.swift in Sources */,
+				973DDEAA5DD3A8713747DA41 /* SportSymbol.swift in Sources */,
 				5A9CD021F0A4D707B5532715 /* StartOnWatch.swift in Sources */,
+				95C8B8E99BA8D9F2DDA85867 /* StartSession.swift in Sources */,
 				19D5964FCB4FBAA25413AD6B /* StrengthGuidedView.swift in Sources */,
 				099A12B24B05C64530121F9E /* StrengthRun.swift in Sources */,
 				D5A7F2B738731E74D199738F /* Theme.swift in Sources */,
-				018934F7908934CD5C6F0E0F /* TimersView.swift in Sources */,
 				4A115F236F411E3699373BA2 /* TrainingDays.swift in Sources */,
+				62E0CE5A60F9B4519C1E25E3 /* TrendLine.swift in Sources */,
 				2E0BB307FBC1F0B713414A52 /* Typography.swift in Sources */,
 				D944B1D716EA7D225C425484 /* WatchPayload.swift in Sources */,
+				431C25598781AD9EE6F66A3E /* WatchTalk.swift in Sources */,
 				7F2DE6131F6EA60C8AE65BBC /* WeekComposer.swift in Sources */,
 				765CD33B0EA5F3317DFAA13B /* WeekOverview.swift in Sources */,
+				123F1E6C72429D622C1E783C /* WeekPage.swift in Sources */,
+				A0FE1A8CC6DF8481F81C4521 /* WeekText.swift in Sources */,
 				5C07E14D5BC734777280D6A6 /* WizardComponents.swift in Sources */,
 				2AC214B24E8F9170F7397EE8 /* WorkoutKind.swift in Sources */,
+				CDA6B1291446C726322992A0 /* YourDays.swift in Sources */,
+				21AA71722A3A098202C5C383 /* YourDaysView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1189,6 +1528,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				99CE6B35C6264F93191CAA51 /* ClimbCounter.swift in Sources */,
+				FE43740AE5292000FAA49A82 /* ClimbMeter.swift in Sources */,
+				6EC3E5690D485A78889384A6 /* CoachMark.swift in Sources */,
+				0C05B1617C92314C486A4C88 /* CoachRunView.swift in Sources */,
 				DA461C2AC9A24A5958F3D3E6 /* CoachWatchApp.swift in Sources */,
 				80F341FDEBEBDE36145F0416 /* DemoMode.swift in Sources */,
 				0D447761808B2C3A8146C916 /* DesignTokens.swift in Sources */,
@@ -1196,6 +1538,7 @@
 				E40098F7E50B53627A343BEE /* ExerciseAnimation.swift in Sources */,
 				71C78F6391EE995302756648 /* ExerciseLibrary.swift in Sources */,
 				FDDF396DBD9E39EEBED99B47 /* ExerciseSteps.swift in Sources */,
+				82429035BFEBC584E95F1A06 /* FlameShape.swift in Sources */,
 				B6CC064B9B28308E11B01DCE /* GuidedRun.swift in Sources */,
 				FB0D2D64C67351495CB834FF /* Haptics.swift in Sources */,
 				E3103C081436E616F14A08DB /* HealthPermissions.swift in Sources */,
@@ -1204,9 +1547,11 @@
 				05103772951E112E544BA1DB /* LiveRunDisplay.swift in Sources */,
 				7F2A1FD7C7F9E547512CE23A /* PlanModels.swift in Sources */,
 				85C22B8E193F58C1E1D8C77A /* RenfoModels.swift in Sources */,
+				1C81205B63EDBF57199B3C48 /* RunTracker.swift in Sources */,
 				1840EC39007B41B7A9DA84B5 /* RunWorkoutFactory.swift in Sources */,
 				F533457EF39F3BE7E1DE96C1 /* SessionDoneView.swift in Sources */,
 				48CB0B3922F84D7454E7B3CF /* SessionListView.swift in Sources */,
+				09389BCA6C1B194CB633F304 /* SportSymbol.swift in Sources */,
 				B7A22FB8EFF435CC589FFC6D /* StrengthRun.swift in Sources */,
 				34D490917ADCECB31226691D /* StrengthRunView.swift in Sources */,
 				2E2F80F454BE69994307A352 /* Theme.swift in Sources */,
@@ -1214,6 +1559,7 @@
 				409A0307919FCEEA9C15A517 /* WatchButtons.swift in Sources */,
 				E4965B90754878E6A95DB204 /* WatchPayload.swift in Sources */,
 				F5A2AE37FD052F65299898C6 /* WatchStore.swift in Sources */,
+				AD352031776134AADBE045F0 /* WatchTalk.swift in Sources */,
 				1B0C5695EB182A024832026B /* WorkoutKind.swift in Sources */,
 				87D75285178084716F02B459 /* WorkoutManager.swift in Sources */,
 				8DB983CCDB16DB0779DA5E03 /* WorkoutScreens.swift in Sources */,
@@ -1226,20 +1572,29 @@
 			files = (
 				4D3B119413D5EA9763F8942F /* AchievementsTests.swift in Sources */,
 				C3DBDD053EA1A947866AA7A1 /* AdaptRunKindTests.swift in Sources */,
+				40978A6FD489A66B7367F696 /* AthleteLife.swift in Sources */,
+				7218195F0F2BD89A3E832FDD /* AthleteLifeTests.swift in Sources */,
 				D39082235DCC2D4010934231 /* BackupTests.swift in Sources */,
+				B04B6FB8398194F6E8DB2582 /* BadgesTests.swift in Sources */,
 				22DF36792110D5CBDFABFA51 /* CircuitPlannerTests.swift in Sources */,
 				9C084966137E69EA9BBB0511 /* CircuitRoundsTests.swift in Sources */,
 				757442836AE9F885E8AB490A /* ClimbCounterTests.swift in Sources */,
+				5842F602548416C217499A55 /* ClimbMeterTests.swift in Sources */,
 				6CBE685E60DD76B7228464BD /* CoachChatTests.swift in Sources */,
 				C4A73D7260153227C62B04D4 /* CoachDebriefTests.swift in Sources */,
+				4279D858DD89907F7B60CBA6 /* CoachNewsTests.swift in Sources */,
 				4BAD1EF3BB3D5C549DFAD151 /* CoachWhyTests.swift in Sources */,
 				1DA08F23EF8FB6BC47D2241D /* DayOffPlannerTests.swift in Sources */,
 				D850C7ADB4742224D28B4E7C /* DeadlineTests.swift in Sources */,
+				6B977D429A789EC527F43886 /* DoneElsewhereTests.swift in Sources */,
 				C41EB81B2413AEF3EC2FF805 /* DoneStateTests.swift in Sources */,
 				3D3675CB7396E7C5BBB0BE7F /* EasyRunWarmupTests.swift in Sources */,
 				D654AADCABA1DD7034905752 /* ExerciseSheetTests.swift in Sources */,
 				8FFC3B6BAE2FDB27CC68A514 /* ExtraActivityPlannerTests.swift in Sources */,
 				E41992555F3D17F143761864 /* FeedbackPlannerTests.swift in Sources */,
+				CF319AD4B48565234DC28134 /* FictionalAthletes.swift in Sources */,
+				EA8265F277D639040BDA581A /* FictionalAthletesTests.swift in Sources */,
+				9CA7E4CC8F5B7FA0B79D2A81 /* FirstTalkTests.swift in Sources */,
 				88E924B9C40EFF83008D24D4 /* GeneratedSessionProtectionTests.swift in Sources */,
 				D9FB553C937BC7C3890514F8 /* GoalDetailsTests.swift in Sources */,
 				CFD34CC41916E1323A375525 /* GoalProfileTests.swift in Sources */,
@@ -1260,15 +1615,23 @@
 				C8D35C24AAB2FDF411C94373 /* LongestRunSafetyTests.swift in Sources */,
 				36A5207C2B807FB47BB68F36 /* MartialHomeTests.swift in Sources */,
 				C52FB31B1C8E303332E037DD /* MartialRoundsTests.swift in Sources */,
+				F57E39F7B147085DE6CB366F /* MonthOverviewTests.swift in Sources */,
 				E915F27540B42C0C3B7AE1AC /* PlanChangeTests.swift in Sources */,
+				87ABDA75311E94E17234BA22 /* PlanChecks.swift in Sources */,
 				3F6CC9E499FC5CAF6599E731 /* PlanDraftTests.swift in Sources */,
 				5BBA3D4EA705C219202B2C5E /* PlanEditTests.swift in Sources */,
 				BC5EF199242F3CD6B4BC4119 /* PlanGeneratorTests.swift in Sources */,
 				8FC240EDCFC733F308904E55 /* PlanIntensityTests.swift in Sources */,
+				16383759E86517E445123265 /* PlanPathTests.swift in Sources */,
+				7A13FA59F1C225A417FF8329 /* PlanRacesTests.swift in Sources */,
 				6610A7D9E7FF0DB294A96539 /* PlanRampTests.swift in Sources */,
 				E574C4E7B971A0D3C90EDB50 /* PlanRecalcTests.swift in Sources */,
 				4F7F79FEF1450AA7D96D4FBD /* PlanSettingsTests.swift in Sources */,
+				43BA88CED3F5FD07FCC0583B /* PlanUndoTests.swift in Sources */,
 				0A19D81E6B9F0509D91791C6 /* ProgressionModelTests.swift in Sources */,
+				4AD6CA622F031C4B922E8F30 /* RaceFocusTests.swift in Sources */,
+				FD179639996C20EFF90D6AB1 /* RaceForecastTests.swift in Sources */,
+				4C89D2506DE7CCF83F8038D1 /* RaceTalkTests.swift in Sources */,
 				C86948CD510D86551AF7424F /* RateActivityTests.swift in Sources */,
 				94049BE33654FC92EA26875D /* RecoveryTests.swift in Sources */,
 				DEE2B910815A3E65104EC27F /* RenfoBuilderTests.swift in Sources */,
@@ -1279,15 +1642,20 @@
 				BB3AC28BCDB75BB5698400E1 /* RunInProgressTests.swift in Sources */,
 				BE7EC8AF037D7BD40CE6241E /* RunProgressTests.swift in Sources */,
 				FF98D86364665086704C60E3 /* RunTestTests.swift in Sources */,
+				C0EF3B70808D8AF0202B3FEF /* SafetyMarginsTests.swift in Sources */,
 				17E36E734EA4761F0B3FBADD /* SessionDetailTests.swift in Sources */,
 				9864820B0A6A6402059B7934 /* SessionDurationTests.swift in Sources */,
 				B87CBD91CC00DFED611F137B /* SessionGeneratorTests.swift in Sources */,
+				7F884623FA084074A46389EF /* SessionStagesTests.swift in Sources */,
+				5E7606EB6AA28C12CCA91E69 /* SportCurvesTests.swift in Sources */,
 				DAE65D39F461804CB13DF615 /* StrengthClockTests.swift in Sources */,
 				9F6CFA43E07CB452A9CEFB25 /* SwapFollowDayTests.swift in Sources */,
 				192C11FE14950BD17220B8B3 /* TrainingDaysTests.swift in Sources */,
 				9161B4E2AA2D3B4A7293D7BD /* WatchSyncQueueTests.swift in Sources */,
 				F467BCB7E0A11950097F8ADE /* WatchSyncTests.swift in Sources */,
+				D4CA3A0A38588566B8AB1A96 /* WatchTalkTests.swift in Sources */,
 				8DE874F8DCB8B0E239EAC707 /* WeekOverviewTests.swift in Sources */,
+				312B2E86A747BF47A2CEF7F2 /* YourDaysTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

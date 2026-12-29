@@ -180,11 +180,11 @@ final class PlanRecalcTests: XCTestCase {
         XCTAssertEqual(after.sessions.filter { $0.date < nextMonday }, before.sessions.filter { $0.date < nextMonday },
                        "passé et semaine en cours gardés")
         XCTAssertFalse(store.coachHasNews(planId: s.id))
-        XCTAssertNotNil(store.alertMessage, "l'utilisateur est prévenu")
-        store.alertMessage = nil
+        XCTAssertNotNil(store.notice, "l'utilisateur est prévenu")
+        store.notice = nil
         await store.updatePlan(with: planner(s), now: midPlan)
         XCTAssertEqual(store.plan?.version, after.version, "une seule fois par version du coach")
-        XCTAssertNil(store.alertMessage)
+        XCTAssertNil(store.notice)
     }
 
     func testRienAChangerSansMessage() async throws {
@@ -193,7 +193,7 @@ final class PlanRecalcTests: XCTestCase {
         let version = store.plan?.version
         await store.updatePlan(with: planner(s), now: midPlan)
         XCTAssertEqual(store.plan?.version, version)
-        XCTAssertNil(store.alertMessage)
+        XCTAssertNil(store.notice)
         XCTAssertFalse(store.coachHasNews(planId: s.id))
     }
 

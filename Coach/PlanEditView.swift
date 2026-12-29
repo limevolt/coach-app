@@ -31,12 +31,11 @@ struct PlanEditView: View {
                          a11yValue: current.settings.modules.map(\.module.label).joined(separator: ", "),
                          kind: .disciplines, id: "reglage-disciplines"),
                     line("Intensité", value: current.intensityValue, kind: .intensity, id: "reglage-intensite"),
+                    line("Garde-fous", value: current.settings.lightGuards ? "Allégés" : "Activés", kind: .guards, id: "reglage-garde-fous"),
                     line("Matériel", value: current.equipmentValue, kind: .equipment, id: "reglage-materiel"),
                 ])
                 rows([
                     line("Jours", value: current.daysValue, kind: .days, id: "reglage-jours"),
-                    current.needsGymDays
-                        ? line("Jours de salle", value: current.gymDaysValue, kind: .gymDays, id: "reglage-salle") : nil,
                     line("Durée des séances", value: current.durationValue, kind: .duration, id: "reglage-duree"),
                 ])
                 if !isOver {
@@ -107,12 +106,6 @@ extension PlanChangePlanner {
         "Maison \(profile.homeEquipment.count) · Salle \(profile.gymEquipment.count)"
     }
 
-    /// « Ma Je », ou « Aucun ».
-    var gymDaysValue: String {
-        let days = settings.usableGymDays
-        return days.isEmpty ? "Aucun" : days.sorted().map { DayGrid.short[$0 - 1] }.joined(separator: " ")
-    }
-
     /// « 1 h », ou « 1 h · longue 1 h 30 » avec la course.
     var durationValue: String {
         let base = PlanDiff.minutesText(settings.sessionMinutes)
@@ -138,13 +131,13 @@ extension PlanChangePlanner {
     }
 }
 
-// MARK: - Feuilles Disciplines, Matériel, Durée, Jours de salle
+// MARK: - Feuilles Disciplines, Matériel, Durée
 
 /// Les feuilles reprennent les étapes de l'assistant (`DisciplinesStep`, `EquipmentStep`, `SessionDurationFields`,
 /// `DayGrid`) sur un brouillon rempli avec le plan en cours ; « Appliquer » recalcule dès aujourd'hui.
 /// Seul ce que la feuille change est appliqué, sur les réglages et le profil relus au moment d'appliquer.
 struct DraftPlanSheet: View {
-    enum Kind { case disciplines, equipment, duration, gymDays }
+    enum Kind { case disciplines, equipment, duration }
 
     let kind: Kind
     let planner: PlanChangePlanner
@@ -168,7 +161,6 @@ struct DraftPlanSheet: View {
         case .disciplines: return "Disciplines"
         case .equipment: return "Matériel"
         case .duration: return "Durée des séances"
-        case .gymDays: return "Jours de salle"
         }
     }
 
@@ -220,7 +212,7 @@ struct DraftPlanSheet: View {
         case .disciplines:
             e.modules = draft.settings().modules
             if draft.gymDays != planner.settings.gymDays { e.gymDays = draft.gymDays }
-        case .equipment, .gymDays:
+        case .equipment:
             if draft.gymDays != planner.settings.gymDays { e.gymDays = draft.gymDays }
         case .duration:
             e.sessionMinutes = draft.sessionMinutes
@@ -268,9 +260,6 @@ struct DraftPlanSheet: View {
             EquipmentStep(draft: draft)
         case .duration:
             SessionDurationFields(draft: draft)
-        case .gymDays:
-            DayGrid(selection: $draft.gymDays, days: draft.gymDayChoices)
-                .sensoryFeedback(.selection, trigger: draft.gymDays)
         }
     }
 
@@ -306,15 +295,6 @@ struct DraftPlanSheet: View {
                 return text + ", atteint en \(weeks) semaines \(from) : le coach monte progressivement."
             }
             return text + ", \(deferred ? "dès lundi" : start). Les séances faites ne bougent pas."
-        case .gymDays:
-            let martial = s.choice(for: .martialCross)?.hasSolo == true
-            let gymStrength = s.choice(for: .strength)?.variants.contains(.gym) == true
-            guard !s.gymDays.isEmpty else {
-                return martial ? "Pas de salle : martial cross et renfo à la maison, \(start)."
-                               : "Pas de salle : le renfo se fait à la maison, \(start)."
-            }
-            let what = martial && gymStrength ? "Martial cross et renfo en salle" : (martial ? "Martial cross" : "Renfo en salle")
-            return "\(what) ces jours-là, \(start). Les séances faites ne bougent pas."
         }
     }
 

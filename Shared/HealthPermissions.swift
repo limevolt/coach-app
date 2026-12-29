@@ -36,6 +36,10 @@ enum HealthPermissions {
         ]
     }
 
+    /// Lecture du tracé d'une course (#294). Santé exige les entraînements dans la même demande : sans eux, iOS ferme
+    /// l'app aussitôt (version 87).
+    static var routeRead: Set<HKObjectType> { [HKObjectType.workoutType(), HKSeriesType.workoutRoute()] }
+
     /// Faut-il encore afficher la demande ? Faux si l'utilisateur a déjà répondu pour tous ces types,
     /// sur cet appareil ou sur l'autre.
     static func needsRequest(_ store: HKHealthStore) async -> Bool {

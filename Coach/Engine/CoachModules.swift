@@ -173,6 +173,18 @@ enum SessionKind: String, Codable, CaseIterable, Hashable {
     /// Compte comme séance dure pour « jamais deux séances dures d'affilée » (modéré compris).
     var countsAsHard: Bool { intensity != .easy }
 
+    /// Demande un jour « Performer » (#292) : séance rapide ou martial cross. Un jour calme garde la sortie longue, le
+    /// trail et le renfo.
+    var needsPerformDay: Bool {
+        switch self {
+        case .tempo, .shortIntervals, .longIntervals, .hillsOrStairs, .stairsEndurance, .martialCrossSolo: return true
+        default: return false
+        }
+    }
+
+    /// Se fait dans l'escalier quand la personne en a un.
+    var climbs: Bool { self == .hillsOrStairs || self == .stairsEndurance }
+
     /// Séance clé à protéger : rien de dur pour les jambes, ni martial cross, la veille.
     /// Les sorties longues en font partie : lourdes pour le lendemain, même en zone 2.
     var isKeySession: Bool {

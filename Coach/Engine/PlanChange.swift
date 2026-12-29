@@ -91,6 +91,9 @@ struct PlanChangePlanner {
         return PlanCalendar.weeks(firstDay: first, eventDate: event, deloadEvery: settings.intensity.deloadEvery)
     }
 
+    /// Le découpage du plan, pour l'afficher (#287).
+    var calendarWeeks: [PlanWeek] { weeks }
+
     /// Semaine touchée par un changement fait `today` : la semaine en cours, ou la première si le plan
     /// n'a pas commencé (nil : plan terminé).
     func effectWeek(today: Date) -> (week: PlanWeek, isLast: Bool)? {
@@ -159,8 +162,11 @@ struct PlanChangePlanner {
 
     /// Séances par semaine avec ces jours (une par jour utilisable, plafonnée par discipline ; 7 jours : un repos).
     func sessionsPerWeek(days: Set<Int>) -> Int {
-        let s = settingsWith(days: days)
-        return WeekComposer.counts(settings: s, dayCount: WeekComposer.usableDays(s).count).values.reduce(0, +)
+        sessionsPerWeek(settingsWith(days: days))
+    }
+
+    func sessionsPerWeek(_ s: PlanSettings) -> Int {
+        WeekComposer.counts(settings: s, dayCount: WeekComposer.usableDays(s).count).values.reduce(0, +)
     }
 
     /// Nouveaux jours, dès aujourd'hui.
@@ -168,6 +174,18 @@ struct PlanChangePlanner {
         guard matches(plan) else { throw PlanChangeError.notCoachPlan }
         guard effectWeek(today: today) != nil else { throw PlanChangeError.notAllowed(.planOver) }
         return try recalculate(with: settingsWith(days: days), plan: plan, done: done, today: today)
+    }
+
+    // MARK: Garde-fous (#168)
+
+    /// Garde-fous allégés ou normaux, dès aujourd'hui.
+    func change(lightGuards: Bool, plan: TrainingPlan, done: Set<String> = [], today: Date = .now) throws -> PlanChangeResult {
+        guard matches(plan) else { throw PlanChangeError.notCoachPlan }
+        guard let week = effectWeek(today: today)?.week else { throw PlanChangeError.notAllowed(.planOver) }
+        var newSettings = settings
+        // Les semaines d'avant gardent leurs marges : la dose dure monte depuis ce qui était vraiment prévu.
+        newSettings.lightGuardsFrom = lightGuards ? PlanCalendar.string(week.monday) : nil
+        return try recalculate(with: newSettings, plan: plan, done: done, today: today)
     }
 
     // MARK: Recalcul
@@ -229,6 +247,7 @@ struct PlanChangePlanner {
         // Objectif (date, nom) et titre suivent les nouveaux réglages : J-N et le test de course lisent `goals`.
         newPlan.title = generated.plan.title
         newPlan.goals = generated.plan.goals
+        newPlan.races = generated.plan.races
         newPlan.sessions = (kept + upcoming).enumerated()
             .sorted { ($0.element.date, $0.offset) < ($1.element.date, $1.offset) }
             .map(\.element)
@@ -245,7 +264,7 @@ struct PlanChangePlanner {
             guard let d = PlanDate.date(s.date) else { continue }
             let iso = TrainingDays.isoWeekday(d)
             let load = DayLoad(hard: s.countsAsHard,
-                               legs: s.role == .longRun || (s.countsAsHard && s.loadsLegs), key: s.isKey)
+                               legs: s.tiresLegs, key: s.isKey)
             loads[iso] = load.merged(loads[iso])
         }
         // Le cours collectif garde son jour : il ne remplace pas une autre séance de la semaine.
@@ -277,7 +296,7 @@ struct PlanChangePlanner {
             let day = PlanCalendar.string(cal.date(byAdding: .day, value: offset, to: monday) ?? monday)
             let s = sessions.filter { $0.date == day }
             return DayLoad(hard: s.contains(where: \.countsAsHard),
-                           legs: s.contains { $0.role == .longRun || ($0.countsAsHard && $0.loadsLegs) },
+                           legs: s.contains(where: \.tiresLegs),
                            key: s.contains(where: \.isKey))
         }
         return WeekBoundary(monday: PlanCalendar.string(monday), saturday: load(-2), sunday: load(-1))

@@ -1,156 +1,100 @@
-// SessionDoneView.swift — fin de séance : bravo, résumé, effort ressenti (1–10), Enregistrer.
-// Même écran pour le renfo, les circuits et le minuteur libre.
+// SessionDoneView.swift — fin de séance (#290, maquette M5) : « Bien joué », un chiffre géant, « Terminer » sur fond
+// mangue ; puis le coach demande « C'était comment ? », avec les trois réponses de l'iPhone.
+// Même écran pour le renfo, les circuits et la course.
 
 import SwiftUI
 
-struct SessionStat: Hashable {
+struct SessionResult: Equatable {
+    var title = "Bien joué"
     var value: String
-    var label: String
+    var caption: String
 }
 
 struct SessionDoneView: View {
-    let stats: [SessionStat]
-    @Binding var rpe: Int
+    let result: SessionResult
     let saving: Bool
-    let onSave: () -> Void
+    var challenge = false
+    /// Séance finie : notée faite tout de suite, le ressenti la complète ensuite.
+    let onDone: () async -> Void
+    /// Le ressenti, ou nil : « Plus tard », le coach le redemande sur l'iPhone.
+    let onSave: (Int?) -> Void
 
-    @State private var crown: Double = 6
+    @State private var asks = false
+
+    var body: some View {
+        if asks {
+            CoachQuestion(text: "C'était comment ?", replies: Feeling.allCases.map(\.rawValue), later: "Plus tard") { label in
+                onSave(Feeling(rawValue: label)?.effort(challenge: challenge))
+            }
+            .disabled(saving)
+        } else {
+            WorkoutStage(title: result.title, effort: true) {
+                VStack(spacing: 0) {
+                    Text(result.value)
+                        .font(Theme.watchCountdown(long: result.value.count > 3))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Text(result.caption).font(.strong).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+                }
+                .accessibilityElement(children: .combine)
+            } bottom: {
+                Button("Terminer") { asks = true }.buttonStyle(.coachPrimary)
+            }
+            .task { await onDone() }
+        }
+    }
+}
+
+/// Une question du coach (maquette M6) : sa bulle, sa phrase, la première réponse en mangue, les autres en gris.
+struct CoachQuestion: View {
+    let text: String
+    let replies: [String]
+    var later: String?
+    let answer: (String) -> Void
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
-                // 1. Bravo
-                VStack(spacing: 4) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 34, weight: .bold))
-                        .foregroundStyle(Theme.accent)
-                    Text("Séance terminée")
-                        .font(.coach(size: 20, weight: .heavy))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                }
-                .padding(.top, 2)
-
-                // 2. Résumé
-                if !stats.isEmpty {
-                    HStack(spacing: 4) {
-                        ForEach(stats, id: \.self) { stat in
-                            VStack(spacing: 0) {
-                                Text(stat.value)
-                                    .font(.coach(size: 16, weight: .bold))
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.6)
-                                Text(stat.label)
-                                    .font(.coach(size: 10, weight: .medium))
-                                    .foregroundStyle(Theme.muted)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                            .background(Theme.card2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
+            VStack(alignment: .leading, spacing: Space.s) {
+                Text(text)
+                    .font(.strong)
+                    .foregroundStyle(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Coach. \(text)")
+                ForEach(Array(replies.enumerated()), id: \.element) { i, reply in
+                    if i == 0 {
+                        Button(reply) { answer(reply) }.buttonStyle(.coachPrimary)
+                    } else {
+                        Button(reply) { answer(reply) }.buttonStyle(.coachSoft)
                     }
                 }
-
-                // 3. Effort ressenti
-                VStack(spacing: 4) {
-                    Text("EFFORT RESSENTI")
-                        .font(.coach(size: 10, weight: .semibold))
-                        .tracking(1)
-                        .foregroundStyle(Theme.muted)
-                    HStack(spacing: 6) {
-                        roundButton("minus") { set(rpe - 1) }
-                        VStack(spacing: -2) {
-                            HStack(alignment: .firstTextBaseline, spacing: 1) {
-                                Text("\(rpe)")
-                                    .font(.coach(size: 30, weight: .heavy))
-                                    .monospacedDigit()
-                                    .contentTransition(.numericText())
-                                Text("/10")
-                                    .font(.coach(size: 12, weight: .semibold))
-                                    .foregroundStyle(Theme.muted)
-                            }
-                            Text(Self.word(rpe))
-                                .font(.coach(size: 11, weight: .bold))
-                                .foregroundStyle(Self.color(rpe))
-                        }
-                        .frame(maxWidth: .infinity)
-                        roundButton("plus") { set(rpe + 1) }
-                    }
-                    // Petite jauge 1–10
-                    HStack(spacing: 2) {
-                        ForEach(1...10, id: \.self) { i in
-                            Capsule()
-                                .fill(i <= rpe ? Self.color(rpe) : Theme.card2)
-                                .frame(height: 4)
-                        }
-                    }
-                }
-                .padding(8)
-                .background(Theme.card.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .focusable()
-                .digitalCrownRotation($crown, from: 1, through: 10, by: 1,
-                                      sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
-                .onChange(of: crown) { _, value in set(Int(value.rounded())) }
-
-                // 4. Enregistrer
-                Button(action: onSave) {
-                    Label("Enregistrer", systemImage: "checkmark")
-                }
-                .buttonStyle(.coachPrimary)
-                .disabled(saving)
+                if let later { Button(later) { answer(later) }.buttonStyle(.coachQuiet) }
             }
             .padding(.horizontal, Theme.watchMargin)
         }
-        .onAppear { crown = Double(rpe) }
-    }
-
-    private func set(_ value: Int) {
-        let v = min(10, max(1, value))
-        guard v != rpe else { return }
-        withAnimation(.snappy) { rpe = v }
-        if Int(crown.rounded()) != v { crown = Double(v) }
-    }
-
-    private func roundButton(_ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .bold))
-                .frame(width: 34, height: 34)
-                .background(Theme.card2, in: Circle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    static func word(_ rpe: Int) -> String {
-        switch rpe {
-        case ...2: return "Très facile"
-        case 3...4: return "Facile"
-        case 5...6: return "Modéré"
-        case 7...8: return "Difficile"
-        case 9: return "Très difficile"
-        default: return "Maximal"
-        }
-    }
-
-    static func color(_ rpe: Int) -> Color {
-        switch rpe {
-        case ...4: return Theme.teal
-        case 5...6: return Theme.accent
-        case 7...8: return Theme.warm
-        default: return Theme.danger
+        // La bulle du coach à côté de l'heure : la question et ses réponses gardent la place.
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { CoachMark(size: Theme.watchCoachMark).accessibilityHidden(true) }
         }
     }
 }
 
 extension WorkoutManager {
-    /// « 32 min » de séance Santé, sans les pauses.
+    /// « 32 » : minutes de la séance Santé, sans les pauses.
     var durationLabel: String? {
         guard let activeDuration else { return nil }
         let minutes = Int((activeDuration / 60).rounded())
         return "\(max(1, minutes))"
+    }
+
+    /// « 32 », « minutes · 14 séries » ; un défi fini passe devant : « 8:31 », « au défi ».
+    func result(done count: Int, unit: String, chrono: [ChronoResult] = []) -> SessionResult {
+        if let sec = chrono.first(where: { $0.kind == .wod && $0.complete != false })?.sec {
+            return SessionResult(value: LiveRunDisplay.clock(Double(sec)), caption: "au défi")
+        }
+        let work = "\(count) \(unit)\(count > 1 ? "s" : "")"
+        guard let minutes = durationLabel else { return SessionResult(value: "\(count)", caption: unit + (count > 1 ? "s" : "")) }
+        return SessionResult(value: minutes, caption: "\(minutes == "1" ? "minute" : "minutes") · \(work)")
     }
 }

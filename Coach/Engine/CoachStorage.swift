@@ -6,7 +6,12 @@
 import Foundation
 
 enum CoachStorage {
-    private static var folder: URL { URL.documentsDirectory }
+    /// Remplacé seulement par les tests (équipe de sportifs fictifs, #165) : jamais les fichiers de l'app.
+    #if DEBUG
+    nonisolated(unsafe) static var folder = URL.documentsDirectory
+    #else
+    static let folder = URL.documentsDirectory
+    #endif
     private static var settingsURL: URL { folder.appending(path: "coach-settings.json") }
     private static var profileURL: URL { folder.appending(path: "coach-profile.json") }
     private static var memoryURL: URL { folder.appending(path: "coach-memory.json") }
@@ -26,7 +31,7 @@ enum CoachStorage {
     }
 
     static func loadSettings() -> PlanSettings? {
-        guard !DemoMode.isOn else { return demoSettings }
+        guard !DemoMode.isOn else { return demoSettings ?? DemoCoach.settings }
         return load(PlanSettings.self, from: settingsURL)
     }
 

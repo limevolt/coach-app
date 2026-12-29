@@ -23,6 +23,8 @@ struct HealthActivity: Codable, Hashable, Identifiable {
     /// App qui l'a enregistrée (« Exercice », « Strava »…).
     var sourceName: String
     var sourceBundleId: String
+    /// Mètres de montée, quand la montre les a mesurés (#294).
+    var ascentM: Double?
 
     var info: ActivityCatalog.Entry { ActivityCatalog.entry(kind) }
 
@@ -327,6 +329,11 @@ struct ActivityChoices: Codable, Hashable {
         let launch = Launch(sessionId: sessionId, at: date)
         if !launches.contains(launch) { launches.append(launch) }
     }
+
+    /// Départ annulé ou abandonné : la prochaine course n'est pas cette séance.
+    mutating func cancelLaunch(_ sessionId: String, at now: Date) {
+        launches.removeAll { $0.sessionId == sessionId && now.timeIntervalSince($0.at) < 6 * 3600 }
+    }
 }
 
 // MARK: - Liaison
@@ -399,14 +406,14 @@ enum HealthLinking {
     /// - `doneByLog` : séances déjà faites dans Coach (journal), et `logTimes` l'heure de fin de ce journal.
     /// - `declared` : parmi elles, celles notées après coup (« Je l'ai faite »), avec la part faite (1 : entière) :
     ///   leur heure n'est pas l'heure réelle.
-    /// - `ownBundlePrefix` : séances écrites par Coach lui-même (montre), jamais reprises.
+    /// - `ownBundlePrefix` : séances écrites par Coach lui-même (montre), jamais reprises, sauf les courses (#244).
     static func resolve(sessions: [PlannedSession], activities: [HealthActivity], doneByLog: Set<String>,
                         logTimes: [String: Date] = [:], declared: [String: Double] = [:],
                         choices: ActivityChoices, ownBundlePrefix: String?,
                         calendar: Calendar = .current) -> HealthLinks {
         var links = HealthLinks()
         let list = activities
-            .filter { a in !(ownBundlePrefix.map { !$0.isEmpty && a.sourceBundleId.hasPrefix($0) } ?? false) }
+            .filter { !$0.isWrittenByCoach(ownBundlePrefix) }
             .sorted { $0.start < $1.start }
         var used: Set<String> = []
         let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -521,7 +528,7 @@ enum HealthLinking {
         }
 
         // 5. Le reste : activités en plus (sans les petites marches).
-        links.extras = list.filter { a in
+        links.extras = list.filter { !$0.isFalseStart }.filter { a in
             !used.contains(a.id) && !(a.kind == "walking" && a.minutes < shortWalkMinutes && choices.kinds[a.id] == nil)
         }
         return links
@@ -577,7 +584,7 @@ enum HealthLinking {
                                 choices: ActivityChoices, ownBundlePrefix: String?,
                                 calendar: Calendar = .current) -> [String: String] {
         let list = activities
-            .filter { a in !(ownBundlePrefix.map { !$0.isEmpty && a.sourceBundleId.hasPrefix($0) } ?? false) }
+            .filter { !$0.isWrittenByCoach(ownBundlePrefix) }
             .sorted { $0.start < $1.start }
         let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var used: Set<String> = []
@@ -638,7 +645,24 @@ extension HealthReader {
                                   kind: ActivityCatalog.key(for: w.workoutActivityType, minutes: w.duration / 60, ascentM: ascent),
                                   durationSec: w.duration, distanceKm: distance, avgHR: hr,
                                   sourceName: w.sourceRevision.source.name,
-                                  sourceBundleId: w.sourceRevision.source.bundleIdentifier)
+                                  sourceBundleId: w.sourceRevision.source.bundleIdentifier, ascentM: ascent)
         }
     }
+}
+
+extension HealthActivity {
+    /// Renfo ou circuit écrit par Coach : son journal dit déjà tout. Une course menée par Coach (#244) est relue comme
+    /// une autre : distance, allure et zones viennent de Santé.
+    func isWrittenByCoach(_ prefix: String?) -> Bool {
+        kind != "running" && comes(from: prefix)
+    }
+
+    func comes(from prefix: String?) -> Bool {
+        guard let prefix, !prefix.isEmpty else { return false }
+        return sourceBundleId.hasPrefix(prefix)
+    }
+
+    /// Course lancée puis coupée tout de suite : pas montrée en plus. Elle reste dans Santé, et reliée
+    /// à sa séance si elle en vient (#236).
+    var isFalseStart: Bool { kind == "running" && durationSec < 120 }
 }

@@ -88,30 +88,26 @@ struct OffDaysBanner: View {
                       ? "1 séance tombe en dehors de tes jours d'entraînement."
                       : "\(off.count) séances tombent en dehors de tes jours d'entraînement.",
                       systemImage: "calendar.badge.exclamationmark")
-                    .font(.coach(size: 15, weight: .semibold))
+                    .font(.strong)
                     .foregroundStyle(Theme.text)
                 Text(off.prefix(4).map { "\($0.title) (\($0.dateLabel))" }.joined(separator: " · "))
-                    .font(.coach(size: 13))
+                    .font(.small)
                     .foregroundStyle(Theme.muted)
                 Button {
                     working = true
                     Task {
                         let result = await store.arrangeOnTrainingDays(days)
                         working = false
-                        store.alertMessage = result
+                        store.notice = CoachNotice(title: "Tes jours", text: result)
                     }
                 } label: {
                     HStack {
-                        if working { ProgressView().tint(Theme.accentDark) }
+                        if working { ProgressView().tint(Theme.text) }
                         Text("Ranger sur mes jours (\(TrainingDays.label(days)))")
                             .lineLimit(2)
                     }
-                    .font(.coach(size: 15, weight: .bold))
-                    .foregroundStyle(Theme.accentDark)
-                    .frame(maxWidth: .infinity, minHeight: Theme.minTap)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: Radius.s, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.coachQuiet())
                 .disabled(working)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

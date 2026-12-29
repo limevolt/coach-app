@@ -93,22 +93,38 @@ enum GoalAmbition: String, Codable, CaseIterable, Hashable {
     }
 }
 
+extension GoalDistance {
+    /// La distance connue, sinon « Autre ».
+    static func nearest(_ km: Double) -> GoalDistance {
+        switch km {
+        case 5: .k5
+        case 10: .k10
+        case PlanRace.halfKm...21.2: .half
+        case PlanRace.marathonKm...42.3: .marathon
+        default: .other
+        }
+    }
+}
+
 struct GoalProfile: Codable, Hashable {
     var disciplines: Set<GoalDiscipline> = [.run]
     var distance: GoalDistance? = nil
     /// Distance saisie pour « Autre » (km).
     var otherKm: Double? = nil
     var terrain: GoalTerrain? = nil
+    /// Marches du parcours, à la centaine près (#177, page « Objectif de course ») ; nil : aucune.
+    var steps: Int? = nil
     var ambition: GoalAmbition = .comfortable
     /// Temps visé (secondes), avec « Viser un temps ».
     var targetSeconds: Int? = nil
 
     init(disciplines: Set<GoalDiscipline> = [.run], distance: GoalDistance? = nil, otherKm: Double? = nil,
-         terrain: GoalTerrain? = nil, ambition: GoalAmbition = .comfortable, targetSeconds: Int? = nil) {
+         terrain: GoalTerrain? = nil, steps: Int? = nil, ambition: GoalAmbition = .comfortable, targetSeconds: Int? = nil) {
         self.disciplines = disciplines
         self.distance = distance
         self.otherKm = otherKm
         self.terrain = terrain
+        self.steps = steps
         self.ambition = ambition
         self.targetSeconds = targetSeconds
     }
@@ -121,10 +137,15 @@ struct GoalProfile: Codable, Hashable {
         // Valeurs d'un fichier importé : hors bornes, elles sont ignorées (jamais de plantage ni de négatif affiché).
         otherKm = (try? c.decodeIfPresent(Double.self, forKey: .otherKm)).flatMap { $0 }.flatMap(Self.validKm)
         terrain = try? c.decodeIfPresent(GoalTerrain.self, forKey: .terrain)
+        steps = (try? c.decodeIfPresent(Int.self, forKey: .steps)).flatMap { $0 }.flatMap { (1...100_000).contains($0) ? $0 : nil }
         ambition = (try? c.decodeIfPresent(GoalAmbition.self, forKey: .ambition)) ?? .comfortable
         targetSeconds = (try? c.decodeIfPresent(Int.self, forKey: .targetSeconds)).flatMap { $0 }
             .flatMap { $0 > 0 && $0 <= Self.maxTargetSeconds ? $0 : nil }
     }
+
+    /// À partir de 300 marches, les séances d'escaliers deviennent la clé ; en dessous, le relief décide.
+    static let stairsFromSteps = 300
+    static let stepChoices = [100, 300, 600, 1000]
 
     /// Une épreuve de course : distance et parcours ont un sens (sinon ils disparaissent de l'écran).
     var isRace: Bool { disciplines.contains(.run) }
@@ -132,6 +153,8 @@ struct GoalProfile: Codable, Hashable {
     /// Parcours effectif : « Escaliers » coché dans les disciplines vaut parcours escaliers s'il n'est pas précisé.
     var effectiveTerrain: GoalTerrain? {
         guard isRace || disciplines.contains(.stairs) else { return nil }
+        // Assez de marches pour qu'elles comptent plus que les côtes : le parcours devient « Escaliers ».
+        if isRace, (steps ?? 0) >= Self.stairsFromSteps { return .stairs }
         return terrain ?? (disciplines.contains(.stairs) ? .stairs : nil)
     }
 
@@ -205,7 +228,7 @@ struct GoalProfile: Codable, Hashable {
     var strengthLegsFirst: Bool { effectiveTerrain?.climbs == true }
 
     /// Trail chaque semaine (au lieu d'une sur deux) pour un parcours de montagne.
-    var weeklyTrail: Bool { effectiveTerrain == .mountain }
+    var weeklyTrail: Bool { isRace && terrain == .mountain }
 
     // MARK: Ce que le coach en déduit (écran « Modifier un objectif »)
 

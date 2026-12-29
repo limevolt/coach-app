@@ -79,6 +79,19 @@ final class RunTestTests: XCTestCase {
         XCTAssertNil(pick([easy("a", 1), easy("b", 3)]))
     }
 
+    // Test attendu depuis plus de 5 semaines : il passe avant les escaliers en continu et les notes sans gravité.
+    func testEnRetardIlPasseDevant() {
+        let soft = [intervals("q", 2, note: LoadPlanner.softNote)], hurt = [intervals("q", 2, note: "Allégée par le coach (fatigue la veille)")]
+        func late(_ s: [PlannedSession], blocked: Bool = false) -> PlannedSession? {
+            RunTest.pick(sessions: s, week: week, firstDay: day(0), isDone: { _ in false }, declined: [], lastTest: nil,
+                         goals: [], blocked: blocked, overdue: true, cal: cal)
+        }
+        XCTAssertNil(pick(soft))
+        XCTAssertEqual(late(soft)?.id, "q")
+        XCTAssertNil(late(hurt), "une fatigue ou une douleur reste prioritaire")
+        XCTAssertNil(late([intervals("q", 2)], blocked: true))
+    }
+
     // MARK: Contenu
 
     func testContenuDuTest() {
@@ -254,5 +267,32 @@ final class RunTestTests: XCTestCase {
         XCTAssertEqual(RunTest.label(271), "4:31")
         XCTAssertEqual(RunTest.timeLabel(798), "13:18")
         XCTAssertEqual(RunTest.label(299.6), "5:00")
+    }
+
+    // MARK: Banc d'essai (#165)
+
+    func testVersionCourteQuandLaPlusLongueCourseEstCourte() throws {
+        func minutes(longest: Double?) throws -> Double {
+            let test = try XCTUnwrap(RunTest.pick(sessions: [intervals("q", 2)], week: week, firstDay: day(0), isDone: { _ in false },
+                                                  declined: [], lastTest: nil, goals: [], blocked: false, longestRun: { _ in longest }))
+            XCTAssertTrue(test.isRunTest)
+            return LoadPlanner.minutes(of: test)
+        }
+        let full = try minutes(longest: nil)
+        XCTAssertEqual(try minutes(longest: 60), full)
+        XCTAssertLessThan(try minutes(longest: 30), full, "plus de 10 % au-dessus de la plus longue course : version courte")
+    }
+
+    func testTestRemisApresUnSportResteUnTest() throws {
+        let test = try XCTUnwrap(pick([intervals("q", 2)]))
+        var light = test
+        light.test = nil
+        light.coachNote = "Allégée par le coach (squash la veille)"
+        let plan = TrainingPlan(schemaVersion: 1, planId: "demo", version: 1, title: "Démo", sessions: [light])
+        var adaptation = ActivityChoices.Adaptation()
+        adaptation.originals = [test]
+        adaptation.lightNotes["q"] = light.coachNote
+        let restored = ReplacementPlanner.undo(adaptation, in: plan, isDone: { _ in false })
+        XCTAssertEqual(restored.sessions.first?.isRunTest, true)
     }
 }

@@ -31,7 +31,7 @@ enum RenfoBlockKind: String, Codable, Hashable {
     var title: String {
         switch self {
         case .force: return "Force"
-        case .wod: return "WOD"
+        case .wod: return "Défi"
         case .finisher: return "Finisher"
         }
     }

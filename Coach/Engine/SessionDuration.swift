@@ -47,6 +47,8 @@ struct DurationContext: Hashable {
     var weekRunMinutes: Double? = nil
     /// Minutes dures des autres séances de la semaine (`IntervalPlanner.hardMinutes`) (#203).
     var weekHardMinutes: Double = 0
+    /// Part dure permise (réglage « Garde-fous »).
+    var hardShare = IntervalPlanner.maxHardShare
     /// Course ou compétition dans 3 jours ou moins (#203) : un jour facile raccourci devient tonique.
     var nearGoal = false
     /// Zones d'une douleur notée ces 14 derniers jours (#203) : seule la zone gênée est ménagée. Une douleur
@@ -192,7 +194,7 @@ enum SessionDuration {
             guard let d = s.dayStart, neighbors.contains(where: { calendar.isDate($0, inSameDayAs: d) }) else { return false }
             // Un renfo du haut du corps ne fatigue pas les jambes : seules les séances clés ou dures qui chargent
             // les jambes comptent.
-            return s.isKey || (s.countsAsHard && s.loadsLegs)
+            return s.isKey || s.tiresLegs
         }
         let monday = PlanWeeks.start(of: day, calendar: cal)
         let end = cal.date(byAdding: .day, value: 7, to: monday) ?? monday.addingTimeInterval(7 * 86_400)
@@ -219,8 +221,8 @@ enum SessionDuration {
         if let others = context.weekRunMinutes {
             let total = others + LoadPlanner.minutes(of: intense)
             let hard = context.weekHardMinutes + IntervalPlanner.hardMinutes(of: intense)
-            if total > 0, hard > total * IntervalPlanner.maxHardShare {
-                return "Semaine sous 75 % de facile : version tonique, qui ne fatigue pas les jambes."
+            if total > 0, hard > total * context.hardShare {
+                return "Semaine sous \(Int(((1 - context.hardShare) * 100).rounded())) % de facile : version tonique, qui ne fatigue pas les jambes."
             }
         }
         return nil

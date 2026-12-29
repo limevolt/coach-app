@@ -1,4 +1,4 @@
-// WatchStore.swift — séances reçues de l'iPhone, minuteurs libres, envoi des journaux
+// WatchStore.swift — séances reçues de l'iPhone, envoi des journaux
 
 import Foundation
 import Observation
@@ -8,7 +8,6 @@ import WatchConnectivity
 @MainActor
 final class WatchStore {
     var sessions: [PlannedSession] = []
-    var templates: [IntervalTemplate] = []
     /// Séances faites : la liste de l'iPhone (la référence) + celles finies ici, pas encore reçues par l'iPhone.
     var doneIds: Set<String> = []
     /// « Démarrer sur la montre » demandé depuis l'iPhone : la séance à ouvrir, prête (#5).
@@ -18,6 +17,10 @@ final class WatchStore {
     private var pendingDone: [String: Date] = [:]
     /// Dernière demande déjà ouverte, pour ne pas la rouvrir à chaque mise à jour du contexte.
     private var handledStart: Date?
+    /// Question du coach et essai de la course (#290, #244), reçus avec le plan.
+    private(set) var extras = WatchExtras()
+    /// Dernière question répondue ici : elle ne revient pas en attendant l'iPhone.
+    private var answeredAsk = UserDefaults.standard.string(forKey: "answeredAsk")
     private let bridge: WatchBridge
 
     init() {
@@ -26,13 +29,12 @@ final class WatchStore {
             // Captures automatiques : séances de démo en mémoire, pas de lien avec l'iPhone.
             sessions = (DemoMode.plan?.sessions ?? [])
                 .sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
-            templates = IntervalTemplate.defaults
             doneIds = Set(DemoMode.doneIds)
+            extras = DemoMode.watchExtras
             return
         }
         if let data = UserDefaults.standard.data(forKey: "watchSessions") { applySessions(data) }
-        if let data = UserDefaults.standard.data(forKey: "watchTimers") { applyTimers(data) }
-        if templates.isEmpty { templates = IntervalTemplate.defaults }
+        if let data = UserDefaults.standard.data(forKey: "watchExtras") { applyExtras(data) }
         let received = Set(UserDefaults.standard.stringArray(forKey: "doneIds") ?? [])
         let pending = (UserDefaults.standard.dictionary(forKey: "pendingDone") as? [String: Double]) ?? [:]
         pendingDone = pending.mapValues { Date(timeIntervalSince1970: $0) }
@@ -41,14 +43,61 @@ final class WatchStore {
             handledStart = Date(timeIntervalSince1970: t)
         }
         bridge.onSessions = { [weak self] data in self?.applySessions(data) }
-        bridge.onTimers = { [weak self] data in self?.applyTimers(data) }
         bridge.onDone = { [weak self] ids, resetAt in self?.applyDone(ids, resetAt: resetAt) }
         bridge.onGuidedCommand = { [weak self] command in
             self?.guidedCommand = command
             self?.guidedCommandId = UUID()
         }
+        bridge.onExtras = { [weak self] data in self?.applyExtras(data) }
+        bridge.onWatching = { [weak self] in self?.watchedAt = .now }
+        bridge.onRunStop = { [weak self] stop in
+            guard let self, stop.applies(to: self.ledRun) else { return }
+            self.stopLedRun?()
+        }
         bridge.onStart = { [weak self] data in self?.applyStart(data) }
         bridge.activate()
+    }
+
+    private func applyExtras(_ data: Data) {
+        guard let decoded = try? JSONDecoder().decode(WatchExtras.self, from: data) else { return }
+        extras = decoded
+        UserDefaults.standard.set(data, forKey: "watchExtras")
+    }
+
+    /// La question du coach à montrer, tant qu'on n'y a pas répondu ici.
+    var ask: CoachAsk? {
+        extras.ask.flatMap { $0.id == answeredAsk || $0.id == laterAsk || ($0.day.map { !Calendar.current.isDate($0, inSameDayAs: today) } ?? false) ? nil : $0 }
+    }
+
+    /// « Plus tard » : la séance du jour revient ; la question reste posée sur l'iPhone.
+    private var laterAsk: String?
+    func askLater(_ ask: CoachAsk) { laterAsk = ask.id }
+
+    func answer(_ ask: CoachAsk, _ reply: String) {
+        answeredAsk = ask.id
+        extras.ask = nil
+        if DemoMode.isOn { return }
+        UserDefaults.standard.set(ask.id, forKey: "answeredAsk")
+        guard let data = try? JSONEncoder().encode(CoachAsk.Answer(id: ask.id, reply: reply, day: ask.day)) else { return }
+        bridge.send([CoachAsk.answerKey: data], now: true)
+    }
+
+    /// L'iPhone a dit il y a moins de 30 s qu'il montre la course (il le répète).
+    var phoneIsWatching: Bool { watchedAt.map { Date.now.timeIntervalSince($0) < 30 } ?? false }
+    @ObservationIgnored private var watchedAt: Date?
+    @ObservationIgnored private var runLiveSentAt: Date?
+    var runLiveIsDue: Bool { RunLive.isDue(sentAt: runLiveSentAt, watching: phoneIsWatching, now: .now) }
+    /// Course menée en ce moment, et comment l'arrêter quand l'iPhone le demande, même écran éteint.
+    @ObservationIgnored var ledRun: String?
+    @ObservationIgnored var stopLedRun: (() -> Void)?
+
+    /// Course menée par Coach : ses chiffres, pour l'iPhone ouvert.
+    func sendRunLive(_ live: RunLive) {
+        runLiveSentAt = live.ended ? nil : .now
+        guard !DemoMode.isOn, let data = try? JSONEncoder().encode(live) else { return }
+        // La fin arrive toujours, même loin de l'iPhone : sinon la course y resterait « en cours ».
+        if live.ended { bridge.send([RunLive.messageKey: data], now: true) }
+        bridge.sendLatest([RunLive.messageKey: data], directly: !live.ended)
     }
 
     /// Jour affiché, observé : mis à jour au retour au premier plan et à minuit, pour que l'accueil
@@ -83,7 +132,7 @@ final class WatchStore {
 
     func sendGuided(_ sync: GuidedSync) {
         guard let data = try? JSONEncoder().encode(sync) else { return }   // dates précises à la fraction de seconde
-        bridge.sendGuided(data)
+        bridge.sendNow([GuidedSync.messageKey: data])
     }
 
     /// « Commencer » d'une course touché sur la montre : l'iPhone affiche « Course en cours » (#152).
@@ -99,12 +148,6 @@ final class WatchStore {
         guard let decoded = try? Coding.decoder.decode([PlannedSession].self, from: data) else { return }
         sessions = decoded.sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
         UserDefaults.standard.set(data, forKey: "watchSessions")
-    }
-
-    func applyTimers(_ data: Data) {
-        guard let decoded = try? Coding.decoder.decode([IntervalTemplate].self, from: data) else { return }
-        templates = decoded
-        UserDefaults.standard.set(data, forKey: "watchTimers")
     }
 
     /// Liste des séances faites envoyée par l'iPhone : elle remplace celle de la montre (#13, #14).
@@ -150,7 +193,6 @@ final class WatchStore {
     func hold(_ session: PlannedSession) {
         if held != session { held = session }
     }
-    func template(id: String) -> IntervalTemplate? { templates.first { $0.id.uuidString == id } }
 
     private func persistPending() {
         UserDefaults.standard.set(pendingDone.mapValues(\.timeIntervalSince1970), forKey: "pendingDone")
@@ -166,29 +208,16 @@ final class WatchStore {
             bridge.send(["log": data])
         }
     }
-
-    /// Favori créé sur la montre : gardé ici et envoyé à l'iPhone (qui reste la référence).
-    func saveTemplate(_ template: IntervalTemplate) {
-        if let i = templates.firstIndex(where: { $0.id == template.id }) {
-            templates[i] = template
-        } else {
-            templates.append(template)
-        }
-        if let all = try? Coding.compactEncoder.encode(templates) {
-            UserDefaults.standard.set(all, forKey: "watchTimers")
-        }
-        if let data = try? Coding.compactEncoder.encode(template) {
-            bridge.send(["template": data])
-        }
-    }
 }
 
 @MainActor
 final class WatchBridge: NSObject, WCSessionDelegate {
     var onSessions: ((Data) -> Void)?
-    var onTimers: ((Data) -> Void)?
     var onDone: (([String], Date?) -> Void)?
     var onStart: ((Data) -> Void)?
+    var onExtras: ((Data) -> Void)?
+    var onWatching: (() -> Void)?
+    var onRunStop: ((RunStop) -> Void)?
     var onGuidedCommand: ((GuidedCommand) -> Void)?
 
     func activate() {
@@ -208,27 +237,43 @@ final class WatchBridge: NSObject, WCSessionDelegate {
 
     /// Séance guidée en cours (#130) : message direct à l'iPhone, seulement s'il est joignable
     /// (l'app ouverte au premier plan). Sinon rien : l'iPhone n'affiche simplement pas la séance.
-    func sendGuided(_ data: Data) {
+    func sendNow(_ info: [String: Data]) {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else { return }
-        session.sendMessage([GuidedSync.messageKey: data], replyHandler: nil, errorHandler: nil)
+        session.sendMessage(info, replyHandler: nil, errorHandler: nil)
+    }
+
+    /// Chiffres de la course : tout de suite si l'iPhone répond, et de temps en temps par le système, qui garde le dernier et le
+    /// livre dès qu'il peut (en footing, poignet baissé, le message direct se perdait sans rien dire).
+    func sendLatest(_ info: [String: Data], directly: Bool) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        latest = info
+        if !directly || !session.isReachable || (keptAt.map { Date.now.timeIntervalSince($0) >= RunLive.heartbeat } ?? true) { keepLatest() }
+        guard directly, session.isReachable else { return }
+        // Un échec arrive parfois tard : c'est toujours le dernier état qui repart.
+        session.sendMessage(info, replyHandler: nil) { [weak self] _ in Task { @MainActor in self?.keepLatest() } }
+    }
+
+    private var latest: [String: Data] = [:]
+    private var keptAt: Date?
+
+    private func keepLatest() {
+        keptAt = .now
+        try? WCSession.default.updateApplicationContext(latest)
     }
 
     /// Course lancée sur la montre : tout de suite si l'iPhone est ouvert, et toujours par la file d'attente
     /// (iPhone fermé ou hors de portée). Reçue deux fois, elle ne compte qu'une fois.
-    func sendRunStart(_ data: Data) {
-        guard WCSession.isSupported() else { return }
-        let session = WCSession.default
-        if session.activationState == .activated, session.isReachable {
-            session.sendMessage([RunStart.messageKey: data], replyHandler: nil, errorHandler: nil)
-        }
-        send([RunStart.messageKey: data])
-    }
+    func sendRunStart(_ data: Data) { send([RunStart.messageKey: data], now: true) }
 
     /// File d'attente garantie : arrive sur l'iPhone même si l'app y est fermée.
-    func send(_ info: [String: Data]) {
+    /// `now` : en plus, tout de suite si l'iPhone est joignable ; le reçu en double ne compte qu'une fois.
+    func send(_ info: [String: Data], now: Bool = false) {
         guard WCSession.isSupported() else { return }
+        if now { sendNow(info) }
         WCSession.default.transferUserInfo(info)
     }
 
@@ -262,16 +307,20 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         // Séances compressées (#190) ; l'ancienne clé reste lue (iPhone pas encore à jour).
         let sessions = (context[WatchPayload.sessionsKey] as? Data).flatMap(WatchPayload.unpack)
             ?? context["sessions"] as? Data
-        let timers = context["timers"] as? Data
         let done = context["done"] as? [String]
         let resetAt = (context["resetAt"] as? Double).map(Date.init(timeIntervalSince1970:))
         let start = context["start"] as? Data
+        let extras = context[WatchExtras.messageKey] as? Data
+        let watching = context[RunLive.watchingKey] != nil
+        let stop = (context[RunStop.messageKey] as? Data).flatMap { try? JSONDecoder().decode(RunStop.self, from: $0) }
         let command = (context[GuidedSync.commandKey] as? String).flatMap(GuidedCommand.init(rawValue:))
         Task { @MainActor in
             if let command { self.onGuidedCommand?(command) }
+            if watching { self.onWatching?() }
+            if let stop { self.onRunStop?(stop) }
             // Les séances d'abord : la demande de démarrage doit trouver sa séance.
             if let sessions { self.onSessions?(sessions) }
-            if let timers { self.onTimers?(timers) }
+            if let extras { self.onExtras?(extras) }
             if let done { self.onDone?(done, resetAt) }
             if let start { self.onStart?(start) }
         }

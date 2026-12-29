@@ -24,6 +24,12 @@ Le détail des valeurs et des décisions est dans les issues citées entre paren
 semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
 
 - Jamais deux jours durs d'affilée (sauf en intensité « Soutenu » ou « Intense », jamais trois).
+- **Deux séances rapides par semaine en « Soutenu » et « Intense »** (#168), course principale, même avec du renfo et du
+  martial cross : pour leur faire de la place, un renfo passe en version calme : la Force lourde reste entière
+  (3 séries), sans le défi ni le Finisher, 25 min au plus, haut du corps si besoin. Il n'est
+  plus compté comme un jour dur. Rien ne change pour la sécurité : jamais trois jours durs de suite, un jour de repos, la
+  même hausse de volume. Si les jours choisis sont trop serrés, ou si le volume est trop petit, il n'en reste qu'une et le
+  renfo reprend sa version normale.
 - Rien qui fatigue les jambes la veille d'une séance clé (fractionné, escaliers, sortie longue).
 - Le volume ne monte jamais de plus de 10 % par semaine dans le plan de départ, avec affûtage avant l'épreuve.
 - Les séances vont de 5 en 5 min : un petit volume monte par marches de 5 min
@@ -34,6 +40,36 @@ semaine : combien de séances de chaque sport, lesquelles, puis à quel jour.
   qui entretient la forme. Les études ne montrent pas de récupération nettement plus lente avec l'âge, donc ces règles sont
   une simple prudence. Donné en cours de plan, ton âge compte à partir de la semaine suivante. Sans réponse, rien ne change.
 - Sans données de départ, le plan commence prudemment, avec une séance test.
+- **Le seuil dès la phase de base (#168)**, en « Soutenu » et « Intense » : 20 min au départ, un peu plus si
+  c'est réussi. En plus des côtes à partir de 4 courses par semaine, s'il reste un footing facile ; sinon une semaine sur deux (une sur trois si le parcours de
+  l'objectif est précisé). Jamais avec un mollet, un pied ou un ischio à ménager. Avant, les premières semaines n'avaient qu'environ 5 min dures.
+- **Plus d'effort dur dans les séances rapides (#168, 28/12/2026)** : échauffement et retour au calme de 15 min sous 50 min de
+  séance, 19 min sous 60, 23 au-delà ; côtes de 1 min dès la phase de base (6 au départ) ; jusqu'à 14 côtes ou 15 × 1 min en phase
+  spécifique ; seuil du plan limité à 31 min, le reste va aux footings (sans footing
+  dans la semaine : 20 min avec une autre séance rapide). Repères : Nuuttila et al. (2022), 30 à 47 min d'effort
+  soutenu ou dur par semaine ; Esfarjani et Laursen (2007), deux séances d'intervalles longs et deux footings par semaine,
+  3 000 m plus rapide de 7,3 % en 10 semaines (petit groupe).
+- **De vrais footings (#295)**, en « Soutenu » et « Intense » : 30 min au moins. Plus court, un footing fait surtout récupérer.
+  S'il n'y a pas assez de minutes, le coach met moins de courses ; si la semaine y perdait, il garde des footings de 25 min le
+  temps que la sortie longue monte. Rien ne change en semaine allégée, en affûtage, au retour d'une pause, autour d'une course
+  officielle, avec très peu de course, ou avec une zone des jambes à ménager.
+- **Un départ juste après des vacances (#295)**, en « Soutenu » et « Intense » : la moyenne lue dans Santé compte les semaines
+  sans course. Un nouveau plan part alors à 90 min de course par semaine (une séance par course au plus), et le coach le dit.
+  Il faut deux courses par semaine et une course d'au moins 30 min dans le mois ; sinon il part du vrai volume. Un plan déjà
+  commencé garde son départ : une mise à jour de l'app ne le fait pas bondir.
+- **La dose d'effort dur monte par étapes (#168)** : la première semaine, 20 min au plus (30 en « Soutenu » et « Intense ») ; ensuite
+  10 min de plus au plus que la meilleure des dernières semaines ; jamais plus du quart du temps de course. Le seuil raccourcit
+  d'abord, puis les intervalles. En phase spécifique, des intervalles longs une semaine sur deux à la place des côtes.
+- **Une séance rapide courte reste en semaine allégée** (sauf en « Doux ») : le volume baisse, pas l'intensité (Bosquet et
+  al. 2007).
+- **La première sortie longue part de ta plus longue course des 30 derniers jours (#168)**, + 10 % au plus (dès 2 courses par
+  semaine) ; le reste du volume va aux autres courses.
+- **Les garde-fous (#168, 28/12/2026)** sont activés par défaut. Dans les réglages, tu peux les **alléger** pour progresser plus
+  vite, avec un risque de blessure plus grand : première semaine à 30 min d'effort dur (40 en « Soutenu » et « Intense »), puis
+  15 min de plus au plus par étape, jusqu'à 30 % du temps de course ; une sortie peut dépasser de 20 % ta plus longue course
+  récente (10 % sinon) ; l'estimation du risque de blessure (#166) ne freine plus rien. **Ce qui freine toujours** : une
+  douleur, une grosse fatigue, une récupération très basse, une semaine vraiment trop chargée, une reprise après un arrêt, les
+  semaines légères et l'affûtage. Ce sont des valeurs de départ, à revoir avec tes ressentis.
 - **La sortie longue est vraiment la plus longue (#230)** : 60 % du temps de course avec 2 courses par semaine, 45 %
   avec 3, un tiers à partir de 4. Elle gagne au plus 10 % (ou 5 min) par semaine ; le total de la semaine reste
   limité à +10 % : au départ, les autres courses sont un peu plus courtes. Semaine allégée : jamais plus longue que
@@ -128,8 +164,16 @@ d'avant :
 **Risque de blessure appris (#166).** Un modèle appris sur des données publiques de coureurs (étude
 Lövdal et al. 2021, licence libre) regarde les 3 dernières semaines (volumes, intensité, enchaînements)
 et dit si la charge ressemble à celles qui ont précédé des blessures. Il compare à ton propre historique :
-risque « à surveiller » → pas de progression ; risque « élevé » → une séance dure allégée et les courses
-raccourcies de 15 %. Il ne fait jamais augmenter la charge.
+risque « à surveiller » → pas de progression du volume ; risque « élevé » → les courses faciles
+raccourcies de 15 % ; une séance dure n'est allégée qu'en cas de vraie surcharge (rapport de charge au-dessus de 1,3) ou si
+c'est un circuit. Il ne fait jamais augmenter la charge.
+
+**Le risque ne freine pas deux fois (#168, 28/12/2026).** Le modèle compare la personne à elle-même : quelqu'un qui
+progresse l'inquiète souvent. Sans vraie surcharge (rapport de charge sous 1,3), un risque « élevé » ne coupe donc rien dans
+une semaine que le plan veut déjà légère, ni si une séance a déjà été coupée pour cette raison dans les 3 semaines
+d'avant : il empêche seulement la hausse du volume. Un risque « à surveiller » laisse les intervalles monter d'un cran. Repère : dans
+l'étude de Nuuttila et al. (2022, 30 coureurs loisirs), le plan ajusté à chacun, qui a fait gagner 6,2 % sur 10 km contre
+2,9 % au plan fixe, n'a baissé la charge que dans 10 % des décisions.
 
 **Jamais plus long que prévu (#175).** « Pas de progression » ou « risque » ne rallongent jamais une course
 courte : une course de 10 min reste à 10 min même si celle de la semaine dernière en faisait 5. Mais un
@@ -141,6 +185,10 @@ charge : ce qui te fait progresser à long terme (« forme », environ 6 semaine
 terme (« fatigue », environ 1 semaine). C'est le modèle de Banister, ajusté sur tes propres séances.
 Chaque lundi, il simule plusieurs semaines possibles (de −15 % à +30 % de course) et choisit celle qui
 devrait te rendre le plus en forme dans 3 semaines, sans dépasser un plafond de fatigue.
+**Pas de baisse sans vraie fatigue** (#168, 28/12/2026) : si garder la charge habituelle reste sous le plafond de fatigue,
+le coach ne propose jamais moins. Et une semaine plus légère prévue par le plan, ou raccourcie par le coach par prudence, ne
+sert pas de référence pour raccourcir la suivante (si au moins la moitié a été courue, et dans la limite de 1,3 fois ce qui a vraiment été couru en moyenne
+sur 4 semaines).
 Puis il ajuste footings et sorties longues, avec ces garde-fous :
 
 - au plus +30 % de course par semaine et +30 % par séance ;
@@ -190,14 +238,19 @@ et garder la plupart du temps en facile marche mieux chez les coureurs loisirs.
 - **Séance précédente réussie** (toute faite, ressenti pas plus d'un point au-dessus de l'effort prévu, sans
   douleur) → un cran au-dessus ; **deux crans** si la seconde chance de la semaine est active (deux footings
   nettement meilleurs que prévu, fatigue sous le plafond).
+- **Trop facile** (ressentie 6 ou moins) → deux crans aussi, sans dépasser + 30 % de temps d'effort.
+- **Une semaine légère n'efface pas le niveau** : après une séance réussie plus courte que d'habitude, le coach retrouve le
+  meilleur niveau réussi depuis la dernière séance ratée, sur 28 jours. Jamais plus de + 30 % d'effort d'un coup.
+- **Semaine légère ou affûtage** (volume de course sous 90 % de la semaine d'avant) → la séance du plan reste, sans hausse.
 - **Juste** (ressenti 2 points au-dessus, ou pas de retour noté) → même niveau.
 - **Ratée** (raccourcie, douleur, ressenti 3 points au-dessus) → un cran en dessous.
-- **Jamais de hausse** en cas de frein, de fatigue, de charge inhabituelle, de douleur notée sur n'importe
+- **Jamais de hausse** en cas de frein, de fatigue, de risque élevé, de semaine trop chargée, de douleur notée sur n'importe
   quelle séance dans les 14 jours, ou de forte hausse du volume de course la même semaine (+20 % ; un seul cran
   dès +10 %). Sans réussite, la séance ne dépasse jamais celle du plan.
-- **Après une pause** : dernière séance du même type il y a plus de 3 semaines → pas de hausse ; plus de
+- **Après une pause** : dernière séance du même type il y a plus de 4 semaines → pas de hausse (3 avant le 28/12/2026 :
+  un test et une semaine légère suffisaient à bloquer la progression) ; plus de
   6 semaines → un cran en dessous.
-- **Limites** : au moins trois quarts du temps de course en facile (footings comptés après le plafond de la plus
+- **Limites** : au moins trois quarts du temps de course en facile (70 % avec les garde-fous allégés ; footings comptés après le plafond de la plus
   longue sortie, #169), durée de séance choisie dans les réglages
   respectée, plafonds d'environ 24 min d'effort (courts), 25 min (longs) et 40 min (seuil).
 - Une semaine voulue légère par le plan reste légère ; la séance test, les sorties longues et les séances au km
@@ -283,7 +336,7 @@ les études où guider l'entraînement par la VFC a mieux fait progresser des co
 
 ## 8. Modifier le plan en cours (#46, #122, #123, #194)
 
-Dans « Modifier le plan », tu changes tes disciplines, ton intensité, ton matériel, tes jours, tes jours de salle ou la
+Dans « Modifier le plan », tu changes tes disciplines, ton intensité, ton matériel, tes jours ou la
 durée des séances. Le coach recompose les séances qui restent, dès aujourd'hui ; le passé et les séances faites ne
 bougent pas. Avant d'appliquer, il te dit l'effet (« Par semaine : course 3, renfo 1 ») ou ce qui bloque (aucune
 discipline, martial cross sans salle ni sac de frappe). Dans cette page, on ne choisit plus de discipline
@@ -315,6 +368,29 @@ déverrouillé), le coach ne calcule rien plutôt que d'oublier tes zones à mé
 (journal de la montre arrivé entre-temps) n'est jamais refaite : le calcul recommence avec elle. Tes réglages, ton
 matériel et le plan sont enregistrés ensemble : si l'un n'a pas pu l'être, rien ne change.
 
+### Tes jours : performer, calme ou repos (#292)
+
+Dans « Tes jours », chaque jour a un niveau :
+
+- **Performer** : tout est possible, séance rapide comprise.
+- **Calme** : footing, sortie longue tranquille ou renfo. Jamais de séance rapide, de test ni de martial cross seul.
+- **Repos** : rien.
+
+Tu dis aussi où tu as la salle et l'escalier. Une séance d'escaliers va d'abord un jour où tu en as un ; sinon, elle se fait en
+côte. Sans rien changer, tous tes jours sont « Performer » et le plan reste le même. Le jour d'un cours reste au cours.
+
+Des jours calmes ne doivent pas te coûter de progrès :
+
+- quand le lundi est un de tes rares jours pour performer, le coach garde le dimanche léger : la sortie longue passe un autre jour,
+  et le renfo du dimanche devient plus calme s'il le faut. En dernier, une deuxième séance rapide devient un footing : perdre
+  le lundi coûterait plus (sur les sportifs fictifs, le circuit et un renfo) ;
+- s'il manque de la place pour un circuit, un renfo le remplace si possible ;
+- s'il n'a plus assez de jours pour performer, ou s'ils sont collés, il te le dit et propose un jour. Tu peux appliquer quand même :
+  une séance rapide devient alors un footing.
+
+Quand une séance change de jour (« Pas dispo », sport fait à la place, séance d'un autre jour), le coach ne met jamais une séance
+rapide un jour calme. Toi, tu peux : il te le rappelle, sans refuser.
+
 ## 9. Recalculer le plan (#191)
 
 Quand l'app est mise à jour, le coach peut savoir faire mieux qu'au moment où ton plan a été créé (par exemple,
@@ -343,7 +419,8 @@ La ligne **Recalculer** reste là pour le faire toi-même. Dans les deux cas :
 
 ## 10. Un jour sans séance : en ajouter une (#159)
 
-Sur un jour de repos ou un jour libre, « Générer une séance » propose une séance de l'activité choisie
+Un jour de repos (« Je veux bouger ») ou un jour libre (« Ajouter une séance »), le coach te propose, dans la
+conversation, une séance de l'activité choisie
 (course, escaliers, renfo, martial cross), adaptée à la phase du plan. Avant de choisir, le coach donne son
 avis en une phrase, **sans jamais bloquer** : c'est toi qui décides.
 
@@ -434,6 +511,9 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 - **Pas de test** : semaine voulue plus légère par le plan, dans les **10 jours avant un objectif**, risque de
   blessure élevé, frein, récupération nettement en baisse. Récupération en baisse le matin du test : footing
   facile, et le test revient un autre jour.
+- **Un test en retard passe devant** : après 5 semaines sans test (ou depuis le début du plan), une semaine légère ou un risque
+  estimé en hausse ne le repousse plus, et il peut prendre la place d'une séance d'escaliers, même en continu. Douleur,
+  fatigue, frein, semaine trop chargée, récupération très basse, retour d'un arrêt et course proche passent toujours avant.
 - **Le temps** est relu dans Santé : les 3 km les plus rapides de la course (8 à 40 min). Sinon, il se saisit à
   la main.
 - **Ce qu'il change** : l'allure du 3 km donne l'allure seuil (× 1,08) et la VMA (vitesse du 3 km ÷ 0,95). Les
@@ -447,6 +527,22 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   temps peut toujours être corrigé.
 - **Un test moins bon ne fait jamais baisser les allures** : elles suivent le meilleur des 2 derniers tests
   (un jour sans, la chaleur, le vent ne comptent pas).
+- **Un test plus court si tes courses sont courtes** : si le test complet dépasse de plus de 10 % ta plus longue course des 30 derniers jours,
+  il passe en version courte (10′ + 3 km + 5′, environ 30 min), la plus courte possible.
+
+**Le point avant ton épreuve** (#168, 28/12/2026). Après chaque test, et dans l'onglet Plan sous l'objectif :
+
+- **Temps estimé le jour J**, avec une fourchette. Formule connue (Riegel) : temps du 3 km × (distance ÷ 3)^1,07. Fourchette :
+  de − 5 à + 7 % jusqu'au semi, de − 5 à + 9 % au-delà. Réglé sur les vrais temps de coureurs amateurs (Vickers et Vertosick,
+  2016) : le milieu est juste jusqu'au semi ; au marathon, le coach ajoute de 5 % (5 h de course par semaine ou
+  plus) à 9 % (3 h ou moins), d'après tes grosses semaines : l'affûtage ne compte pas contre toi. Environ 2 coureurs sur 3 tombent dans la fourchette. Ces données partent d'un 5 km, pas d'un 3 km. À partir
+  de 3 tests, la moitié du progrès mesuré est supposée continuer, 5 % au plus ; jamais de baisse prévue.
+- **En avance, dans les temps ou en retard** : seulement avec un temps visé, sur un parcours plat. « Dans les temps » : le temps
+  visé est au milieu de la fourchette ou un peu plus lent. Si le parcours monte, le
+  temps donné est l'équivalent sur le plat.
+- **Endurance** : la plus longue course des 6 dernières semaines face à la sortie longue à atteindre.
+- **Vitesse qui stagne** (moins de 1 % gagné en deux intervalles de test) : les intervalles montent de deux crans au lieu d'un
+  après une séance réussie et ressentie 8 ou moins, sans dépasser + 30 % de temps d'effort. Fatigue, douleur, charge et récupération gardent le dernier mot.
 
 ## 13. La séance de renfo en trois parties (#219)
 
@@ -457,37 +553,37 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   - **Force** : 2 exercices, 3 séries, 75 s de récupération, en gardant 2 répétitions en réserve. 8, 10 puis
     12 répétitions sur les semaines du cycle. Sans charge, des exercices sur une jambe dès le début (sur deux
     jambes au poids du corps, c'est trop facile pour progresser) ; plus dur quand le plan avance.
-  - **WOD**, le bloc où tu bats ton record : pyramide chrono de 5 tours 10-8-6-8-10, ou le plus de tours
-    possible en 12 min. Au plus un exercice qui saute par WOD ; le socle coureur reste sans saut.
+  - **Défi**, le bloc où tu bats ton record : pyramide chrono de 5 tours 10-8-6-8-10, ou le plus de tours
+    possible en 12 min. Au plus un exercice qui saute par défi ; le socle coureur reste sans saut.
   - **Finisher** : le plus de tours possible en 4 min (6 min en séance longue), avec des exercices qui ne
-    sont pas dans le WOD.
+    sont pas dans le défi.
 - **La séance ne dure pas toujours pareil** : courte (~20–25 min), normale (~30–35) ou longue (~40–45), avec
-  toujours le même WOD. Avec 2 séances renfo dans la semaine : une normale et une longue ; avec 3 : une de
+  toujours le même défi. Avec 2 séances renfo dans la semaine : une normale et une longue ; avec 3 : une de
   chaque. Semaine plus légère : jamais de longue. Autre séance dure le même jour : courte.
 - **Ta forme du jour** (réglage « Adapter à ma récupération ») : frais → un cran plus long ; en baisse → un
-  cran plus court ; nettement en baisse → version calme, sans WOD. Les limites de la semaine restent.
-- **Deux WOD par zone, en alternance** d'une semaine et d'une séance à l'autre. Ceux du haut n'ont pas de burpees : ce
+  cran plus court ; nettement en baisse → version calme, sans défi. Les limites de la semaine restent.
+- **Deux défis par zone, en alternance** d'une semaine et d'une séance à l'autre. Ceux du haut n'ont pas de burpees : ce
   renfo peut tomber la veille d'une séance clé.
 - **Les répétitions montent quand tu réussis** : record battu → +1 répétition par tour la fois suivante. La
   fois d'après, avec plus de répétitions, finir à moins de 5 % de ton ancien record (ou faire autant de
   répétitions au total) compte comme réussi. Pas réussi, séance très dure, douleur ou forme en baisse : même
   cible. Après 3 montées, un exercice passe à sa version plus dure et un nouveau record commence. Le record ne
-  compare que des WOD identiques.
+  compare que des défis identiques.
 - **Quand le record compte** : à la fin d'une séance guidée (iPhone ou montre), une seule fois par séance. Le
-  coach attend ton effort ressenti (2 h au plus) : 10, 9 deux séances de WOD de suite, « fatigué » ou douleur
-  marquée = séance très dure, pas de montée. Un WOD se fait à fond : un 9 isolé ne bloque pas la montée.
+  coach attend ton effort ressenti (2 h au plus) : 10, 9 deux séances de défi de suite, « fatigué » ou douleur
+  marquée = séance très dure, pas de montée. Un défi se fait à fond : un 9 isolé ne bloque pas la montée.
   « Deux de suite » : deux séances guidées avec chrono notées 9 ou plus (un 10 puis un 9 aussi) ; un effort
-  non noté ne casse pas la série. Le WOD ne monte pas non plus après une douleur des 14 derniers jours, avec une fatigue
+  non noté ne casse pas la série. Le défi ne monte pas non plus après une douleur des 14 derniers jours, avec une fatigue
   ou une charge élevée, ou en semaine allégée : comme les intervalles et le martial cross. Le record, lui, est gardé.
-  Pour « deux séances trop dures », un renfo avec WOD compte à partir de 9, deux fois de suite. Après une montée, les séances de renfo à venir avec ce WOD sont refaites au nouveau niveau,
+  Pour « deux séances trop dures », un renfo avec défi compte à partir de 9, deux fois de suite. Après une montée, les séances de renfo à venir avec ce défi sont refaites au nouveau niveau,
   sauf une séance que tu as créée toi-même ou que le coach a déjà changée (douleur, forme du jour).
-- **L'écran dit où tu en es** : ton record du WOD, ou l'objectif quand il vient de monter. Record battu sans montée :
+- **L'écran dit où tu en es** : ton record du défi, ou l'objectif quand il vient de monter. Record battu sans montée :
   la raison est écrite dessous (« Mêmes répétitions : effort 9 ou plus deux fois de suite. », fatigue, douleur, récupération).
 - **Plus de variante plus dure possible** (toutes faites, ou interdites par une zone à ménager) : les répétitions
   continuent de monter, jusqu'à +5 par tour, au lieu de retomber.
-- **Un record par version du WOD** : le WOD du haut avec tractions, haltères, élastique ou rowing sous une table a
-  chacun son record, comme le WOD du bas avec kettlebell et le WOD complet avec wall ball ou corde à sauter
-  (maison et salle ne se mélangent pas). Cocher ou décocher du matériel qui change le contenu d'un WOD le fait
+- **Un record par version du défi** : le défi du haut avec tractions, haltères, élastique ou rowing sous une table a
+  chacun son record, comme le défi du bas avec kettlebell et le défi complet avec wall ball ou corde à sauter
+  (maison et salle ne se mélangent pas). Cocher ou décocher du matériel qui change le contenu d'un défi le fait
   donc repartir d'un nouveau record (première fois : le record est posé, sans montée).
 - **Ton matériel à la maison** (#225) : le coach se sert de ce que tu as coché, en plus du poids du corps.
   - Élastiques : rowing (s'il n'y a ni barre ni haltères), tirage vers le visage, pont fessier (sans charge),
@@ -496,11 +592,11 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
   - Socle coureur : soulevé de terre, pont fessier, mollets et Nordic curl gardent leur place dans la Force ; le
     gainage avec matériel ne vient qu'après. Un Finisher n'a qu'un exercice qui lève la cuisse (relevés de genoux
     ou mountain climbers).
-  - Kettlebell : le swing remplace les burpees dans un WOD du bas.
-  - Médecine-ball : le wall ball remplace le squat sauté dans un WOD complet ; sinon la corde à sauter.
-  - Corde à sauter : à la place des jumping jacks à l'échauffement, et dans le Finisher du bas quand le WOD n'a
-    pas déjà un exercice explosif. 50 sauts par tour dans un WOD, +10 sauts à chaque montée (au lieu de +1).
-    Elle compte comme un saut : au plus un exercice explosif par WOD, et rien pour un mollet, une cheville, un
+  - Kettlebell : le swing remplace les burpees dans un défi du bas.
+  - Médecine-ball : le wall ball remplace le squat sauté dans un défi complet ; sinon la corde à sauter.
+  - Corde à sauter : à la place des jumping jacks à l'échauffement, et dans le Finisher du bas quand le défi n'a
+    pas déjà un exercice explosif. 50 sauts par tour dans un défi, +10 sauts à chaque montée (au lieu de +1).
+    Elle compte comme un saut : au plus un exercice explosif par défi, et rien pour un mollet, une cheville, un
     tibia ou un pied à ménager.
   - Dos à ménager : pas de swing ni de wall ball ; épaule à ménager : ni wall ball ni exercice suspendu ; hanche
     à ménager : pas de relevés de genoux.
@@ -509,10 +605,10 @@ Dans « Adapter », tu choisis 15, 30, 45 min ou 1 h. Le coach refait la séance
 - **Zones à ménager** : genou = ni sauts ni fentes ; mollet, cheville, tibia, pied = aucun saut ; hanche = ni
   montées de genoux, ni mountain climbers, ni relevés de genoux ; dos = ni soulevé de terre ni Superman ; ischios = pas de Nordic ;
   épaule = ni poussée au-dessus de la tête ni dips ; poignet = aucun appui sur les mains. Un exercice retiré du
-  WOD est remplacé par un exercice sûr.
+  défi est remplacé par un exercice sûr.
 - **Durée affichée** : effort + récupérations + 10 s de passage par exercice + 3 s par répétition (5 s pour
   un exercice explosif, deux fois pour un exercice « par jambe » ou « par côté »), en fourchette ± 10 %. Trop long : le
-  Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le WOD.
+  Finisher saute d'abord, puis une série de Force, puis un exercice de Force ; jamais le défi.
 
 ## 14. Pas dispo un jour, ou un autre sport (#232)
 
@@ -595,36 +691,203 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
   Un parcours choisi remplace la règle des escaliers cochés (#230) : avec un objectif « Plat », par exemple, pas
   d'escaliers obligatoires chaque semaine même si Escaliers est coché. Sans parcours, cette règle reste la même.
   L'affûtage et l'entretien ne changent pas de séances clés.
-- **L'affûtage allège tout, pas seulement la course** : renfo court, puis version calme sans WOD la semaine de
+- **L'affûtage allège tout, pas seulement la course** : renfo court, puis version calme sans défi la semaine de
   l'épreuve ; martial cross seul réduit d'environ 40 %. L'intensité des courses reste.
 - **Finir à l'aise** : c'est l'ambition par défaut. Une séance de qualité de moins dans les semaines qui en ont deux
   ou plus.
 - **Renfo**, s'il est coché : sur un parcours qui monte, jambes et gainage d'abord.
 - **Sortie longue** (si tu n'en as pas choisi) : 5 km → 60 min, 10 km → 75 min, semi → 1 h 45, marathon → 2 h 30.
 
-## 17. Mes progrès : semaines tenues, jalons, records (#220)
+## 17. Mes progrès : semaines actives, badges, records (#220)
 
-- **Une semaine est tenue** quand ses séances sont faites. Une séance d'écart est acceptée dès 3 séances prévues, et une
-  de plus si tu as fait un autre sport cette semaine-là (la marche et le yoga ne comptent pas). Il faut toujours au moins
-  la moitié des séances. Une séance que tu as ajoutée toi-même n'est jamais comptée comme manquée.
-- **La série compte des semaines, pas des jours** : le repos ne la casse jamais. Une semaine manquée la met en pause ; il
-  en faut trois de suite pour repartir de zéro, donc deux semaines de vacances ne coûtent rien.
+- **Une semaine est active** dès que tu as fait un sport : une séance, une mini-séance ou un autre sport (la marche et les
+  activités calmes ne comptent pas). C'est elle que compte la flamme.
+- **La série compte des semaines, pas des jours** : le repos ne la casse jamais. Une ou deux semaines vides la mettent en
+  pause ; à la troisième de suite, elle repart de zéro.
 - **Se reposer ne coûte rien.** Après une douleur marquée, ou la même gêne deux fois en 14 jours, la semaine et les deux
   suivantes ne comptent jamais contre toi. De la fatigue signalée excuse la semaine (et la suivante si c'est le week-end).
-  Une séance sautée un matin où le coach conseillait le repos n'est pas comptée. Si tu fais quand même les séances
-  adaptées, la semaine compte.
-- **La série continue d'un plan à l'autre**, sauf après plus de 4 semaines sans plan.
-- **Jalons** : jours de sport (autres sports compris), semaines tenues, mi-parcours du plan, pompes faites en séance.
-- **Records** : ta plus longue course (parmi celles que Coach a lues) et ton meilleur 3 km.
-- **Le jour même**, la carte de la séance faite montre le jalon ou le record. Jamais quand une douleur ou de la fatigue est
+  Une semaine où le coach t'a conseillé le repos non plus. Et après une vraie douleur, la série attend ton retour au sport,
+  jusqu'à douze semaines.
+- **Semaine parfaite** : toutes les séances prévues par ton plan. La semaine où tu notes une douleur marquée, la même
+  gêne deux fois en 14 jours ou de la fatigue n'est pas comptée comme parfaite : le coach ne pousse jamais à finir une
+  semaine quand ça fait mal. La suivante, avec le plan adapté, compte. Une semaine où tu changes de plan sans avoir tout fait
+  non plus.
+- **200 badges**, pour toujours : ils restent quand le plan change, et les séances déjà faites dans Coach comptent, à leur
+  vraie date. Six finitions, de la plus courante à la plus rare : Mat, Rayé, Double, Cranté, Nuit, Éclat.
+  - **On compte des cumuls ou de la régularité**, jamais ce que tu fais en un jour ou en une semaine.
+  - **La plus longue course** ne compte que si ton plan la prévoyait (10 % près), ou si c'est une course officielle.
+  - **Le repos a ses badges** : semaines avec un vrai jour sans sport, semaines allégées bien suivies, séances calmes.
+  - **Courses officielles, défis et tests** : le temps ne compte pas. Une course compte si au moins 90 % de la distance est
+    courue ce jour-là, et compte pour sa distance officielle.
+  - **Un plan est mené au bout** après son dernier jour, avec au moins la moitié des séances.
+  - **« Prochain badge »** montre le plus avancé, parmi ceux qui ne poussent pas à en faire trop. La plus longue course, le
+    gain au test, les courses et les semaines parfaites n'ont ni jauge ni « encore ».
+    Les tests et les défis ne sont jamais proposés : c'est le plan qui les place. Un jour ou une semaine de douleur ou de
+    fatigue, seuls les badges de repos sont mis en avant.
+  - **Secrets** : treize badges sans indice.
+  - Un badge gagné ne se retire pas, sauf si tu annules la séance le jour même.
+- **Records de ce plan** : ta plus longue course (parmi celles que Coach a lues) et ton meilleur 3 km depuis le début du
+  plan. Si tu as déjà fait mieux avant, ton record de toujours est rappelé en petit.
+- **Le jour même**, la carte de la séance faite montre le badge ou le record, et un nouveau badge se fête une fois,
+  après ton ressenti. Jamais quand une douleur ou de la fatigue est
   signalée, ni un matin où le coach conseillait le repos. La plus longue course n'est fêtée que si c'était la course prévue,
   à 10 % près : jamais de bravo pour avoir largement dépassé le plan.
+- **Le calendrier** montre tout ce que tu as fait. Les séances du plan et les autres sports s'ajoutent au total ; la
+  marche, le yoga et les étirements se voient, sans compter. Une séance pas faite est un rond vide, comme un repos.
+- **Tes courbes** : une par sport. En course, l'allure de tes footings (sans la sortie longue) ; en renfo, les
+  répétitions de la même séance, ou le temps du même défi ; escaliers et Martial cross, la durée. Le coach dit d'abord ce
+  que ça veut dire, la courbe vient après :
+  - **À partir de 6 séances**, il compare la valeur du milieu des 3 premières et des 3 dernières : une séance ratée ne
+    fausse rien. Avant, il compte seulement. La courbe montre les 12 dernières.
+  - **Footing** : un changement se dit à partir de **10 secondes par km**. Le cœur compte à partir de **3 battements**,
+    s'il est mesuré sur au moins 2 séances de chaque côté. Plus vite sans mesure du cœur : le coach te demande si tu peux encore
+    parler, il ne félicite pas à tort. Les séances toniques ne comptent pas comme des footings. Plus vite avec un cœur plus haut : le coach te dit de garder
+    tes footings faciles. Plus lent avec un cœur plus bas : c'est plus facile, pas moins bien.
+  - **Défi** : 3 % et 5 secondes au moins. **Répétitions** : 5 % et 5 au moins ; plus lourd avec moins de répétitions
+    est un progrès, si aucun autre exercice n'a baissé. Plus de répétitions avec moins de poids n'est pas annoncé « mieux ».
+  - **Moins bien** : c'est dit simplement, sans reproche et sans inventer la cause.
+  - **Pas de conclusion** sur une durée, ni sur des courses de tous les genres mélangées.
+  - **3 semaines sans ce sport** : on repart de zéro, l'avant n'est plus comparé.
+  - Douleur, fatigue ou repos conseillé : le coach ne pousse pas, il te dit d'écouter ton corps.
+  - Touche un point pour voir la séance, puis touche-la pour l'ouvrir.
 - Rien de tout ça ne change ton plan, et tout reste sur ton iPhone.
 
-## 18. Ce qui vient ensuite
+### Revenir en arrière (#286)
+
+- **Chaque changement que tu demandes se retire**, depuis son message dans la conversation, même plus tard (les 10
+  derniers). Il faut que ses séances soient encore à venir et n'aient pas changé depuis ; le plus récent se retire d'abord.
+- **Ton corps passe avant.** Si tu as signalé une gêne ou de la fatigue entre-temps, la séance remise est tout de suite
+  adaptée, et le coach le dit. Une séance dure que tu avais ajoutée toi-même ne revient pas ces jours-là.
+- **Une zone à ménager ajoutée reste ménagée** : l'ancien plan, qui n'en tenait pas compte, ne revient pas.
+- **Tes autres réglages ne bougent jamais** : si tu les as changés depuis, un plan recalculé ne s'annule plus.
+- « Plus tard » repousse une question du coach de 2 heures.
+
+## 18. Le premier lancement : six questions, un plan (#289)
+
+Le coach pose ses questions une par une ; chaque réponse règle le plan. Rien n'est définitif : tout se change après.
+
+- **Ton objectif** (un ou plusieurs). Préparer une course : les séances de course passent d'abord, jusqu'au jour J.
+  Prendre du muscle : le renfo passe d'abord. Perdre du poids, garder la forme ou reprendre : la course d'abord si tu
+  l'as choisie, sinon ton premier sport.
+- **Ta course** : distance, relief et date, puis tes sports. Une course à préparer demande de courir : le coach le dit.
+- **Le relief de ta course (#287)**. Tout plat, vallonné ou montagne. Tu peux aussi donner le nombre de **marches** du
+  parcours : à partir de **300 marches**, les escaliers deviennent la clé du plan, surtout à la fin, si tu as choisi ce
+  sport et si ton escalier est assez long. Sinon, ce sont des côtes. En dessous de 300, c'est le relief qui décide.
+- **Tes jours** : au moins deux. Les jours donnés sont des jours possibles, le coach y garde du repos.
+- **Ton matériel** : maison, salle ou rien. Le martial cross seul demande un sac ou une salle.
+- **Tes zones à ménager** : prises en compte dans tous les exercices, comme avant (#47).
+- **Comment je te pousse** : Tranquille, Comme il faut ou À fond. Le garde-fou reste : si tu bouges peu en ce moment,
+  « À fond » démarre plus bas (#57). Sans historique dans Santé, il démarre à « Modéré », passe à « Soutenu » en semaine 4,
+  et ne monte pas plus haut.
+- **Un nouveau plan** connaît déjà ton matériel et tes zones à ménager. Une correction faite dans le résumé reste, même si
+  tu reviens aux questions.
+- **Ton niveau** vient de Santé si tu l'autorises, sinon d'un niveau prudent ; il se corrige sur la dernière page.
+
+## 19. Quand le coach parle le premier (#286)
+
+- **Séance faite sans ressenti**, aujourd'hui ou hier : « C'était comment ? » Facile compte 2 sur 10, Costaud 7, Rincé 10
+  (9 pour un renfo avec défi, fait pour être à fond : il en faut deux de suite pour alléger). « Costaud » ne rend jamais la
+  suite plus dure, « Rincé » l'allège.
+  La question part aussi sur la montre ; une seule réponse compte, la première.
+- **Séance d'hier pas faite** : « On la remet ? », avec les jours libres et « On la saute », sans reproche. Une seule
+  question, pour la séance la plus importante. **Jamais** après une douleur, une fatigue ou un matin où le repos était
+  conseillé, ni pour un jour « pas dispo ». Une grosse séance (longue, fractionné…) ne se remet que dans sa semaine : la
+  suivante a déjà la sienne.
+- **Une question à la fois** : la deuxième attend ta réponse à la première. Si tu parles d'autre chose, elle se repose.
+- **« On la saute »** ne touche que cette séance : rien ne bouge autour, et le coach n'en reparle pas.
+- **Le lundi** : deux phrases, sur la semaine finie et celle qui commence. Peu de séances faites : ni chiffre, ni blague.
+- **Un record ou un badge** : un mot de bravo, une fois.
+- **Tu choisis un jour pour une séance** : le coach prévient si elle y est mal placée (veille ou lendemain dur, trois
+  jours durs de suite, objectif trop proche, deuxième sortie longue de la semaine, plus aucun jour de repos), avec les mêmes règles que « Pas dispo un jour ». Il conseille, tu décides.
+- **Tu lances aujourd'hui la séance d'un autre jour** : tu l'ouvres, tu touches « La faire aujourd'hui », c'est tout. Si le moment
+  est mauvais (hier était dur, nuit difficile, douleur, course trop proche, sortie bien plus longue que d'habitude), le coach le dit
+  une fois et te laisse choisir. Si tu abandonnes, rien ne change. Une fois faite, elle compte pour aujourd'hui et le coach arrange la suite :
+  - la séance qui était prévue aujourd'hui prend la place libérée. Si elle tombait mal (deux jours durs de suite, semaine allégée),
+    elle va un autre jour libre ou prend la place d'un footing, entière. Sans jour possible, elle est allégée. S'il n'y a vraiment
+    aucune place, elle reste là et le coach te dit de ne pas faire les deux. Ton cours garde son jour.
+  - après une grosse séance, le lendemain ne reste pas gros : il change de jour, ou il est allégé.
+  - s'il n'y avait rien aujourd'hui, le jour libéré devient un repos. Ou une séance du sport que tu as le moins fait autour, si tout
+    est au vert : rien de dur la veille ni le lendemain, pas de douleur ni de fatigue, un jour de repos gardé dans la semaine, cinq
+    jours de suite au plus, et une seule séance ajoutée ainsi par semaine.
+  - le coach te dit ce qu'il a changé, avec « Annuler » le jour même. Si tu ne rouvres l'app que le lendemain, il le fait à ce moment-là.
+- **Tu échanges deux jours** : toutes les séances encore à faire changent de jour, à une semaine près. Le coach ne prévient que
+  de ce que l'échange change, et si ton cours part un jour où il n'a pas lieu. Si ta nuit a changé la séance d'aujourd'hui,
+  celle qui prend sa place suit ta nuit à son tour ; l'autre repart comme prévue.
+- **Tu raccourcis une séance** : si elle devient plus dure, il le dit avant.
+- **Rappels** : éteints au départ, un par jour au plus (celui d'après-séance compris), aucun après une douleur ou une fatigue.
+- **De l'humour seulement quand tout va bien.**
+
+## 20. La course menée par Coach (essai, #244, #290)
+
+Éteint au départ : l'app Exercice d'Apple mène les courses. Allumé, tes courses ne sont plus que dans Coach : une seule
+app à la fois peut suivre une course.
+
+- Chaque étape avance seule, à la distance ou au temps prévu, après un décompte « 3, 2, 1 » qui vibre doucement.
+- La montre vibre si l'allure ou le pouls sort de la cible ; elle attend que la valeur soit fiable, et ne répète pas sans
+  cesse. Deux coups lents : ralentis. Trois coups rapides : accélère.
+- Les zones de pouls se calculent entre ton pouls au repos (lu dans Santé, 60 sinon) et ta fréquence maximale : 60, 70, 80
+  et 90 % de cet écart. Sans fréquence maximale connue, pas de consigne de pouls.
+- « Ralentis » dès que le pouls dépasse la zone. « Accélère » s'il reste en dessous, et pas avant deux minutes (cinq à
+  l'échauffement) : le pouls met ce temps à monter. L'échauffement vise la zone 2. En zone facile, un pouls bas n'est pas grave : une seule vibration par étape, et « Tu peux
+  accélérer ». Jamais en zone 3 (escaliers, trail) : dans une descente, on va doucement. En récupération et au retour au calme, jamais d'« Accélère » : le pouls doit redescendre.
+- GPS perdu : la séance continue, sans consigne d'allure le temps qu'il revienne.
+- La course est enregistrée dans Santé avec son tracé, et compte comme une course faite avec Exercice.
+
+## 21. Un objectif, et des courses officielles en plus (#177)
+
+**Un seul objectif à la fois** : c'est lui que ton plan prépare. Tu peux ajouter jusqu'à trois **courses officielles**
+(un 10 km avant ton semi, par exemple), à la création du plan ou plus tard dans « Modifier ». Ce ne sont pas des
+séances que le coach invente : ce sont de vraies courses, à une date que tu connais.
+
+**Autour d'une course**, le coach protège ta fraîcheur et ta récupération, selon le temps qu'elle devrait te prendre :
+
+| Durée estimée | Avant : court et facile | Après : rien de dur, ni long, ni lourd pour les jambes |
+|---|---|---|
+| Moins de 1 h 15 | 2 jours | 3 jours |
+| De 1 h 15 à 2 h 30 | 3 jours | 7 jours |
+| Plus de 2 h 30 | 7 jours | 14 jours |
+
+En montagne, deux jours de récupération en plus : les descentes abîment les cuisses. Courue « tranquille », une course
+demande moins : 1 ou 2 jours avant, et 2, 4 ou 7 jours après.
+
+**Dans la semaine de la course**, elle remplace la séance dure, la sortie longue est raccourcie d'un quart, et le reste
+s'allège pour que la course compte dans ta charge. Si ta semaine est petite, la course prend la place des footings.
+Après une course de moins de 1 h 15, la montée reprend dès la semaine complète suivante. Une séance ajoutée à la
+demande suit les mêmes règles.
+
+**Quand elle est trop près d'une autre**, le coach te le dit (« C'est 7 jours avant ton semi ») et propose de la courir
+tranquille, de changer la date, ou de la laisser. Il garde deux semaines avant ton objectif, trois si la course est un
+semi ou plus, davantage après une longue course en montagne. Si une course dure plus d'une fois et demie la plus longue
+sortie de ton plan, il te conseille de la courir tranquille. Un marathon sans préparation, il te propose d'en faire ton
+objectif.
+
+**Après ton objectif**, une course peut devenir **la suivante** : la récupération d'abord, puis assez de semaines pour
+la préparer (4 pour un 10 km, 6 pour un semi, 8 pour un marathon, 12 entre deux marathons). Le jour venu, le coach te
+propose le nouveau plan. Il repart de ce que tu as vraiment fait. Après un objectif de plus de 1 h 15, la première semaine
+complète est à 65 % de ton volume d'avant, la suivante à 85 %.
+
+**« Mes envies »** ne propose que ce qui change vraiment tes séances : prendre du muscle, gagner en force, ou juste
+aider ta course.
+
+## 22. Ce qui vient ensuite
 
 - Montée test des escaliers (chrono sur la montre) ; foulée, VMA et récupération cardiaque de la montre (#228) ;
   écran « Pourquoi ? » qui affiche ces explications pour chaque changement (#170).
+
+## 22. Le bloc course avant l'objectif (#293)
+
+Quatre à six semaines avant l'affûtage, le coach te propose **une seule fois** de courir plus. Rien ne change sans ton oui.
+
+- **Une course de plus par semaine**, à la place d'un renfo, ou du martial cross si tu préfères garder tes renfos. Il faut
+  au moins deux renfos par semaine : échanger seulement le martial cross ne fait pas gagner à coup sûr.
+- **Il reste toujours un renfo** : une séance lourde par semaine suffit à garder sa force quelques semaines (Rønnestad
+  2010, Bickel 2011). Un cours collectif ne saute jamais.
+- La course ajoutée est un footing la première semaine. Le volume, la plus longue sortie et les séances dures gardent leurs
+  limites habituelles. Une semaine trop courte pour une course de plus garde ses renfos.
+- **Pas proposé** si tu cours trop peu pour une course de plus, après une douleur, quand la fatigue ou le risque est haut, en reprise, ou si une zone des jambes est ménagée.
+- Tu peux l'arrêter quand tu veux : ta semaine habituelle revient lundi. Sinon elle revient seule, pour l'affûtage.
+- **Ce qu'il apporte** : sur nos sportifs fictifs, un petit gain en course (moins de 1 % sur 3 km), contre environ 2 % de force.
+  C'est un coup de pouce, pas une transformation. Le modèle est simple : il ne prouve pas ce que toi tu gagneras.
 
 ## Historique
 
@@ -672,3 +935,25 @@ n'est qu'un nom. Sans date (« Être en forme »), rien ne change.
 | 12/2026 | #225 | Renfo : exercices avec le matériel de la maison (élastiques, barre, kettlebell, médecine-ball, corde) |
 | 12/2026 | #219, #169 | Séance de renfo : record du WOD ou objectif affiché, et la raison quand il ne monte pas |
 | 12/2026 | Relecture d'ensemble | Gêne après une mini-séance lue par tout le plan ; régler le cardio du martial cross n'annule plus la progression des courses ; affûtage du renfo et du circuit ; mêmes freins pour le WOD ; WOD du haut sans burpees ; séance clé variée une semaine sur trois ; gêne à l'épaule ou au poignet prise en compte dans le circuit ; douleur marquée prioritaire sur un allègement ; deuxième alerte limitée aux séances qui font travailler la zone ; jour « pas dispo » qui ne cache plus une semaine légère |
+| 12/2026 | #286, #233 | Le coach parle le premier (ressenti, séance pas faite, lundi, bravo) ; avertit quand un jour choisi est mal placé |
+| 12/2026 | #287, #177 | Marches du parcours : dès 300, les escaliers deviennent la clé |
+| 12/2026 | #288 | Le bloc « WOD » s'appelle « Défi » : mêmes règles, mêmes records |
+| 12/2026 | #289 | Premier lancement : les réponses et ce qu'elles règlent |
+| 12/2026 | #290, #244 | Course menée par Coach (essai) ; ressenti donné sur la montre |
+| 12/2026 | #286, #290 | Rincé vaut 10 (9 après un défi) et Costaud 7 ; une question à la fois ; grosse séance manquée remise dans sa semaine seulement ; conseils « deuxième sortie longue » et « plus de jour de repos » |
+| 12/2026 | #244 | Course menée par Coach : zones avec le pouls au repos, « Accélère » réservé aux efforts durs |
+| 12/2026 | #286 | Une séance en plus se demande dans la conversation : mêmes règles, mêmes avis |
+| 12/2026 | #285 | Tes courbes : ce que ça veut dire d'abord (6 séances, 3 premières face aux 3 dernières) ; records et jalons de ce plan |
+| 12/2026 | #286 | La conversation garde tout ; chaque changement se retire depuis son message, même plus tard ; une séance remise suit la douleur ou la fatigue notée depuis |
+| 12/2026 | #177 | Courses officielles en plus de l'objectif : jours faciles avant, récupération après, la course remplace la séance dure ; prochain objectif, avec reprise à 65 puis 85 % |
+| 12/2026 | #220 | 200 badges gardés d'un plan à l'autre, à la place des jalons ; la flamme compte les semaines actives (au moins un sport) |
+| 12/2026 | #168 (suite), #165 | Deux séances rapides par semaine en « Soutenu » et « Intense », pas de baisse sans vraie fatigue, temps estimé avant l'épreuve ; une équipe de sportifs fictifs vit ses plans à chaque compilation |
+| 12/2026 | #168, #166 | Le risque ne coupe plus une semaine déjà légère, ni deux fois en 4 semaines ; seuil dès la phase de base ; intervalles qui montent plus vite quand c'est trop facile ; estimation réglée sur 2 303 coureurs |
+| 12/2026 | #168, #166 | Séances rapides plus fournies, une séance rapide courte en semaine allégée, risque sans surcharge = footings plus courts mais séance rapide gardée |
+| 12/2026 | #168 | Réglage « Garde-fous » (activés, ou allégés) ; un test 3 km en retard passe devant |
+| 12/2026 | #293 | Bloc course avant l'objectif, proposé une fois |
+| 12/2026 | #244 | Course menée par Coach : retirée de l'app Exercice, « Accélère » aussi en échauffement et en facile |
+| 12/2026 | #295 | « Soutenu » et « Intense » : footings de 30 min au moins ; nouveau plan : les semaines de vacances ne le font plus partir trop bas |
+| 12/2026 | #286 | Échanger deux jours : le coach ne prévient que de ce qui change, dit si le cours n'a pas lieu ce jour-là, et la séance qui arrive aujourd'hui suit la récupération du matin |
+| 12/2026 | #286 | Lancer aujourd'hui la séance d'un autre jour : elle compte pour aujourd'hui, et le coach arrange le jour libéré |
+| 12/2026 | #292 | « Tes jours » : performer, calme ou repos, avec la salle et l'escalier ; les séances rapides gardent leur place malgré les jours calmes |

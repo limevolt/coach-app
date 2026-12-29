@@ -24,7 +24,7 @@ struct CoachApp: App {
                 .environment(\.reloadStore, reloadStore)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
-                .font(.coach(.body))
+                .font(.text)
                 // « Ouvrir avec Coach » depuis Mail, Fichiers ou le partage
                 .onOpenURL { url in
                     Task { await store.importFile(url) }
@@ -32,6 +32,7 @@ struct CoachApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             // Une fois par jour : reprogramme les prochaines séances sur la montre
+            if phase != .inactive { CoachNotifier.shared.refresh(store) }
             if phase == .active {
                 store.reloadMiniIfNeeded()
                 Task { await store.sync(force: false) }
@@ -50,11 +51,16 @@ struct CoachApp: App {
 
 struct ContentView: View {
     @Environment(PlanStore.self) private var store
-    @State private var tab = AppTab.plan
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var tab = AppTab.home
+    /// La conversation avec le coach (#286), ouverte par-dessus n'importe quel onglet.
+    @State private var desk = CoachDesk()
+    @State private var keyboardShown = false
     /// Appui sur l'onglet déjà choisi (#64) : compteur transmis à l'onglet (`tabReselect`).
+    @Namespace private var startZoom
     @State private var reselects: [AppTab: Int] = [:]
     /// Onglets déjà ouverts : un onglet n'est créé qu'à sa première visite, puis gardé en mémoire.
-    @State private var visited: Set<AppTab> = [.plan]
+    @State private var visited: Set<AppTab> = [.home]
     /// Séance de la montre suivie sur l'iPhone (#130, étape 3) ; `closedMirror` : fermée sur l'iPhone,
     /// on ne la rouvre pas tant qu'elle continue sur la montre.
     @State private var mirrorSession: PlannedSession?
@@ -70,12 +76,12 @@ struct ContentView: View {
     @State private var runPage: PlannedSession?
     @State private var shownRun: String?
 
-    enum AppTab: Hashable { case plan, timers, settings }
+    enum AppTab: Hashable { case home, plan, progress }
 
     private static let tabs: [CoachTab<AppTab>] = [
+        CoachTab(id: .home, title: "Aujourd'hui", systemImage: "smallcircle.filled.circle"),
         CoachTab(id: .plan, title: "Plan", systemImage: "calendar"),
-        CoachTab(id: .timers, title: "Libre", systemImage: "timer"),
-        CoachTab(id: .settings, title: "Réglages", systemImage: "gearshape")
+        CoachTab(id: .progress, title: "Progrès", systemImage: "chart.line.uptrend.xyaxis")
     ]
 
     init() {
@@ -87,14 +93,45 @@ struct ContentView: View {
         // changement d'onglet : le contenu sautait). Les trois onglets restent en mémoire (leur état est
         // gardé), un seul est visible ; la barre de Coach est posée une seule fois, au-dessus.
         ZStack {
-            tabContent(.plan) { PlanView(openTimers: { tab = .timers }) }
-            tabContent(.timers) { TimersView() }
-            tabContent(.settings) { SettingsView() }
+            tabContent(.home) { HomeView() }
+            tabContent(.plan) { PlanPathPage() }
+            tabContent(.progress) { ProgressPage() }
         }
         .overlay(alignment: .bottom) { bar }
+        .overlay(alignment: .bottomTrailing) { bubble }
+        .overlay(alignment: .top) { UndoBanner().animation(reduceMotion ? nil : .snappy, value: store.undoShown) }
+        .accessibilityHidden(desk.isOpen || store.notice != nil)
+        // Par-dessus l'app, pas une page à part : les alertes et le suivi de la montre passent encore devant.
+        .overlay {
+            GeometryReader { geometry in
+                if desk.isOpen {
+                    let corner = geometry.frame(in: .global)
+                    ChatView()
+                        .accessibilityHidden(store.notice != nil)
+                        .accessibilityAddTraits(.isModal)
+                        .transition(reduceMotion ? .opacity
+                                    : .circle(from: CGPoint(x: desk.bubble.x - corner.minX, y: desk.bubble.y - corner.minY)))
+                }
+            }
+        }
+        .modifier(BadgePartyHost(isFree: store.notice == nil && !desk.isOpen && mirrorSession == nil && runPage == nil && desk.guided == nil && feedbackSession == nil))
+        .animation(desk.isOpen ? Motion.open : Motion.close, value: desk.isOpen)
+        .modifier(CoachNoticeHost { desk.isOpen = false; tab = .plan })
+        .environment(desk)
+        .task {
+            desk.showProgress = { tab = .progress }
+            desk.showHome = {
+                // Même si l'accueil est déjà là : il revient à son premier écran, où le coach parle.
+                reselects[.home, default: 0] += 1
+                tab = .home
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }
         // « Voir mon plan » après une restauration (#238).
         .environment(\.openPlanTab) { tab = .plan }
-        .onChange(of: tab) { _, new in visited.insert(new) }
+        .onChange(of: desk.sessionToOpen) { _, session in if session != nil { tab = .home } }
+        .onChange(of: tab) { _, new in visited.insert(new); desk.onHome = new == .home }
         // Une séance de circuit tourne sur la montre : l'iPhone ouvert l'affiche en grand.
         // Vérifié à chaque message (toutes les 5 s) : l'iPhone ouvert en pleine séance la rattrape.
         .onChange(of: GuidedMirror.shared.messages, initial: true) { _, _ in presentMirrorIfNeeded() }
@@ -129,6 +166,19 @@ struct ContentView: View {
             GuidedRunView(session: session, mode: .mirror) { feedbackAfterMirror = session }
                 .onAppear { shownMirror = session.id }
         }
+        .fullScreenCover(item: $desk.guided, onDismiss: {
+            if desk.guidedDone {
+                desk.guidedDone = false
+                store.postCoachNews()
+                desk.showHome()
+                // « C'était comment ? » : le coach demande tout de suite.
+                if !store.news.isEmpty { desk.open(store) }
+            }
+            presentMirrorIfNeeded()
+        }) { session in
+            GuidedRunView(session: session) { desk.guidedDone = true }.zoomed(from: session.id, in: startZoom)
+        }
+        .environment(\.startZoom, startZoom)
         .fullScreenCover(item: $runPage, onDismiss: {
             shownRun = nil
             presentMirrorIfNeeded()   // un renfo arrivé de la montre pendant la page (#152)
@@ -137,13 +187,6 @@ struct ContentView: View {
                 .onAppear { shownRun = run.id }
         }
         .sheet(item: $feedbackSession) { FeedbackSheet(session: $0) }
-        .alert("Coach",
-               isPresented: Binding(get: { store.alertMessage != nil },
-                                    set: { if !$0 { store.alertMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(store.alertMessage ?? "")
-        }
     }
 }
 
@@ -172,7 +215,7 @@ extension ContentView {
             Task { @MainActor in presentRun() }
             return
         }
-        guard runPage == nil, mirrorSession == nil, let run = store.runInProgress() else { return }
+        guard runPage == nil, mirrorSession == nil, desk.guided == nil, let run = store.runInProgress() else { return }
         runPage = run
     }
 
@@ -187,7 +230,8 @@ extension ContentView {
         if let pending = mirrorSession, shownMirror != pending.id, pending.id != showId { mirrorSession = nil }
         // Séance déjà notée faite (finie sur l'iPhone seul) : un état tardif de la montre ne rouvre rien.
         if store.isDone(showId), GuidedMirror.shared.expectedId != showId { return }
-        guard mirrorSession == nil, closedMirror != showId,
+        // Écran fermé, puis « C'est parti » de nouveau : c'est une nouvelle demande, il se rouvre.
+        guard mirrorSession == nil, desk.guided == nil, closedMirror != showId || GuidedMirror.shared.expectedId == showId,
               let session = store.plan?.sessions.first(where: { $0.id == showId })?.effective,
               GuidedRunView.canGuide(session) else { return }
         // Page « Course en cours » ouverte (#152) : le renfo passe d'abord ; il s'ouvre une fois la page fermée.
@@ -213,7 +257,28 @@ extension ContentView {
         }
     }
 
+    /// La bulle du coach, sur tous les onglets ; elle s'efface devant une barre fixée en bas et le clavier.
+    private var bubble: some View {
+        ZStack { if showsBubble { placedBubble } }.animation(reduceMotion ? nil : Motion.bounce, value: showsBubble)
+    }
+
+    private var showsBubble: Bool { store.plan != nil && desk.coveredBy == 0 && !keyboardShown }
+
+    private var placedBubble: some View {
+        CoachBubble()
+            .padding(.trailing, Theme.screenMargin)
+            .padding(.bottom, Theme.tabBarHeight + Theme.tabBarBottomPadding + Theme.coachBubbleGap + bannerHeight)
+            .transition(.scale.combined(with: .opacity))
+    }
+
     private var bar: some View {
+        ZStack {
+            if desk.fullPages == 0 { tabBar.transition(.opacity) }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: desk.fullPages == 0)
+    }
+
+    private var tabBar: some View {
         CoachTabBar(tabs: Self.tabs, selection: $tab, accessory: banner) { reselected in
             reselects[reselected, default: 0] += 1
         }

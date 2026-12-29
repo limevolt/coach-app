@@ -24,9 +24,9 @@ struct RunTestRecordTile: View {
     var body: some View {
         let pace = RunTest.paces(seconds: record.seconds).testPace
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Image(systemName: "trophy.fill").foregroundStyle(Theme.accent).accessibilityHidden(true)
+            Image(systemName: "trophy").foregroundStyle(Theme.text).accessibilityHidden(true)
             Text(RunTest.timeLabel(record.seconds)).font(.number).foregroundStyle(Theme.text).monospacedDigit()
-            Text("· \(RunTest.label(pace)) /km").font(.unit).foregroundStyle(Theme.muted)
+            Text("· \(RunTest.label(pace)) /km").font(.detail).foregroundStyle(Theme.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: Theme.tilePadding, radius: Radius.s, fill: Theme.card2)
@@ -47,6 +47,7 @@ struct RunTestResultSheet: View {
     @State private var minutes = 14
     @State private var seconds = 0
     @State private var working = false
+    @State private var forecast: RaceForecast?
 
     var body: some View {
         NavigationStack {
@@ -55,7 +56,7 @@ struct RunTestResultSheet: View {
                     if editing {
                         RunTestTimeForm(minutes: $minutes, seconds: $seconds)
                     } else {
-                        RunTestResultContent(result: result, results: store.runTests())
+                        RunTestResultContent(result: result, results: store.runTests(), forecast: forecast)
                     }
                 }
                 .padding(.horizontal, Theme.screenMargin)
@@ -84,6 +85,8 @@ struct RunTestResultSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.card)
+        // Relu après une correction du temps.
+        .task(id: result) { forecast = store.raceForecast() }
     }
 
     @ViewBuilder private var actions: some View {
@@ -155,6 +158,7 @@ struct RunTestTimeForm: View {
 struct RunTestResultContent: View {
     let result: RunTestResult
     let results: [RunTestResult]
+    var forecast: RaceForecast? = nil
 
     private var outcome: RunTest.Outcome { RunTest.outcome(of: result, in: results) }
     /// Tests jusqu'à celui-ci (un ancien résultat se relit tel qu'il était ce jour-là).
@@ -166,8 +170,7 @@ struct RunTestResultContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.blockSpacing) {
             VStack(alignment: .leading, spacing: Space.s) {
-                Label { Text("Test · 3 km") } icon: { Image(systemName: "figure.run") }
-                    .labelStyle(EyebrowLabelStyle(color: Theme.warm))
+                SportEyebrow(text: "Test · 3 km", sport: .run)
                 Text(RunTest.timeLabel(result.seconds))
                     .font(.hero).foregroundStyle(Theme.text).monospacedDigit()
                     .accessibilityLabel("Temps : \(RunTest.timeLabel(result.seconds))")
@@ -184,6 +187,8 @@ struct RunTestResultContent: View {
                         .accessibilityLabel(upToThis.map { RunTest.timeLabel($0.seconds) }.joined(separator: ", puis "))
                 }
             }
+            // Le dernier test seulement : un ancien résultat relu ne dit rien de l'épreuve à venir.
+            if let forecast, results.last?.sessionId == result.sessionId { race(forecast) }
             adjustments
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -195,7 +200,7 @@ struct RunTestResultContent: View {
             Text("Premier repère : le coach part de ce temps.")
                 .font(.detail).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         case .record(let gain):
-            OutlineTag(text: "−\(Int(gain.rounded())) s", stroke: Theme.accent, symbol: "trophy.fill")
+            OutlineTag(text: "−\(Int(gain.rounded())) s", symbol: "trophy")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Nouveau record, \(Int(gain.rounded())) secondes de mieux")
         case .slower(let loss):
@@ -206,6 +211,21 @@ struct RunTestResultContent: View {
                                           : "Deuxième test sous ton record : tes allures s'ajustent un peu.")
                     .font(.detail).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private func race(_ f: RaceForecast) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Eyebrow(text: "Ton épreuve").padding(.bottom, Space.xs)
+            row(f.isFlatEquivalent ? "Temps estimé, sur le plat" : "Temps estimé le jour J", value: f.timeLabel, accessibility: nil)
+            if let endurance = f.enduranceLabel { row("Plus longue sortie", value: endurance, accessibility: nil) }
+            VStack(alignment: .leading, spacing: Space.xs) {
+                if let status = f.statusLabel { Text(status).font(.strong).foregroundStyle(Theme.text) }
+                if let advice = f.advice {
+                    Text(advice).font(.detail).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.top, f.statusLabel == nil && f.advice == nil ? 0 : Space.m)
         }
     }
 
@@ -247,7 +267,7 @@ struct RunTestResultContent: View {
             }
         }
         .padding(.vertical, Space.m)
-        .frame(minHeight: Theme.rowHeight, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: Theme.rowHeight, alignment: .leading)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: Theme.quietStroke) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title) : \(accessibility ?? value)")

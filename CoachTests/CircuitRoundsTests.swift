@@ -47,22 +47,11 @@ final class CircuitRoundsTests: XCTestCase {
                      "contenu différent : une ligne par tour")
     }
 
-    // Durées différentes selon le tour : l'en-tête ne donne plus la durée « d'un tour ».
-    func testRoundLineDropsTheDurationWhenRoundsDiffer() {
-        var e = Exercise(name: "Squat", durationSec: 40)
-        let same = CircuitWorkout(rounds: 2, workSec: 40, restSec: 20, roundRestSec: nil, prepareSec: nil, exercises: [e, e])
-        XCTAssertTrue(SessionDetailView.roundLine(same).hasPrefix("1 tour = 2 exercices · "))
-        e.perRound = [Exercise(name: "Squat"), Exercise(name: "Pompes", durationSec: 60)]
-        let varied = CircuitWorkout(rounds: 2, workSec: 40, restSec: 20, roundRestSec: nil, prepareSec: nil, exercises: [e, e])
-        XCTAssertEqual(SessionDetailView.roundLine(varied), "1 tour = 2 exercices")
-    }
-
     // CodeRabbit : mêmes noms, autres durées selon le tour = une ligne par tour (la durée n'est plus dans l'en-tête).
     func testSameNamesOtherDurationsGetOneRowPerRound() {
         var plank = Exercise(name: "Gainage", durationSec: 20)
         plank.perRound = [Exercise(name: "Gainage", durationSec: 20), Exercise(name: "Gainage", durationSec: 40)]
         let c = CircuitWorkout(rounds: 2, workSec: 20, restSec: 10, roundRestSec: nil, prepareSec: nil, exercises: [plank])
         XCTAssertNil(CircuitRounds.singleGrid(c))
-        XCTAssertEqual(SessionDetailView.roundLine(c), "1 tour = 1 exercice")
     }
 }

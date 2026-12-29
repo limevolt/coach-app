@@ -3,6 +3,7 @@
 // et les calories actives sont lisibles par les apps de nutrition.
 
 import Foundation
+import CoreLocation
 import HealthKit
 import Observation
 
@@ -11,6 +12,11 @@ import Observation
 final class WorkoutManager {
     var heartRate: Double = 0
     var activeCalories: Double = 0
+    /// Mètres de la course (#244), et quand la dernière mesure est arrivée.
+    var distance: Double = 0
+    /// Course menée par Coach : chaque mesure va droit au calcul (`RunTracker`), écran allumé ou non.
+    @ObservationIgnored var onRunDistance: ((Double, Date) -> Void)?
+    @ObservationIgnored var onRunHeart: ((Double) -> Void)?
     var isActive = false
     /// Séance Santé préparée (Coach ouvert depuis l'iPhone) : capteurs prêts, chrono arrêté.
     var isPrepared = false
@@ -33,6 +39,11 @@ final class WorkoutManager {
     private var session: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
     private let delegate: LiveDataDelegate
+    /// Tracé d'une course menée par Coach : ajouté à l'entraînement Santé à la fin, gardé nulle part ailleurs.
+    private var route: HKWorkoutRouteBuilder?
+    private var hasRoute = false
+    /// Montée et descente de la course en cours (#294).
+    private(set) var climb = ClimbMeter()
 
     init() {
         delegate = LiveDataDelegate()
@@ -46,6 +57,26 @@ final class WorkoutManager {
         } catch {
             lastError = error.localizedDescription
         }
+    }
+
+    /// Course menée par Coach (#244) : en plus, le tracé dans l'entraînement. Demandé à part, seulement quand elle sert.
+    func requestRunAuthorization() async {
+        if DemoMode.isOn { return }
+        await requestAuthorization()
+        try? await store.requestAuthorization(toShare: HealthPermissions.share.union([HKSeriesType.workoutRoute()]), read: HealthPermissions.read)
+    }
+
+    func addRoute(_ locations: [CLLocation]) {
+        guard let route, isActive, pausedAt == nil else { return }
+        hasRoute = true
+        for l in locations { climb.add(altitude: l.altitude, accuracy: l.verticalAccuracy) }
+        route.insertRouteData(locations) { _, _ in }
+    }
+
+    /// Secondes de course à cette date, pauses exclues ; jamais dans le futur.
+    func activeTime(at date: Date) -> Double {
+        guard let activeSince else { return 0 }
+        return max(0, min(date, pausedAt ?? .now).timeIntervalSince(activeSince))
     }
 
     /// L'iPhone a ouvert Coach (« Démarrer sur la montre ») : on prépare la séance Santé pour que l'app
@@ -90,6 +121,7 @@ final class WorkoutManager {
             // Captures automatiques : séance simulée, avec des valeurs plausibles.
             isActive = true
             startedAt = Date()
+            distance = 0
             clearPauses()
             endedAt = nil
             heartRate = 128
@@ -112,11 +144,28 @@ final class WorkoutManager {
             let newSession = try prepared ?? HKWorkoutSession(healthStore: store, configuration: config)
             let newBuilder = newSession.associatedWorkoutBuilder()
             newBuilder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
-            delegate.onHeartRate = { [weak self] bpm in self?.heartRate = bpm }
+            delegate.onHeartRate = { [weak self] bpm in
+                self?.heartRate = bpm
+                self?.onRunHeart?(bpm)
+            }
+            delegate.onDistance = { [weak self] meters, date in
+                self?.distance = meters
+                self?.onRunDistance?(meters, date)
+            }
             delegate.onCalories = { [weak self] kcal in self?.activeCalories = kcal }
             newBuilder.delegate = delegate
+            delegate.onEnded = { [weak self] ended in
+                // Arrêtée par le système, pas par nous : on garde ce qui est fait.
+                guard let self, self.isActive, self.session === ended else { return }
+                Task { await self.end() }
+            }
+            newSession.delegate = delegate
             session = newSession
             builder = newBuilder
+            distance = 0
+            hasRoute = false
+            climb = ClimbMeter()
+            route = activity == .running ? HKWorkoutRouteBuilder(healthStore: store, device: nil) : nil
 
             let startDate = Date()
             newSession.startActivity(with: startDate)
@@ -137,7 +186,23 @@ final class WorkoutManager {
             endedAt = nil
         } catch {
             lastError = error.localizedDescription
+            // Rien n'a démarré : la séance du système ne doit pas rester ouverte.
+            let failed = builder
+            session?.end()
+            session = nil
+            builder = nil
+            route = nil
+            failed?.discardWorkout()
         }
+    }
+
+    /// L'app a été coupée en pleine séance : ce qui est mesuré est enregistré dans Santé, rien n'est perdu.
+    func recover() async {
+        guard !DemoMode.isOn, session == nil, !isStarting, let found = try? await store.recoverActiveWorkoutSession() else { return }
+        let builder = found.associatedWorkoutBuilder()
+        found.end()
+        try? await builder.endCollection(at: .now)
+        _ = try? await builder.finishWorkout()
     }
 
     /// « Abandonner » (#118) : la séance s'arrête et rien n'est enregistré, ni dans Santé ni dans le suivi.
@@ -155,6 +220,10 @@ final class WorkoutManager {
         let builder = self.builder
         self.session = nil
         self.builder = nil
+        onRunDistance = nil
+        onRunHeart = nil
+        route?.discard()
+        route = nil
         isActive = false
         isPrepared = false
         startedAt = nil
@@ -170,6 +239,7 @@ final class WorkoutManager {
     func pause() {
         session?.pause()
         if startedAt != nil, pausedAt == nil { pausedAt = .now }
+        climb.rest()
     }
 
     func resume() {
@@ -210,12 +280,23 @@ final class WorkoutManager {
         // On libère tout de suite : un second appel (fin + « Enregistrer ») ne fait rien.
         self.session = nil
         self.builder = nil
+        onRunDistance = nil
+        onRunHeart = nil
+        let route = hasRoute ? self.route : nil
+        let climb = self.climb
+        self.route = nil
         isActive = false
         endedAt = Date()
         session.end()
         do {
             try await builder.endCollection(at: Date())
-            _ = try await builder.finishWorkout()
+            if route != nil {
+                try? await builder.addMetadata([HKMetadataKeyElevationAscended: HKQuantity(unit: .meter(), doubleValue: climb.up),
+                                                HKMetadataKeyElevationDescended: HKQuantity(unit: .meter(), doubleValue: climb.down)])
+            }
+            let workout = try await builder.finishWorkout()
+            // Tracé refusé ou vide : la course est gardée quand même.
+            if let workout, let route { _ = try? await route.finishRoute(with: workout, metadata: nil) }
         } catch {
             lastError = error.localizedDescription
         }
@@ -224,9 +305,22 @@ final class WorkoutManager {
 }
 
 @MainActor
-final class LiveDataDelegate: NSObject, HKLiveWorkoutBuilderDelegate {
+final class LiveDataDelegate: NSObject, HKLiveWorkoutBuilderDelegate, HKWorkoutSessionDelegate {
+    var onEnded: ((HKWorkoutSession) -> Void)?
+
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
+                                    from fromState: HKWorkoutSessionState, date: Date) {
+        guard toState == .ended || toState == .stopped else { return }
+        Task { @MainActor in self.onEnded?(workoutSession) }
+    }
+
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        Task { @MainActor in self.onEnded?(workoutSession) }
+    }
+
     var onHeartRate: ((Double) -> Void)?
     var onCalories: ((Double) -> Void)?
+    var onDistance: ((Double, Date) -> Void)?
 
     nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
 
@@ -240,7 +334,12 @@ final class LiveDataDelegate: NSObject, HKLiveWorkoutBuilderDelegate {
         let kcal = collectedTypes.contains(kcalType)
             ? workoutBuilder.statistics(for: kcalType)?.sumQuantity()?.doubleValue(for: .kilocalorie())
             : nil
+        let distanceType = HKQuantityType(.distanceWalkingRunning)
+        let run = collectedTypes.contains(distanceType) ? workoutBuilder.statistics(for: distanceType) : nil
+        let meters = run?.sumQuantity()?.doubleValue(for: .meter())
+        let measuredAt = run?.mostRecentQuantityDateInterval()?.end ?? .now
         Task { @MainActor in
+            if let meters { self.onDistance?(meters, measuredAt) }
             if let bpm { self.onHeartRate?(bpm) }
             if let kcal { self.onCalories?(kcal) }
         }

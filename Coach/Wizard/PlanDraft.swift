@@ -7,8 +7,6 @@ import Observation
 enum WizardStep: Int, CaseIterable, Hashable {
     case objective = 1, disciplines, availability, equipment, level, intensity, summary
 
-    static let count = allCases.count
-
     var title: String {
         switch self {
         case .objective: return "Ton objectif"
@@ -32,8 +30,6 @@ enum WizardStep: Int, CaseIterable, Hashable {
         case .summary: return nil
         }
     }
-
-    var next: WizardStep? { WizardStep(rawValue: rawValue + 1) }
 
     /// Erreurs qui bloquent « Continuer » à cette étape.
     func blocks(_ issue: PlanSettingsIssue) -> Bool {
@@ -72,10 +68,19 @@ final class PlanDraft {
     var allowTwoSessionsPerDay = false
     /// Mini-séances les jours de repos (#205) : gardées telles quelles quand on modifie le plan.
     var restDayMini = false
+    /// Garde-fous allégés (#168) : gardés aussi.
+    var lightGuardsFrom: String?
+    var raceFocus: RaceFocus?
+    /// Nouveau plan : oui. Plan ouvert pour être modifié : comme à sa création (#295).
+    var liftsLowStart: Bool? = true
+    /// Courses officielles en plus de l'objectif (#177).
+    var races: [PlanRace] = []
     var profile: AthleteProfile
     var startLevel: StartLevelSource = .test
     /// Minutes de course par semaine lues dans Santé (niveau « Santé »).
     var healthRunMinutes: Double?
+    /// Plus longue course des 30 derniers jours lue dans Santé.
+    var healthLongestRun: Double?
     /// Séances par semaine lues dans Santé (toutes disciplines) : intensité conseillée (#57).
     var healthSessions: Double?
     /// Intensité choisie ; tant que l'utilisateur n'a rien touché, c'est celle conseillée (`intensity`).
@@ -95,6 +100,8 @@ final class PlanDraft {
         !activeModules.isEmpty || !trainingDays.isEmpty || !eventName.isEmpty || !hasEvent
             || profile != initialProfile || !notes.isEmpty || nameEdited
     }
+    /// Jours calmes et jours d'escalier du plan modifié (#292) : l'assistant ne les demande pas, il les garde.
+    @ObservationIgnored private var previousDays: PlanSettings?
     @ObservationIgnored private var initialProfile = AthleteProfile()
 
     /// Délai minimal avant l'événement, pour le choix de la date.
@@ -126,8 +133,13 @@ final class PlanDraft {
         longRunMinutes = s.longRunMinutes
         goal = s.goal
         gymDays = s.gymDays
+        previousDays = s
         allowTwoSessionsPerDay = s.allowTwoSessionsPerDay
         restDayMini = s.restDayMini
+        lightGuardsFrom = s.lightGuardsFrom
+        raceFocus = s.raceFocus
+        liftsLowStart = s.liftsLowStart
+        races = s.races
         startLevel = s.startLevel
         chosenIntensity = s.currentIntensity
         name = s.name
@@ -227,9 +239,17 @@ final class PlanDraft {
                              startLevel: startLevel,
                              intensity: intensity,
                              startDate: PlanCalendar.string(today))
+        if let kept = previousDays?.choosingTrainingDays(s.effectiveTrainingDays) {
+            s.calmDays = kept.calmDays.intersection(s.effectiveTrainingDays)
+            s.stairDays = kept.stairDays?.intersection(s.effectiveTrainingDays)
+        }
         s.longRunMinutes = modules[.run] == nil ? nil : longRunMinutes
         s.allowTwoSessionsPerDay = allowTwoSessionsPerDay
         s.restDayMini = restDayMini
+        s.lightGuardsFrom = lightGuardsFrom
+        s.raceFocus = raceFocus
+        s.liftsLowStart = liftsLowStart
+        s.races = hasEvent ? races : []
         s.goal = goal
         if s.name.isEmpty { s.name = s.suggestedName }
         // Gardé pour recalculer plus tard les semaines à venir à l'identique (#46).
@@ -247,7 +267,8 @@ final class PlanDraft {
     }
 
     var startingPoint: StartingPoint {
-        startLevel == .health ? StartingPoint(runMinutesPerWeek: healthRunMinutes, sessionsPerWeek: healthSessions) : .unknown
+        startLevel == .health ? StartingPoint(runMinutesPerWeek: healthRunMinutes, sessionsPerWeek: healthSessions,
+                                               longestRunMinutes: healthLongestRun) : .unknown
     }
 
     // MARK: Intensité (#57)

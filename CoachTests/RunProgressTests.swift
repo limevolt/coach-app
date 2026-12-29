@@ -179,6 +179,141 @@ final class RunProgressTests: XCTestCase {
         XCTAssertEqual(first, [.longIntervals, .hillsOrStairs])
     }
 
+    // #168 : une séance au seuil dès la phase de base, en « Soutenu » et « Intense » seulement.
+    func testSeuilDesLaPhaseDeBase() {
+        func kinds(_ intensity: PlanIntensity, runs: Int, index: Int) -> [SessionKind] {
+            WeekComposer.runKinds(count: runs, week: PlanWeek(index: index, monday: monday, phase: .base, isDeload: false),
+                                  choice: ModuleChoice(module: .run, variants: [.urban]), profile: AthleteProfile(), intensity: intensity)
+        }
+        XCTAssertTrue(kinds(.firm, runs: 4, index: 0).contains(.tempo))
+        XCTAssertTrue(kinds(.firm, runs: 4, index: 0).contains(.hillsOrStairs))
+        let alone = (0..<2).map { i in kinds(.firm, runs: 3, index: i).filter(\.countsAsHard) }
+        XCTAssertEqual(alone, [[.hillsOrStairs], [.tempo]], "trois courses : une semaine sur deux")
+        XCTAssertEqual(kinds(.intense, runs: 3, index: 0).filter(\.countsAsHard).count, 1)
+        // Trail la même semaine : il reste un footing facile, donc une seule séance rapide. Mollet à ménager : pas de seuil.
+        func with(_ variants: Set<ModuleVariant>, spared: Set<BodyZone> = []) -> [SessionKind] {
+            var profile = AthleteProfile()
+            profile.sparedZones = spared
+            return WeekComposer.runKinds(count: 4, week: PlanWeek(index: 0, monday: monday, phase: .base, isDeload: false),
+                                         choice: ModuleChoice(module: .run, variants: variants), profile: profile, intensity: .firm)
+        }
+        XCTAssertTrue(with([.trail]).contains(.easyRun))
+        XCTAssertFalse(with([.urban], spared: [.calf]).contains(.tempo))
+        for i in 0..<3 { XCTAssertFalse(kinds(.moderate, runs: 4, index: i).contains(.tempo)) }
+    }
+
+    // #168 (28/12/2026) : plus d'effort dur, repris de Nuuttila 2022 et Esfarjani 2007.
+    func testUneSeanceRapideCourteEnSemaineAllegee() {
+        func hard(_ intensity: PlanIntensity, runs: Int = 4) -> Int {
+            WeekComposer.runKinds(count: runs, week: PlanWeek(index: 7, monday: monday, phase: .development, isDeload: true),
+                                  choice: ModuleChoice(module: .run, variants: [.urban]), profile: AthleteProfile(), intensity: intensity)
+                .filter(\.countsAsHard).count
+        }
+        XCTAssertEqual(hard(.moderate), 1)
+        XCTAssertEqual(hard(.moderate, runs: 2), 1)
+        XCTAssertEqual(hard(.firm, runs: 3), 1)
+        XCTAssertEqual(hard(.gentle), 0)
+    }
+
+    func testUneSeancePlusLongueNAJamaisMoinsDEffort() {
+        let settings = PlanSettings(id: "demo", name: "Démo", description: nil, objective: .fitness, modules: [ModuleChoice(module: .run)],
+                                    principal: .run, trainingDays: [2, 4, 7], sessionMinutes: 60, gymDays: [], startLevel: .health,
+                                    startDate: "2030-01-07")
+        for phase in [TrainingPhase.base, .development, .specific] {
+            let builder = SessionBuilder(settings: settings, profile: AthleteProfile(),
+                                         week: PlanWeek(index: 1, monday: monday, phase: phase, isDeload: false), renfoRecords: [:])
+            for kind in [SessionKind.tempo, .longIntervals, .shortIntervals, .hillsOrStairs] {
+                let work = stride(from: 30, through: 90, by: 5).map { m -> Double in
+                    builder.runWorkout(kind, minutes: m).0.blocks.reduce(0) { sum, b in
+                        sum + Double(b.iterations) * b.steps.filter { $0.purpose == "work" }.reduce(0) { $0 + ($1.goal.seconds ?? 0) }
+                    }
+                }
+                XCTAssertEqual(work, work.sorted(), "\(phase) \(kind)")
+                for m in stride(from: 30, through: 90, by: 5) {
+                    let s = PlannedSession(id: "s", date: "2030-01-08", type: .run, title: kind.label, run: builder.runWorkout(kind, minutes: m).0)
+                    XCTAssertLessThanOrEqual(LoadPlanner.minutes(of: s), Double(m), "\(phase) \(kind) \(m) min")
+                }
+            }
+        }
+    }
+
+    func testSeuilDeBaseCourtLeResteAuxFootings() {
+        let week = PlanWeek(index: 1, monday: monday, phase: .base, isDeload: false)
+        XCTAssertEqual(PlanGenerator.shortTempo([60, 80, 50], kinds: [.tempo, .longRunEasy, .easyRun], week: week, cap: 60), [35, 80, 60])
+        let later = PlanWeek(index: 8, monday: monday, phase: .development, isDeload: false)
+        XCTAssertEqual(PlanGenerator.shortTempo([60, 80, 50], kinds: [.tempo, .longRunEasy, .easyRun], week: later, cap: 60), [50, 80, 60])
+    }
+
+    func testDoseDEffortDurParEtapes() {
+        XCTAssertEqual(HardDose.budget(run: 200, recent: nil, intensity: .moderate), 20)
+        XCTAssertEqual(HardDose.budget(run: 200, recent: nil, intensity: .firm), 30)
+        XCTAssertEqual(HardDose.budget(run: 200, recent: 28, intensity: .firm), 38)
+        XCTAssertEqual(HardDose.budget(run: 160, recent: 40, intensity: .firm), 40, "un quart de la course")
+        XCTAssertEqual(HardDose.limits(kinds: [.tempo, .longIntervals], hard: [30, 20], budget: 38), [18, nil])
+        XCTAssertEqual(HardDose.limits(kinds: [.tempo, .longIntervals], hard: [30, 20], budget: 30), [12, 18])
+        XCTAssertEqual(HardDose.limits(kinds: [.tempo], hard: [20], budget: 30), [nil])
+    }
+
+    /// Sur des plans entiers : ni bond d'effort dur, ni plus du quart de la course (à une répétition près).
+    func testAucunPlanNeBonditEnEffortDur() throws {
+        for days in 2...5 { for minutes in [30, 45, 60, 90] { for intensity in PlanIntensity.allCases {
+            var s = PlanSettings(id: "demo", name: "Démo", description: nil, objective: .event(name: "Course de démo", date: "2030-05-26"),
+                                 modules: [ModuleChoice(module: .run)], principal: .run, trainingDays: Set(1...days),
+                                 sessionMinutes: minutes, gymDays: [], startLevel: .health, startDate: "2030-01-07")
+            s.trainingDays = Set([2, 4, 7, 5, 1].prefix(days))
+            s.intensity = intensity
+            let start = StartingPoint(runMinutesPerWeek: Double(days) * 45, sessionsPerWeek: Double(days))
+            let g = try PlanGenerator(settings: s, profile: AthleteProfile(), start: start).generate(today: PlanDate.date("2030-01-07")!)
+            var best = 0.0
+            for w in g.weeks where w.week.phase != .taper {
+                let end = PlanCalendar.day(7, of: w.week.monday)
+                let runs = g.plan.sessions.filter { $0.type == .run && $0.date >= PlanCalendar.string(w.week.monday) && $0.date <= PlanCalendar.string(end) }
+                let hard = runs.reduce(0) { $0 + HardDose.minutes($1) }
+                let who = "\(days) j, \(minutes) min, \(intensity.rawValue), semaine \(w.week.index + 1)"
+                if best > 0 { XCTAssertLessThanOrEqual(hard, max(best + 10, intensity > .moderate ? 30 : 20) + 4, who) }
+                if hard > 15 { XCTAssertLessThanOrEqual(hard, Double(w.runMinutes) * 0.25 + 4, who) }
+                best = max(best, hard)
+            }
+        } } }
+    }
+
+    func testSeuilSansFootingDansLaSemaine() {
+        let base = PlanWeek(index: 1, monday: monday, phase: .base, isDeload: false)
+        let later = PlanWeek(index: 8, monday: monday, phase: .development, isDeload: false)
+        XCTAssertEqual(PlanGenerator.shortTempo([60, 90], kinds: [.tempo, .longRunEasy], week: base, cap: 60, maxLong: 95), [45, 95])
+        // Deux séances rapides et une sortie longue : seuil court, pour garder environ trois quarts de course facile.
+        XCTAssertEqual(PlanGenerator.shortTempo([45, 45, 75], kinds: [.longIntervals, .tempo, .longRunEasy], week: later, cap: 60, maxLong: 80),
+                       [45, 35, 80])
+    }
+
+    func testLePlanRespecteLaPlusLongueCourseRecente() throws {
+        // 200 min en 5 courses de 40 min, puis un plan à 3 courses : ni sortie longue ni footing à 60 min la première semaine.
+        let s = PlanSettings(id: "demo", name: "Démo", description: nil, objective: .fitness, modules: [ModuleChoice(module: .run)],
+                             principal: .run, trainingDays: [2, 4, 7], sessionMinutes: 60, gymDays: [], startLevel: .health,
+                             startDate: "2030-01-07")
+        func firstWeek(_ longest: Double?) throws -> [GeneratedSession] {
+            let start = StartingPoint(runMinutesPerWeek: 200, sessionsPerWeek: 5, longestRunMinutes: longest)
+            return try XCTUnwrap(PlanGenerator(settings: s, profile: AthleteProfile(), start: start)
+                .generate(today: PlanDate.date("2030-01-07")!).weeks.first).sessions
+        }
+        let capped = try firstWeek(40)
+        let long = try XCTUnwrap(capped.first { $0.kind == .longRunEasy }).minutes
+        XCTAssertEqual(long, 40)
+        XCTAssertLessThanOrEqual(capped.map(\.minutes).max() ?? 0, long, "la sortie longue reste la plus longue")
+        XCTAssertGreaterThan(try firstWeek(nil).map(\.minutes).max() ?? 0, 60, "sans la mesure : comme avant")
+    }
+
+    func testAncienPointDeDepartRelu() throws {
+        let old = try JSONDecoder().decode(StartingPoint.self, from: Data(#"{"runMinutesPerWeek":120,"sessionsPerWeek":3}"#.utf8))
+        XCTAssertEqual(old, StartingPoint(runMinutesPerWeek: 120, sessionsPerWeek: 3))
+    }
+
+    func testPremiereSortieLongueCaleeSurLaPlusLongueRecente() {
+        XCTAssertEqual(StartingPoint(runMinutesPerWeek: 150, longestRunMinutes: 60).firstLongRunCap(), 65)
+        XCTAssertNil(StartingPoint(runMinutesPerWeek: 150).firstLongRunCap(), "plan d'avant : inchangé")
+        XCTAssertEqual(LoadPlanner.longest([200, 60, 50]), 60, "montre oubliée en marche")
+    }
+
     func testEnFormeJamaisPlusDeTrentePourCentDEffort() {
         let done = result(of: stairs("p", -4, reps: 4, sec: 90))
         let next = adjust(stairs("q", 3), after: done, signals: IntervalSignals(formAhead: true, sessionMinutes: 60))

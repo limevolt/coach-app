@@ -23,6 +23,8 @@ import Foundation
 struct CoachDebrief: Equatable {
     var session: String
     var plan: String
+    /// Dans la conversation : une phrase courte, sans chiffre (ils restent dans le détail de la séance).
+    var word = ""
 
     /// Ce que la montre et le retour de séance disent.
     struct Measures: Equatable {
@@ -69,7 +71,19 @@ struct CoachDebrief: Equatable {
                      changes: [PlannedSession], next: PlannedSession?, now: Date = .now) -> CoachDebrief {
         let feel = feel(session: session, effort: effort, measures: measures)
         return CoachDebrief(session: sessionLine(session: session, effort: effort, measures: measures),
-                            plan: planLine(changes: changes, next: next, feel: feel, now: now))
+                            plan: planLine(changes: changes, next: next, feel: feel, now: now), word: word(feel))
+    }
+
+    static func word(_ feel: Feel) -> String {
+        switch feel {
+        case .replaced: return "Ça compte."
+        case .pain: return "Noté, je fais attention."
+        case .fatigued: return "Noté. On récupère d'abord."
+        case .shortHard, .hard: return "Dur, celle-là. Noté."
+        case .short: return "Plus courte que prévu, mais ça compte."
+        case .easy: return "Tu as de la marge. Noté."
+        case .right: return "Pile ce qu'il fallait."
+        }
     }
 
     // MARK: La séance

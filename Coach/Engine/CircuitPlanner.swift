@@ -38,6 +38,8 @@ enum CircuitPlanner {
     static let minRestSec = 15
     /// Niveau tenu : le plus haut fini sans échec sur cette période.
     static let heldDays = 28.0
+    /// Plus de hausse au-delà.
+    static let staleDays = 21.0
     static let surge = "15 s vite, 15 s normal"
     /// Débuts de phrase qui disent le cran (relus après la séance) : accélérations aux derniers tours, ou à tous sauf le premier.
     static let lateSurgePrefix = "Pour finir, "
@@ -102,9 +104,9 @@ enum CircuitPlanner {
         let age = now.timeIntervalSince(last.date) / 86_400
         if age > IntervalPlanner.veryStaleDays { return (min(lower, 0), false) }
         switch outcome(last) {
-        case .failure: return (noIncrease || age > IntervalPlanner.staleDays ? min(lower, 0) : lower, false)
+        case .failure: return (noIncrease || age > staleDays ? min(lower, 0) : lower, false)
         // Frein ou longue coupure : jamais au-dessus du plan, comme les intervalles. Le niveau tenu revient ensuite.
-        case _ where noIncrease || age > IntervalPlanner.staleDays: return (min(last.level, 0), false)
+        case _ where noIncrease || age > staleDays: return (min(last.level, 0), false)
         case .same: return (last.level, false)
         case .success:
             // Niveau tenu : le plus haut réussi depuis le dernier échec. Un circuit plus facile réussi le retrouve d'abord.

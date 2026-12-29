@@ -438,4 +438,16 @@ final class RestDayMiniTests: XCTestCase {
         isolated.store.dismissAdvice(advice.logId)
         XCTAssertNil(isolated.store.painAdvice)
     }
+
+    /// Quinze minutes au plus, même tout en haut de la progression (demande du propriétaire, 27/12/2026).
+    func testNeverLongerThanFifteenMinutes() {
+        for couple in RestDayMini.couples(MiniTrack.all) {
+            for level in 0..<4 {
+                let exercises = couple.map { track in
+                    RestDayMini.exercise(track, progress: MiniProgress(level: level, target: track.variant(level).ceiling))
+                }
+                XCTAssertLessThanOrEqual(RestDayMini.minutes(exercises), 15, exercises.map(\.name).joined(separator: " + "))
+            }
+        }
+    }
 }

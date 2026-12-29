@@ -78,7 +78,7 @@ struct AdaptSessionView: View {
                 if working {
                     ProgressView("Enregistrement…")
                         .padding()
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.smallButtonRadius))
+                        .background(Theme.card2, in: RoundedRectangle(cornerRadius: Radius.m))
                 }
             }
             .onAppear {
@@ -127,14 +127,14 @@ struct AdaptSessionView: View {
 
                 if let source, !isSame {
                     Text("Reprend « \(source.title) », prévue \(source.dateLabel.endingSentence)")
-                        .font(.coach(.subheadline))
+                        .font(.detail)
                         .foregroundStyle(Theme.text)
                     if canSwap {
                         Toggle(isOn: $swapDates) {
                             VStack(alignment: .leading, spacing: Space.hairline) {
                                 Text("Échanger les jours")
                                 Text("« \(slot.title) » passe \(source.dateLabel.endingSentence)")
-                                    .font(.coach(.caption))
+                                    .font(.small)
                                     .foregroundStyle(Theme.muted)
                             }
                         }
@@ -155,7 +155,8 @@ struct AdaptSessionView: View {
                 .disabled(unchanged)
                 // Une seule action principale par écran : celle de « Durée » quand elle est là (#1).
                 if showsDuration(slot) {
-                    replace.buttonStyle(.coachQuiet(color: unchanged ? Theme.muted : Theme.text))
+                    if unchanged { replace.labelStyle(.titleOnly).buttonStyle(.coachPrimary(enabled: false)) }
+                    else { replace.buttonStyle(.coachQuiet()) }
                 } else {
                     replace.buttonStyle(.coachPrimary(enabled: !unchanged))
                 }
@@ -163,7 +164,7 @@ struct AdaptSessionView: View {
             .listRowSeparator(.hidden)   // un seul bloc, comme la maquette
             .coachRow()
         } header: {
-            Text("Faire autre chose à la place")
+            FormTitle("Faire autre chose à la place")
         } footer: {
             let notes = Self.activityNotes(choice: choice, isSame: isSame,
                                            noEquipment: noEquipment && (choice != .martial || (source?.hasHomeVariant ?? true)),
@@ -267,7 +268,7 @@ struct AdaptSessionView: View {
                 .listRowSeparator(.hidden)
                 .coachRow()
             } header: {
-                Text("Durée")
+                FormTitle("Durée")
             }
         }
     }
@@ -276,8 +277,7 @@ struct AdaptSessionView: View {
     private func levelHeader(_ preview: DurationAdaptation) -> some View {
         HStack(spacing: Space.m) {
             IconBadge(symbol: Self.levelSymbol(preview.level),
-                      tint: preview.level == .calm ? Theme.card2 : Theme.warm,
-                      foreground: preview.level == .calm ? Theme.muted : Theme.onTint)
+                      tint: Theme.card2, foreground: Theme.text)
             Text(preview.level.label)
                 .font(.number)
                 .foregroundStyle(Theme.text)
@@ -319,7 +319,7 @@ struct AdaptSessionView: View {
     private func structureValue(_ value: String, detail: String?, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: Space.hairline) {
             Text(value)
-                .font(.detail.weight(detail == nil ? .regular : .semibold))
+                .font(detail == nil ? .detail : .detailStrong)
                 .foregroundStyle(Theme.text)
                 .multilineTextAlignment(alignment == .trailing ? .trailing : .leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -364,15 +364,15 @@ struct AdaptSessionView: View {
                         }
                     } label: {
                         HStack(spacing: Space.m) {
-                            Image(systemName: Theme.icon(for: other.type))
-                                .foregroundStyle(Theme.color(for: other.type))
+                            SportSymbol(other.sport)
+                                .foregroundStyle(Theme.text)
                                 .frame(width: 24)
                             VStack(alignment: .leading, spacing: Space.hairline) {
                                 Text(other.title)
-                                    .font(.coach(.subheadline, weight: .semibold))
+                                    .font(.detailStrong)
                                     .foregroundStyle(Theme.text)
                                 Text("\(other.typeLabel) · \(other.dateLabel)")
-                                    .font(.coach(.caption))
+                                    .font(.small)
                                     .foregroundStyle(Theme.muted)
                             }
                             Spacer()
@@ -384,7 +384,7 @@ struct AdaptSessionView: View {
                     .coachRow()
                 }
             } header: {
-                Text("Ou échanger avec un autre jour")
+                FormTitle("Ou échanger avec un autre jour")
             } footer: {
                 Text("Les deux séances échangent leur jour. Les courses sont reprogrammées sur la montre.")
             }
@@ -401,7 +401,7 @@ struct AdaptSessionView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Theme.dayTileSpacing) {
                         ForEach(days, id: \.self) { day in
-                            // Jour d'entraînement : petit point citron vert, et dit à VoiceOver (#73).
+                            // Jour d'entraînement : petit point, et dit à VoiceOver (#73).
                             let training = !mine.isEmpty && mine.contains(TrainingDays.isoWeekday(day))
                             Button {
                                 run {
@@ -420,7 +420,7 @@ struct AdaptSessionView: View {
                 }
                 .coachRow()
             } header: {
-                Text("Déplacer à un jour libre")
+                FormTitle("Déplacer à un jour libre")
             } footer: {
                 Text(TrainingDays.current.isEmpty
                      ? "Jours sans séance des 2 prochaines semaines."

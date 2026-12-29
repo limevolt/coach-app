@@ -54,6 +54,20 @@ final class WatchSyncQueueTests: XCTestCase {
         XCTAssertEqual(store.plan?.sessions.first { $0.id == "a" }?.date, "2030-01-08")
     }
 
+    // Course menée par Coach (#244) : une seule app suit la course, elle n'est plus programmée dans Exercice.
+    func testRunsLedByCoachLeaveTheOtherApp() async throws {
+        let watch = FakeWatch()
+        let store = try makeStore(watch)
+        defaults.set(true, forKey: PlanStore.coachLeadsRunsKey)
+        store.scheduleRunSync(after: .zero)
+        await store.waitForScheduledRunSync()
+        XCTAssertEqual(watch.events, ["retrait"])
+        defaults.set(false, forKey: PlanStore.coachLeadsRunsKey)
+        store.scheduleRunSync(after: .zero)
+        await store.waitForScheduledRunSync()
+        XCTAssertEqual(watch.events, ["retrait", "début 1", "fin 1"], "réglage éteint : elles reviennent")
+    }
+
     func testCloseChangesAreGrouped() async throws {
         let watch = FakeWatch()
         let store = try makeStore(watch)

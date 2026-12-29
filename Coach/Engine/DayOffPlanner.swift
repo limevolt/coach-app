@@ -8,6 +8,7 @@
 //   suite, pas la veille d'un circuit, ni (s'il charge les jambes) collé à une séance clé. (Règles de #44.)
 // - Pas de place : une séance test, longue ou dure prend le jour d'un footing, sinon d'un renfo. Celui-ci va sur un
 //   autre jour libre, sinon il est supprimé. Sinon, la séance elle-même est supprimée, et le coach le dit.
+// - Une séance rapide ne va jamais un jour calme (#292).
 // - Cours collectif : son jour et son heure ne changent pas, il est supprimé.
 // - Autre sport dur : ce jour compte comme un jour dur, et la séance dure ou longue du lendemain est allégée (−30 %).
 //   Autre sport léger : rien de plus.
@@ -58,6 +59,8 @@ struct DayOffChange: Codable, Hashable {
 struct DayOffPlanner {
     var trainingDays: Set<Int>
     var gymDays: Set<Int> = []
+    /// Jours calmes (#292) : jamais de séance rapide.
+    var calmDays: Set<Int> = []
     /// Jour du cours collectif (1 = lundi) : le circuit de ce jour-là ne se déplace pas.
     var classDay: Int?
     var isDone: (String) -> Bool
@@ -65,6 +68,8 @@ struct DayOffPlanner {
     var others: [DayOff] = []
     /// Dates des objectifs (course, événement).
     var goals: [Date] = []
+    /// Courses officielles à venir (#177).
+    var races: [PlanRace] = []
     /// Jours où un autre sport dur a vraiment été fait (« 2030-01-08 »).
     var hardSportDone: Set<String> = []
     /// Séances déjà placées aujourd'hui : elles y restent après midi, quand la semaine est recalculée.
@@ -82,7 +87,7 @@ struct DayOffPlanner {
         !isDone(s.id) && !s.isGenerated && (s.dayStart ?? .distantPast) >= today
     }
 
-    private func isClass(_ s: PlannedSession) -> Bool {
+    func isClass(_ s: PlannedSession) -> Bool {
         s.type == .circuit && classDay != nil && s.dayStart.map(TrainingDays.isoWeekday) == classDay
     }
 
@@ -93,12 +98,128 @@ struct DayOffPlanner {
 
     /// Ce jour est-il permis si près d'une course ?
     func allowedBeforeGoal(_ s: PlannedSession, on day: Date) -> Bool {
-        if s.type == .run && s.isAnyTest && RunTest.nearGoal(day, goals: goals, cal: cal) { return false }
+        if s.type == .run && s.isAnyTest && RunTest.nearGoal(day, goals: goals + races.compactMap(\.day), cal: cal) { return false }
+        if nearRace(s, on: day) { return false }
         return goals.map { cal.startOfDay(for: $0) }.filter { $0 >= day }.allSatisfy { goal in
             guard day <= PlanCalendar.lastTrainingDay(before: goal) else { return false }
             let left = cal.dateComponents([.day], from: day, to: goal).day ?? 99
             return left > PlanGenerator.easyDaysBeforeEvent || !(s.countsAsHard || s.isKey || s.isAnyTest)
         }
+    }
+
+    private func nearRace(_ s: PlannedSession, on day: Date) -> Bool { races.contains { $0.blocks(s, on: day) } }
+
+    /// Pourquoi une séance serait mal placée un jour (règles de #44) : les mêmes pour « Pas dispo » et pour un
+    /// déplacement choisi dans la conversation (#233).
+    enum Conflict: Equatable {
+        /// Un autre sport dur déjà fait ce jour-là.
+        case hardSport
+        /// Un jour calme choisi dans « Tes jours » (#292).
+        case calmDay
+        case hardBefore, hardAfter, threeHardDays, beforeCircuit, legsNearKey, nearGoal, nearRace
+        /// Seulement un conseil avant un déplacement choisi à la main.
+        case secondLongRun, noRestDay
+        /// Cours à jour fixe (1 = lundi) : il n'a pas lieu un autre jour.
+        case classElsewhere(Int)
+
+        var advice: String {
+            switch self {
+            case .hardSport: return "Tu as déjà fait un sport dur ce jour-là."
+            case .calmDay: return "C'est un de tes jours calmes."
+            case .hardBefore: return "La veille est déjà dure."
+            case .hardAfter: return "Le lendemain est déjà dur."
+            case .threeHardDays: return "Ça ferait trois jours durs de suite."
+            case .beforeCircuit: return "Le lendemain, tu as déjà un circuit."
+            case .legsNearKey: return "Tes jambes travaillent déjà dur juste à côté."
+            case .nearGoal: return "C'est trop près de ton objectif."
+            case .nearRace: return "C'est trop près de ta course officielle."
+            case .secondLongRun: return "Tu as déjà une sortie longue cette semaine-là."
+            case .noRestDay: return "Il ne te resterait plus de jour de repos cette semaine-là."
+            case .classElsewhere(let day): return "Ton cours a lieu le \(TrainingDays.names[day - 1])."
+            }
+        }
+    }
+
+    /// nil : la séance va bien ce jour-là. `sessions` : le plan, la séance elle-même est ignorée.
+    func conflict(_ s: PlannedSession, on day: Date, in sessions: [PlannedSession], hardSportDays: Set<String>) -> Conflict? {
+        // La récupération d'abord : c'est elle qu'il faut dire quand les deux clochent.
+        recoveryConflict(s, on: day, in: sessions, hardSportDays: hardSportDays)
+            ?? (s.needsPerformDay && !isClass(s) && calmDays.contains(TrainingDays.isoWeekday(day)) ? .calmDay : nil)
+    }
+
+    private func recoveryConflict(_ s: PlannedSession, on day: Date, in sessions: [PlannedSession], hardSportDays: Set<String>) -> Conflict? {
+        func shift(_ n: Int) -> Date { cal.date(byAdding: .day, value: n, to: day) ?? day }
+        func onDay(_ d: Date) -> [PlannedSession] {
+            let key = Day.key(d)
+            return sessions.filter { $0.date == key && $0.id != s.id }
+        }
+        func isHardDay(_ d: Date) -> Bool {
+            hardSportDays.contains(Day.key(d)) || onDay(d).contains { $0.countsAsHard || $0.isKey }
+        }
+        // Un autre sport dur a déjà été fait ce jour-là : rien de dur ni de long par-dessus.
+        if s.role != .easyRun && hardSportDone.contains(Day.key(day)) { return .hardSport }
+        switch s.role {
+        case .easyRun: return nil
+        case .quality, .longRun:
+            if isHardDay(shift(-1)) { return .hardBefore }
+            return isHardDay(shift(1)) ? .hardAfter : nil
+        case .strength:
+            let h = (-2...2).map { $0 == 0 || isHardDay(shift($0)) }
+            if (h[0] && h[1]) || (h[1] && h[3]) || (h[3] && h[4]) { return .threeHardDays }
+            if onDay(shift(1)).contains(where: { $0.type == .circuit }) { return .beforeCircuit }
+            return s.loadsLegs && (onDay(shift(-1)) + onDay(shift(1))).contains(where: \.isKey) ? .legsNearKey : nil
+        }
+    }
+
+    /// Conseil avant de mettre une séance un jour choisi à la main : jamais un refus. nil : rien à dire.
+    func advice(moving s: PlannedSession, to date: String, in sessions: [PlannedSession]) -> String? {
+        concern(moving: s, to: date, in: sessions)?.advice
+    }
+
+    /// Deux jours échangés (`first` contre `second`) : ce qui cloche à l'arrivée. Une gêne que ce jour avait déjà avant
+    /// (lendemain dur) n'est pas de son fait.
+    func advice(swapping first: [PlannedSession], with second: [PlannedSession], in before: [PlannedSession]) -> [String] {
+        guard let a = first.first?.date, let b = second.first?.date else { return [] }
+        let toB = Set(first.map(\.id)), toA = Set(second.map(\.id))
+        let after = before.map { s in
+            var s = s
+            if toB.contains(s.id) { s.date = b } else if toA.contains(s.id) { s.date = a }
+            return s
+        }
+        var said: [String] = []
+        for (arriving, leaving, day) in [(second, first, a), (first, second, b)] {
+            let known = leaving.compactMap { concern(moving: $0, to: day, in: before) }
+            for s in arriving {
+                guard let new = concern(moving: s, to: day, in: after), !known.contains(new), !said.contains(new.advice),
+                      // Un échange n'occupe aucun jour de plus ; dans la même semaine, elle avait déjà ses deux sorties longues.
+                      new != .noRestDay,
+                      new != .secondLongRun || !isSameWeek(a, b) else { continue }
+                said.append(new.advice)
+            }
+        }
+        return said
+    }
+
+    private func isSameWeek(_ a: String, _ b: String) -> Bool {
+        guard let a = PlanDate.date(a), let b = PlanDate.date(b) else { return false }
+        return cal.isDate(a, equalTo: b, toGranularity: .weekOfYear)
+    }
+
+    func concern(moving s: PlannedSession, to date: String, in sessions: [PlannedSession]) -> Conflict? {
+        guard let day = PlanDate.date(date).map({ cal.startOfDay(for: $0) }) else { return nil }
+        if isClass(s), let classDay, TrainingDays.isoWeekday(day) != classDay { return .classElsewhere(classDay) }
+        if nearRace(s, on: day) { return .nearRace }
+        if !allowedBeforeGoal(s, on: day) { return .nearGoal }
+        let hard = hardSportDone.union(others.filter { $0.reason == .hardSport }.map(\.date))
+        return conflict(s, on: day, in: sessions, hardSportDays: hard) ?? weekConflict(s, on: day, in: sessions)
+    }
+
+    /// La semaine d'arrivée : pas deux sorties longues, et toujours un jour de repos.
+    private func weekConflict(_ s: PlannedSession, on day: Date, in sessions: [PlannedSession]) -> Conflict? {
+        guard let week = cal.dateInterval(of: .weekOfYear, for: day) else { return nil }
+        let others = sessions.filter { o in o.id != s.id && (o.dayStart.map { $0 >= week.start && $0 < week.end } ?? false) }
+        if Self.isLongRun(s), others.contains(where: Self.isLongRun) { return .secondLongRun }
+        return Set(others.map(\.date) + [Day.key(day)]).count >= 7 ? .noRestDay : nil
     }
 
     /// 0 = à recaser en premier.
@@ -132,23 +253,9 @@ struct DayOffPlanner {
             let key = Day.key(d)
             return current.filter { $0.date == key && $0.id != id && !waiting.contains($0.id) }
         }
-        func isHardDay(_ d: Date, without id: String) -> Bool {
-            hardSportDays.contains(Day.key(d)) || onDay(d, without: id).contains { $0.countsAsHard || $0.isKey }
-        }
         /// La séance peut-elle aller ce jour-là (sans compter la séance elle-même) ?
         func fits(_ s: PlannedSession, on day: Date) -> Bool {
-            let before = shift(day, -1), after = shift(day, 1)
-            // Un autre sport dur a déjà été fait ce jour-là : rien de dur ni de long par-dessus.
-            if s.role != .easyRun && hardSportDone.contains(Day.key(day)) { return false }
-            switch s.role {
-            case .easyRun: return true
-            case .quality, .longRun: return !isHardDay(before, without: s.id) && !isHardDay(after, without: s.id)
-            case .strength:
-                let h = (-2...2).map { $0 == 0 || isHardDay(shift(day, $0), without: s.id) }
-                if (h[0] && h[1]) || (h[1] && h[3]) || (h[3] && h[4]) { return false }
-                if onDay(after, without: s.id).contains(where: { $0.type == .circuit }) { return false }
-                return !(s.loadsLegs && (onDay(before, without: s.id) + onDay(after, without: s.id)).contains(where: \.isKey))
-            }
+            conflict(s, on: day, in: current.filter { !waiting.contains($0.id) }, hardSportDays: hardSportDays) == nil
         }
         /// Jours possibles de la semaine, du meilleur au moins bon.
         func candidates(for s: PlannedSession) -> [Date] {

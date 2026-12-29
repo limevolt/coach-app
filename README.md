@@ -35,8 +35,8 @@ fichiers. Ce niveau est donc un choix, pas un oubli.
 
 ## Comment c'est construit
 
-- `Coach/` : app iPhone (plan, import, minuteurs, guide des exercices).
-- `CoachWatch/` : app montre (renfo guidé, circuits, minuteurs, séance enregistrée dans Santé).
+- `Coach/` : app iPhone (plan, import, progrès, guide des exercices).
+- `CoachWatch/` : app montre (renfo guidé, circuits, séance enregistrée dans Santé).
 - `Shared/` : modèles du plan, thème, moteur d'animation et bibliothèque d'exercices (les deux apps).
 - `project.yml` : description du projet ; `Coach.xcodeproj` est régénéré automatiquement.
 - `docs/PLAN_FORMAT.md` : format d'un fichier de plan à importer ; `docs/exemple-plan.json` : plan de test.

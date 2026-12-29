@@ -41,6 +41,18 @@ enum DoneState {
         }
     }
 
+    /// Le journal connu, complété par un autre de la même séance : une valeur n'est jamais remplacée par du vide.
+    static func completing(_ known: SessionLog, with other: SessionLog) -> SessionLog {
+        var log = known
+        if known.declared == true { log.completedAt = other.completedAt; log.declared = nil }
+        log.rpe = other.rpe ?? known.rpe
+        log.note = other.note ?? known.note
+        log.sets = other.sets ?? known.sets
+        log.chrono = other.chrono ?? known.chrono
+        log.doneFraction = other.doneFraction ?? known.doneFraction
+        return log
+    }
+
     /// Journal reçu de la montre après une réinitialisation, mais fait avant : il appartient à l'ancien plan.
     static func receiving(_ log: SessionLog, lastReset: Date?) -> SessionLog {
         guard let lastReset, log.kind == nil, log.archivedAt == nil, log.completedAt < lastReset else { return log }
@@ -69,8 +81,9 @@ enum DoneState {
 
 /// Demande de l'iPhone : « lance cette séance sur la montre » (#5).
 struct StartRequest: Codable, Hashable {
-    /// Identifiant d'une séance du plan, ou d'un minuteur libre (`IntervalTemplate.id`).
+    /// Identifiant d'une séance du plan, ou d'un ancien minuteur libre.
     var id: String
+    /// Toujours faux depuis #285 ; gardé pour une montre pas encore à jour.
     var isTimer: Bool
     var sentAt: Date
     /// Vrai : la séance démarre aussitôt sur la montre, sans « Commencer » (choix du propriétaire).

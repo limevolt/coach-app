@@ -16,7 +16,7 @@ struct LiveRunDisplay: Equatable {
         case gpsLost
     }
 
-    /// « Effort 3/6 », « Échauffement »…
+    /// « Fraction 3 sur 6 », « Échauffement »…
     var label: String
     /// Chiffre géant, et son unité en petit (« m », « km ») ; vide pour un temps.
     var value: String
@@ -31,6 +31,12 @@ struct LiveRunDisplay: Equatable {
     var upcoming: String?
     /// Étape sans fin suivie d'une autre : un bouton pour y passer.
     var showsNext = false
+    /// Hors de la cible ou GPS perdu : le mot à montrer sous le grand chiffre (« Ralentis »).
+    var notice: String?
+    /// Décompte « 3, 2, 1 » : la suite s'affiche dessous.
+    var isCounting = false
+    /// La cible se lit au pouls (sinon à l'allure).
+    var isByHeart = false
 
     /// `gpsLost` : la montre ne reçoit plus de position ; une distance qui n'arrive plus ne le prouve pas (feu rouge).
     /// `zone` : la zone (1 à 5) d'un pouls. Nil si la course est finie.
@@ -47,14 +53,20 @@ struct LiveRunDisplay: Equatable {
             isElapsed = true
             showsNext = run.next != nil
         }
-        if step.kind == .recovery { upcoming = run.next.map(Self.summary) }
+        isCounting = run.countdown != nil
+        if let count = run.countdown { (value, unit) = ("\(count)", "") }
+        if step.kind == .recovery || step.kind == .ready || isCounting { upcoming = run.next.map(Self.summary) }
         let measure = Self.measure(run, step: step, zone: zone)
         let aim = run.aim(zone: zone)
-        var byHeart = false
-        if case .zone = step.target { byHeart = true }
-        if gpsLost, !byHeart {
+        if case .zone = step.target { isByHeart = true }
+        if gpsLost, !isByHeart {
             line = .gpsLost
             spokenLine = "GPS perdu"
+        } else if run.warning == .tooLow, aim == .below, case .zone(let target) = step.target, target < 4 {
+            // En facile, un pouls bas n'est pas une faute : dit sans alerte.
+            line = .plain(measure.text)
+            spokenLine = "Tu peux accélérer, \(measure.spoken)"
+            notice = "Tu peux accélérer"
         } else if let warning = run.warning, aim == .above || aim == .below {
             // Mesure périmée (plus rien n'arrive) : pas de bandeau, il parlerait du passé.
             let up = warning == .tooSlow || warning == .tooLow
@@ -70,25 +82,41 @@ struct LiveRunDisplay: Equatable {
             line = .plain(measure.text)
             spokenLine = measure.spoken
         }
+        switch line {
+        case .warning(let up, _): notice = up ? "Accélère" : "Ralentis"
+        case .gpsLost: notice = "GPS perdu"
+        case .inside, .plain: break
+        }
     }
 
     // MARK: Textes
 
     static func label(_ step: LiveRunStep) -> String {
-        let count = step.repetitions > 1 ? " \(step.repetition)/\(step.repetitions)" : ""
-        let isOpen = step.goal == .open
+        let count = step.repetitions > 1 ? " \(step.repetition) sur \(step.repetitions)" : ""
         switch step.kind {
-        case .warmup: return isOpen ? "Échauff. · écoulé" : "Échauffement"
-        case .cooldown: return isOpen ? "Retour · écoulé" : "Retour au calme"
-        case .recovery: return "Récup" + count + (isOpen ? " · écoulé" : "")
-        // Une seule fois : « Course », jamais « Effort 1/1 ».
-        case .work: return isOpen ? "Libre" + count + " · écoulé" : count.isEmpty ? "Course" : "Effort" + count
+        case .warmup: return "Échauffement"
+        case .ready: return "Quand tu veux"
+        case .cooldown: return "Retour au calme"
+        case .recovery: return "Récup" + count
+        // Une seule fois : « Course », jamais « Fraction 1 sur 1 ».
+        case .work: return step.goal == .open ? "Libre" + count : count.isEmpty ? "Course" : "Fraction" + count
+        }
+    }
+
+    /// Sous le chiffre géant : « mètres restants », « restant », « écoulé ».
+    var caption: String {
+        if isElapsed { return "écoulé" }
+        switch unit {
+        case "m": return "mètres restants"
+        case "km": return "km restants"
+        default: return "restant"
         }
     }
 
     /// « 2 min à 4:50 », « 400 m en zone 4 », « Retour au calme ».
     static func summary(_ step: LiveRunStep) -> String {
         if step.kind == .cooldown { return "Retour au calme" }
+        if step.kind == .ready { return "quand tu veux" }
         let goal: String
         switch step.goal {
         case .seconds(let s): goal = Durations.label(Int(s.rounded()))

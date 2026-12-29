@@ -228,18 +228,74 @@ final class InjuryRiskTests: XCTestCase {
         XCTAssertTrue(d.changed["e"]?.hasSoftCoachChange ?? false, "une règle plus forte peut le remplacer")
     }
 
+    /// Semaine dernière trop chargée : rapport 1150 / 850 ≈ 1,35, sous le seuil « très chargée » (1,5).
+    private var overload: [LoadItem] {
+        let start = cal.startOfDay(for: monday)
+        func ago(_ w: Int, _ d: Int) -> Date { start.addingTimeInterval(Double(-(w + 1) * 7 + d) * 86_400 + 43_200) }
+        return (0...3).flatMap { w in [0, 2, 4].map { LoadItem(date: ago(w, $0), minutes: 50, effort: 5) } }
+            + [LoadItem(date: ago(0, 5), minutes: 50, effort: 8)]
+    }
+
+    func testRisqueSansSurchargeGardeLaSeanceRapide() {
+        // #168 (28/12/2026) : le volume baisse, l'intensité reste.
+        let sessions = [qualityRun("q", day(8)), easyRun("e", day(9), minutes: 60)]
+        let d = LoadPlanner.decide(items: [], sessions: sessions, isDone: { _ in false }, risk: .high, now: now)
+        XCTAssertNil(d.changed["q"])
+        XCTAssertEqual(d.changed["e"]?.coachNote, LoadPlanner.riskVolumeNote)
+    }
+
+    func testRisqueSansSurchargeSortieLongueJamaisCoupeeDeuxFois() {
+        // Séance rapide déjà faite : la sortie longue perd 15 %, pas 30. Le circuit, lui, passe en version calme.
+        let long = PlannedSession(id: "l", date: Day.key(day(9)), type: .run, title: "Sortie longue",
+                                  run: easyRun("l", day(9), minutes: 100).run)
+        let d = LoadPlanner.decide(items: [], sessions: [qualityRun("q", day(6)), long], isDone: { $0 == "q" }, risk: .high, now: now)
+        XCTAssertEqual(d.changed["l"]?.plannedMinutes, 85)
+        XCTAssertEqual(d.changed["l"]?.coachNote, LoadPlanner.riskVolumeNote)
+    }
+
     func testRisqueEleveAllegeLaSeanceDureEtRaccourcitLesCourses() {
         let sessions = [qualityRun("q", day(8)), easyRun("e", day(9), minutes: 60), qualityRun("q2", day(10))]
-        let d = LoadPlanner.decide(items: [], sessions: sessions, isDone: { _ in false }, risk: .high, now: now)
+        let d = LoadPlanner.decide(items: overload, sessions: sessions, isDone: { _ in false }, risk: .high, now: now)
         XCTAssertEqual(d.changed["q"]?.coachNote, LoadPlanner.riskLightNote)
         XCTAssertEqual(d.changed["e"]?.plannedMinutes, 50, "60 min × 0,85 = 51, arrondi à 5 min")
         XCTAssertEqual(d.changed["e"]?.coachNote, LoadPlanner.riskVolumeNote)
         XCTAssertNil(d.changed["q2"], "une seule séance dure allégée")
     }
 
+    func testUneSemaineVoulueLegereNEstPasCoupeeDeuxFois() {
+        // Récupération prévue par le plan (100 min après 200) : le risque n'enlève rien de plus.
+        let sessions = [easyRun("a", day(26, month: 2), minutes: 100), easyRun("b", day(28, month: 2), minutes: 100),
+                        easyRun("e", day(9), minutes: 82), qualityRun("q", day(8))]
+        let d = LoadPlanner.decide(items: [], sessions: sessions, isDone: { _ in false }, risk: .high, now: now)
+        XCTAssertTrue(d.changed.isEmpty)
+        XCTAssertEqual(d.risk, .elevated, "il empêche seulement la hausse")
+    }
+
+    func testLaCoupeDeLundiResteQuandLaSemaineEstRecalculee() {
+        let last = [easyRun("a", day(26, month: 2), minutes: 140), easyRun("b", day(28, month: 2), minutes: 60)]
+        // Une course déjà faite, raccourcie lundi ; les autres sont relues à leur durée d'origine : 175 min sur 200.
+        var done = easyRun("d", day(5), minutes: 85)
+        done.coachNote = LoadPlanner.riskVolumeNote
+        let d = LoadPlanner.decide(items: [], sessions: last + [done, easyRun("e", day(9), minutes: 90)],
+                                   isDone: { $0 == "d" }, risk: .high, now: now)
+        XCTAssertEqual(d.risk, .high)
+        XCTAssertLessThan(d.changed["e"]?.plannedMinutes ?? 90, 90, "elle ne remonte pas à sa durée d'origine")
+    }
+
+    func testLeRisqueCoupeAuPlusUneFoisToutesLesQuatreSemaines() {
+        func decide(cut: Date) -> LoadDecision {
+            var before = easyRun("a", cut, minutes: 60)
+            before.coachNote = LoadPlanner.riskVolumeNote
+            return LoadPlanner.decide(items: [], sessions: [before, easyRun("e", day(9), minutes: 60), qualityRun("q", day(8))],
+                                      isDone: { _ in false }, risk: .high, now: now)
+        }
+        XCTAssertTrue(decide(cut: day(20, month: 2)).changed.isEmpty, "déjà coupé il y a deux semaines")
+        XCTAssertEqual(decide(cut: day(5, month: 2)).changed["e"]?.coachNote, LoadPlanner.riskVolumeNote)
+    }
+
     func testRisqueSeulNAllegePasLeRenfo() {
         let renfo = PlannedSession(id: "r", date: Day.key(day(8)), type: .strength, title: "Renfo")
-        let d = LoadPlanner.decide(items: [], sessions: [renfo, qualityRun("q", day(9))],
+        let d = LoadPlanner.decide(items: overload, sessions: [renfo, qualityRun("q", day(9))],
                                    isDone: { _ in false }, risk: .high, now: now)
         XCTAssertNil(d.changed["r"])
         XCTAssertEqual(d.changed["q"]?.coachNote, LoadPlanner.riskLightNote, "la première séance dure de course")
@@ -269,7 +325,7 @@ final class InjuryRiskTests: XCTestCase {
         let short = PlannedSession(id: "q", date: Day.key(day(8)), type: .run, title: "Fractionné",
                                    run: RunWorkout(blocks: [RunBlock(iterations: 5, steps: [work])]))
         XCTAssertEqual(LoadPlanner.minutes(of: short), 15)
-        let d = LoadPlanner.decide(items: [], sessions: [short], isDone: { _ in false }, risk: .high, now: now)
+        let d = LoadPlanner.decide(items: overload, sessions: [short], isDone: { _ in false }, risk: .high, now: now)
         let light = try XCTUnwrap(d.changed["q"])
         XCTAssertEqual(light.coachNote, LoadPlanner.riskLightNote)
         XCTAssertEqual(LoadPlanner.minutes(of: light), 15, "jamais plus longue")
@@ -316,7 +372,7 @@ final class InjuryRiskTests: XCTestCase {
     }
 
     func testSeanceFaiteNeBloquePasLAllegementDeLaSuivante() {
-        let d = LoadPlanner.decide(items: [], sessions: [qualityRun("q1", day(7, hour: 21)), qualityRun("q2", day(9))],
+        let d = LoadPlanner.decide(items: overload, sessions: [qualityRun("q1", day(7, hour: 21)), qualityRun("q2", day(9))],
                                    isDone: { $0 == "q1" }, risk: .high, now: now)
         XCTAssertEqual(d.changed["q2"]?.coachNote, LoadPlanner.riskLightNote)
     }

@@ -23,7 +23,7 @@ final class SessionDetailTests: XCTestCase {
         XCTAssertEqual(Exercise.spoken("2 min"), "2 min")
     }
 
-    func testRoundLineMatchesTheTotal() {
+    func testRoundSecondsMatchTheTotal() {
         let exercises = (0..<6).map { i in Exercise(name: "Exercice \(i)", durationSec: i.isMultiple(of: 2) ? 120 : 40) }
         let circuit = CircuitWorkout(rounds: 4, workSec: 120, restSec: 20, roundRestSec: 20, prepareSec: 10,
                                      exercises: exercises)
@@ -31,10 +31,6 @@ final class SessionDetailTests: XCTestCase {
         XCTAssertEqual(circuit.roundSeconds, 580)
         XCTAssertEqual(circuit.workoutSeconds, 580 * 4 + 60)
         XCTAssertEqual(circuit.totalSeconds, circuit.workoutSeconds + 10)
-        XCTAssertEqual(SessionDetailView.roundLine(circuit), "1 tour = 6 exercices · 9 min 40")
-        var one = circuit
-        one.exercises = [exercises[0]]
-        XCTAssertEqual(SessionDetailView.roundLine(one), "1 tour = 1 exercice · 2 min")
     }
 
     func testCircuitDetail() {

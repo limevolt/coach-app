@@ -34,8 +34,19 @@ struct PlanSettings: Codable, Equatable {
     var allowTwoSessionsPerDay: Bool = false
     /// Mini-séance de renfo facultative les jours de repos (#205). Désactivée par défaut.
     var restDayMini: Bool = false
+    /// Garde-fous allégés depuis ce lundi (« AAAA-MM-JJ ») ; nil, par défaut : normaux (#168, `SafetyMargins`).
+    var lightGuardsFrom: String? = nil
+    /// Bloc course accepté (#293) ; nil : jamais commencé.
+    var raceFocus: RaceFocus? = nil
+    /// Plan créé depuis #295 : son départ ne tient pas compte des semaines sans course. Un plan plus ancien garde le
+    /// sien, sinon son volume ferait un bond en plein milieu après la mise à jour de l'app.
+    var liftsLowStart: Bool? = nil
     /// Jours (parmi `trainingDays`) avec accès à la salle.
     var gymDays: Set<Int>
+    /// Jours calmes (#292) : footing, sortie longue ou renfo, jamais de séance rapide, de test ni de martial cross.
+    var calmDays: Set<Int> = []
+    /// Jours où l'escalier est à portée (#292) ; nil : tous, comme avant ce réglage.
+    var stairDays: Set<Int>? = nil
     /// Choix unique dans l'assistant validé (#45) ; s'applique à chaque module.
     var startLevel: StartLevelSource
     /// Intensité choisie dans l'assistant (#57) ; « Modéré » = les règles d'avant ce réglage.
@@ -50,6 +61,10 @@ struct PlanSettings: Codable, Equatable {
     var startingPoint: StartingPoint? = nil
     /// Montée progressive en cours (#196) : d'où le coach repart après le dernier changement en cours de plan.
     var ramp: PlanRamp? = nil
+    /// Courses officielles, avant ou après l'objectif (#177).
+    var races: [PlanRace] = []
+    /// Le plan suit une grosse course : les deux premières semaines reprennent en douceur (#177).
+    var resumesAfterRace = false
 
     static let sessionMinuteChoices = [30, 45, 60, 90]
     static let longRunMinuteChoices = [60, 90, 120, 150, 180]
@@ -84,7 +99,36 @@ struct PlanSettings: Codable, Equatable {
         let classOnly = effectiveTrainingDays.subtracting(trainingDays)
         copy.trainingDays = days.filter { (1...7).contains($0) }.subtracting(classOnly)
         // Un jour retiré n'est plus un jour de salle (#194) : il ne revient pas tout seul si on le remet.
-        copy.gymDays = gymDays.intersection(copy.effectiveTrainingDays)
+        let kept = copy.effectiveTrainingDays, added = kept.subtracting(effectiveTrainingDays)
+        copy.gymDays = gymDays.intersection(kept)
+        copy.calmDays = calmDays.intersection(kept)
+        copy.stairDays = stairDays.map { $0.intersection(kept).union(added) }
+        return copy
+    }
+
+    // MARK: Jours calmes et escaliers (#292)
+
+    /// Jour d'un cours collectif : il est à lui.
+    var classDays: Set<Int> { Set(modules.compactMap { $0.hasClass ? $0.classDay : nil }) }
+
+    /// Jours où le coach peut pousser : ni calmes, ni pris par un cours.
+    var performDays: Set<Int> { effectiveTrainingDays.subtracting(calmDays).subtracting(classDays) }
+
+    /// Un escalier est au programme et encodé.
+    func usesStairs(_ profile: AthleteProfile) -> Bool {
+        choice(for: .run)?.variants.contains(.stairs) == true && profile.staircases.contains(where: \.isValid)
+    }
+
+    func canClimb(on iso: Int) -> Bool { stairDays?.contains(iso) ?? true }
+
+    /// Sans l'escalier : les séances dures en montée se font en côte.
+    var withoutStairs: PlanSettings {
+        var copy = self
+        copy.modules = modules.map { choice in
+            var choice = choice
+            choice.variants.remove(.stairs)
+            return choice
+        }
         return copy
     }
 
@@ -134,12 +178,21 @@ extension PlanSettings {
         allowTwoSessionsPerDay = try c.decodeIfPresent(Bool.self, forKey: .allowTwoSessionsPerDay) ?? false
         restDayMini = (try? c.decodeIfPresent(Bool.self, forKey: .restDayMini)) ?? false
         gymDays = Set(try c.decodeIfPresent([Int].self, forKey: .gymDays) ?? [])
+        calmDays = Set((try? c.decodeIfPresent([Int].self, forKey: .calmDays)) ?? [])
+        stairDays = (try? c.decodeIfPresent([Int].self, forKey: .stairDays)).map(Set.init)
         startLevel = (try? c.decodeIfPresent(StartLevelSource.self, forKey: .startLevel)) ?? .test
         intensity = (try? c.decodeIfPresent(PlanIntensity.self, forKey: .intensity)) ?? .moderate
         startDate = try c.decodeIfPresent(String.self, forKey: .startDate) ?? ""
         intensityChanges = (try? c.decodeIfPresent([IntensityChange].self, forKey: .intensityChanges)) ?? []
         startingPoint = try? c.decodeIfPresent(StartingPoint.self, forKey: .startingPoint)
         ramp = try? c.decodeIfPresent(PlanRamp.self, forKey: .ramp)
+        races = ((try? c.decodeIfPresent([PlanRace.Lossy].self, forKey: .races)) ?? []).compactMap(\.race).filter {
+            StrictDate.date($0.date) != nil && GoalProfile.validKm($0.km) != nil
+        }
+        lightGuardsFrom = try? c.decodeIfPresent(String.self, forKey: .lightGuardsFrom)
+        raceFocus = try? c.decodeIfPresent(RaceFocus.self, forKey: .raceFocus)
+        liftsLowStart = try? c.decodeIfPresent(Bool.self, forKey: .liftsLowStart)
+        resumesAfterRace = (try? c.decodeIfPresent(Bool.self, forKey: .resumesAfterRace)) ?? false
     }
 }
 

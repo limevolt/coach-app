@@ -1,4 +1,4 @@
-// Achievements.swift — progrès (#220) : semaines tenues, jalons et records.
+// Achievements.swift — progrès (#220) : séries de semaines et records (les badges sont dans BadgeEngine.swift).
 // Calcul pur, à partir de ce qui est déjà sur l'iPhone. Rien n'est envoyé ailleurs, aucun classement.
 // Garde-fous : le repos ne casse jamais la série, une douleur, la fatigue ou un repos conseillé ne comptent
 // jamais contre toi, deux semaines de vacances ne remettent rien à zéro, et rien n'est fêté un jour de douleur.
@@ -18,6 +18,8 @@ enum Achievements {
         var extra: Bool = false
         /// Douleur ou fatigue signalée : la semaine ne compte jamais contre toi.
         var excused: Bool = false
+        /// Plan changé cette semaine-là alors qu'il restait des séances : elle ne peut plus être « parfaite ».
+        var cut: Bool? = nil
     }
 
     enum WeekState: Equatable { case held, neutral, missed }
@@ -49,7 +51,8 @@ enum Achievements {
 
     /// Semaines (lundis) excusées. Douleur marquée, ou même gêne deux fois en 14 jours : la semaine et les deux
     /// suivantes, car on se repose sans rien noter. Fatigue : la semaine, et la suivante si elle est notée le week-end.
-    static func excusedWeeks(_ signals: [Signal], calendar cal: Calendar = PlanWeeks.calendar()) -> Set<String> {
+    /// `onlyNoted` : seulement la semaine où c'est noté.
+    static func excusedWeeks(_ signals: [Signal], onlyNoted: Bool = false, calendar cal: Calendar = PlanWeeks.calendar()) -> Set<String> {
         var out: Set<String> = []
         func add(_ date: Date, weeks: Int) {
             for i in 0..<weeks {
@@ -63,8 +66,8 @@ enum Achievements {
                 $0.painZone == s.painZone && $0.date < s.date
                     && s.date.timeIntervalSince($0.date) <= Double(FeedbackPlanner.windowDays) * 86_400
             }
-            if s.marked || again { add(s.date, weeks: 3) }
-            if s.fatigued { add(s.date, weeks: cal.isDateInWeekend(s.date) ? 2 : 1) }
+            if s.marked || again { add(s.date, weeks: onlyNoted ? 1 : 3) }
+            if s.fatigued { add(s.date, weeks: cal.isDateInWeekend(s.date) && !onlyNoted ? 2 : 1) }
         }
         return out
     }
@@ -77,6 +80,12 @@ enum Achievements {
     /// Série de semaines tenues. La semaine en cours compte dès que tout est fait, jamais contre toi.
     /// Une semaine manquée met la série en pause ; trois de suite la font repartir de zéro.
     static func streak(_ weeks: [Week], currentWeek: String) -> Streak {
+        walk(weeks, currentWeek: currentWeek) { _, _ in }
+    }
+
+    /// La même, en disant la série après chaque semaine (dates des badges).
+    @discardableResult
+    static func walk(_ weeks: [Week], currentWeek: String, each: (Week, Int) -> Void) -> Streak {
         var streak = Streak()
         var missedInARow = 0
         var last: String?
@@ -100,6 +109,7 @@ enum Achievements {
                 }
             }
             streak.best = max(streak.best, streak.current)
+            each(week, streak.current)
         }
         // Dernière semaine connue trop ancienne (plan fini depuis longtemps) : la série n'est plus en cours.
         if let last, weeksBetween(last, currentWeek) > maxGapWeeks + 1 { streak.current = 0 }
@@ -111,86 +121,7 @@ enum Achievements {
         return Int((b.timeIntervalSince(a) / (7 * 86_400)).rounded())
     }
 
-    // MARK: Jalons
-
-    /// Dans l'ordre d'importance quand plusieurs tombent le même jour.
-    enum Family: String, CaseIterable { case weeks, halfway, days, pushups }
-
-    struct Milestone: Identifiable, Equatable {
-        let family: Family
-        let target: Int
-        /// Où on en est, jamais plus que la cible.
-        let value: Int
-        var id: String { "\(family.rawValue)-\(target)" }
-        var reached: Bool { value >= target }
-
-        /// « 10 jours de sport »
-        var title: String {
-            switch family {
-            case .days: return target == 1 ? "Premier jour de sport" : "\(target) jours de sport"
-            case .weeks: return "\(target) semaines tenues"
-            case .halfway: return "Mi-parcours du plan"
-            case .pushups: return "\(target.formatted(.number.locale(Locale(identifier: "fr_FR")))) pompes"
-            }
-        }
-
-        var symbol: String {
-            switch family {
-            case .days: return "calendar"
-            case .weeks: return "flame.fill"
-            case .halfway: return "flag.fill"
-            case .pushups: return "figure.strengthtraining.traditional"
-            }
-        }
-    }
-
-    static func targets(_ family: Family) -> [Int] {
-        switch family {
-        case .days: return [1, 10, 25, 50, 100, 150, 200, 365]
-        case .weeks: return [2, 4, 8, 12, 18, 26, 52]
-        case .halfway: return []   // dépend du plan
-        case .pushups: return [100, 500, 1000, 2500, 5000]
-        }
-    }
-
-    /// Ce qu'il faut pour les jalons, à un moment donné.
-    struct Totals: Equatable {
-        var days = 0
-        var bestWeeks = 0
-        var planned = 0
-        var done = 0
-        var pushups = 0
-    }
-
-    static func milestones(_ totals: Totals) -> [Milestone] {
-        Family.allCases.flatMap { family -> [Milestone] in
-            let value: Int
-            var targets = targets(family)
-            switch family {
-            case .days: value = totals.days
-            case .weeks: value = totals.bestWeeks
-            case .pushups: value = totals.pushups
-            case .halfway:
-                value = totals.done
-                targets = totals.planned >= 2 ? [(totals.planned + 1) / 2] : []
-            }
-            return targets.map { Milestone(family: family, target: $0, value: min(value, $0)) }
-        }
-    }
-
-    /// Le prochain jalon de chaque famille. Les pompes n'apparaissent qu'une fois commencées.
-    static func next(_ all: [Milestone]) -> [Milestone] {
-        Family.allCases.compactMap { family in
-            all.first { $0.family == family && !$0.reached && (family != .pushups || $0.value > 0) }
-        }
-    }
-
-    /// Jalons atteints entre deux moments : ceux du jour. Le plus haut de chaque famille.
-    static func gained(from before: Totals, to after: Totals) -> [Milestone] {
-        let old = Set(milestones(before).filter(\.reached).map(\.id))
-        let new = milestones(after).filter { $0.reached && !old.contains($0.id) }
-        return Family.allCases.compactMap { family in new.last { $0.family == family } }
-    }
+    // MARK: Pompes
 
     /// Pompes d'une séance, toutes variantes (inclinées, diamant…), sauf les pompes piquées (épaules).
     static func pushups(in log: SessionLog) -> Int {
@@ -262,16 +193,17 @@ enum Achievements {
             // Deux plans la même semaine : ce qui restait à faire dans l'ancien ne compte plus.
             byStart[week.start] = Week(start: week.start, planned: other.done + week.planned,
                                        done: other.done + week.done, extra: other.extra || week.extra,
-                                       excused: other.excused || week.excused)
+                                       excused: other.excused || week.excused, cut: other.cut ?? week.cut)
         }
         return byStart.values.sorted { $0.start < $1.start }
     }
 }
 
-/// Tout ce que montre la page « Mes progrès ».
+/// Séries et record de distance de l'onglet Progrès.
 struct ProgressSummary: Equatable {
+    /// Semaines actives : au moins un sport.
     var streak = Achievements.Streak()
-    var totals = Achievements.Totals()
+    /// Semaines du plan, pour le mot du lundi et les semaines parfaites.
+    var weeks: [Achievements.Week] = []
     var longestRun: Achievements.LongestRun?
-    var milestones: [Achievements.Milestone] { Achievements.milestones(totals) }
 }

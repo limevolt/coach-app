@@ -105,7 +105,7 @@ struct GoalSheet: View {
         var g = goal
         g.otherKm = g.distance == .other ? Double(otherKmText.replacingOccurrences(of: ",", with: ".")) : nil
         g.targetSeconds = g.ambition == .targetTime ? GoalProfile.parseTime(timeText) : nil
-        if !g.isRace { g.distance = nil; g.otherKm = nil }
+        if !g.isRace { g.distance = nil; g.otherKm = nil; g.steps = nil }
         if g.effectiveTerrain == nil { g.terrain = nil }
         return g
     }
@@ -115,6 +115,7 @@ struct GoalSheet: View {
         var s = base
         s.goal = goal
         if case .event(let name, _) = s.objective { s.objective = .event(name: name, date: PlanCalendar.string(date)) }
+        s.races = s.races.map { $0.checkedNextGoal(goal: PlanCalendar.string(date)) }
         return s
     }
 
@@ -136,6 +137,8 @@ struct GoalSheet: View {
                     InfoLine(text: errorMessage, isAlert: true)
                 } else if let issue {
                     InfoLine(text: issue.message, isAlert: true)
+                } else if changed, let conflict = RaceTalk.conflict(in: settings) {
+                    InfoLine(text: conflict)
                 }
             }
         }
@@ -194,17 +197,11 @@ struct GoalSheet: View {
                 }
             }
         }
-        if g.isRace || g.disciplines.contains(.stairs) {
-            WizardSection(title: "Parcours") {
-                ChipFlow {
-                    ForEach(GoalTerrain.allCases, id: \.self) { t in
-                        SelectChip(title: t.label, isOn: goal.terrain == t) { goal.terrain = goal.terrain == t ? nil : t }
-                    }
-                }
-            }
+        if g.isRace {
+            ReliefQuestion(terrain: $goal.terrain, steps: $goal.steps)
         }
         WizardSection(title: "Ambition") {
-            VStack(spacing: 0) {
+            VStack(spacing: Space.m) {
                 RadioRow(title: GoalAmbition.comfortable.label, detail: "Le coach garde de la marge.",
                          isOn: goal.ambition == .comfortable) {
                     goal.ambition = .comfortable
@@ -304,4 +301,66 @@ struct GoalSheet: View {
         guard days > 0 else { return nil }
         return days >= 7 ? "dans \(days / 7) sem." : "dans \(days) j"
     }
+}
+
+// MARK: - « Ça grimpe comment ? » (page « Objectif de course », validée avec la refonte)
+
+/// Une question, trois reliefs ; les marches sont facultatives.
+struct ReliefQuestion: View {
+    @Binding var terrain: GoalTerrain?
+    @Binding var steps: Int?
+
+    /// Ancien choix « Escaliers » : des côtes, avec des marches.
+    private var relief: GoalTerrain? { terrain == .stairs ? .hilly : terrain }
+    private var hasSteps: Bool { steps != nil || terrain == .stairs }
+
+    static let choices: [(terrain: GoalTerrain, title: String, symbol: String)] = [
+        (.flat, "Plat", "minus"), (.hilly, "Des côtes", "water.waves"), (.mountain, "Ça monte fort", "mountain.2.fill")]
+
+    var body: some View {
+        WizardSection(title: "Ça grimpe comment ?") {
+            VStack(spacing: Space.s) {
+                ForEach(Self.choices, id: \.terrain) { choice in
+                    let isOn = relief == choice.terrain
+                    Button { choose(choice.terrain) } label: {
+                        HStack(spacing: Space.m) {
+                            Text(choice.title).font(.number).frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: isOn ? "checkmark" : choice.symbol).font(Theme.iconFont)
+                        }
+                        .foregroundStyle(isOn ? Theme.onAccent : Theme.text)
+                        .padding(.horizontal, Space.l)
+                        .frame(minHeight: Theme.primaryButtonHeight)
+                        .background(isOn ? Theme.accent : Theme.card2, in: RoundedRectangle(cornerRadius: Radius.m, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.coachPressable)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+                Toggle("Il y a des marches", isOn: Binding(get: { hasSteps }, set: { on in
+                    if terrain == .stairs { terrain = .hilly }
+                    steps = on ? GoalProfile.stairsFromSteps : nil
+                }))
+                .toggleStyle(.coach)
+                .padding(.top, Space.s)
+                if hasSteps {
+                    ChipFlow {
+                        ForEach(GoalProfile.stepChoices, id: \.self) { n in
+                            SelectChip(title: Self.label(n), isOn: (steps ?? GoalProfile.stairsFromSteps) == n) {
+                                if terrain == .stairs { terrain = .hilly }
+                                steps = n
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func choose(_ new: GoalTerrain) {
+        if terrain == .stairs, steps == nil { steps = GoalProfile.stairsFromSteps }
+        terrain = terrain == new ? nil : new
+    }
+
+    /// « 300 », « 1 000 et plus »
+    static func label(_ n: Int) -> String { n >= 1000 ? "1 000 et plus" : "\(n)" }
 }

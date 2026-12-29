@@ -155,7 +155,7 @@ struct SessionGenerator {
     private var calendar: Calendar { PlanCalendar.calendar }
 
     /// Une séance compte : à venir ou aujourd'hui, ou passée et faite.
-    private func counts(_ s: PlannedSession) -> Bool {
+    func counts(_ s: PlannedSession) -> Bool {
         guard let day = s.dayStart else { return false }
         return day >= calendar.startOfDay(for: today) || doneIds.contains(s.id)
     }
@@ -232,6 +232,11 @@ struct SessionGenerator {
            let left = cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: event)).day,
            (0...PlanGenerator.easyDaysBeforeEvent).contains(left) {
             return DayAdvice(level: .easyOnly, reason: left == 0 ? "Jour de l'épreuve" : "Épreuve dans \(left) j")
+        }
+        // Course officielle (#177) : comme dans le plan, rien de dur juste avant ni pendant la récupération.
+        if let race = settings?.stages.first(where: { $0.surrounds(date) }), let left = race.daysUntil(from: date) {
+            return DayAdvice(level: left == 0 ? .rest : .easyOnly,
+                             reason: left == 0 ? "Jour de ta course" : left > 0 ? "Ta course est dans \(left) j" : "Tu récupères de ta course")
         }
         if settings != nil {
             let w = week(of: date)

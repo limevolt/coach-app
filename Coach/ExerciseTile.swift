@@ -9,6 +9,8 @@ struct ExerciseGrid: View {
     let exercises: [Exercise]
     /// Texte sous le nom (« 2 min », « 3 × 10 »).
     let detail: (Exercise) -> String
+    /// Fond des images : un cran plus clair quand la grille est dans une carte.
+    var fill: Color = Theme.card
     let onOpen: (Exercise) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -18,7 +20,7 @@ struct ExerciseGrid: View {
                             count: typeSize.isAccessibilitySize ? 1 : 2)
         LazyVGrid(columns: columns, alignment: .leading, spacing: Space.xl) {
             ForEach(Array(exercises.enumerated()), id: \.offset) { _, exercise in
-                ExerciseTile(exercise: exercise, detail: detail(exercise)) {
+                ExerciseTile(exercise: exercise, detail: detail(exercise), fill: fill) {
                     onOpen(exercise)
                 }
             }
@@ -31,7 +33,10 @@ struct ExerciseGrid: View {
 struct ExerciseTile: View {
     let exercise: Exercise
     let detail: String
+    var fill: Color = Theme.card
     let onOpen: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var animation: ExerciseAnimation? { ExerciseLibrary.animation(for: exercise) }
 
@@ -39,9 +44,9 @@ struct ExerciseTile: View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: Space.s) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: Radius.m, style: .continuous).fill(Theme.card2)
+                    RoundedRectangle(cornerRadius: Radius.m, style: .continuous).fill(fill)
                     if let animation {
-                        ExerciseFigure(animation: animation, time: animation.keyPoseTime, shadow: false)
+                        ExerciseFigure(animation: animation, time: animation.keyPoseTime)
                             .padding(Space.s)
                             .accessibilityHidden(true)
                     } else {
@@ -54,21 +59,22 @@ struct ExerciseTile: View {
                     }
                 }
                 .frame(height: Theme.exerciseTileHeight)
-                // Durée en petite pastille en haut à droite de l'image (retour du propriétaire : sous le nom, on ne savait pas
-                // si « 40 s » allait avec l'exercice du haut ou celui du bas).
+                // Durée en pastille en haut à droite de l'image (retour du propriétaire : sous le nom, on ne savait pas
+                // si « 40 s » allait avec l'exercice du haut ou celui du bas). Très grand texte : sous l'image,
+                // sinon elle cacherait le personnage.
                 .overlay(alignment: .topTrailing) {
-                    Text(detail)
-                        .font(.label)
-                        .foregroundStyle(Theme.text)
-                        .monospacedDigit()
-                        .padding(.horizontal, Space.s)
-                        .padding(.vertical, Space.hairline)
-                        .background(Theme.bg, in: Capsule())
-                        .padding(Space.s)
+                    if !typeSize.isAccessibilitySize {
+                        detailText
+                            .padding(.horizontal, Space.m)
+                            .padding(.vertical, Space.hairline)
+                            .background(Theme.bg, in: Capsule())
+                            .padding(Space.s)
+                    }
                 }
+                if typeSize.isAccessibilitySize { detailText }
 
                 Text(exercise.name)
-                    .font(.text)
+                    .font(.strong)
                     .foregroundStyle(Theme.text)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
@@ -82,6 +88,10 @@ struct ExerciseTile: View {
         .accessibilityLabel("\(exercise.name), \(Exercise.spoken(detail))")
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Comment faire")
+    }
+
+    private var detailText: some View {
+        Text(detail).font(.number).foregroundStyle(Theme.text).monospacedDigit()
     }
 }
 

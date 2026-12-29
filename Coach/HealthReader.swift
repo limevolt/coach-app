@@ -47,6 +47,14 @@ final class HealthReader {
         return runs.reduce(0) { $0 + $1.duration } / 60 / Double(weeks)
     }
 
+    /// Plus longue course des `days` jours avant `end`, en minutes : la première sortie longue du plan part de là (#168).
+    func longestRunMinutes(days: Int = Int(LoadPlanner.longestRunDays), ending end: Date = .now) async -> Double? {
+        guard HKHealthStore.isHealthDataAvailable(),
+              let start = Calendar.current.date(byAdding: .day, value: -days, to: end),
+              let list = try? await workouts(from: start, to: end) else { return nil }
+        return LoadPlanner.longest(list.filter { $0.activity == .running }.map { $0.duration / 60 })
+    }
+
     /// Séances par semaine, toutes disciplines sauf la marche et les activités calmes (yoga, étirements…),
     /// en moyenne sur `weeks` semaines : sert à conseiller l'intensité du plan (#57). Nil si rien n'est trouvé.
     func averageSessionsPerWeek(weeks: Int = 8, ending end: Date = .now) async -> Double? {

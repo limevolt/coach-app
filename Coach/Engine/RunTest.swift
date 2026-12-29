@@ -7,7 +7,8 @@
 // - Quand : toutes les 4 semaines (28 jours depuis le dernier test fait). Il prend la place de la première séance
 //   d'intervalles à venir de la semaine (le plan ne perd pas de séance dure, il en change le contenu).
 //   Jamais : semaine voulue plus légère par le plan, dans les 10 jours avant un objectif, risque élevé, frein,
-//   récupération nettement en baisse. Récupération en baisse le jour même : footing facile, test reporté.
+//   récupération nettement en baisse. Après 5 semaines sans test (`isOverdue`), la semaine légère et le risque estimé ne
+//   le repoussent plus. Récupération en baisse le jour même : footing facile, test reporté.
 // - Résultat : allure du 3 km → allure seuil (× 1,08) et VMA (vitesse du 3 km ÷ 0,95). Les allures suivent le
 //   meilleur des 2 derniers tests : un seul test moins bon ne les fait jamais baisser.
 // - Allures : les intervalles longs (3 min ou moins : allure du 3 km ; plus longs : + 3 %) et au seuil (efforts de
@@ -118,6 +119,28 @@ enum RunTest {
         return days >= intervalDays
     }
 
+    /// Test attendu depuis plus de 5 semaines (dernier test, ou début du plan) : il passe avant les escaliers, et une
+    /// semaine légère ne le repousse plus (#168, 28/12/2026).
+    static let overdueDays = 35
+    static func isOverdue(lastTest: Date?, planStart: Date?, on day: Date, cal: Calendar = .current) -> Bool {
+        guard let from = lastTest ?? planStart else { return false }
+        return (cal.dateComponents([.day], from: cal.startOfDay(for: from), to: cal.startOfDay(for: day)).day ?? 0) >= overdueDays
+    }
+
+    /// Retour d'un arrêt de course de 30 jours ou plus, en cours ou à peine fini : pas d'effort à fond avant 3 courses en deux
+    /// semaines (28/12/2026).
+    static func isComingBack(runDays: [Date], now: Date, cal: Calendar = .current) -> Bool {
+        let days = runDays.filter { $0 <= now }.sorted()
+        guard let first = days.first else { return false }
+        func ago(_ n: Int) -> Date { cal.date(byAdding: .day, value: -n, to: now) ?? now }
+        let recent = days.filter { $0 > ago(14) }
+        guard recent.count < 3 else { return false }
+        // Un arrêt de 30 jours juste avant ces deux semaines, ou toujours en cours.
+        let before = days.last { $0 <= ago(14) }
+        guard let before, first <= ago(30) else { return false }
+        return (cal.dateComponents([.day], from: before, to: recent.first ?? now).day ?? 0) >= 30
+    }
+
     /// Objectif dans les 10 jours qui suivent `day` (inclus) : pas de test (affûtage, course).
     static func nearGoal(_ day: Date, goals: [Date], cal: Calendar = .current) -> Bool {
         let start = cal.startOfDay(for: day)
@@ -129,10 +152,11 @@ enum RunTest {
 
     /// Séance de la semaine qui devient le test (id → version test), ou nil. `sessions` : le plan avec les
     /// changements déjà décidés. Première séance d'intervalles à venir, libre (aucune autre règle sauf les
-    /// intervalles), pas faite.
+    /// intervalles), pas faite. `longestRun` : plus longue course des 30 jours avant un jour donné, en minutes.
     static func pick(sessions: [PlannedSession], week: DateInterval, firstDay: Date, isDone: (String) -> Bool,
                      declined: Set<String>, lastTest: Date?, goals: [Date], blocked: Bool,
-                     sessionMinutes: Double? = nil, cal: Calendar = .current) -> PlannedSession? {
+                     sessionMinutes: Double? = nil, longestRun: (Date) -> Double? = { _ in nil },
+                     margins: SafetyMargins = .normal, overdue: Bool = false, cal: Calendar = .current) -> PlannedSession? {
         guard !blocked else { return nil }
         // Un test (3 km ou test de niveau) déjà prévu cette semaine : rien de plus.
         if sessions.contains(where: { s in s.isAnyTest && (s.dayStart.map { $0 >= week.start && $0 < week.end } ?? false) }) {
@@ -141,17 +165,24 @@ enum RunTest {
         let candidates = sessions.filter { s in
             guard let day = s.dayStart, day >= firstDay, day >= week.start, day < week.end,
                   !isDone(s.id), !declined.contains(s.id), !s.isGenerated, !SessionDuration.isAdapted(s), IntervalFamily.of(s) != nil,
-                  // Escaliers en continu : jamais remplacés par le test (#243, comme avant qu'ils progressent).
-                  IntervalFamily.of(s) != .continuousClimbs,
+                  // Escaliers en continu : jamais remplacés par le test (#243), sauf s'il attend depuis trop longtemps.
+                  overdue || IntervalFamily.of(s) != .continuousClimbs,
                   s.coachNote == nil || IntervalPlanner.notes.contains(s.coachNote ?? "") || s.coachNote == paceNote
+                      || overdue && (s.coachNote == LoadPlanner.softNote || s.coachNote == LoadPlanner.softRiskNote)
             else { return false }
             return isDue(lastTest: lastTest, on: day, cal: cal) && !nearGoal(day, goals: goals, cal: cal)
         }.sorted { ($0.startDate ?? .distantPast) < ($1.startDate ?? .distantPast) }
         // Intervalles à plat d'abord. En phase de base, la seule séance dure est « Côtes ou escaliers » : elle laisse
         // sa place au test (#230), sauf si elle contient déjà une montée chronométrée.
         let flat = candidates.first { !(IntervalFamily.of($0)?.isClimb ?? false) }
-        let climb = candidates.first { s in (IntervalFamily.of(s)?.isClimb ?? false) && s.run?.blocks.count == 1 }
-        return (flat ?? climb).map { testVersion($0, sessionMinutes: sessionMinutes) }
+        let climb = candidates.first { s in (IntervalFamily.of(s)?.isClimb ?? false) && (overdue || s.run?.blocks.count == 1) }
+        return (flat ?? climb).map { s in
+            let test = testVersion(s, sessionMinutes: sessionMinutes)
+            // Plus de 10 % au-dessus de la plus longue course des 30 derniers jours (#179) : version courte du test.
+            guard let longest = s.dayStart.flatMap(longestRun),
+                  LoadPlanner.minutes(of: test) > longest * (1 + margins.longestRunSpike) else { return test }
+            return testVersion(s, sessionMinutes: 0)
+        }
     }
 
     /// La séance devenue test : même jour, même heure, même lieu. Séances courtes (réglages sous 40 min) :

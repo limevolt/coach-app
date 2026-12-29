@@ -15,22 +15,25 @@ struct GuidedExerciseVisual: View {
     var shrinks = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.onEffort) private var onEffort
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(fill)
+            // Pendant l'effort : carte noire sur le fond mangue.
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(onEffort ? Theme.bg : fill)
             if let exercise, let animation = ExerciseLibrary.animation(for: exercise) {
                 if animated && !reduceMotion {
-                    AnimatedExerciseFigure(animation: animation, shadow: false).padding(Space.l)
+                    AnimatedExerciseFigure(animation: animation).padding(Space.l)
                 } else {
-                    ExerciseFigure(animation: animation, time: animation.keyPoseTime, shadow: false).padding(Space.l)
+                    ExerciseFigure(animation: animation, time: animation.keyPoseTime).padding(Space.l)
                 }
             } else if let exercise, let steps = Self.steps(exercise), !steps.isEmpty {
                 VStack(alignment: .leading, spacing: Space.l) {
-                    ForEach(Array(steps.prefix(3).enumerated()), id: \.offset) { i, step in
+                    ForEach(Array(steps.prefix(typeSize.isAccessibilitySize ? 1 : 3).enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .firstTextBaseline, spacing: Space.m) {
                             Text("\(i + 1)").foregroundStyle(Theme.accent)
-                            Text(step).foregroundStyle(Theme.text).lineLimit(3).minimumScaleFactor(0.8)
+                            Text(step).foregroundStyle(Theme.text).lineLimit(typeSize.isAccessibilitySize ? 5 : 3).minimumScaleFactor(0.6)
                         }
                         .font(.number)
                     }
@@ -54,23 +57,6 @@ struct GuidedExerciseVisual: View {
     }
 }
 
-/// Bouton rond secondaire (précédent, suivant, pause du renfo).
-struct GuidedRoundButton: View {
-    let icon: String
-    let label: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: icon).font(Theme.guidedControlIcon)
-                .foregroundStyle(Theme.text)
-                .frame(width: Theme.guidedControl, height: Theme.guidedControl)
-                .overlay(Circle().stroke(Theme.line, lineWidth: Theme.quietStroke))
-        }
-        .accessibilityLabel(label)
-    }
-}
-
 /// En-tête des séances guidées : fermer, position (ou « Montre injoignable »), « Comment faire ? ».
 struct GuidedHeader: View {
     let position: String
@@ -78,13 +64,13 @@ struct GuidedHeader: View {
     var elapsed: TimeInterval?
     var left: TimeInterval?
     let silent: Bool
-    /// Fond d'effort teinté : texte secondaire plus clair (contraste 4,5:1).
-    var onTint = false
     /// Libellé VoiceOver de la croix (« Fermer » quand fermer ne quitte pas la séance, #152).
     var closeLabel = "Quitter la séance"
     let onClose: () -> Void
     /// nil : pas de fiche (« Prêt ? », repos).
     var onHelp: (() -> Void)?
+
+    @Environment(\.onEffort) private var onEffort
 
     private var time: (shown: String, short: String, spoken: String)? { elapsed.map { Self.time(elapsed: $0, left: left) } }
 
@@ -109,7 +95,7 @@ struct GuidedHeader: View {
             Spacer()
             if silent {
                 Label("Montre injoignable", systemImage: "applewatch.slash")
-                    .font(.detail).foregroundStyle(Theme.warm)
+                    .font(.detailStrong).foregroundStyle(Theme.ink(onEffort))
             } else {
                 VStack(spacing: Space.hairline) {
                     if !position.isEmpty { Text(position) }
@@ -124,7 +110,7 @@ struct GuidedHeader: View {
                     }
                 }
                 .multilineTextAlignment(.center)
-                .font(.detail).foregroundStyle(onTint ? Theme.mutedOnTint : Theme.muted).monospacedDigit()
+                .font(.detailStrong).foregroundStyle(Theme.mutedInk(onEffort)).monospacedDigit()
                 .accessibilityElement(children: .combine)
                 .accessibilityHidden(position.isEmpty && time == nil)
             }
@@ -139,7 +125,7 @@ struct GuidedHeader: View {
                 Color.clear.frame(width: Theme.minTap, height: Theme.minTap).accessibilityHidden(true)
             }
         }
-        .foregroundStyle(Theme.text)
+        .foregroundStyle(Theme.ink(onEffort))
     }
 }
 
@@ -203,7 +189,7 @@ struct GuidedWaitingScreen: View {
         .padding(.horizontal, Theme.screenMargin)
         .padding(.vertical, Space.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Theme.card.ignoresSafeArea())
+        .background(Theme.bg.ignoresSafeArea())
     }
 }
 
@@ -237,6 +223,11 @@ struct GuidedRunView: View {
             }
         }
         .id(alone)   // l'écran repart de zéro en mode « iPhone seul »
+        // Départ impossible sur la montre : l'iPhone prend la séance, sans rien demander. (Montre jointe mais
+        // muette : on demande, sinon la même séance pourrait tourner deux fois.)
+        .onChange(of: GuidedMirror.shared.startImpossible, initial: true) { _, impossible in
+            if impossible, mode == .mirror, !alone { continueAlone() }
+        }
     }
 
     /// La montre ne répond pas : l'iPhone mène seul, et la demande de départ est retirée
