@@ -1,8 +1,8 @@
-commit: f65cf418125e9928ff002fa227f61c9234e51059
+commit: e0cf19ccb7fd92b3594b577e5082aaa283e63011
 branche: refonte/coach
 ios: success
 watch: success
-tests: success
+tests: failure
 
 ===== ERREURS / AVERTISSEMENTS iOS =====
 /Users/runner/work/coach-app/coach-app/Coach/Backup.swift:30:61: warning: main actor-isolated static property 'key' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
@@ -22,66 +22,7 @@ tests: success
 ===== ERREURS / AVERTISSEMENTS MONTRE =====
 
 ===== TESTS UNITAIRES =====
-	 Executed 19 tests, with 0 failures (0 unexpected) in 0.026 (0.138) seconds
-Test Case '-[CoachTests.SwapFollowDayTests testAfterACopyTheSameSessionStays]' passed (0.015 seconds).
-Test Case '-[CoachTests.SwapFollowDayTests testAfterASwapTheSheetShowsTheClassicRun]' passed (0.030 seconds).
-Test Case '-[CoachTests.SwapFollowDayTests testHillsOnlyTitleIsNotAClassicRun]' passed (0.014 seconds).
-Test Case '-[CoachTests.SwapFollowDayTests testRevertAfterAMoveKeepsTheSameSession]' passed (0.010 seconds).
-Test Case '-[CoachTests.SwapFollowDayTests testRevertAfterASwapShowsTheSessionBackOnThatDay]' passed (0.010 seconds).
-	 Executed 5 tests, with 0 failures (0 unexpected) in 0.080 (0.083) seconds
-Test Case '-[CoachTests.TrainingDaysTests testClassDayCounts]' passed (0.007 seconds).
-Test Case '-[CoachTests.TrainingDaysTests testLaunchFillsOnlyWhenEmpty]' passed (0.005 seconds).
-Test Case '-[CoachTests.TrainingDaysTests testPlanCreationFillsTrainingDays]' passed (0.004 seconds).
-Test Case '-[CoachTests.TrainingDaysTests testSettingsChangeKeepsTheClassDayApart]' passed (0.001 seconds).
-	 Executed 4 tests, with 0 failures (0 unexpected) in 0.016 (0.020) seconds
-Test Case '-[CoachTests.WatchSyncQueueTests testBackgroundUpdateKeepsTheScreenUsable]' passed (0.327 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testCloseChangesAreGrouped]' passed (1.060 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testEditKeepsTheDailySyncDueUntilDone]' passed (1.030 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testMovingASessionDoesNotWaitForTheWatch]' passed (0.013 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testResetWaitsForTheRunningUpdateThenRemoves]' passed (0.313 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testRunsLedByCoachLeaveTheOtherApp]' passed (0.011 seconds).
-Test Case '-[CoachTests.WatchSyncQueueTests testUpdatesNeverOverlap]' passed (0.632 seconds).
-	 Executed 7 tests, with 0 failures (0 unexpected) in 3.387 (3.392) seconds
-Test Case '-[CoachTests.WatchSyncTests testCloseRequestsAreAnsweredOnce]' passed (0.001 seconds).
-Test Case '-[CoachTests.WatchSyncTests testEachSendIsNew]' passed (0.002 seconds).
-Test Case '-[CoachTests.WatchSyncTests testRecentStartRequestIsKept]' passed (0.003 seconds).
-Test Case '-[CoachTests.WatchSyncTests testTooBigFallsBackToToday]' passed (0.303 seconds).
-Test Case '-[CoachTests.WatchSyncTests testWatchPayloadFitsWatchConnectivity]' passed (0.359 seconds).
-Test Case '-[CoachTests.WatchSyncTests testWindowKeepsUsefulDaysAndRequestedSession]' passed (0.290 seconds).
-	 Executed 6 tests, with 0 failures (0 unexpected) in 0.957 (0.959) seconds
-Test Case '-[CoachTests.WatchTalkTests testAnswerKeepsTheDayOfTheQuestion]' passed (0.024 seconds).
-Test Case '-[CoachTests.WatchTalkTests testEasyRunIsNotTooHighWithoutARestingRate]' passed (0.001 seconds).
-Test Case '-[CoachTests.WatchTalkTests testEndOfALiveRunIsFinalEvenWithALateMessage]' passed (0.006 seconds).
-Test Case '-[CoachTests.WatchTalkTests testExtrasTravelWithThePlanAndTheTrialIsOffAtFirst]' passed (0.008 seconds).
-Test Case '-[CoachTests.WatchTalkTests testFeelingsOnTheScaleOfTheCoach]' passed (0.001 seconds).
-Test Case '-[CoachTests.WatchTalkTests testLiveRunOpensThePageThenFades]' passed (0.001 seconds).
-Test Case '-[CoachTests.WatchTalkTests testMissedSessionIsAskedOnTheWatchAndSkippedFromIt]' passed (0.025 seconds).
-Test Case '-[CoachTests.WatchTalkTests testMovingFromTheWatchChangesThePlan]' passed (0.016 seconds).
-Test Case '-[CoachTests.WatchTalkTests testOnlyRunsWrittenByCoachAreReadBack]' passed (0.001 seconds).
-Test Case '-[CoachTests.WatchTalkTests testPhoneCountsTheStepByItself]' passed (0.000 seconds).
-Test Case '-[CoachTests.WatchTalkTests testWatchLogCompletesTheKnownOne]' passed (0.024 seconds).
-Test Case '-[CoachTests.WatchTalkTests testZonesUseTheRestingHeartRate]' passed (0.001 seconds).
-	 Executed 12 tests, with 0 failures (0 unexpected) in 0.108 (0.119) seconds
-Test Case '-[CoachTests.WeekOverviewTests testFutureDoneDayHasNoDoneCard]' passed (0.004 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testNextWeekPageKeepsTodayFromNow]' passed (0.003 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testPastDoneDayKeepsItsCard]' passed (0.005 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testPlanEnded]' passed (0.002 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testPlannedMinutes]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testPlannedMinutesUnits]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testPrimaryActionOnlyWhenSomethingToStart]' passed (0.004 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testRestDayShowsNextSessionAndUpcoming]' passed (0.002 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testSeveralSessionsSameDay]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testTodayToDoThenDone]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testUpcomingPageTitleAndLine]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testUpcomingSkipsDoneSessions]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testWeekBeforePlanStarts]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testWeekHasSevenDaysWithStatuses]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testWeekLineAcrossMonths]' passed (0.001 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testWeekOutsidePlanHasNoNumber]' passed (0.002 seconds).
-Test Case '-[CoachTests.WeekOverviewTests testWeekStartsOnMondayWhateverTheRegion]' passed (0.003 seconds).
-	 Executed 17 tests, with 0 failures (0 unexpected) in 0.034 (0.101) seconds
-	 Executed 1614 tests, with 0 failures (0 unexpected) in 279.795 (319.149) seconds
-	 Executed 1614 tests, with 0 failures (0 unexpected) in 279.795 (319.153) seconds
+/Users/runner/work/coach-app/coach-app/CoachTests/SportCurvesTests.swift:185:23: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
 
 ===== DESIGN SYSTÈME (valeurs en dur) =====
 Design : aucune valeur en dur dans les vues.
