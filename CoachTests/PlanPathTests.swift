@@ -53,15 +53,6 @@ final class PlanPathTests: XCTestCase {
         return PlanChangePlanner(settings: settings, profile: AthleteProfile())
     }
 
-    func testDaysRecap() {
-        let same = PlanTalk.days(planner.settings.effectiveTrainingDays, planner, today: at(5))
-        XCTAssertNil(same.change)
-        let more = PlanTalk.days([1, 3, 5, 6], planner, today: at(5))
-        XCTAssertEqual(more.change, .days([1, 3, 5, 6]))
-        XCTAssertEqual(more.lines.first, .init(name: "Tes jours", before: "Lu Me Ve", after: "Lu Me Ve Sa"))
-        XCTAssertNil(PlanTalk.days([], planner, today: at(5)).change, "aucun jour : rien à valider")
-    }
-
     func testIntensityRecapFollowsTheRules() {
         for harder in [true, false] {
             let recap = PlanTalk.intensity(harder: harder, planner, today: at(5))

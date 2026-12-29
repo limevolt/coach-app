@@ -106,13 +106,6 @@ final class PlanEditTests: XCTestCase {
         XCTAssertEqual(p.durationValue, "1 h · longue 2 h")
     }
 
-    // Jours de salle : seulement parmi les jours d'entraînement.
-    func testGymDaysStayWithinTrainingDays() {
-        let p = planner(settings())
-        XCTAssertEqual(p.settingsWith(gymDays: [2, 3, 4]).gymDays, [2, 4], "le mercredi n'est pas un jour d'entraînement")
-        XCTAssertEqual(p.gymDaysValue, "Ma")
-    }
-
     // #194 : un jour retiré des jours d'entraînement n'est plus un jour de salle, et ne revient pas tout seul.
     func testRemovedTrainingDayLeavesTheGymDays() {
         let s = settings()

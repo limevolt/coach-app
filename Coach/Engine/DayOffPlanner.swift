@@ -8,6 +8,7 @@
 //   suite, pas la veille d'un circuit, ni (s'il charge les jambes) collé à une séance clé. (Règles de #44.)
 // - Pas de place : une séance test, longue ou dure prend le jour d'un footing, sinon d'un renfo. Celui-ci va sur un
 //   autre jour libre, sinon il est supprimé. Sinon, la séance elle-même est supprimée, et le coach le dit.
+// - Une séance rapide ne va jamais un jour calme (#292).
 // - Cours collectif : son jour et son heure ne changent pas, il est supprimé.
 // - Autre sport dur : ce jour compte comme un jour dur, et la séance dure ou longue du lendemain est allégée (−30 %).
 //   Autre sport léger : rien de plus.
@@ -58,6 +59,8 @@ struct DayOffChange: Codable, Hashable {
 struct DayOffPlanner {
     var trainingDays: Set<Int>
     var gymDays: Set<Int> = []
+    /// Jours calmes (#292) : jamais de séance rapide.
+    var calmDays: Set<Int> = []
     /// Jour du cours collectif (1 = lundi) : le circuit de ce jour-là ne se déplace pas.
     var classDay: Int?
     var isDone: (String) -> Bool
@@ -111,6 +114,8 @@ struct DayOffPlanner {
     enum Conflict: Equatable {
         /// Un autre sport dur déjà fait ce jour-là.
         case hardSport
+        /// Un jour calme choisi dans « Tes jours » (#292).
+        case calmDay
         case hardBefore, hardAfter, threeHardDays, beforeCircuit, legsNearKey, nearGoal, nearRace
         /// Seulement un conseil avant un déplacement choisi à la main.
         case secondLongRun, noRestDay
@@ -120,6 +125,7 @@ struct DayOffPlanner {
         var advice: String {
             switch self {
             case .hardSport: return "Tu as déjà fait un sport dur ce jour-là."
+            case .calmDay: return "C'est un de tes jours calmes."
             case .hardBefore: return "La veille est déjà dure."
             case .hardAfter: return "Le lendemain est déjà dur."
             case .threeHardDays: return "Ça ferait trois jours durs de suite."
@@ -136,6 +142,12 @@ struct DayOffPlanner {
 
     /// nil : la séance va bien ce jour-là. `sessions` : le plan, la séance elle-même est ignorée.
     func conflict(_ s: PlannedSession, on day: Date, in sessions: [PlannedSession], hardSportDays: Set<String>) -> Conflict? {
+        // La récupération d'abord : c'est elle qu'il faut dire quand les deux clochent.
+        recoveryConflict(s, on: day, in: sessions, hardSportDays: hardSportDays)
+            ?? (s.needsPerformDay && !isClass(s) && calmDays.contains(TrainingDays.isoWeekday(day)) ? .calmDay : nil)
+    }
+
+    private func recoveryConflict(_ s: PlannedSession, on day: Date, in sessions: [PlannedSession], hardSportDays: Set<String>) -> Conflict? {
         func shift(_ n: Int) -> Date { cal.date(byAdding: .day, value: n, to: day) ?? day }
         func onDay(_ d: Date) -> [PlannedSession] {
             let key = Day.key(d)

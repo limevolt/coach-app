@@ -162,8 +162,11 @@ struct PlanChangePlanner {
 
     /// Séances par semaine avec ces jours (une par jour utilisable, plafonnée par discipline ; 7 jours : un repos).
     func sessionsPerWeek(days: Set<Int>) -> Int {
-        let s = settingsWith(days: days)
-        return WeekComposer.counts(settings: s, dayCount: WeekComposer.usableDays(s).count).values.reduce(0, +)
+        sessionsPerWeek(settingsWith(days: days))
+    }
+
+    func sessionsPerWeek(_ s: PlanSettings) -> Int {
+        WeekComposer.counts(settings: s, dayCount: WeekComposer.usableDays(s).count).values.reduce(0, +)
     }
 
     /// Nouveaux jours, dès aujourd'hui.

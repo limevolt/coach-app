@@ -166,17 +166,18 @@ final class CoachCaptures: XCTestCase {
                 shot("205-semaine-modifier", settle: 1.5)
                 _ = tap("Fermer la conversation", in: app)
             }
-            app.buttons["Revenir au chemin"].tap()
+            backToPath(app)
         }
         app.buttons["modifier-le-plan"].tap()
         shot("206-ton-plan", settle: 1.5)
         audit("Ton plan", app)
         _ = tap("Mes jours", in: app)
-        shot("207-ton-plan-jours", settle: 1.5)
+        shot("207-tes-jours", settle: 1.5)
+        audit("Tes jours", app)
         _ = tap("Dimanche", in: app, timeout: 3)
-        _ = tap("C'est bon", in: app)
-        shot("208-ton-plan-avant-apres", settle: 1.5)
-        _ = tap("Valider", in: app)
+        pickLevel("Calme", in: app)
+        shot("208-tes-jours-calme", settle: 1)
+        _ = tap("Appliquer", in: app)
         shot("209-ton-plan-fait", settle: 3)
         if app.buttons["annuler-message"].firstMatch.waitForExistence(timeout: 4) {
             app.buttons["annuler-message"].firstMatch.tap()
@@ -213,9 +214,11 @@ final class CoachCaptures: XCTestCase {
         app = launchDemo(plan: nil, arguments: ["-coachPlan", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         app.buttons["onglet-Plan"].tap()
         shot("213-xl-plan", settle: 2)
+        _ = app.buttons["semaine-5"].waitForExistence(timeout: 8)
         app.buttons["semaine-5"].tap()
         shot("214-xl-semaine", settle: 1.5)
-        app.buttons["Revenir au chemin"].tap()
+        backToPath(app)
+        _ = app.buttons["semaine-2"].waitForExistence(timeout: 8)
         app.buttons["semaine-2"].tap()
         shot("215-xl-semaine-passee", settle: 1.5)
     }
@@ -1028,8 +1031,15 @@ final class CoachCaptures: XCTestCase {
                 shot("29d-jours")
                 audit("Jours d'entraînement", app)
                 if tap("Dimanche", in: app) {
+                    pickLevel("Calme", in: app)
                     Thread.sleep(forTimeInterval: 0.4)
                     shot("29e-jours-choix")
+                    // Plus assez de jours pour performer : le coach le dit.
+                    if tap("Samedi", in: app) {
+                        pickLevel("Calme", in: app)
+                        shot("29e2-jours-manquants", settle: 0.6)
+                        pickLevel("Performer", in: app)
+                    }
                     if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
                 }
             }
@@ -1047,11 +1057,10 @@ final class CoachCaptures: XCTestCase {
                     if tap("Appliquer", in: app) { Thread.sleep(forTimeInterval: 2) }
                 }
             }
-            // Pages ouvertes puis fermées sans rien changer : Disciplines, Matériel, Durée, Jours de salle,
+            // Pages ouvertes puis fermées sans rien changer : Disciplines, Matériel, Durée,
             // Recalculer (plan tout juste calculé : « Rien à changer » attendu).
             for (id, name) in [("reglage-disciplines", "29j-disciplines"), ("reglage-materiel", "29k-materiel"),
-                               ("reglage-duree", "29l-duree"), ("reglage-salle", "29m-jours-de-salle"),
-                               ("reglage-recalculer", "29g2-recalculer")] {
+                               ("reglage-duree", "29l-duree"), ("reglage-recalculer", "29g2-recalculer")] {
                 let row = app.buttons[id].firstMatch
                 waitUntilHittable(row, app: app)
                 guard row.exists else { note("Ligne « \(id) » absente"); continue }
@@ -1074,6 +1083,37 @@ final class CoachCaptures: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
             if app.buttons["onglet-Plan"].waitForExistence(timeout: 3) { app.buttons["onglet-Plan"].tap() }
         }
+    }
+
+    /// Un appui pendant la fermeture de la conversation se perd : on recommence tant que la semaine est ouverte.
+    @MainActor private func backToPath(_ app: XCUIApplication) {
+        let back = app.buttons["Revenir au chemin"]
+        for _ in 0..<3 where back.waitForExistence(timeout: 2) {
+            if back.isHittable { back.tap() }
+            if back.waitForNonExistence(timeout: 3) { return }
+        }
+    }
+
+    /// Le niveau du jour choisi : le bouton touchable, pas un homonyme caché derrière la feuille.
+    @MainActor private func pickLevel(_ name: String, in app: XCUIApplication) {
+        let all = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+        guard let button = all.first(where: \.isHittable) else { note("« \(name) » introuvable"); return }
+        button.tap()
+    }
+
+    /// « Tes jours » en très grand texte (#292) : une carte par jour.
+    @MainActor func testCapturesTesJoursGrandTexte() {
+        let app = launchDemo(plan: nil, arguments: ["-coachPlan"] + Self.largeText)
+        app.buttons["onglet-Plan"].tap()
+        guard app.buttons["modifier-le-plan"].waitForExistence(timeout: 8) else { note("« Modifier le plan » absent"); return }
+        app.buttons["modifier-le-plan"].tap()
+        _ = tap("Mes jours", in: app)
+        shot("212-xl-tes-jours", settle: 1.5)
+        audit("Tes jours, très grand texte", app)
+        pickLevel("Calme", in: app)
+        shot("212a-xl-tes-jours-calme", settle: 0.6)
+        app.swipeUp()
+        shot("212b-xl-tes-jours-bas")
     }
 
     /// Objectif du plan en très grand texte (Dynamic Type « Accessibilité XL ») : carte, feuille « Objectif »

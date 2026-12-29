@@ -319,6 +319,7 @@ struct PlanGenerator {
             races.first { $0.daysUntil(from: PlanCalendar.day(iso, of: monday)) == 0 }?.load
         }
 
+        let mondayMatters = YourDays.mondayMatters(settings)
         for (i, week) in weeks.enumerated() {
             if let boundary, PlanCalendar.string(week.monday) == boundary.monday {
                 previousSaturday = boundary.saturday
@@ -475,6 +476,7 @@ struct PlanGenerator {
                                    fixedLoads: (1...7).reduce(into: current?.keptLoads ?? [:]) { loads, iso in
                                        if let race = raceLoad(iso, monday) { loads[iso] = race.merged(loads[iso]) }
                                    },
+                                   calmDays: settings.calmDays, stairDays: settings.usesStairs(profile) ? settings.stairDays : nil,
                                    allowed: { kind, iso in
                                        guard !nearby.contains(where: { $0.blocks(kind, on: PlanCalendar.day(iso, of: monday)) }) else { return false }
                                        guard let eventDate else { return true }
@@ -483,7 +485,25 @@ struct PlanGenerator {
                                        return left > Self.easyDaysBeforeEvent || (!kind.countsAsHard && !kind.isKeySession)
                                    },
                                    needsGym: needsGym, prefersGym: prefersGym)
-            var placement = placer.place(composed)
+            composed = fitPerformDays(composed, days: weekDays, note: weekNote)
+            var placement: [Int: [ComposedSession]]?
+            if mondayMatters {
+                var freeSunday = placer
+                freeSunday.restsOnSunday = true
+                // Mesuré sur l'équipe fictive : même avant une semaine allégée, ce lundi perdu coûte plus cher (circuit et renfo).
+                for tried in mondayOptions(composed, canDrop: i + 1 < weeks.count) {
+                    guard let found = freeSunday.place(tried) else { continue }
+                    if tried.contains(where: \.isCalm), !composed.contains(where: \.isCalm) {
+                        weekNote("renfo plus calme, pour garder ton lundi pour performer.")
+                    }
+                    if tried.filter(\.kind.needsPerformDay).count < composed.filter(\.kind.needsPerformDay).count {
+                        weekNote("une séance de qualité devient un footing, pour bien récupérer.")
+                    }
+                    (placement, composed) = (found, tried)
+                    break
+                }
+            }
+            placement = placement ?? placer.place(composed)
             var attempts = 0
             var changes: [String] = []
             while placement == nil && attempts < 12 && !composed.isEmpty {
@@ -532,7 +552,14 @@ struct PlanGenerator {
                     }
                     let date = PlanCalendar.day(iso, of: week.monday)
                     if s.kind.module == .run, let short = Self.shortRun(on: date, races: nearby) { s.minutes = min(s.minutes, short) }
-                    let b = settlingModules.contains(s.kind.module) ? starter : builder
+                    var b = settlingModules.contains(s.kind.module) ? starter : builder
+                    // Jour calme (#292) : la sortie longue y reste facile jusqu'au bout.
+                    if s.kind == .longRunProgressive, settings.calmDays.contains(iso) { s.kind = .longRunEasy }
+                    // Pas d'escalier ce jour-là : la même séance, en côte.
+                    if s.kind.climbs, !settings.canClimb(on: iso) {
+                        s.kind = .hillsOrStairs
+                        b.settings = b.settings.withoutStairs
+                    }
                     var planned = b.build(s, id: String(format: "w%02d-%d", week.index + 1, n),
                                                 date: PlanCalendar.string(date))
                     if s.isTest {
@@ -970,6 +997,62 @@ struct PlanGenerator {
         let kept = slots.enumerated().sorted { (priority($0.element), $0.offset) < (priority($1.element), $1.offset) }
             .prefix(max(0, capacity)).map(\.offset)
         return slots.enumerated().filter { kept.contains($0.offset) }.map(\.element)
+    }
+
+    /// Le dimanche doit rester léger (#292) : la semaine telle quelle, sinon avec un renfo calme, sinon calme et du haut du corps ;
+    /// puis pareil avec une séance rapide de moins, comme `degrade`.
+    func mondayOptions(_ slots: [ComposedSession], canDrop: Bool) -> [[ComposedSession]] {
+        func softer(_ slots: [ComposedSession]) -> [[ComposedSession]] {
+            guard !slots.contains(where: \.isCalm), let i = Self.calmable(slots) else { return [slots] }
+            var calm = slots
+            calm[i].isCalm = true
+            var upper = calm
+            upper[i].calmFrom = slots[i].kind
+            upper[i].kind = WeekComposer.sparing(.strengthUpper, zones: profile.sparedZones)
+            return [slots, calm, upper]
+        }
+        let fast = slots.indices.filter { slots[$0].kind.module == .run && slots[$0].kind.needsPerformDay && !slots[$0].isTest }
+        guard canDrop, fast.count >= 2, let last = fast.last else { return softer(slots) }
+        var fewer = slots
+        fewer[last].kind = .easyRun
+        return softer(slots) + softer(Self.withoutCalm(fewer))
+    }
+
+    /// Plus de séances dures que de jours pour performer (#292) : la dernière séance rapide devient un footing. Sans cela,
+    /// `degrade` retirerait d'abord des renfos qui, eux, vont très bien un jour calme.
+    func fitPerformDays(_ slots: [ComposedSession], days: [Int], note: (String) -> Void) -> [ComposedSession] {
+        guard !settings.calmDays.isEmpty else { return slots }
+        let open = Set(days).intersection(settings.performDays)
+        let gym = open.intersection(settings.gymDays)
+        var s = slots
+        func demanding() -> [Int] { s.indices.filter { s[$0].kind.needsPerformDay && s[$0].fixedDay == nil } }
+        func drop(_ i: Int) {
+            if s[i].kind.module == .run { s[i].kind = .easyRun; s[i].isTest = false }
+            // Le renfo prend la place du circuit : il va très bien un jour calme.
+            else if settings.choice(for: .strength) != nil, s.filter({ $0.kind.module == .strength }).count < 3 { s[i] = ComposedSession(kind: WeekComposer.sparing(.strengthFull, zones: profile.sparedZones), minutes: settings.sessionMinutes) }
+            else { s.remove(at: i) }
+        }
+        var dropped = false
+        while true {
+            let solo = demanding().filter { s[$0].kind.module == .martialCross }
+            if let i = solo.last, solo.filter({ needsGym(s[$0].kind) }).count > gym.count { drop(i); dropped = true; continue }
+            guard demanding().count > open.count else { break }
+            // La discipline principale garde sa séance en dernier ; le test de niveau, avant les autres séances rapides.
+            let order = demanding().sorted { a, b in
+                func rank(_ i: Int) -> Int { s[i].kind.module == settings.principal ? (s[i].isTest ? 0 : 1) : 2 }
+                return (rank(a), a) < (rank(b), b)
+            }
+            guard let i = order.last else { break }
+            drop(i)
+            dropped = true
+        }
+        if dropped {
+            if !s.contains(where: { $0.kind.needsPerformDay && $0.kind.module == .run }) || s.filter({ $0.kind.needsPerformDay && $0.kind.module == .run }).count < 2 {
+                s = Self.withoutCalm(s)
+            }
+            note("moins de séances rapides, faute de jours pour performer.")
+        }
+        return s
     }
 
     /// Quand aucun placement ne respecte les règles : on allège, du moins important au plus important.

@@ -38,6 +38,13 @@ extension DayOffPlanner {
     /// Une séance qui compte dans les jambes ou dans la tête : jamais deux jours de suite.
     static func isBig(_ s: PlannedSession) -> Bool { s.countsAsHard || s.isKey || isLongRun(s) }
 
+    /// Rangement sur tes jours : jamais une séance rapide un jour calme (#292), ni deux grosses séances le même jour.
+    static func fits(_ s: PlannedSession, on day: Date, calmDays: Set<Int>, in sessions: [PlannedSession]) -> Bool {
+        if s.needsPerformDay, calmDays.contains(TrainingDays.isoWeekday(day)) { return false }
+        let key = Day.key(day)
+        return !isBig(s) || !sessions.contains { $0.id != s.id && $0.date == key && isBig($0) }
+    }
+
     /// Le plan s'arrange autour d'une séance faite `day` au lieu de `freed`. `isLighter` : semaine allégée ou d'affûtage.
     /// Renvoie toutes les séances du plan ; aucune n'est supprimée.
     func makingRoom(for doneId: String, on day: String, freed: String, in sessions: [PlannedSession], now: Date = .now,
@@ -110,7 +117,7 @@ extension DayOffPlanner {
             // Trop près d'une course ou d'un objectif : même allégée, elle n'y va pas.
             guard isFreedOpen(), s.isFreeForCoach, !s.isAnyTest else { continue }
             let problem = concern(moving: s, to: freed, in: current)
-            if problem != .nearRace, problem != .nearGoal { move(s, to: freed, lighter: true) }
+            if problem != .nearRace, problem != .nearGoal, s.type == .run || !calmDays.contains(TrainingDays.isoWeekday(freedDay)) { move(s, to: freed, lighter: true) }
         }
 
         // 2. Grosse séance avancée ou rattrapée : le lendemain ne peut pas être gros aussi.
@@ -135,7 +142,7 @@ extension DayOffPlanner {
         }
         switch concern(moving: s, to: today, in: past) {
         case .hardSport, .hardBefore, .threeHardDays, .legsNearKey, .nearGoal, .nearRace: return concern(moving: s, to: today, in: past)?.advice
-        case .hardAfter, .beforeCircuit, .secondLongRun, .noRestDay, .classElsewhere, nil: return nil
+        case .calmDay, .hardAfter, .beforeCircuit, .secondLongRun, .noRestDay, .classElsewhere, nil: return nil
         }
     }
 }
@@ -182,7 +189,7 @@ extension SessionGenerator {
             guard choice == .run || gap(choice) >= 2 else { continue }
             let id = Self.refillPrefix + freed + "-" + String(UUID().uuidString.prefix(6)).lowercased()
             let p = propose(choice, on: date, id: id)
-            if p.level == .go, !p.isGentle, !overloads(p.session, on: date) { return p.session }
+            if p.level == .go, !p.isGentle, !(p.session.needsPerformDay && settings.calmDays.contains(TrainingDays.isoWeekday(date))), !overloads(p.session, on: date) { return p.session }
         }
         return nil
     }

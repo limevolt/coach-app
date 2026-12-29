@@ -445,11 +445,16 @@ final class PlanStore {
     /// Jours libérés gardés : au-delà, plus aucune règle ne les lit.
     private static let dayOffKeptDays = 56
 
+    /// Réglages du plan en cours. Magasins de test : jamais ceux de l'app.
+    private var coachSettings: PlanSettings? {
+        connectsToWatch && !DemoMode.isOn ? CoachStorage.loadSettings().flatMap { $0.id == plan?.planId ? $0 : nil } : nil
+    }
+
     private func dayOffPlanner(now: Date) -> DayOffPlanner {
-        // Magasins de test : jamais les réglages de l'app.
-        let settings = connectsToWatch && !DemoMode.isOn ? CoachStorage.loadSettings().flatMap { $0.id == plan?.planId ? $0 : nil } : nil
+        let settings = coachSettings
         return DayOffPlanner(trainingDays: connectsToWatch ? TrainingDays.current : [],
                              gymDays: settings?.gymDays ?? [],
+                             calmDays: settings?.calmDays ?? [],
                              classDay: settings?.choice(for: .martialCross).flatMap { $0.hasClass ? $0.classDay : nil },
                              isDone: lockedCheck,
                              goals: (plan?.goals ?? []).compactMap { PlanDate.date($0.date) },
@@ -1000,6 +1005,7 @@ final class PlanStore {
         var moved: [String] = []
         var stuck: [String] = []
 
+        let calmDays = coachSettings?.calmDays ?? []
         for session in off {
             guard let i = newPlan.sessions.firstIndex(where: { $0.id == session.id }),
                   let day = session.dayStart,
@@ -1009,7 +1015,8 @@ final class PlanStore {
                 guard let d = iso.date(byAdding: .day, value: offset, to: week.start) else { return nil }
                 let start = Calendar.current.startOfDay(for: d)
                 // (Jamais un jour libéré, #232.)
-                return start >= today && days.contains(TrainingDays.isoWeekday(start)) && dayOff(on: start) == nil ? start : nil
+                return start >= today && days.contains(TrainingDays.isoWeekday(start)) && dayOff(on: start) == nil
+                    && DayOffPlanner.fits(session, on: start, calmDays: calmDays, in: newPlan.sessions) ? start : nil
             }
             let occupied = Set(newPlan.sessions.filter { $0.id != session.id }.map(\.date))
             let best = candidates.min { a, b in
@@ -3275,7 +3282,7 @@ final class PlanStore {
         if isDone(session.id) { return "Déjà faite : celle-ci compte aussi." }
         let d = ReplacementPlanner.decide(activity: activity, effort: activityChoices.efforts[activity.id],
                                           replaced: session, sessions: plan?.sessions ?? [], isDone: isDone,
-                                          trainingDays: TrainingDays.current,
+                                          trainingDays: TrainingDays.current, calmDays: coachSettings?.calmDays ?? [],
                                           daysOff: activityChoices.daysOff.map(\.dayOff), races: plan?.races ?? [])
         return ReplacementPlanner.sentence(d, replaced: session, sessions: plan?.sessions ?? [])
     }
@@ -3302,7 +3309,7 @@ final class PlanStore {
            let replaced = current.sessions.first(where: { $0.id == sessionId }) {
             var d = ReplacementPlanner.decide(activity: activity, effort: activityChoices.efforts[activity.id],
                                               replaced: replaced, sessions: current.sessions, isDone: isDone,
-                                              trainingDays: TrainingDays.current,
+                                              trainingDays: TrainingDays.current, calmDays: coachSettings?.calmDays ?? [],
                                               daysOff: activityChoices.daysOff.map(\.dayOff), races: plan?.races ?? [])
             if keptCopy != nil {
                 // Déjà refaite : son jour ne change plus, seuls les allègements suivent le ressenti.

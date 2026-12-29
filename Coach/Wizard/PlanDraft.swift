@@ -100,6 +100,8 @@ final class PlanDraft {
         !activeModules.isEmpty || !trainingDays.isEmpty || !eventName.isEmpty || !hasEvent
             || profile != initialProfile || !notes.isEmpty || nameEdited
     }
+    /// Jours calmes et jours d'escalier du plan modifié (#292) : l'assistant ne les demande pas, il les garde.
+    @ObservationIgnored private var previousDays: PlanSettings?
     @ObservationIgnored private var initialProfile = AthleteProfile()
 
     /// Délai minimal avant l'événement, pour le choix de la date.
@@ -131,6 +133,7 @@ final class PlanDraft {
         longRunMinutes = s.longRunMinutes
         goal = s.goal
         gymDays = s.gymDays
+        previousDays = s
         allowTwoSessionsPerDay = s.allowTwoSessionsPerDay
         restDayMini = s.restDayMini
         lightGuardsFrom = s.lightGuardsFrom
@@ -236,6 +239,10 @@ final class PlanDraft {
                              startLevel: startLevel,
                              intensity: intensity,
                              startDate: PlanCalendar.string(today))
+        if let kept = previousDays?.choosingTrainingDays(s.effectiveTrainingDays) {
+            s.calmDays = kept.calmDays.intersection(s.effectiveTrainingDays)
+            s.stairDays = kept.stairDays?.intersection(s.effectiveTrainingDays)
+        }
         s.longRunMinutes = modules[.run] == nil ? nil : longRunMinutes
         s.allowTwoSessionsPerDay = allowTwoSessionsPerDay
         s.restDayMini = restDayMini

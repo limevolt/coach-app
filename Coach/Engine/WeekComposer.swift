@@ -50,7 +50,9 @@ enum WeekComposer {
         if days.count == 7 {
             // On retire un jour qui n'est ni un cours, ni un jour à la salle si possible (lundi d'abord).
             let fixed = Set(settings.modules.compactMap { $0.hasClass ? $0.classDay : nil })
-            let removable = days.first { !fixed.contains($0) && !settings.gymDays.contains($0) }
+            // Un jour calme d'abord (#292) : les jours pour performer sont ceux qui font progresser.
+            let removable = days.first { settings.calmDays.contains($0) && !fixed.contains($0) && !settings.gymDays.contains($0) }
+                ?? days.first { !fixed.contains($0) && !settings.gymDays.contains($0) }
                 ?? days.first { !fixed.contains($0) } ?? days[0]
             days.removeAll { $0 == removable }
         }

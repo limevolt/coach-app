@@ -4,6 +4,7 @@
 //   sauf en intensité « Soutenu » ou « Intense » (#57) : une ou deux paires permises, jamais trois jours durs de suite ;
 // - rien qui fatigue les jambes la veille d'une séance clé (qualité, escaliers, sortie longue) ;
 // - séances qui demandent la salle seulement les jours à la salle ; cours collectif à son jour ;
+// - jamais de séance rapide un jour calme ; les escaliers plutôt les jours où il y en a un (#292) ;
 // - une séance par jour, sauf si « deux séances le même jour » est activé : un renfo peut alors suivre
 //   une course dure le même jour (le jour reste dur et fatigue les jambes).
 
@@ -77,6 +78,12 @@ struct DayPlacer {
     var nextMonday: DayLoad = .rest
     /// Jours déjà pris dans la semaine (séances passées ou faites, #122), ISO → charge.
     var fixedLoads: [Int: DayLoad] = [:]
+    /// Jours calmes (#292).
+    var calmDays: Set<Int> = []
+    /// Jours avec un escalier ; nil : pas de préférence.
+    var stairDays: Set<Int>? = nil
+    /// Le lundi suivant est un des rares jours pour performer (#292) : rien de dur ni pour les jambes le dimanche.
+    var restsOnSunday = false
     /// Séance permise ce jour-là (ex. rien de dur dans les 3 derniers jours avant l'événement).
     var allowed: (SessionKind, Int) -> Bool = { _, _ in true }
     /// La séance doit-elle avoir lieu un jour à la salle ?
@@ -112,6 +119,7 @@ struct DayPlacer {
                 let existing = current[day] ?? []
                 if !existing.isEmpty && !canStack(session, on: existing) { continue }
                 if needsGym(session.kind) && !gymDays.contains(day) { continue }
+                if session.kind.needsPerformDay && calmDays.contains(day) { continue }
                 if !allowed(session.kind, day) { continue }
                 current[day] = existing + [session]
                 if partialOK(current) { search(i + 1) }
@@ -141,7 +149,9 @@ struct DayPlacer {
     }
 
     func isValid(_ plan: [Int: [ComposedSession]]) -> Bool {
-        PlanRules.violations(loads(plan), hardPairs: hardPairs, legsPairAllowed: legsPairAllowed, countFrom: 1).isEmpty
+        let l = loads(plan)
+        if restsOnSunday, l[8].hard || l[8].legs { return false }
+        return PlanRules.violations(l, hardPairs: hardPairs, legsPairAllowed: legsPairAllowed, countFrom: 1).isEmpty
     }
 
     /// Préférences : sortie longue le week-end, renfo en salle les jours à la salle, séances dures espacées.
@@ -153,6 +163,9 @@ struct DayPlacer {
                     s += day == 7 ? 4 : (day == 6 ? 3 : 0)
                 }
                 if prefersGym(session.kind) && gymDays.contains(day) { s += 1 }
+                if session.kind.climbs, stairDays?.contains(day) == true { s += 5 }
+                // Un jour calme, elle perdrait sa fin rapide.
+                if session.kind == .longRunProgressive, calmDays.contains(day) { s -= 5 }
             }
             if sessions.count > 1 { s -= 1 }
         }

@@ -1,6 +1,6 @@
 // PlanChangeSheets.swift — changer un plan en cours depuis Plan › « Réglages du plan » ou l'onglet Réglages (#46).
-// Intensité (#123, maquette « Coach — intensité du plan (#57) ») et jours (#122, maquette « Coach — changer ses
-// jours d'entraînement (#122) », validée le 26/11/2026). Effet dès aujourd'hui : le moteur recompose les séances
+// Intensité (#123, maquette « Coach — intensité du plan (#57) ») ; les jours sont dans
+// `YourDaysView.swift` (#292). Effet dès aujourd'hui : le moteur recompose les séances
 // qui restent ; le passé et les séances faites ne bougent pas.
 
 import SwiftUI
@@ -21,12 +21,14 @@ struct PlanChangeSheet<Content: View>: View {
     var workingTitle: String?
     /// Faux : pas de « Annuler » (restauration en cours ou terminée, #238).
     var canCancel = true
+    /// Contenu fait de cartes (« Tes jours ») : la feuille prend le fond de l'app, sinon elles ne se voient pas.
+    var hasCards = false
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
     @Environment(\.opensAsPage) private var asPage
 
     /// Feuille sur fond de carte (maquettes validées), page sur le fond de l'app.
-    private var fill: Color { asPage ? Theme.bg : Theme.card }
+    private var fill: Color { asPage || hasCards ? Theme.bg : Theme.card }
 
     var body: some View {
         if asPage {
@@ -49,7 +51,7 @@ struct PlanChangeSheet<Content: View>: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             // Toute la feuille sur le fond de carte, sans bande grise système sur les côtés (conformité #191).
-            .presentationBackground(Theme.card)
+            .presentationBackground(fill)
         }
     }
 
@@ -260,73 +262,6 @@ struct IntensitySheet: View {
     }
 }
 
-// MARK: - Jours d'entraînement
-
-struct TrainingDaysSheet: View {
-    let planner: PlanChangePlanner
-    @Environment(PlanStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var days: Set<Int>
-    @State private var working = false
-    @State private var errorMessage: String?
-
-    init(planner: PlanChangePlanner) {
-        self.planner = planner
-        _days = State(initialValue: planner.settings.effectiveTrainingDays)
-    }
-
-    private var issue: PlanSettingsIssue? { planner.issues(forDays: days).first }
-    private var isOver: Bool { planner.effectWeek(today: .now) == nil }
-    private var changed: Bool { planner.settingsWith(days: days).effectiveTrainingDays != planner.settings.effectiveTrainingDays }
-
-    var body: some View {
-        PlanChangeSheet(title: "Jours d'entraînement", canApply: changed && issue == nil && !isOver, working: working,
-                        errorMessage: errorMessage, apply: apply) {
-            DayGrid(selection: $days)
-                .disabled(working)
-                .sensoryFeedback(.selection, trigger: days)
-            if isOver {
-                InfoLine(text: "Le plan est terminé.")
-            } else if let issue {
-                InfoLine(text: issue.message, isAlert: true)
-            } else {
-                InfoLine(text: summary)
-            }
-        }
-    }
-
-    /// « 5 séances par semaine, dès aujourd'hui. Les séances faites ne bougent pas. »
-    private var summary: String {
-        let n = planner.sessionsPerWeek(days: days)
-        let count = n == 1 ? "1 séance par semaine" : "\(n) séances par semaine"
-        let rest = days.count == 7 ? " Un jour de repos complet est gardé." : ""
-        // Un jour de salle retiré des jours d'entraînement n'est plus un jour de salle (#194).
-        let lostGym = planner.settings.gymDays.intersection(planner.settings.effectiveTrainingDays)
-            .subtracting(planner.settingsWith(days: days).effectiveTrainingDays).sorted()
-        let gym = lostGym.isEmpty ? "" : (lostGym.count == 1
-            ? " Le \(TrainingDays.names[lostGym[0] - 1]) n'est plus un jour de salle."
-            : " " + lostGym.map { TrainingDays.names[$0 - 1] }.joined(separator: " et ").capitalizedFirst
-                + " ne sont plus des jours de salle.")
-        return planner.hasStarted(today: .now)
-            ? "\(count), dès aujourd'hui. Les séances faites ne bougent pas.\(rest)\(gym)"
-            : "\(count), dès le début du plan.\(rest)\(gym)"
-    }
-
-    private func apply() {
-        guard !working else { return }
-        working = true
-        errorMessage = nil
-        let chosen = days
-        Task {
-            errorMessage = await applyChange(store: store) { planner, plan, done, now in
-                try planner.change(days: chosen, plan: plan, done: done, today: now)
-            }
-            working = false
-            if errorMessage == nil { dismiss() }
-        }
-    }
-}
-
 // MARK: - Valeurs des lignes « Jours » et « Intensité »
 
 extension PlanChangePlanner {
@@ -356,7 +291,7 @@ extension PlanChangePlanner {
 
 /// Feuilles de « Modifier le plan » (#46).
 enum PlanChangeSheetKind: String, Identifiable {
-    case days, intensity, recalc, disciplines, equipment, duration, gymDays, goal, guards
+    case days, intensity, recalc, disciplines, equipment, duration, goal, guards
     var id: String { rawValue }
 }
 
@@ -366,14 +301,13 @@ extension View {
         pageOrSheet(item: kind) { kind in
             if let planner {
                 switch kind {
-                case .days: TrainingDaysSheet(planner: planner).environment(store)
+                case .days: YourDaysSheet(planner: planner).environment(store)
                 case .intensity: IntensitySheet(planner: planner).environment(store)
                 case .guards: GuardsSheet(planner: planner).environment(store)
                 case .recalc: RecalcPlanSheet(planner: planner).environment(store)
                 case .disciplines: DraftPlanSheet(kind: .disciplines, planner: planner).environment(store)
                 case .equipment: DraftPlanSheet(kind: .equipment, planner: planner).environment(store)
                 case .duration: DraftPlanSheet(kind: .duration, planner: planner).environment(store)
-                case .gymDays: DraftPlanSheet(kind: .gymDays, planner: planner).environment(store)
                 case .goal: GoalSheet(planner: planner).environment(store)
                 }
             }

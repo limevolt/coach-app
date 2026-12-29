@@ -301,6 +301,12 @@ enum Theme {
     /// « J-67 », devant l'objectif et les courses du plan.
     static let countdownWidth: CGFloat = 52
     static let restDot: CGFloat = 6
+    // « Tes jours » (#292) : trois hauteurs de colonne, pointe et carte du jour choisi.
+    static let dayPerform: CGFloat = 246
+    static let dayCalm: CGFloat = 148
+    static let dayRest: CGFloat = 94
+    static let dayPointer = CGSize(width: 20, height: 9)
+    static let dayCardHeight: CGFloat = 172
 
     // Icônes SF Symbols (taille fixe, graisse commune)
     /// Icône d'un bouton rond ou d'un état (•••, ✓ d'une ligne).

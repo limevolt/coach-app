@@ -43,6 +43,10 @@ struct PlanSettings: Codable, Equatable {
     var liftsLowStart: Bool? = nil
     /// Jours (parmi `trainingDays`) avec accès à la salle.
     var gymDays: Set<Int>
+    /// Jours calmes (#292) : footing, sortie longue ou renfo, jamais de séance rapide, de test ni de martial cross.
+    var calmDays: Set<Int> = []
+    /// Jours où l'escalier est à portée (#292) ; nil : tous, comme avant ce réglage.
+    var stairDays: Set<Int>? = nil
     /// Choix unique dans l'assistant validé (#45) ; s'applique à chaque module.
     var startLevel: StartLevelSource
     /// Intensité choisie dans l'assistant (#57) ; « Modéré » = les règles d'avant ce réglage.
@@ -95,7 +99,36 @@ struct PlanSettings: Codable, Equatable {
         let classOnly = effectiveTrainingDays.subtracting(trainingDays)
         copy.trainingDays = days.filter { (1...7).contains($0) }.subtracting(classOnly)
         // Un jour retiré n'est plus un jour de salle (#194) : il ne revient pas tout seul si on le remet.
-        copy.gymDays = gymDays.intersection(copy.effectiveTrainingDays)
+        let kept = copy.effectiveTrainingDays, added = kept.subtracting(effectiveTrainingDays)
+        copy.gymDays = gymDays.intersection(kept)
+        copy.calmDays = calmDays.intersection(kept)
+        copy.stairDays = stairDays.map { $0.intersection(kept).union(added) }
+        return copy
+    }
+
+    // MARK: Jours calmes et escaliers (#292)
+
+    /// Jour d'un cours collectif : il est à lui.
+    var classDays: Set<Int> { Set(modules.compactMap { $0.hasClass ? $0.classDay : nil }) }
+
+    /// Jours où le coach peut pousser : ni calmes, ni pris par un cours.
+    var performDays: Set<Int> { effectiveTrainingDays.subtracting(calmDays).subtracting(classDays) }
+
+    /// Un escalier est au programme et encodé.
+    func usesStairs(_ profile: AthleteProfile) -> Bool {
+        choice(for: .run)?.variants.contains(.stairs) == true && profile.staircases.contains(where: \.isValid)
+    }
+
+    func canClimb(on iso: Int) -> Bool { stairDays?.contains(iso) ?? true }
+
+    /// Sans l'escalier : les séances dures en montée se font en côte.
+    var withoutStairs: PlanSettings {
+        var copy = self
+        copy.modules = modules.map { choice in
+            var choice = choice
+            choice.variants.remove(.stairs)
+            return choice
+        }
         return copy
     }
 
@@ -145,6 +178,8 @@ extension PlanSettings {
         allowTwoSessionsPerDay = try c.decodeIfPresent(Bool.self, forKey: .allowTwoSessionsPerDay) ?? false
         restDayMini = (try? c.decodeIfPresent(Bool.self, forKey: .restDayMini)) ?? false
         gymDays = Set(try c.decodeIfPresent([Int].self, forKey: .gymDays) ?? [])
+        calmDays = Set((try? c.decodeIfPresent([Int].self, forKey: .calmDays)) ?? [])
+        stairDays = (try? c.decodeIfPresent([Int].self, forKey: .stairDays)).map(Set.init)
         startLevel = (try? c.decodeIfPresent(StartLevelSource.self, forKey: .startLevel)) ?? .test
         intensity = (try? c.decodeIfPresent(PlanIntensity.self, forKey: .intensity)) ?? .moderate
         startDate = try c.decodeIfPresent(String.self, forKey: .startDate) ?? ""

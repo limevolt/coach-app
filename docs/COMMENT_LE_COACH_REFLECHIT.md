@@ -336,7 +336,7 @@ les études où guider l'entraînement par la VFC a mieux fait progresser des co
 
 ## 8. Modifier le plan en cours (#46, #122, #123, #194)
 
-Dans « Modifier le plan », tu changes tes disciplines, ton intensité, ton matériel, tes jours, tes jours de salle ou la
+Dans « Modifier le plan », tu changes tes disciplines, ton intensité, ton matériel, tes jours ou la
 durée des séances. Le coach recompose les séances qui restent, dès aujourd'hui ; le passé et les séances faites ne
 bougent pas. Avant d'appliquer, il te dit l'effet (« Par semaine : course 3, renfo 1 ») ou ce qui bloque (aucune
 discipline, martial cross sans salle ni sac de frappe). Dans cette page, on ne choisit plus de discipline
@@ -367,6 +367,29 @@ de salle est celui du cours demande d'en choisir un autre. Si ton profil n'a pas
 déverrouillé), le coach ne calcule rien plutôt que d'oublier tes zones à ménager. Une séance faite pendant que le coach calcule
 (journal de la montre arrivé entre-temps) n'est jamais refaite : le calcul recommence avec elle. Tes réglages, ton
 matériel et le plan sont enregistrés ensemble : si l'un n'a pas pu l'être, rien ne change.
+
+### Tes jours : performer, calme ou repos (#292)
+
+Dans « Tes jours », chaque jour a un niveau :
+
+- **Performer** : tout est possible, séance rapide comprise.
+- **Calme** : footing, sortie longue tranquille ou renfo. Jamais de séance rapide, de test ni de martial cross seul.
+- **Repos** : rien.
+
+Tu dis aussi où tu as la salle et l'escalier. Une séance d'escaliers va d'abord un jour où tu en as un ; sinon, elle se fait en
+côte. Sans rien changer, tous tes jours sont « Performer » et le plan reste le même. Le jour d'un cours reste au cours.
+
+Des jours calmes ne doivent pas te coûter de progrès :
+
+- quand le lundi est un de tes rares jours pour performer, le coach garde le dimanche léger : la sortie longue passe un autre jour,
+  et le renfo du dimanche devient plus calme s'il le faut. En dernier, une deuxième séance rapide devient un footing : perdre
+  le lundi coûterait plus (sur les sportifs fictifs, le circuit et un renfo) ;
+- s'il manque de la place pour un circuit, un renfo le remplace si possible ;
+- s'il n'a plus assez de jours pour performer, ou s'ils sont collés, il te le dit et propose un jour. Tu peux appliquer quand même :
+  une séance rapide devient alors un footing.
+
+Quand une séance change de jour (« Pas dispo », sport fait à la place, séance d'un autre jour), le coach ne met jamais une séance
+rapide un jour calme. Toi, tu peux : il te le rappelle, sans refuser.
 
 ## 9. Recalculer le plan (#191)
 
@@ -933,3 +956,4 @@ Quatre à six semaines avant l'affûtage, le coach te propose **une seule fois**
 | 12/2026 | #295 | « Soutenu » et « Intense » : footings de 30 min au moins ; nouveau plan : les semaines de vacances ne le font plus partir trop bas |
 | 12/2026 | #286 | Échanger deux jours : le coach ne prévient que de ce qui change, dit si le cours n'a pas lieu ce jour-là, et la séance qui arrive aujourd'hui suit la récupération du matin |
 | 12/2026 | #286 | Lancer aujourd'hui la séance d'un autre jour : elle compte pour aujourd'hui, et le coach arrange le jour libéré |
+| 12/2026 | #292 | « Tes jours » : performer, calme ou repos, avec la salle et l'escalier ; les séances rapides gardent leur place malgré les jours calmes |

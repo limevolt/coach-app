@@ -7,7 +7,7 @@ enum PlanTalk {
     typealias Line = ChangeLine
 
     enum Change: Equatable {
-        case days(Set<Int>), intensity(PlanIntensity), putRace(PlanRace), dropRace(String)
+        case intensity(PlanIntensity), putRace(PlanRace), dropRace(String)
         case zones(Set<BodyZone>), age(AgeBand), wish(StrengthGoal)
     }
 
@@ -23,7 +23,6 @@ enum PlanTalk {
     static func apply(_ change: Change, _ planner: PlanChangePlanner, plan: TrainingPlan, done: Set<String>, now: Date) throws -> PlanChangeResult {
         var settings = planner.settings, profile = planner.profile
         switch change {
-        case .days(let days): return try planner.change(days: days, plan: plan, done: done, today: now)
         case .intensity(let level): return try planner.change(to: level, plan: plan, done: done, today: now)
         case .putRace(let race): settings.put(race)
         case .dropRace(let id): settings.races.removeAll { $0.id == id }
@@ -53,23 +52,6 @@ enum PlanTalk {
         /// nil : rien à valider (même réglage, ou refusé par une règle).
         var change: Change?
     }
-
-    static func days(_ days: Set<Int>, _ planner: PlanChangePlanner, today: Date = .now) -> Recap {
-        if let issue = planner.issues(forDays: days).first { return Recap(text: issue.message, lines: [], change: nil) }
-        let old = planner.settings.effectiveTrainingDays, new = planner.settingsWith(days: days).effectiveTrainingDays
-        guard old != new else { return Recap(text: "Rien ne bouge, alors.", lines: [], change: nil) }
-        let before = planner.sessionsPerWeek(days: old), after = planner.sessionsPerWeek(days: days)
-        // Un jour de salle retiré n'est plus un jour de salle (#194) : dit avant de valider.
-        let lostGym = planner.settings.gymDays.intersection(old).subtracting(new).sorted()
-        let gym = lostGym.isEmpty ? "" : " \(names(Set(lostGym))) : plus de salle ce\(lostGym.count > 1 ? "s jours" : " jour")-là."
-        return Recap(text: (after < before ? "Moins de séances, mais je garde les plus utiles." : "Ça me va. Je replace tes séances.") + gym,
-                     lines: [Line(name: "Tes jours", before: names(old), after: names(new)),
-                             Line(name: "Par semaine", before: count(before), after: count(after))],
-                     change: .days(days))
-    }
-
-    static func names(_ days: Set<Int>) -> String { days.sorted().map { DayGrid.short[$0 - 1] }.joined(separator: " ") }
-    private static func count(_ n: Int) -> String { "\(n) séance\(n > 1 ? "s" : "")" }
 
     /// Un cran de plus ou de moins ; nil : déjà au bout.
     static func level(_ planner: PlanChangePlanner, harder: Bool) -> PlanIntensity? {
@@ -105,7 +87,6 @@ struct PlanTalkView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var node = Node.menu
     @State private var typing = false
-    @State private var picked: Set<Int> = []
     @State private var zones: Set<BodyZone> = []
     /// La course dont on parle, et sa date tant qu'elle n'est pas choisie.
     @State private var race = PlanRace(id: "", date: "", km: 10, relief: nil)
@@ -125,7 +106,7 @@ struct PlanTalkView: View {
     static let hello = "Qu'est-ce qui change ? Ton historique et ta flamme ne bougent pas."
 
     private enum Node: Equatable {
-        case menu, more, days, force, recap(PlanTalk.Change), after
+        case menu, more, force, recap(PlanTalk.Change), after
         case races, raceKm, raceOther, raceRelief, raceDate, raceAnswer([RaceTalk.Choice]), raceMenu
         case body, zones, age, wishes
     }
@@ -180,14 +161,13 @@ struct PlanTalkView: View {
             case .menu:
                 chips((planner.settings.objective.eventDate != nil ? [("Mon objectif", { open(.goal) })] : [])
                       + (planner.settings.choice(for: .run) == nil ? [("Mes sports", { open(.disciplines) })] : [("Une course officielle", askRace)])
-                      + [("Mes jours", { ask("Mes jours", "Touche les jours où tu es dispo.", .days) { picked = planner.settings.effectiveTrainingDays } }),
+                      + [("Mes jours", { open(.days) }),
                          ("L'intensité", { ask("L'intensité", "Je te pousse comment, maintenant ?", .force) }),
                          ("Autre chose", { ask("Autre chose", "Dis-moi.", .more) })])
             case .more:
                 chips((planner.settings.choice(for: .run) == nil ? [] : [("Mes sports", { open(.disciplines) })])
                       + [("Mon corps", { ask("Mon corps", PlanTalk.body(planner.profile.sparedZones), .body) }), ("Mes envies", askWishes),
                          ("La durée", { open(.duration) }), ("Mon matériel", { open(.equipment) })]
-                      + (planner.needsGymDays ? [("Mes jours de salle", { open(.gymDays) })] : [])
                       + [("Recalculer", { open(.recalc) }), ("Un nouveau plan", { dismiss(); newPlan() }), ("Retour", { node = .menu })])
             case .races:
                 chips(planner.settings.comingRaces().map { race in ("\(race.title), \(race.day.map(RaceTalk.short) ?? "")", { talkAbout(race) }) }
@@ -271,13 +251,6 @@ struct PlanTalkView: View {
             case .force:
                 chips([("Plus doux", { recap("Plus doux", PlanTalk.intensity(harder: false, planner)) }),
                        ("Plus fort", { recap("Plus fort", PlanTalk.intensity(harder: true, planner)) }), ("Retour", { node = .menu })])
-            case .days:
-                VStack(spacing: Space.m) {
-                    DayGrid(selection: $picked).sensoryFeedback(.selection, trigger: picked)
-                    Button("C'est bon") { recap(PlanTalk.names(picked), PlanTalk.days(picked, planner)) }
-                        .buttonStyle(.coachPrimary())
-                        .disabled(picked.isEmpty)
-                }
             case .recap(let change):
                 VStack(spacing: Space.s) {
                     Button("Valider") { apply(change) }.buttonStyle(.coachPrimary())

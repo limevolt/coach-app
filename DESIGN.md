@@ -275,11 +275,16 @@ Trois onglets : **Aujourd'hui, Plan, Progrès**. Les Réglages s'ouvrent depuis 
 - **Modifier le plan (#46, maquette « Coach — modifier le plan (#46) », validée le 12/12/2026)** : page `PlanEditView`,
   ouverte par une seule ligne « Modifier le plan » (sous-titre : l'objectif) sur l'écran Plan et dans Réglages › Mon plan.
   Titre `.screenTitle`, puis 3 blocs de `PlanLine` sans petits titres : Disciplines (symboles des sports), Intensité,
-  Matériel (« Maison 2 · Salle 5 ») ; Jours, Jours de salle (si renfo en salle ou martial cross), Durée des séances ;
+  Matériel (« Maison 2 · Salle 5 ») ; Jours, Durée des séances ;
   Recalculer le plan. « Mes objectifs » viendra en tête avec #177. Plan terminé : lignes atténuées « Plan terminé ».
-  Les feuilles Disciplines, Matériel, Durée et Jours de salle (`DraftPlanSheet`) reprennent les étapes de l'assistant
+  Les feuilles Disciplines, Matériel et Durée (`DraftPlanSheet`) reprennent les étapes de l'assistant
   (`DisciplinesStep` sans « discipline principale », `EquipmentStep`, `SessionDurationFields`, `DayGrid`) dans le même
   `PlanChangeSheet` : `InfoLine` qui chiffre l'effet, ou avec un triangle ce qui bloque.
+- **Tes jours (#292, maquette validée le 29/12/2026)** : page `YourDaysSheet`, à la place de « Jours d'entraînement » et « Jours
+  de salle ». Sept colonnes à trois hauteurs : Performer (mangue pleine), Calme (`card2`, contour), Repos (contour seul, court) ;
+  symbole de la salle, de l'escalier ou du cours au-dessus du jour. Jour choisi : contour blanc et pointe vers sa carte
+  (`SegmentedChoice`, puis pilules Salle et Escaliers ; pas d'escalier un jour calme). Une phrase du coach dessous, jamais bloquante.
+  Très grand texte : une carte par jour. Ouverte aussi par « Mes jours » dans la conversation du plan.
 - **Recalculer le plan (#191, maquette « Coach — recalculer le plan (#191) », validée le 11/12/2026)** : dernière ligne
   de « Modifier le plan », étiquette `OutlineTag` « Nouveau » quand le coach a changé depuis le dernier
   calcul, atténuée avec « Plan terminé » à la fin du plan. Feuille `RecalcPlanSheet` (même `PlanChangeSheet`) :
